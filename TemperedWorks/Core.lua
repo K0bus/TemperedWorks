@@ -1,0 +1,198 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+local DEFAULTS = {
+    drawerExpanded = true, ahCut = 0.05, replaceBlizzard = true, listProfit = true,
+    roiGreyBelow = 10, roiGreenFrom = 30, useSafeEstimate = false, showMinimap = true, minimapAngle = 215,
+    windowOpacity = 0.7, theme = "forge",
+}
+local print, C_Timer = print, C_Timer
+
+local function mergeDefaults(db, defaults)
+    for k, v in pairs(defaults) do
+        if db[k] == nil then db[k] = v end
+    end
+    return db
+end
+
+-- Coalesce bursts of events (bag updates, skill lines, recipe list updates) into one refresh.
+local pending, recipesDirty = false, false
+local function scheduleRefresh()
+    if pending or not CW.db then return end
+    pending = true
+    C_Timer.After(0.15, function()
+        pending = false
+        if recipesDirty then
+            recipesDirty = false
+            CW.Recipes.Refresh()
+            CW.Links.Capture()
+            CW.RouteManager:CacheRecipes()
+        end
+        CW.ShoppingList.InvalidateNeeds()
+        CW.RouteManager:Refresh()
+    end)
+end
+
+local events = CreateFrame("Frame")
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "TRADE_SKILL_SHOW", "TRADE_SKILL_DATA_SOURCE_CHANGED",
+                     "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_CLOSE", "NEW_RECIPE_LEARNED", "TRACKED_RECIPE_UPDATE",
+                     "TRADE_SKILL_FAVORITES_CHANGED", "SPELL_DATA_LOAD_RESULT", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED",
+                     "GET_ITEM_INFO_RECEIVED", "SPELLS_CHANGED" }) do
+    events:RegisterEvent(e)
+end
+
+events:SetScript("OnEvent", function(_, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 ~= ADDON_NAME then return end
+        TemperedWorksDB = mergeDefaults(TemperedWorksDB or {}, DEFAULTS)
+        TemperedWorksCharDB = TemperedWorksCharDB or {}
+        CW.db, CW.charDB = TemperedWorksDB, TemperedWorksCharDB
+        CW.Migrations.Run(CW.db, CW.charDB)
+        CW.Theme.SetTheme(CW.db.theme) -- before any view is built (PLAYER_LOGIN)
+        events:UnregisterEvent("ADDON_LOADED")
+    elseif event == "PLAYER_LOGIN" then
+        CW.RouteManager:Init()
+        CW.Takeover.Setup()
+        CW.Minimap.Setup()
+        CW.Sources.Setup()
+        CW.HUD.HookEditMode() -- widgets follow the game's Edit Mode
+        CW.Modules.Init() -- optional modules start once the saved variables exist
+        C_Timer.After(1, CW.Theme.Preload) -- warm the textures before the window is first opened
+        local naowh = CW.Takeover.IsAddOnLoaded("NaowhForever_Professions")
+        if naowh and CW.Takeover.Replacing() then
+            print("|cffd4af37TemperedWorks:|r " .. L["NaowhForever_Professions is enabled and also covers the profession window. Disable it to let TemperedWorks replace it (or use /tw replace off)."])
+        end
+    elseif CW.db and CW.charDB.recipeCache then
+        -- Skill-ups arrive as SKILL_LINES_CHANGED; evaluation advances steps automatically.
+        if event == "TRADE_SKILL_CLOSE" then
+            CW.Takeover.OnTradeSkillClosed()
+        elseif event == "SPELL_DATA_LOAD_RESULT" then
+            -- only names we asked for (recipes or profession spells)
+            if CW.Recipes.pendingNames then recipesDirty = true elseif not CW.Spells.pendingNames then return end
+        elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "TRADE_SKILL_LIST_UPDATE"
+            or event == "NEW_RECIPE_LEARNED" or event == "TRADE_SKILL_FAVORITES_CHANGED" then
+            recipesDirty = true
+            if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then CW.Takeover.ShowOurs() end
+        end
+        scheduleRefresh()
+    end
+end)
+
+SLASH_TEMPEREDWORKS1 = "/tw"
+SLASH_TEMPEREDWORKS2 = "/temperedworks"
+local function say(msg) print("|cffd4af37TemperedWorks:|r " .. msg) end
+
+--- /tw dump <recipeID>: print what the client returns for a recipe (to verify API fields in-game).
+local function dump(id)
+    local T = C_TradeSkillUI
+    local key, base = CW.Recipes.OpenKey()
+    say(format("open profession: %s (%s)", tostring(key), base and base.professionName or "none"))
+    if T and T.GetAllRecipeIDs then
+        local ids = T.GetAllRecipeIDs() or {}
+        local learned = 0
+        for _, rid in ipairs(ids) do
+            local info = T.GetRecipeInfo(rid)
+            if info and info.learned then learned = learned + 1 end
+        end
+        say(format("GetAllRecipeIDs: %d recipes, %d learned", #ids, learned))
+        id = id or ids[1]
+    end
+    if not id then return end
+    local info = T.GetRecipeInfo(id)
+    say("GetRecipeInfo(" .. id .. "):")
+    for k, v in pairs(info or {}) do say("  " .. tostring(k) .. " = " .. tostring(v)) end
+    local ok, sch = pcall(T.GetRecipeSchematic, id, false)
+    if ok and sch then
+        say(format("schematic: output=%s qty=%s-%s slots=%d", tostring(sch.outputItemID), tostring(sch.quantityMin),
+            tostring(sch.quantityMax), #(sch.reagentSlotSchematics or {})))
+    else
+        say("GetRecipeSchematic failed")
+    end
+end
+
+SlashCmdList["TEMPEREDWORKS"] = function(msg)
+    if not CW.charDB or not CW.charDB.routes then
+        say(L["not ready yet."])
+        return
+    end
+    local cmd, arg, arg2, arg3 = (msg or ""):match("^(%S*)%s*(%S*)%s*(%S*)%s*(%S*)")
+    if cmd == "dump" then
+        dump(tonumber(arg))
+    elseif cmd == "ahdebug" then
+        -- Lists which auction house APIs this client has (open the auction house first), to pick the right one.
+        local function has(n) return _G[n] ~= nil and "yes" or "no" end
+        for _, n in ipairs({ "AuctionFrame", "AuctionHouseFrame", "QueryAuctionItems", "GetNumAuctionItems", "GetAuctionItemInfo",
+            "GetAuctionItemLink", "PlaceAuctionBid", "CanSendAuctionQuery", "AuctionFrame_Show", "AuctionFrameTab_OnClick", "AUCTION_FRAME_TABS" }) do
+            say(n .. ": " .. has(n))
+        end
+        local C = _G.C_AuctionHouse
+        say("C_AuctionHouse: " .. (C and "yes" or "no"))
+        local names = {}
+        for k, v in pairs(C or {}) do if type(v) == "function" then names[#names + 1] = k end end
+        table.sort(names)
+        if #names > 0 then say(table.concat(names, ", ")) end
+        local fr = _G.AuctionFrame or _G.AuctionHouseFrame
+        say("frame: " .. (fr and (fr:GetName() or "?") .. " shown=" .. tostring(fr:IsShown()) .. " numTabs=" .. tostring(fr.numTabs) or "none (open the auction house first)"))
+        for i = 1, (fr and fr.numTabs or 0) do local t = _G[(fr:GetName() or "") .. "Tab" .. i]; if t then say("tab" .. i .. ": " .. tostring(t:GetText())) end end
+    elseif cmd == "admin" then
+        CW.MainFrame:OpenAdmin()
+        CW.MainFrame:GetFrame():Show()
+    elseif cmd == "sources" then
+        CW.Sources.Report(say)
+    elseif cmd == "owner" then
+        CW.OwnerPanel.Report(say)
+    elseif cmd == "spells" then
+        CW.Spells.Report(say)
+    elseif cmd == "settings" or cmd == "config" then
+        CW.MainFrame:OpenSettings()
+    elseif cmd == "theme" then
+        local list = {}
+        for _, t in ipairs(CW.Theme.THEMES) do
+            list[#list + 1] = t.id
+            if t.id == arg then CW.db.theme = t.id end
+        end
+        say(format(L["Theme: %s (%s). Type /reload to apply it."], CW.db.theme, table.concat(list, ", ")))
+    elseif cmd == "hud" then
+        say(CW.HUD.ToggleEditing() and L["Widget editing on: drag the widgets, then type /tw hud again to lock them."] or L["Widget editing off."])
+    elseif cmd == "toast" then
+        CW.Toast.Show({ key = "demo", title = "TemperedWorks", text = L["Notifications look like this. Click to dismiss."], duration = 8 })
+    elseif cmd == "prof" then -- ticker / event cost per module: /tw prof on, play a minute, /tw prof
+        local M = CW.Modules
+        if arg == "on" or arg == "off" then
+            M.prof = arg == "on"
+            say("prof: " .. arg)
+        elseif arg == "reset" then
+            M.stats = {}
+            say("prof: reset")
+        else
+            local rows = {}
+            for k, v in pairs(M.stats) do rows[#rows + 1] = { k, v } end
+            table.sort(rows, function(a, b) return a[2].ms > b[2].ms end)
+            if #rows == 0 then say("prof: no data (/tw prof on, wait, /tw prof)") end
+            for i = 1, math.min(#rows, 12) do
+                local v = rows[i][2]
+                say(format("%s: %.1f ms total, %d calls, %.3f ms avg, %.2f ms max", rows[i][1], v.ms, v.n, v.ms / v.n, v.max))
+            end
+        end
+    elseif cmd == "modules" then
+        local mods = CW.Modules.List()
+        if #mods == 0 then say(L["No optional module installed."]) end
+        for _, m in ipairs(mods) do say(format("%s (%s): %s", m.title, m.name, m.enabled and L["on"] or L["off"])) end
+    elseif cmd == "module" then
+        if CW.Modules.SetEnabled(arg, arg2 ~= "off") then
+            say(format("%s: %s", arg, arg2 ~= "off" and L["on"] or L["off"]))
+        else
+            say(format(L["Unknown module: %s"], arg))
+        end
+    elseif cmd == "help" or cmd == "?" then
+        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug"])
+    elseif cmd == "replace" then
+        CW.Takeover.SetReplacing(arg ~= "off")
+        say(arg ~= "off" and L["Blizzard profession window replacement: on"] or L["Blizzard profession window replacement: off"])
+    elseif CW.Modules.commands[cmd] and CW.Modules.commands[cmd].mod.enabled then
+        local c = CW.Modules.commands[cmd]
+        c.fn(c.mod, arg, arg2, say, arg3)
+    else
+        CW.MainFrame:Toggle()
+    end
+end

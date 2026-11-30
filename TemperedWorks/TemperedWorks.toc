@@ -1,0 +1,87 @@
+## Interface: 16001
+## Title: TemperedWorks
+## Notes: All-in-one interface: profession planner and crafting window, HUD, loot, gear upgrades, info bar, skin and tooltips, in two themes.
+## Notes-frFR: Interface tout-en-un : planificateur de métiers et fenêtre de création, HUD, butin, améliorations d'équipement, barre d'infos, skin et infobulles, en deux thèmes.
+## Title-frFR: TemperedWorks
+## Author: k0bus
+## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
+## Version: 1.16.0
+## SavedVariables: TemperedWorksDB, CraftwrightDB
+## SavedVariablesPerCharacter: TemperedWorksCharDB, CraftwrightCharDB
+
+Locales\Locales.lua
+Locales\enUS.lua
+Locales\frFR.lua
+Modules.lua
+Migrations.lua
+Calculator.lua
+Data\Gathering.lua
+Data\FlightRoutes.lua
+Data\ProfessionSpells.lua
+Data\Recipes.lua
+Data\RecipeSources.lua
+Craft\Recipes.lua
+Craft\Favorites.lua
+Craft\Prices.lua
+Craft\Filters.lua
+Craft\Plan.lua
+Craft\Spells.lua
+Craft\Links.lua
+Craft\Sources.lua
+UI\Theme.lua
+UI\HUD.lua
+UI\Toast.lua
+Modules\Pacing.lua
+Modules\Flight.lua
+Modules\Tonic.lua
+Modules\GearScore.lua
+Modules\Gear.lua
+Modules\InfoBar.lua
+Modules\Skin.lua
+Modules\Chat.lua
+Modules\Visibility.lua
+Modules\QuestTracker.lua
+Modules\QuestZone.lua
+Modules\QuestList.lua
+Modules\QuestProgress.lua
+Modules\QuestArea.lua
+Modules\Tooltip.lua
+Modules\ZoneBanner.lua
+Modules\Loot.lua
+Modules\LootFrame.lua
+Modules\LootFeed.lua
+Modules\LootProfit.lua
+Modules\LootRoll.lua
+Modules\Dungeon.lua
+Modules\BuffData.lua
+Modules\BuffReminder.lua
+Modules\Bags.lua
+Modules\BagsView.lua
+Modules\BagsExtra.lua
+Modules\Guide.lua
+Modules\Meter.lua
+Modules\AuctionList.lua
+Modules\Comfort.lua
+RouteManager.lua
+ShoppingList.lua
+UI\Tooltips.lua
+UI\VirtualList.lua
+UI\MaterialsPanel.lua
+UI\HubView.lua
+UI\RecipePicker.lua
+UI\RouteView.lua
+UI\GatherView.lua
+UI\SpellsTab.lua
+UI\Craft\Detail.lua
+UI\Craft\OwnerPanel.lua
+UI\Craft\RecipesTab.lua
+UI\Craft\ShoppingTab.lua
+UI\ProfessionView.lua
+UI\Settings.lua
+UI\AdminView.lua
+UI\GearView.lua
+UI\GuideView.lua
+UI\MainFrame.lua
+UI\Minimap.lua
+Craft\Takeover.lua
+Core.lua

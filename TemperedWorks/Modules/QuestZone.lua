@@ -1,0 +1,213 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- QuestZone: quest log adapter (classic API, with the modern C_QuestLog as a fallback) and the zone rules of the quest
+-- tracker module: track the quests of the current zone automatically and keep them first. "First" means first in the
+-- game's own watch list, which is the order the tracker draws; nothing is reordered on screen by us.
+local Q = CW.QuestTracker
+local M = Q.mod
+local ipairs, pairs, type, tonumber, max = ipairs, pairs, type, tonumber, math.max
+
+local Log = {}
+Q.Log = Log
+
+----------------------------------------------------------------------
+-- Pure planning (tested offline)
+----------------------------------------------------------------------
+
+--- Which quests the tracker should hold, in order.
+--- entries: { key, zone, watched = bool, order = watch position or nil }; `zone` = the current zone name; `cap` = watch limit;
+--- o: autoTrack, zonePriority, untrackOthers, dismissed = { [key] = true } (quests the player untracked on purpose).
+--- Returns the ordered list of keys.
+function Q.PlanWatches(entries, zone, cap, o)
+    local watched = {}
+    for _, e in ipairs(entries) do if e.watched then watched[#watched + 1] = e end end
+    table.sort(watched, function(a, b) return (a.order or 0) < (b.order or 0) end)
+    local function inZone(e) return zone and zone ~= "" and e.zone == zone end
+    local list, seen = {}, {}
+    local function add(e)
+        if not seen[e.key] and #list < cap then seen[e.key] = true; list[#list + 1] = e.key end
+    end
+    local function keepOld()
+        for _, e in ipairs(watched) do if not o.untrackOthers or inZone(e) then add(e) end end
+    end
+    local function addZone()
+        if not o.autoTrack then return end
+        for _, e in ipairs(entries) do
+            if inZone(e) and not (o.dismissed and o.dismissed[e.key]) then add(e) end
+        end
+    end
+    if o.zonePriority then
+        for _, e in ipairs(watched) do if inZone(e) then add(e) end end
+        addZone()
+        keepOld()
+    else
+        keepOld()
+        addZone()
+    end
+    return list
+end
+
+----------------------------------------------------------------------
+-- Quest log adapter
+----------------------------------------------------------------------
+
+--- Every quest of the log (headers are zones, not entries): { idx, key, title, level, zone, done, watched, order }.
+function Log.Entries()
+    local out, zone = {}, nil
+    local ql = _G.C_QuestLog
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        local order = {}
+        for n = 1, (GetNumQuestWatches and GetNumQuestWatches() or 0) do
+            local i = GetQuestIndexForWatch and GetQuestIndexForWatch(n)
+            if i then order[i] = n end
+        end
+        for i = 1, GetNumQuestLogEntries() do
+            local title, level, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
+            if isHeader then zone = title
+            elseif title then
+                out[#out + 1] = { idx = i, key = questID or title, id = questID or (_G.C_QuestLog and C_QuestLog.GetQuestIDForLogIndex and C_QuestLog.GetQuestIDForLogIndex(i)), title = title, level = level, zone = zone,
+                    done = isComplete == 1, watched = order[i] ~= nil, order = order[i] }
+            end
+        end
+    elseif ql and ql.GetNumQuestLogEntries and ql.GetInfo then
+        local order = {}
+        for n = 1, (ql.GetNumQuestWatches and ql.GetNumQuestWatches() or 0) do
+            local id = ql.GetQuestIDForQuestWatchIndex and ql.GetQuestIDForQuestWatchIndex(n)
+            if id then order[id] = n end
+        end
+        for i = 1, ql.GetNumQuestLogEntries() do
+            local info = ql.GetInfo(i)
+            if info and info.isHeader then zone = info.title
+            elseif info and info.questID then
+                out[#out + 1] = { idx = i, key = info.questID, id = info.questID, title = info.title, level = info.level, zone = zone,
+                    done = ql.IsComplete and ql.IsComplete(info.questID) or false, watched = order[info.questID] ~= nil, order = order[info.questID] }
+            end
+        end
+    end
+    return out
+end
+
+function Log.Watch(e)
+    if AddQuestWatch then AddQuestWatch(e.idx)
+    elseif _G.C_QuestLog and C_QuestLog.AddQuestWatch then C_QuestLog.AddQuestWatch(e.id) end
+end
+
+function Log.Unwatch(e)
+    if RemoveQuestWatch then RemoveQuestWatch(e.idx)
+    elseif _G.C_QuestLog and C_QuestLog.RemoveQuestWatch then C_QuestLog.RemoveQuestWatch(e.id) end
+end
+
+--- Clickable quest link ("[[level] Title]" like the game's own), or nil without an id.
+function Log.Link(e)
+    if not e.id then return nil end
+    return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", e.id, e.level or 0, e.title or "?")
+end
+
+--- Put the link in the open chat edit box; false when none is open.
+function Log.LinkToChat(e)
+    local link = Log.Link(e)
+    local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
+    return link and box and ChatEdit_InsertLink and ChatEdit_InsertLink(link) or false
+end
+
+local function selectQuest(e)
+    if SelectQuestLogEntry then SelectQuestLogEntry(e.idx)
+    elseif _G.C_QuestLog and C_QuestLog.SetSelectedQuest then C_QuestLog.SetSelectedQuest(e.id) end
+end
+
+--- Can the quest be shared with the group?
+function Log.Pushable(e)
+    if not (IsInGroup and IsInGroup()) then return false end
+    if GetQuestLogPushable then selectQuest(e); return GetQuestLogPushable() and true or false end
+    return _G.C_QuestLog and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(e.id) or false
+end
+
+function Log.Share(e)
+    selectQuest(e)
+    if QuestLogPushQuest then QuestLogPushQuest() end
+end
+
+--- Abandon (the caller confirms first).
+function Log.Abandon(e)
+    selectQuest(e)
+    if SetAbandonQuest then SetAbandonQuest(); if AbandonQuest then AbandonQuest() end
+    elseif _G.C_QuestLog and C_QuestLog.SetAbandonQuest then C_QuestLog.SetAbandonQuest(); C_QuestLog.AbandonQuest() end
+end
+
+--- Objectives of a quest: { text, cur, max, done }.
+function Log.Objectives(e)
+    local out = {}
+    if GetNumQuestLeaderBoards and GetQuestLogLeaderBoard then
+        for j = 1, (GetNumQuestLeaderBoards(e.idx) or 0) do
+            local text, _, finished = GetQuestLogLeaderBoard(j, e.idx)
+            if type(text) == "string" then
+                local a, b = text:match("(%d+)%s*/%s*(%d+)")
+                out[#out + 1] = { text = text, cur = tonumber(a) or (finished and 1 or 0), max = tonumber(b) or 1, done = finished and true or false }
+            end
+        end
+    elseif _G.C_QuestLog and C_QuestLog.GetQuestObjectives and e.id then
+        for _, o in ipairs(C_QuestLog.GetQuestObjectives(e.id) or {}) do
+            out[#out + 1] = { text = o.text or "", cur = o.numFulfilled or 0, max = max(o.numRequired or 1, 1), done = o.finished and true or false }
+        end
+    end
+    return out
+end
+
+local function watchCap()
+    return MAX_WATCHABLE_QUESTS or (Constants and Constants.QuestWatchConsts and Constants.QuestWatchConsts.MAX_QUEST_WATCHES) or 5
+end
+
+----------------------------------------------------------------------
+-- Sync
+----------------------------------------------------------------------
+local busy, dirty
+local planned = {}     -- keys we placed on the last sync
+local dismissed = {}   -- shortcut: remembered until /reload only; upgrade by saving it per character
+
+--- Apply the zone rules to the game's watch list. `force` also runs when the module's zone options are all off.
+function Q.Sync(force)
+    local db = M.db
+    if busy or not M.enabled or not db then return end
+    if not (force or db.autoTrack or db.zonePriority or db.untrackOthers) then return end
+    local zone = GetRealZoneText and GetRealZoneText() or ""
+    if zone == "" then return end
+    local entries = Log.Entries()
+    local byKey = {}
+    for _, e in ipairs(entries) do byKey[e.key] = e end
+    -- a quest we put there that is gone now was untracked by the player: do not put it back
+    for key in pairs(planned) do
+        if byKey[key] and not byKey[key].watched then dismissed[key] = true end
+    end
+    for key in pairs(dismissed) do if not byKey[key] then dismissed[key] = nil end end
+    planned = {}
+
+    local plan = Q.PlanWatches(entries, zone, watchCap(), { autoTrack = db.autoTrack, zonePriority = db.zonePriority,
+        untrackOthers = db.untrackOthers, dismissed = dismissed })
+    for _, k in ipairs(plan) do planned[k] = true end
+
+    -- Only add what is missing and remove what must go: never re-add everything "to reorder" (the game's watch order is not
+    -- ours to rely on, and that loop untracked and tracked the same quests forever). Display order is the own tracker's job.
+    local wanted = planned
+    local adds, drops = {}, {}
+    for _, k in ipairs(plan) do if not byKey[k].watched then adds[#adds + 1] = byKey[k] end end
+    for _, e in ipairs(entries) do if e.watched and not wanted[e.key] then drops[#drops + 1] = e end end
+    if #adds == 0 and #drops == 0 then return end
+
+    busy = true
+    local ok, err = pcall(function()
+        for _, e in ipairs(drops) do Log.Unwatch(e) end
+        for _, e in ipairs(adds) do Log.Watch(e) end
+    end)
+    busy = false
+    if not ok then error(err, 0) end
+end
+
+-- Events fire in bursts: note that a sync is due, run it from the module's light ticker.
+local function markDirty() dirty = true end
+for _, ev in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED" }) do
+    Q.Listen(ev, markDirty)
+end
+M:Every(1.5, function()
+    if dirty then dirty = false; Q.Sync() end
+end)

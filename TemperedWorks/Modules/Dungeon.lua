@@ -1,0 +1,177 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- Dungeon tracker: from the first combat inside a 5-player dungeon, counts the XP, the gold looted and the value
+-- of the items you loot (auction value, vendor price when unpriced), with per-hour rates. A widget shows the run live, a toast summarises it when you leave, `/tw dungeon` prints it.
+local Theme = CW.Theme
+local format, floor, max = string.format, math.floor, math.max
+
+local D = CW.Modules.Register("Dungeon", {
+    title = L["Dungeon tracker"],
+    desc = L["XP and gold earned in a dungeon, counted from the first combat, with hourly rates and a summary when you leave."],
+    icon = "coin_gold",
+    defaults = { showWidget = true, summary = true, showBackground = true, opacity = 85 },
+    options = {
+        { key = "showWidget", group = L["Widget"], type = "check", label = L["Show the dungeon widget"], hint = L["XP and gold of the current run, on screen."] },
+        { key = "summary", group = L["Widget"], type = "check", label = L["Summary when leaving"], hint = L["A notification with the totals when you leave the dungeon."] },
+        { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
+        { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget background (not the text)."] },
+    },
+})
+
+local function fmtNum(n)
+    local out = tostring(floor((n or 0) + 0.5)):reverse():gsub("(%d%d%d)", "%1 "):reverse()
+    return (out:gsub("^ ", ""))
+end
+
+local function fmtDuration(sec)
+    sec = floor(sec or 0)
+    return format("%d:%02d", floor(sec / 60), sec % 60)
+end
+
+local function money(c) return CW.Loot and CW.Loot.Money and CW.Loot.Money(c) or tostring(c) end
+
+----------------------------------------------------------------------
+-- Pure logic (no game calls: tested offline). The run lives in mod.cdb.run so it survives a /reload.
+----------------------------------------------------------------------
+--- Begin a run on the first combat. `id` is the instance id, `xp, xpMax` the current XP reading.
+function D:Begin(id, name, now, xp, xpMax)
+    self.cdb.run = { id = id, name = name, start = now, xp = 0, gold = 0, items = 0, lastXP = xp, lastMax = xpMax }
+end
+
+function D:Run() return self.cdb.run end
+
+--- New XP reading: a drop means a level-up (the rest of the old bar plus the new XP).
+function D:AddXP(xp, xpMax)
+    local r = self.cdb.run
+    if not (r and r.start) then return 0 end
+    local gain = xp - r.lastXP
+    if gain < 0 then gain = (r.lastMax - r.lastXP) + xp end
+    r.lastXP, r.lastMax = xp, xpMax
+    r.xp = r.xp + max(gain, 0)
+    return gain
+end
+
+function D:AddGold(copper)
+    local r = self.cdb.run
+    if r and r.start and copper then r.gold = r.gold + copper end
+end
+
+--- Value of one looted item stack, in copper (auction value, else vendor price).
+function D:AddItem(value, count)
+    local r = self.cdb.run
+    if r and r.start and value then r.items = (r.items or 0) + value * (count or 1) end
+end
+
+--- Totals and per-hour rates. The first minute counts as a minute so an early drop does not read as a huge rate.
+function D:Summary(now)
+    local r = self.cdb.run
+    if not (r and r.start) then return nil end
+    local dur = max(now - r.start, 0)
+    local hours = max(dur, 60) / 3600
+    return { name = r.name, duration = dur, xp = r.xp, gold = r.gold, items = r.items or 0, xpRate = r.xp / hours, goldRate = r.gold / hours, itemsRate = (r.items or 0) / hours }
+end
+
+----------------------------------------------------------------------
+-- Game glue
+----------------------------------------------------------------------
+local function inDungeon()
+    local inside, kind = IsInInstance()
+    if not (inside and kind == "party") then return false end
+    local name, _, _, _, _, _, _, id = GetInstanceInfo()
+    return true, id, name
+end
+
+local function xpNow() return UnitXP("player") or 0, UnitXPMax("player") or 1 end
+
+function D:Finish()
+    local s = self:Summary(time())
+    if not s then return end
+    self.cdb.last, self.cdb.run = s, nil
+    if self.db.summary and s.xp + s.gold > 0 then
+        CW.Toast.Show({ key = "dungeon-run", title = format(L["%s finished"], s.name or L["Dungeon"]), duration = 12,
+            text = format(L["%s XP, %s + %s items in %s"], fmtNum(s.xp), money(s.gold), money(s.items), fmtDuration(s.duration)) })
+    end
+end
+
+D:On("PLAYER_REGEN_DISABLED", function(self)
+    local inside, id, name = inDungeon()
+    if inside and not self.cdb.run then self:Begin(id, name, time(), xpNow()) end
+    self:Update()
+end)
+
+D:On("PLAYER_XP_UPDATE", function(self) self:AddXP(xpNow()); self:Update() end)
+
+D:On("CHAT_MSG_LOOT", function(self, _, msg)
+    local Loot = CW.Loot
+    if not (Loot and self.cdb.run) then return end
+    local link, count = Loot.ParseItem(msg)
+    if link then
+        local e = Loot.ItemInfo(link, count)
+        self:AddItem(e.value or e.vendor, e.count)
+        self:Update()
+    end
+end)
+
+D:On("CHAT_MSG_MONEY", function(self, _, msg)
+    if CW.Loot and CW.Loot.ParseMoney then self:AddGold(CW.Loot.ParseMoney(msg)) end
+    self:Update()
+end)
+
+-- Leaving the dungeon (or entering another one) ends the run; a /reload inside the same dungeon keeps it.
+D:On("PLAYER_ENTERING_WORLD", function(self)
+    local run = self.cdb.run
+    local inside, id = inDungeon()
+    if run and not (inside and id == run.id) then self:Finish() end
+    self:Update()
+end)
+
+function D:OnEnable() self:BuildWidget(); self:ApplyOptions() end
+function D:OnDisable() if self.frame then self.frame:Hide() end end
+
+function D:BuildWidget()
+    if self.frame then return end
+    local f = CW.HUD.Create("dungeon", { w = 220, h = 78, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -30, y = -300, label = L["Dungeon tracker"] })
+    f.title = Theme.CreateFontString(f, 11, "muted")
+    f.title:SetPoint("TOPLEFT", 12, -8)
+    f.title:SetPoint("RIGHT", f, "RIGHT", -12, 0)
+    f.title:SetJustifyH("LEFT"); f.title:SetWordWrap(false)
+    f.xp = Theme.CreateFontString(f, 12, "goldBright")
+    f.xp:SetPoint("TOPLEFT", 12, -25)
+    f.gold = Theme.CreateFontString(f, 12, "text")
+    f.gold:SetPoint("TOPLEFT", 12, -42)
+    f.items = Theme.CreateFontString(f, 12, "text")
+    f.items:SetPoint("TOPLEFT", 12, -59)
+    self.frame = f
+end
+
+function D:Update()
+    local f = self.frame
+    if not f then return end
+    local s = self.enabled and self.db.showWidget and self:Summary(time())
+    f:SetShown(s and true or false)
+    if not s then return end
+    f.title:SetText(format("%s  %s", s.name or L["Dungeon"], fmtDuration(s.duration)))
+    f.xp:SetText(format(L["%s XP (%s/h)"], fmtNum(s.xp), fmtNum(s.xpRate)))
+    f.gold:SetText(format(L["%s (%s/h)"], money(s.gold), money(s.goldRate)))
+    f.items:SetText(format(L["Items: %s (%s/h)"], money(s.items), money(s.itemsRate)))
+end
+
+function D:ApplyOptions()
+    if not self.frame then return end
+    CW.HUD.SetBackground(self.frame, self.db.showBackground ~= false)
+    CW.HUD.SetOpacity(self.frame, (self.db.opacity or 85) / 100)
+    self:Update()
+end
+
+D.OnOption = D.ApplyOptions
+
+D:Every(1, function(self) self:Update() end) -- the clock and the hourly rates move with time
+
+CW.Modules.RegisterCommand(D, "dungeon", function(self, arg, _, say)
+    if arg == "reset" then self.cdb.run = nil; self:Update(); say(L["Dungeon run reset."]) return end
+    local s = self:Summary(time()) or self.cdb.last
+    if not s then say(L["No dungeon run yet: it starts at your first combat in a dungeon."]) return end
+    say(format(L["%s: %s XP (%s/h), %s gold (%s/h), %s items (%s/h) in %s."], s.name or L["Dungeon"], fmtNum(s.xp), fmtNum(s.xpRate),
+        money(s.gold), money(s.goldRate), money(s.items), money(s.itemsRate), fmtDuration(s.duration)))
+end)

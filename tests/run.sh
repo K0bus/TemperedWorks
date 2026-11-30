@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Offline checks for TemperedWorks. Run from anywhere: bash tests/run.sh
+# 1) luajit syntax check of every addon .lua  2) fake-WoW-API tests (enUS + frFR)
+cd "$(dirname "$0")/.." || exit 1
+export CW_ROOT="$PWD"
+fail=0
+while IFS= read -r f; do
+  luajit -bl "$f" >/dev/null 2>/tmp/cw_syntax.err || { echo "SYNTAX FAIL $f"; cat /tmp/cw_syntax.err; fail=1; }
+done < <(find TemperedWorks -name '*.lua')
+cd tests
+for t in test_calc test_data test_diff test_price2 test_v3 test_art test_modules test_loc; do
+  for loc in enUS frFR; do
+    out=$(LOC=$loc luajit $t.lua 2>&1) && echo "ok   $t [$loc]" || { echo "FAIL $t [$loc]"; echo "$out" | tail -8; fail=1; }
+  done
+done
+python3 -I check_loc.py || fail=1
+if command -v node >/dev/null; then (cd ../extension && node test.js) || fail=1; fi
+exit $fail

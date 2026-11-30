@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "TemperedWorks - Wowhead sources",
+  "version": "1.0.0",
+  "description": "Sur une page Wowhead Forever (sort, objet, PNJ) que tu consultes, copie les sources de recettes dans un texte à coller dans TemperedWorks (/tw admin > Importer).",
+  "permissions": ["storage", "clipboardWrite"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.wowhead.com/forever/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

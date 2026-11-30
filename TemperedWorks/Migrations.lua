@@ -1,0 +1,65 @@
+local ADDON_NAME, CW = ...
+
+-- Versioned saved-variable migrations. Each step runs once, in order, on login; db.dbVersion remembers the last one.
+-- Add a step at the end of the list to change the shape of TemperedWorksDB / TemperedWorksCharDB.
+local Migrations = {}
+CW.Migrations = Migrations
+
+-- Step 4 adopts the saved variables of the addon's previous name (Craftwright). Those are loaded only if the old
+-- WTF file was copied next to the new one (Tools/migrate_wtf.sh); the .toc declares them for that purpose.
+local function deepCopy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = deepCopy(x) end
+    return t
+end
+
+local function adopt(dst, src)
+    if type(src) ~= "table" or dst.migratedFromCraftwright then return end
+    for k, v in pairs(src) do
+        if k ~= "dbVersion" then dst[k] = deepCopy(v) end -- dst is still fresh defaults: the user's old values win
+    end
+    dst.migratedFromCraftwright = true
+end
+
+local steps = {
+    -- 1: module framework (per-module on/off flags and settings, account and character level)
+    function(db, cdb)
+        db.modules = db.modules or {}
+        db.mod = db.mod or {}
+        cdb.mod = cdb.mod or {}
+    end,
+    -- 2: HUD frame positions
+    function(db)
+        db.hud = db.hud or {}
+    end,
+    -- 3: Skin: every bar gets its own panel by default (they were all "off" but the main bar)
+    function(db)
+        local sk = db.mod and db.mod.Skin
+        if not sk then return end
+        for id, g in pairs({ bl = "B", br = "C", right = "D", left = "E" }) do
+            if sk[id .. "_group"] == "off" then sk[id .. "_group"] = g end
+        end
+    end,
+    -- 4: adopt Craftwright's data (account and character level)
+    function(db, cdb)
+        adopt(db, _G.CraftwrightDB)
+        adopt(cdb, _G.CraftwrightCharDB)
+    end,
+}
+Migrations.steps = steps
+Migrations.LATEST = #steps
+
+function Migrations.Run(db, cdb)
+    local from = tonumber(db.dbVersion) or 0
+    for i = from + 1, #steps do
+        local ok, err = pcall(steps[i], db, cdb)
+        if not ok then
+            -- stop here: the next login retries from the failed step instead of running on a half-migrated database
+            if geterrorhandler then geterrorhandler()(err) end
+            return false, i
+        end
+        db.dbVersion = i
+    end
+    return true
+end

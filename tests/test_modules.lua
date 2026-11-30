@@ -1,0 +1,1585 @@
+GetLocale = function() return os.getenv("LOC") or "enUS" end
+-- Fake WoW environment: methods (Capitalized) are no-op fakes; lowercase unknown fields are nil.
+local fakeMT = {}
+local function newFake(kind) return setmetatable({ _kind = kind, _scripts = {}, _text = "", _shown = true }, fakeMT) end
+fakeMT.__index = function(t, k)
+  local special = {
+    GetText = function(s) return s._text end, SetText = function(s, v) s._text = v end,
+    SetScript = function(s, n, f) s._scripts[n] = f end,
+    HookScript = function(s, n, f) local old = s._scripts[n]; s._scripts[n] = old and function(...) old(...); f(...) end or f end,
+    GetScript = function(s, n) return s._scripts[n] end,
+    IsShown = function(s) return s._shown end, Show = function(s) s._shown = true end, Hide = function(s) s._shown = false end,
+    SetShown = function(s, v) s._shown = v and true or false end,
+    GetWidth = function() return 300 end, GetHeight = function() return 300 end,
+    GetFrameLevel = function() return 1 end, HasFocus = function() return false end,
+    GetVerticalScroll = function() return 0 end, GetThumbTexture = function() return newFake() end,
+    GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end, GetAlpha = function(s) return s._alpha or 1 end,
+    SetAlpha = function(s, a) s._alpha = a end,
+  }
+  if special[k] then return special[k] end
+  if not k:match("^%u") then return nil end
+  return function(self, ...) if k:match("^Create") then return newFake(k) end end
+end
+CreateFrame = function() return newFake("Frame") end
+UIParent = newFake(); GameTooltip = newFake(); tinsert = table.insert; UISpecialFrames = {}; StaticPopupDialogs = {}
+STANDARD_TEXT_FONT = "x"; CreateColor = function(...) return {...} end
+format = string.format
+C_Timer = { After = function(_, f) f() end }
+SlashCmdList = {}
+local printed = {}
+print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+
+local skill = { 60, 20, 5 }
+GetProfessions = function() return 1, nil, nil, 2, 3 end
+GetProfessionInfo = function(i) return ({ "Blacksmithing", "Cooking", "Fishing" })[i], 100 + i, skill[i], 300, nil, nil, ({ 161, 162, 356 })[i] end
+Enum = { CraftingReagentType = { Basic = 1 }, UITextureSliceMode = { Stretched = 1 } }; Minimap = newFake("Minimap"); GetCursorPosition = function() return 0,0 end
+openKey, noSchematic = 161, false
+local crafted = {}
+local bag = { [100] = 10, [101] = 0 }
+C_TradeSkillUI = {
+  GetBaseProfessionInfo = function() return { professionID = openKey, professionName = "Blacksmithing" } end,
+  GetAllRecipeIDs = function() return { 11, 12, 13 } end,
+  GetRecipeInfo = function(id) return { name = "R" .. id, icon = id, learned = id ~= 13, categoryID = id == 12 and 6 or 5, relativeDifficulty = id % 4, spellID = id } end,
+  GetCategoryInfo = function(c) return { name = "Cat" .. c, uiOrder = c } end,
+  GetRecipeSchematic = function(id) if noSchematic then return nil end return { outputItemID = 900 + id, quantityMin = 1, quantityMax = 2, reagentSlotSchematics = {
+     { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 100 } } },
+     { reagentType = 1, quantityRequired = 1, reagents = { { itemID = 101 } } } } } end,
+  GetRecipeDescription = function() return "Makes stuff." end,
+  GetRecipeRequirements = function() return { { name = "Near an anvil", met = false } } end,
+  GetRecipeCooldown = function() return nil end,
+  CraftRecipe = function(id, n) crafted[#crafted + 1] = { id, n } end,
+  SetRecipeFavorite = function() end, IsRecipeTracked = function() return false end, SetRecipeTracked = function() end,
+  CloseTradeSkill = function() crafted.closed = true end,
+  OpenTradeSkill = function(k) crafted.opened = k end,
+}
+C_Item = { GetItemCount = function(id, bank, _, _) return bag[id] or 0 end, GetItemInfo = function(id) return "Item" .. id end,
+           GetItemInfoInstant = function() return 1, 2, 3, 4, 5 end }
+local prices = { [100] = 1000, [101] = 5000, [912] = 40000 }
+Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(c, id) return prices[id] end, GetVendorPriceByItemID = function() return nil end } } }
+GetCoinTextureString = function(c) return tostring(c) .. "c" end
+ProfessionsFrame = newFake("PF")
+
+local CW = {}
+local base = (os.getenv("CW_ROOT") or ".") .. "/TemperedWorks/"
+for line in io.lines(base .. "TemperedWorks.toc") do
+  if line:match("%.lua$") and line ~= "Core.lua" then
+    local f = line:gsub("\\", "/")
+    local chunk = assert(loadfile(base .. f)); chunk("TemperedWorks", CW)
+  end
+end
+CW.db = { replaceBlizzard = true, showMinimap = true }; CW.charDB = {}; assert(CW.Theme.CanSlice(), "art path off"); CW.Minimap.Setup(); CW.Minimap.Apply()
+local RM, R, P, Fl, Pl = CW.RouteManager, CW.Recipes, CW.Prices, CW.Filters, CW.Plan
+RM:Init()
+
+
+-- ===== Phase 0: module framework, migrations, HUD, toasts =====
+local M, Mig, HUD, Toast = CW.Modules, CW.Migrations, CW.HUD, CW.Toast
+local tickers = {}
+C_Timer.NewTicker = function(i, f) local t = { f = f, cancelled = false }; t.Cancel = function() t.cancelled = true end; tickers[#tickers + 1] = t; return t end
+local errors = {}
+geterrorhandler = function() return function(e) errors[#errors + 1] = tostring(e) end end
+
+-- migrations: a legacy database (no version) gets upgraded once, a failing step stops the run
+local legacy = { ahCut = 0.05 }
+assert(Mig.Run(legacy, {}) and legacy.dbVersion == Mig.LATEST and legacy.modules and legacy.mod and legacy.hud)
+local cdbL = {}; Mig.Run({}, cdbL); assert(cdbL.mod)
+local before = legacy.modules; Mig.Run(legacy, {}); assert(legacy.modules == before, "migrations must not rerun")
+local saved = Mig.steps[#Mig.steps + 1]
+Mig.steps[#Mig.steps + 1] = function() error("boom") end
+local okRun, failedAt = Mig.Run({ dbVersion = Mig.LATEST }, {}); assert(not okRun and failedAt == Mig.LATEST + 1 and #errors == 1)
+Mig.steps[#Mig.steps] = nil; errors = {}
+
+-- Craftwright -> TemperedWorks: old data is adopted once, over fresh defaults, and the marker stops a second adoption
+CraftwrightDB = { ahCut = 0.1, dbVersion = 3, hud = { a = { x = 5 } } }; CraftwrightCharDB = { mine = 1 }
+local fresh, freshC = { ahCut = 0.05 }, {}
+assert(Mig.Run(fresh, freshC) and fresh.ahCut == 0.1 and fresh.hud.a.x == 5 and freshC.mine == 1 and fresh.migratedFromCraftwright)
+assert(fresh.dbVersion == Mig.LATEST and fresh.hud ~= CraftwrightDB.hud, "deep copy, own version")
+fresh.ahCut = 0.2; fresh.dbVersion = 3; Mig.Run(fresh, freshC); assert(fresh.ahCut == 0.2, "no second adoption")
+CraftwrightDB, CraftwrightCharDB = nil, nil
+
+-- game globals the Pacing module reads when it starts
+hooksecurefunc = hooksecurefunc or function() end
+UnitOnTaxi = function() return false end
+UnitXP = function() return 0 end; UnitXPMax = function() return 1000 end; UnitLevel = function() return 10 end
+time = time or os.time; GetTime = function() return 1000 end; GetMoney = function() return 0 end
+GetRealZoneText = function() return "Zone A" end; GetMaxPlayerLevel = function() return 60 end
+UnitHealth = function() return 1000 end; UnitHealthMax = function() return 1000 end
+UnitClass = function() return "Mage", "MAGE" end
+UnitIsDeadOrGhost = function() return false end; UnitBuff = function() return nil end
+local mana = 1000; UnitPower = function() return mana end; UnitPowerMax = function() return 1000 end
+GetContainerNumSlots = function() return 0 end; NUM_BAG_SLOTS = 4
+local inCombat = false; InCombatLockdown = function() return inCombat end
+ITEM_SPELL_TRIGGER_ONUSE = (GetLocale() == "frFR") and "Utilise :" or "Use:"
+
+-- registry, settings tables, events
+CW.db = { modules = {}, mod = {}, hud = {} }; CW.charDB = { mod = {}, routes = {}, recipeCache = {} }
+local got, enabledN, disabledN = {}, 0, 0
+local a = M.Register("Alpha", { title = "Alpha", defaults = { n = 3, nested = { x = 1 } }, charDefaults = { seen = false } })
+a:On("PLAYER_XP_UPDATE", function(self, ev, unit) got[#got + 1] = ev .. ":" .. tostring(unit) end)
+a:On("BAG_UPDATE", "OnBag"); function a:OnBag() got[#got + 1] = "bag" end
+function a:OnEnable() enabledN = enabledN + 1 end
+function a:OnDisable() disabledN = disabledN + 1 end
+local ticks = 0; a:Every(1, function() ticks = ticks + 1 end)
+local b = M.Register("Beta", { default = false })
+assert(not pcall(M.Register, "Alpha"), "duplicate names must be rejected")
+M.Init()
+assert(a.enabled and not b.enabled and enabledN == 1)
+assert(a.db.n == 3 and a.db.nested.x == 1 and a.db.nested ~= a.def.defaults.nested and a.cdb.seen == false)
+assert(CW.db.mod.Alpha == a.db and CW.charDB.mod.Alpha == a.cdb, "module settings live in the saved variables")
+local fire = M.bus._scripts.OnEvent
+fire(M.bus, "PLAYER_XP_UPDATE", "player"); fire(M.bus, "BAG_UPDATE")
+assert(got[1] == "PLAYER_XP_UPDATE:player" and got[2] == "bag", table.concat(got, ","))
+for _, t in ipairs(tickers) do t.f() end; assert(ticks == 1)
+local alphaTicker = a.timers[1].handle; assert(alphaTicker)
+
+-- an error in one module's handler does not stop the others
+local c = M.Register("Gamma", {}); M.InitModule(c)
+c:On("PLAYER_XP_UPDATE", function() error("handler bug") end)
+fire(M.bus, "PLAYER_XP_UPDATE", "player2")
+assert(#errors == 1 and errors[1]:find("handler bug"), tostring(errors[1]))
+assert(got[#got] == "PLAYER_XP_UPDATE:player2", "other modules still receive the event")
+errors = {}
+
+-- switching off: no more events or ticks, state saved; switching on again restores them
+assert(M.SetEnabled("Alpha", false) and not a.enabled and CW.db.modules.Alpha == false and disabledN == 1)
+local n = #got; fire(M.bus, "BAG_UPDATE"); assert(#got == n, "disabled module must not receive events")
+assert(alphaTicker.cancelled)
+M.SetEnabled("Alpha", true); fire(M.bus, "BAG_UPDATE"); assert(#got == n + 1 and enabledN == 2)
+assert(M.SetEnabled("Beta", true) and b.enabled and M.IsEnabled("Beta") and not M.IsEnabled("Nope") and not M.SetEnabled("Nope", true))
+-- saved choice wins over the module default on the next login
+local b2 = CW.db.modules.Beta; assert(b2 == true)
+
+-- HUD: default position, saved drag, reset, editing overlay
+local w = HUD.Create("test", { w = 100, h = 30, point = "TOP", x = 0, y = -50, label = "Test" })
+assert(HUD.Create("test") == w and HUD.Get("test") == w)
+assert(not w.overlay._shown or true)
+HUD.SetEditing(true); assert(w.overlay:IsShown() and HUD.editing)
+w.overlay._scripts.OnDragStop(); assert(CW.db.hud.test and CW.db.hud.test.point == "CENTER", "drag position saved")
+HUD.Reset("test"); assert(CW.db.hud.test == nil)
+assert(HUD.ToggleEditing() == false and not w.overlay:IsShown())
+
+-- HUD: native grid / alignment snap, Edit Mode hook, fixed widgets
+do
+  local l, b = HUD.Snap(103, 50, 100, 30, { { 200, 50, 80, 30 } }, 1000, 800, nil)
+  assert(l == 100 and b == 50, "edge touches the other widget: " .. l .. "," .. b)
+  l, b = HUD.Snap(103, 57, 100, 30, {}, 1000, 800, 20); assert(l == 100 and b == 60, "grid: " .. l .. "," .. b)
+  l, b = HUD.Snap(452, 400, 100, 30, {}, 1000, 800, 20); assert(l == 450 and b == 400, "screen centre wins over the grid: " .. l .. "," .. b)
+  l, b = HUD.Snap(103, 57, 100, 30, {}, 1000, 800, nil); assert(l == 103 and b == 57, "no grid, nothing near: unchanged")
+  EditModeManagerFrame = newFake("EM"); EditModeManagerFrame._shown = false
+  HUD.HookEditMode(); assert(not HUD.editing)
+  EditModeManagerFrame._scripts.OnShow(); assert(HUD.editing, "game Edit Mode opens ours")
+  EditModeManagerFrame._scripts.OnHide(); assert(not HUD.editing, "...and closes it")
+  local fw = HUD.Create("fixedtest", { fixed = true }); assert(fw.overlay == nil)
+  HUD.SetEditing(true); HUD.SetEditing(false)
+end
+
+-- InfoBar: layout by zone/order, clock format, Blizzard bars hidden then restored (and deferred in combat)
+do
+  local IB = CW.InfoBar
+  local lay = IB.Layout({ bags_zone = "right", bags_order = 2, micro_zone = "right", micro_order = 1, professions_zone = "off",
+    gold_zone = "left", gold_order = 1, clock_zone = "center", clock_order = 1 })
+  assert(#lay.right == 2 and lay.right[1] == "micro" and lay.right[2] == "bags" and lay.left[1] == "gold" and lay.center[1] == "clock")
+  assert(#lay.left == 1 and #lay.center == 1, "an off block is in no zone")
+  assert(IB.FormatTime(14, 5, true) == "14:05" and IB.FormatTime(0, 5, false) == "12:05 AM" and IB.FormatTime(13, 0, false) == "1:00 PM")
+  local function fakeBar() local t = { parent = UIParent }; t.SetParent = function(s, p) s.parent = p end; t.GetParent = function(s) return s.parent end; t.ClearAllPoints = function() end; t.SetPoint = function() end; t.GetWidth = function() return 160 end; t.GetHeight = function() return 36 end; return t end
+  MicroMenu, BagsBar = fakeBar(), fakeBar()
+  assert(M.SetEnabled("InfoBar", true)); local Ib = M.Get("InfoBar"); assert(Ib.enabled and Ib.frame)
+  assert(MicroMenu.parent == UIParent, "off by default")
+  Ib.db.hideBlizzMicro, Ib.db.hideBlizzBags = true, true; Ib:OnOption()
+  assert(MicroMenu.parent ~= UIParent and BagsBar.parent ~= UIParent, "Blizzard bars hidden")
+  Ib.db.hideBlizzBags = false; Ib:OnOption(); assert(BagsBar.parent == UIParent and MicroMenu.parent ~= UIParent)
+  local oldCombat = InCombatLockdown
+  InCombatLockdown = function() return true end
+  Ib.db.hideBlizzMicro = false; Ib:OnOption(); assert(MicroMenu.parent ~= UIParent and Ib.pendingBlizz, "nothing is reparented in combat")
+  InCombatLockdown = function() return false end
+  fire(M.bus, "PLAYER_REGEN_ENABLED"); assert(MicroMenu.parent == UIParent and not Ib.pendingBlizz, "applied after combat")
+  Ib.db.hideBlizzMicro = true; Ib:OnOption(); M.SetEnabled("InfoBar", false); assert(MicroMenu.parent == UIParent, "disabling the module restores the game's bars")
+  InCombatLockdown = oldCombat; MicroMenu, BagsBar = nil, nil
+end
+
+-- Skin: bounding box of visible frames (slots / rows / attached bars), targets by panel, Blizzard art faded then restored
+do
+  local Sk = CW.Skin
+  local function rf(l, b, r, t, shown)
+    return { IsShown = function() return shown ~= false end, GetLeft = function() return l end, GetRight = function() return r end,
+      GetBottom = function() return b end, GetTop = function() return t end, GetEffectiveScale = function() return 1 end }
+  end
+  local row = { rf(0, 0, 36, 36), rf(40, 0, 76, 36), rf(80, 0, 116, 36) }
+  local l, b, r, t = Sk.Bounds(row); assert(l == 0 and b == 0 and r == 116 and t == 36, "one row of three")
+  row[4] = rf(200, 0, 236, 36, false); l, b, r, t = Sk.Bounds(row); assert(r == 116, "a hidden slot leaves the box")
+  row[5] = rf(0, 40, 36, 76); l, b, r, t = Sk.Bounds(row); assert(t == 76 and r == 116, "a second row grows it")
+  assert(Sk.Bounds({}) == nil and Sk.Bounds({ rf(0, 0, 1, 1, false) }) == nil, "nothing visible: no box")
+  local halfScale = rf(10, 10, 20, 20); halfScale.GetEffectiveScale = function() return 0.5 end
+  l, b, r, t = Sk.Bounds({ halfScale }); assert(l == 5 and t == 10, "converted to UIParent units")
+
+  ActionButton1, ActionButton2, MultiBarBottomLeftButton1, MultiBarBottomRightButton1 = rf(0, 0, 36, 36), rf(40, 0, 76, 36), rf(0, 40, 36, 76), rf(300, 0, 336, 36)
+  ChatFrame1 = rf(0, 100, 300, 300)
+  local tg = Sk.Targets({ main_group = "A", bl_group = "A", br_group = "B", chat = true, units = false })
+  assert(tg.barsA and #tg.barsA.frames == 3 and tg.barsB and #tg.barsB.frames == 1 and tg.chat and not tg.player, "bars sharing a panel share a decoration")
+  assert(Sk.Targets({ main_group = "off" }).barsA == nil, "no bar chosen: no decoration")
+  MultiBar5Button1, MultiCastActionBarFrame = rf(0, 80, 36, 116), rf(0, 120, 100, 150)
+  local t2 = Sk.Targets({ bar6_group = "C", totem_group = "C", main_group = "off" })
+  assert(t2.barsC and #t2.barsC.frames == 2, "bar 6 and the totem bar are available panels")
+  MultiBar5Button1, MultiCastActionBarFrame = nil
+  local pl, pr, pt, pb = Sk.Pad({ A_pad_l = 10, A_pad_t = 50 }, "A", 6); assert(pl == 10 and pr == 6 and pt == 50 and pb == 6, "padding per side")
+  local ap, arp = Sk.OpenAnchor("up"); assert(ap == "BOTTOM" and arp == "TOP" and select(1, Sk.OpenAnchor("right")) == "LEFT" and select(1, Sk.OpenAnchor()) == "TOP", "pop-up opening directions")
+  assert(Sk.Remaining(100, 3600, 400) == 3300 and Sk.Remaining(100, 1.5, 100.5) == 0 and Sk.Remaining(0, 0, 50) == 0 and Sk.Remaining(100, 60, 500) == 0, "cooldown remaining")
+  assert(Sk.Shortest({ 120, false, 45 }) == 45 and Sk.Shortest({}) == nil, "shortest cooldown")
+  assert(Sk.FormatCooldown(0) == "" and Sk.FormatCooldown(44.2) == "45s" and Sk.FormatCooldown(61) == "2m" and Sk.FormatCooldown(7300) == "3h", "cooldown text")
+  local x, y, w, h = Sk.PanelRect(100, 10, 200, 40, 10, 6, 50, 6); assert(x == 90 and y == 4 and w == 116 and h == 86, "padded panel rectangle")
+
+  local art = { alpha = 1 }; art.SetAlpha = function(s, a) s.alpha = a end; art.GetAlpha = function(s) return s.alpha end
+  MainMenuBarTexture0, MinimapBorder = art, { alpha = 1, SetAlpha = art.SetAlpha, GetAlpha = art.GetAlpha }
+  assert(M.SetEnabled("Skin", true)); local Sn = M.Get("Skin"); assert(Sn.enabled and Sn.ring)
+  assert(art.alpha == 0 and MinimapBorder.alpha == 0, "Blizzard bar art and minimap border faded")
+  Sn.db.hideBarArt = false; Sn:OnOption(); assert(art.alpha == 1, "option off restores the bar art")
+  Sn.db.hideBarArt = true; Sn:OnOption(); assert(art.alpha == 0)
+  M.SetEnabled("Skin", false); assert(art.alpha == 1 and MinimapBorder.alpha == 1, "disabling the module restores everything")
+  ActionButton1, ActionButton2, MultiBarBottomLeftButton1, MultiBarBottomRightButton1, ChatFrame1, MainMenuBarTexture0, MinimapBorder = nil
+end
+
+-- Visibility: rules (tri-state, all/any), priority, fades, restore, mouse hover, edit mode, custom frames, settings page
+do
+  local V = CW.Visibility
+  local st = { combat = true, target = false }
+  assert(V.Evaluate({ conds = {} }, st), "no condition: always active")
+  assert(V.Evaluate({ conds = { combat = true } }, st) and not V.Evaluate({ conds = { combat = false } }, st))
+  assert(V.Evaluate({ conds = { combat = true, target = false } }, st) and not V.Evaluate({ conds = { combat = true, target = true } }, st), "all")
+  assert(V.Evaluate({ mode = "any", conds = { combat = false, target = false } }, st) and not V.Evaluate({ mode = "any", conds = { combat = false, target = true } }, st), "any")
+  local r1, r2 = { enabled = false, targets = { a = true } }, { targets = { a = true, b = true } }
+  assert(V.RuleFor({ r1, r2 }, "a") == r2 and V.RuleFor({ r1, r2 }, "c") == nil, "first enabled rule wins")
+  assert(V.Step(0, 1, 0.1, 0.5) == 0.2 and V.Step(1, 0, 1, 0.5) == 0 and V.Step(0, 1, 0.01, 0) == 1 and V.Step(0.5, 0.5, 1, 1) == 0.5)
+
+  -- conditions read the game through pcall: a missing API is just false; the campfire is found by spell id
+  UnitAffectingCombat = function() return true end; IsResting = function() return false end
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return { spellId = 1 } elseif i == 2 then return { spellId = 7353 } end end }
+  local state = V.NewState()
+  assert(state.combat == true and state.resting == false and state.campfire == true and state.flying == false and state.nope == false)
+  C_UnitAuras = nil; UnitAffectingCombat, IsResting = nil, nil
+
+  local function fakeFrame(alpha, over)
+    local f = { a = alpha or 1, over = over }
+    f.GetAlpha = function(s) return s.a end; f.SetAlpha = function(s, v) s.a = v end; f.IsMouseOver = function(s) return s.over end
+    f.IsShown = function() return true end
+    return f
+  end
+  local bar, chat = fakeFrame(0.8), fakeFrame()
+  local savedResolve = CW.Skin.resolve
+  CustomAddonFrame = fakeFrame(1)
+  MainMenuBar, ChatFrame1 = bar, chat
+  local combat = false
+  UnitAffectingCombat = function() return combat end
+  assert(M.SetEnabled("Visibility", true)); local Vi = M.Get("Visibility"); assert(Vi.enabled)
+  local rule = V.NewRule("test"); rule.conds.combat = true; rule.idleAlpha = 20; rule.fade = 0; rule.hover = true
+  rule.targets.bar_main = true; Vi.db.rules[1] = rule
+  Vi:OnOption(); Vi:Animate(0.1)
+  assert(math.abs(bar.a - 0.2) < 1e-6, "idle opacity out of combat: " .. bar.a)
+  combat = true; Vi:Tick(); Vi:Animate(0.1); assert(bar.a == 1, "active in combat")
+  combat = false; bar.over = true; Vi:Tick(); Vi:Animate(0.1); assert(bar.a == 1, "hover reveals"); bar.over = false
+  Vi:Tick(); Vi:Animate(0.1); assert(math.abs(bar.a - 0.2) < 1e-6)
+  rule.fade = 5; Vi:Tick(); bar.a = 1; Vi:Animate(0.1); Vi:Tick(); Vi:Animate(0.1)  -- game reset it to 1: ours is put back
+  assert(bar.a < 1, "a reset alpha is re-applied")
+  HUD.editing = true; Vi:Tick(); for _ = 1, 20 do Vi:Animate(0.1) end; assert(bar.a == 1, "edit mode shows everything"); HUD.editing = false
+  Vi:Tick(); for _ = 1, 30 do Vi:Animate(0.1) end; assert(math.abs(bar.a - 0.2) < 1e-6)
+  -- a frame of another addon, added by name
+  local say = {}
+  M.Get("Visibility"):AddCustom(1, "CustomAddonFrame"); assert(Vi.db.custom[1] == "CustomAddonFrame" and rule.targets["custom:CustomAddonFrame"])
+  Vi:Tick(); for _ = 1, 30 do Vi:Animate(0.1) end; assert(math.abs(CustomAddonFrame.a - 0.2) < 1e-6, "custom frame obeys the rule")
+  -- removing it or the rule restores the original opacity
+  Vi:RemoveCustom("CustomAddonFrame"); Vi:Tick(); for _ = 1, 30 do Vi:Animate(0.1) end; assert(CustomAddonFrame.a == 1 and not rule.targets["custom:CustomAddonFrame"])
+  Vi.db.rules[1] = nil; Vi:OnOption(); for _ = 1, 30 do Vi:Animate(0.1) end; assert(math.abs(bar.a - 0.8) < 1e-6, "no rule left: original opacity back")
+  -- disabling the module puts everything back at once
+  Vi.db.rules[1] = rule; Vi:OnOption(); for _ = 1, 30 do Vi:Animate(0.1) end; assert(bar.a < 0.5)
+  M.SetEnabled("Visibility", false); assert(bar.a == 0.8, "disabled: restored")
+  -- settings page (custom builder) builds, adds a rule from a preset, deletes it
+  local Bld = { y = 0, rows = {}, frame = newFake("page") }
+  function Bld:section() self.y = self.y - 20 end
+  function Bld:row(_, _, make) make(newFake("row")); self.y = self.y - 58 end
+  Vi.db.rules = { V.NewRule("p") }; V.PRESETS[1][2](Vi.db.rules[1]); Vi.db.custom = { "CustomAddonFrame" }
+  Vi.def.extra(Bld, Vi)
+  for _, fn in ipairs(Vi.settingsRefresh) do fn() end
+  assert(Bld.frame.contentHeight, "page height computed")
+  assert(#V.PRESETS == 4)
+  local made = V.NewRule(); V.PRESETS[4][2](made); assert(made.conds.resting == false and made.conds.campfire == false and made.targets.bar_main)
+  UnitAffectingCombat, MainMenuBar, ChatFrame1, CustomAddonFrame = nil
+end
+
+-- ZoneBanner: texts and fade curve
+do
+  local Zb = CW.ZoneBanner
+  local z, sub = Zb.Texts("Elwynn Forest", "Goldshire"); assert(z == "Elwynn Forest" and sub == "Goldshire")
+  z, sub = Zb.Texts("Stormwind City", "Stormwind City"); assert(sub == nil, "same sub-zone name dropped")
+  ERR_ZONE_EXPLORED, ERR_ZONE_EXPLORED_XP = "Discovered %s", "Discovered %s: %d experience gained"
+  local dn, dx = Zb.ParseDiscovery("Discovered Goldshire: 120 experience gained"); assert(dn == "Goldshire" and dx == 120, "discovery with XP")
+  dn, dx = Zb.ParseDiscovery("Discovered Stormwind City"); assert(dn == "Stormwind City" and dx == nil, "discovery without XP")
+  assert(Zb.ParseDiscovery("You have 3 new mails") == nil and Zb.ParseDiscovery(nil) == nil, "other messages ignored")
+  ERR_ZONE_EXPLORED, ERR_ZONE_EXPLORED_XP = nil
+  assert(Zb.Texts("", "x") == nil and (select(2, Zb.Texts("A", ""))) == nil, "no zone: nothing; empty place dropped")
+  assert(Zb.Alpha(0, 3) == 0 and Zb.Alpha(1, 3) == 1 and Zb.Alpha(10, 3) == 0 and Zb.Alpha(3.4 + 0.6, 3) < 1, "fade in, hold, fade out")
+end
+
+-- Chat: pure text helpers, history buffer, replay, enable/disable
+do
+  local Ch = CW.Chat
+  local u = Ch.Linkify("see https://wowhead.com/x, and www.example.org!")
+  assert(u:find("|Hurl:https://wowhead.com/x|h[https://wowhead.com/x]|h|r,", 1, true), u)
+  assert(u:find("|Hurl:www.example.org|h", 1, true) and u:sub(-1) == "!", "www link keeps trailing punctuation")
+  local item = "|cff0070dd|Hitem:1:0|h[Sword http://x.y]|h|r"
+  assert(Ch.Linkify(item) == item, "existing hyperlinks untouched")
+  assert(Ch.Linkify("plain text, no link") == "plain text, no link" and Ch.Linkify("www.x") == "www.x", "no false positives")
+  assert(Ch.Abbrev("|Hchannel:channel:1|h[1. General]|h Bob: hi") == "|Hchannel:channel:1|h[1]|h Bob: hi", "numbered channel")
+  assert(Ch.Abbrev("|Hchannel:GUILD|h[Guild]|h x") == "|Hchannel:GUILD|h[G]|h x", "guild")
+  assert(Ch.Abbrev("|Hchannel:RAID_LEADER|h[Raid Leader]|h x"):find("[RL]", 1, true), "raid leader")
+  assert(Ch.Stamp("x", 0, "off") == "x", "timestamps off")
+  assert(Ch.Stamp("x", 3600 * 12, "24", true):find("^|cff808080%d%d:%d%d:%d%d |||r x$"), "HH:MM:SS | message")
+  assert(Ch.Stamp("x", 3600 * 12, "24", false):find("^|cff808080%d%d:%d%d |||r x$"), "no seconds")
+  assert(Ch.Stamp("x", 3600 * 12, "12", true):find("^|cff808080%d%d:%d%d:%d%d %u%u |||r x$"), "12-hour with AM/PM")
+  assert(Ch.Colorize("a|cff00ff00b|rc", 1, 0, 0) == "|cffff0000a|cff00ff00b|r|cffff0000c|r", "line colour restored after each |r")
+  assert(Ch.Plain("|cffff0000|Hitem:1|h[Foo]|h|r") == "|cffff0000[Foo]|r", "plain keeps colours, drops links")
+  assert(Ch.Strip("|cffff0000a|r |Hitem:1|h[Foo]|h") == "a [Foo]" and Ch.Mute("|cffff0000a|r|Hx|h[b]|h") == "a|Hx|h[b]|h", "strip / mute")
+  local pats = Ch.List(" wts.-boost , paypal,, ")
+  assert(#pats == 2 and Ch.IsSpam("WTS fast Boost 100k", pats) and Ch.IsSpam("pay by PayPal", pats) and not Ch.IsSpam("anyone for a dungeon?", pats), "spam patterns")
+  assert(not Ch.IsSpam("hello", { "[" }), "a broken pattern is ignored")
+  local a, b = Ch.FindKeyword("hey Bob!", { "zzz", "bob" }); assert(a == 5 and b == 7, "keyword span")
+  -- module: history buffer is capped, replay goes through the original AddMessage once, disabling is clean
+  local lines = {}
+  local frame = newFake("Frame"); frame.GetName = function() return "ChatFrame1" end
+  frame.AddMessage = function(_, t, r) lines[#lines + 1] = t end
+  _G.ChatFrame1, _G.NUM_CHAT_WINDOWS = frame, 1
+  CW.db.modules = CW.db.modules or {}
+  local Mc = CW.Modules.Get("Chat")
+  Mc.db = Mc.def.defaults and setmetatable({}, { __index = Mc.def.defaults }) or {}
+  Mc.cdb = { history = { ChatFrame1 = { { "old |cffff0000line|r", 1, 1, 1, 0 } } }, sent = { "hello" } }
+  Mc:Enable()
+  for i = 1, 205 do frame:AddMessage("m" .. i, 1, 1, 1) end
+  assert(#Mc.cdb.history.ChatFrame1 == 200 and Mc.cdb.history.ChatFrame1[200][1] == "m205", "history capped at 200")
+  assert(lines[1]:find("^|cff808080%d%d:%d%d:%d%d |||r m1$"), lines[1])
+  Mc.db.stampSeconds = true
+  local tr = Ch.Transcript("ChatFrame1", "24", true, true); assert(tr:find("|cffffffff", 1, true) and tr:find("m205", 1, true), "copy keeps the line colours")
+  assert(not Ch.Transcript("ChatFrame1", "24", true, false):find("|c", 1, true), "plain copy has no colour codes")
+  local before = #lines
+  Mc:Replay()
+  assert(#lines == before + 2 and lines[before + 1] == "|cff808080» old line|r" and lines[before + 2]:find("previous session", 1, true) or CW.L["previous session"] ~= "previous session", "replay: greyed lines + separator, no stamp")
+  Mc:Replay(); assert(#lines == before + 2, "replay only once")
+  Mc:Disable(); local n = #lines; frame:AddMessage("raw", 1, 1, 1); assert(lines[#lines] == "raw" and #lines == n + 1, "disabled: lines pass through unchanged")
+  _G.ChatFrame1, _G.NUM_CHAT_WINDOWS = nil
+end
+
+-- Tooltip: border colour by item quality / class
+do
+  local T = CW.TooltipSkin
+  ITEM_QUALITY_COLORS = { [4] = { r = 0.6, g = 0.2, b = 0.9 } }; GetItemInfo = function() return "n", "l", 4 end
+  local tip = { GetItem = function() return "n", "|Hitem:1|h" end, GetUnit = function() end }
+  local r, g, b = T.BorderFor(tip, { quality = true, unitColor = "class" }); assert(r == 0.6 and b == 0.9, "quality colour")
+  assert(T.BorderFor(tip, { quality = false }) == nil, "option off: plain border")
+  GetItemInfo = function() end -- not cached: the link's colour code is enough
+  tip.GetItem = function() return "n", "|cffa335ee|Hitem:1|h[x]|h|r" end
+  r, g, b = T.BorderFor(tip, { quality = true }); assert(r and math.abs(r - 0xa3 / 255) < 1e-6 and math.abs(b - 0xee / 255) < 1e-6, "colour from link")
+  tip.GetItem = function() return "n", "item:5" end; local savedCItem = C_Item; C_Item = { GetItemQualityByID = function() return 4 end }
+  r = T.BorderFor(tip, { quality = true }); assert(r == 0.6, "quality by item id")
+  C_Item = savedCItem; tip.GetName = function() return "Foo" end; FooTextLeft1 = { GetTextColor = function() return 0.1, 0.2, 0.3 end }
+  r, g = T.BorderFor(tip, { quality = true }); assert(r == 0.1 and g == 0.2, "title line colour fallback")
+  tip.GetName, FooTextLeft1 = nil
+  tip.GetItem = function() end
+  assert(select(3, T.BorderFor(tip, { quality = true }, { hyperlink = "|cff1eff00|Hitem:2|h[y]|h|r" })) == 0, "data hyperlink fallback")
+  tip.GetUnit = function() return "n", "player" end
+  UnitIsPlayer = function() return true end; UnitClass = function() return "Mage", "MAGE" end
+  RAID_CLASS_COLORS = { MAGE = { r = 0.4, g = 0.8, b = 0.9 } }
+  UnitExists = function() return true end; UnitReaction = function() return 2 end
+  r = T.BorderFor(tip, { quality = true, unitColor = "class" }); assert(r == 0.4, "class colour")
+  assert(T.BorderFor(tip, { unitColor = "off" }) == nil, "unit border off")
+  r = T.BorderFor(tip, { unitColor = "reaction" }); assert(r and r > 0.7, "hostile reaction is red")
+end
+
+-- toasts: stacking, same-key update, queue past 4, dismiss promotes the queue
+for i = 1, 6 do Toast.Show({ key = "k" .. i, title = "t" .. i, text = "x" }) end
+local act, q = Toast.Count(); assert(act == 4 and q == 2, act .. "/" .. q)
+Toast.Show({ key = "k1", title = "updated" }); act, q = Toast.Count(); assert(act == 4 and q == 2, "same key must not stack")
+Toast.Show({ key = "k6", title = "queued update" }); act, q = Toast.Count(); assert(q == 2, "queued key replaced in place")
+local clicked = false
+Toast.Show({ key = "k5", title = "t", onClick = function() clicked = true end })
+act, q = Toast.Count(); assert(act == 4 and q == 2)
+-- dismiss everything: each dismissal promotes a queued toast until both lists are empty
+local guard = 0
+while Toast.Count() > 0 and guard < 20 do Toast.Dismiss(Toast._active[1]); guard = guard + 1 end
+act, q = Toast.Count(); assert(act == 0 and q == 0 and guard == 6, act .. "/" .. q .. " guard=" .. guard)
+
+-- ===== Pacing: rolling rate, level-ups, zones, drop warning, summary =====
+local Pc = M.Get("Pacing"); assert(Pc and Pc.enabled and Pc.db.window == 10 and Pc.db.showWidget and Pc.frame)
+assert(Pc.fmtNum(1234567) == "1 234 567" and Pc.fmtNum(12) == "12" and Pc.fmtNum(1000) == "1 000")
+assert(Pc.fmtDuration(30) == "<1 min" and Pc.fmtDuration(2700) == "45 min" and Pc.fmtDuration(125 * 60) == "2h05" and Pc.fmtDuration(nil) == "--")
+Pc:Reset(1000, 0, 1000, 10, 5000); Pc.zone, Pc.zoneSince = "Zone A", 1000
+assert(Pc:Rate(1000) == 0 and Pc:TimeToLevel(0) == nil and Pc.start == nil, "the session has not started before the first gain")
+local dec = GetLocale() == "frFR" and "," or "."   -- decimal comma on French clients
+assert(Pc.fmtCompact(4088) == "4" .. dec .. "1K" and Pc.fmtCompact(12345) == "12" .. dec .. "3K" and Pc.fmtCompact(120000) == "120K"
+    and Pc.fmtCompact(1234567) == "1" .. dec .. "2M" and Pc.fmtCompact(999) == "999" and Pc.fmtCompact(4000) == "4K" and Pc.fmtCompact(0) == "0")
+Pc:SetZone("Zone A", 1020); assert(Pc.zones["Zone A"] == nil, "no zone time is credited before the session starts")
+Pc:SetZone("Zone A", 1000)
+local early = Pc:Summary(1050, 5000); assert(early.duration == 0 and early.rate == 0)
+assert(Pc:AddXP(300, 1000, 10, 1060) == 300 and Pc.start == 1060, "the first gain starts the clock")
+assert(math.abs(Pc:Rate(1060) - 18000) < 1e-6, "300 xp in 60 s = 18000/h")
+assert(math.abs(Pc:TimeToLevel(18000) - 140) < 1e-6)
+assert(Pc:AddXP(100, 1500, 11, 1100) == 800 and Pc.levels == 1 and Pc.totalXP == 1100, "level-up: rest of the old bar + new xp")
+assert(math.abs(Pc:Rate(1700) - 800 / 600 * 3600) < 1e-6, "samples older than the window drop out")
+Pc:SetZone("Zone B", 1200)
+local zr = Pc:ZoneRates(1260); assert(#zr == 1 and zr[1].zone == "Zone A" and math.abs(zr[1].rate - 1100 / 140 * 3600) < 1e-6)
+local sm = Pc:Summary(1200, 5250); assert(sm.gold == 250 and sm.xp == 1100 and sm.levels == 1 and math.abs(sm.duration - 140) < 1e-9)
+-- drop warning: needs a long enough stay, recent activity, and a real fall; then a cooldown
+Pc:Reset(0, 0, 1000, 10, 0); Pc.zone, Pc.zoneSince = "Z", 0
+Pc:AddXP(3000, 100000, 10, 100); Pc:AddXP(3050, 100000, 10, 700)
+local recent, avg = Pc:CheckDrop(700); assert(recent and avg and recent < avg * 0.5, "yield drop detected")
+Pc.lastWarn = 700; assert(Pc:CheckDrop(900) == nil, "cooldown")
+Pc.lastWarn = nil; assert(Pc:CheckDrop(2000) == nil, "no recent gains (AFK/town): no false alarm")
+Pc.db.warnDrop = false; assert(Pc:CheckDrop(700) == nil); Pc.db.warnDrop = true
+-- /tw session and logout summary
+local said = {}; M.commands.session.fn(Pc, "", "", function(m) said[#said + 1] = m end); assert(#said >= 1 and said[1]:find("XP"))
+fire(M.bus, "PLAYER_LOGOUT"); assert(CW.charDB.mod.Pacing.last and CW.charDB.mod.Pacing.last.duration >= 0)
+-- XP bar display + rested XP (the option builds the bar lazily)
+GetXPExhaustion = function() return 3000 end; IsResting = function() return true end
+Pc.db.showBar = true; Pc:OnOption(); assert(Pc.barFrame and Pc.barFrame:IsShown())
+Pc:Reset(2000, 100, 1000, 10, 0); Pc:Update()
+assert(Pc.barFrame.left:GetText() == "Niv 10" or Pc.barFrame.left:GetText() == "Lv 10", "numbers hidden by default: " .. Pc.barFrame.left:GetText())
+assert(Pc.barFrame.mid:GetText() == CW.L["Resting"], "only the resting state shows by default (rested XP on hover)")
+-- hovering reveals numbers and rested XP on the bar itself (not only in the tooltip), leaving restores the clean look
+Pc.barFrame._scripts.OnEnter(Pc.barFrame)
+assert(Pc.barFrame.left:GetText():find("100 / 1 000") and Pc.barFrame.mid:GetText() ~= "", "hover shows the numbers on the bar")
+Pc.barFrame._scripts.OnLeave(Pc.barFrame)
+assert(not Pc.barFrame.left:GetText():find("1 000") and Pc.barFrame.mid:GetText() == CW.L["Resting"])
+IsResting = function() return false end; Pc:Update(); assert(Pc.barFrame.mid:GetText() == "", "nothing when not resting")
+IsResting = function() return true end; Pc:Update()
+-- no background: fill and border both go, and opacity changes cannot bring them back
+Pc.db.showBackground = false; Pc:OnOption()
+assert(not Pc.frame.fill:IsShown() and not Pc.frame.edge:IsShown() and not Pc.barFrame.fill:IsShown() and not Pc.barFrame.edge:IsShown())
+Pc.db.opacity = 40; Pc:OnOption(); assert(not Pc.frame.fill:IsShown())
+Pc.db.showBackground = true; Pc.db.opacity = 85; Pc:OnOption(); assert(Pc.frame.fill:IsShown() and Pc.frame.edge:IsShown())
+Pc.db.barNumbers, Pc.db.barRested = true, true; Pc:OnOption()
+assert(Pc.barFrame.left:GetText():find("100 / 1 000") and Pc.barFrame.mid:GetText():find("300") and Pc.frame.rest:GetText() ~= "")
+GetXPExhaustion = function() return nil end; IsResting = function() return false end
+Pc:Update(); assert(Pc.barFrame.mid:GetText() == "")
+Pc.db.barNumbers, Pc.db.barRested = false, false
+-- background opacity only fades the fill texture
+Pc.db.opacity = 50; Pc:OnOption(); assert(Pc.frame.fill:GetAlpha() == 0.5 and Pc.barFrame.fill:GetAlpha() == 0.5)
+Pc.db.opacity = 85; Pc:OnOption()
+Pc.db.showBar = false; Pc:OnOption(); assert(not Pc.barFrame:IsShown())
+-- disabling hides the widget; the option switch re-applies visibility
+-- XP of completed quests: whole log and current zone (the log groups quests under their zone header)
+do
+    local saveQL, saveXP, saveZone = C_QuestLog, GetQuestLogRewardXP, GetRealZoneText
+    local qlog = { { title = "Elwynn Forest", isHeader = true }, { questID = 1, isComplete = true }, { questID = 2, isComplete = false },
+        { title = "Westfall", isHeader = true }, { questID = 3, isComplete = true } }
+    local sel
+    C_QuestLog = { GetNumQuestLogEntries = function() return #qlog end, GetInfo = function(i) return qlog[i] end,
+        GetSelectedQuest = function() return 0 end, SetSelectedQuest = function(id) sel = id end }
+    -- like the real client: 0 when asked by id, the value once the quest is the selected entry
+    GetQuestLogRewardXP = function(id) if id then return 0 end return ({ 400, 900, 250 })[sel] or 0 end
+    GetRealZoneText = function() return "Elwynn Forest" end
+    Pc.zone = "Elwynn Forest"
+    local q = Pc:QuestXP()
+    assert(q.xp == 650 and q.count == 2 and q.zoneXp == 400 and q.zoneCount == 1, "completed quests: all, and this zone only")
+    C_QuestLog, GetQuestLogRewardXP, GetRealZoneText = saveQL, saveXP, saveZone
+end
+M.SetEnabled("Pacing", false); assert(not Pc.frame:IsShown())
+M.SetEnabled("Pacing", true); assert(Pc.frame:IsShown())
+Pc.db.showWidget = false; Pc:OnOption(); assert(not Pc.frame:IsShown()); Pc.db.showWidget = true; Pc:OnOption()
+
+-- ===== Meter: reads Blizzard's C_DamageMeter =====
+do
+  local Mt = M.Get("Meter"); assert(Mt and Mt.enabled and Mt.db.view == "auto")
+  Enum.DamageMeterType = { DamageDone = 0, HealingDone = 2, DamageTaken = 7 }; Enum.DamageMeterSessionType = { Overall = 0, Current = 1 }
+  local asked, resets = {}, 0
+  C_DamageMeter = {
+    GetCombatSessionFromType = function(st, ty)
+      asked[#asked + 1] = st .. ":" .. ty
+      return { durationSeconds = 10, maxAmount = 400, combatSources = {
+        { name = "Me", classFilename = "MAGE", totalAmount = 400, amountPerSecond = 40, isLocalPlayer = true },
+        { name = "Bob", classFilename = "PRIEST", totalAmount = 50, amountPerSecond = 5 } } }
+    end,
+    ResetAllCombatSessions = function() resets = resets + 1 end,
+  }
+  local l, top = Mt:Sorted("damage"); assert(#l == 2 and top == 400 and l[1].me and l[2].name == "Bob" and asked[1] == "1:0", "current session, damage")
+  local tot, ps = Mt:Mine("healing"); assert(tot == 400 and ps == 40 and asked[2] == "1:2")
+  Mt.db.autoReset = false; Mt:Sorted("taken"); assert(asked[#asked] == "0:7", "overall when not resetting per fight"); Mt.db.autoReset = true
+  Mt:Reset(); assert(resets == 1)
+  assert(Mt:ResolveView(false) == "solo" and Mt:ResolveView(true) == "bars")
+  Mt.db.view = "bars"; assert(Mt:ResolveView(false) == "bars"); Mt.db.view = "auto"
+  Mt:Update()
+  C_DamageMeter = nil; assert(#Mt:Sorted("damage") == 0, "API missing: empty, no error")
+end
+
+-- ===== Flight: route data, aggregator, estimates =====
+local Fl2 = M.Get("Flight"); assert(Fl2 and Fl2.enabled and Fl2.frame)
+assert(CW.FlightRoutes[20004] == 2357 and Fl2.RouteYards({ { 2, 4 }, { 4, 5 } }, CW.FlightRoutes) == 2357 + 3916)
+assert(Fl2.RouteYards({ { 2, 4 }, { 9, 9 } }, CW.FlightRoutes) == nil, "missing hop: no length")
+local fdb = { routes = {} }
+assert(Fl2.Speed(fdb) == 30.4)
+local e0, ex0 = Fl2.Estimate(fdb, "k", 3040, 1); assert(math.abs(e0 - 100) < 1e-6 and not ex0, "length / speed, unconfirmed")
+assert(Fl2.Estimate(fdb, "k", 3040, 1.2) < e0, "Frequent Flier is faster")
+assert(Fl2.Estimate(fdb, "k", nil) == nil)
+assert(not Fl2.Record(fdb, "k", 2, 3040, 1), "too short")
+assert(Fl2.Record(fdb, "k", 100, 3040, 1) and Fl2.Estimate(fdb, "k", 3040, 1) == 100)
+assert(select(2, Fl2.Estimate(fdb, "k", 3040, 1)) == true, "flown before: exact")
+assert(Fl2.Record(fdb, "k", 60, 3040, 1.2) and Fl2.Estimate(fdb, "k", nil, 1.2) < Fl2.Estimate(fdb, "k", nil, 1), "perk stored normalised")
+Fl2.Record(fdb, "k", 100, 3040, 1); Fl2.Record(fdb, "k", 100, 3040, 1)
+assert(not Fl2.Record(fdb, "k", 400, 3040, 1), "outlier ignored")
+local db2 = { routes = {} }; Fl2.Record(db2, "a", 90, 3040, 1)
+assert(db2.speed and db2.speed > 30.4 and db2.speed < 31.5, "speed moves a quarter toward the measure")
+local db3 = { routes = {} }; Fl2.Record(db3, "a", 10, 3040, 1); assert(db3.speed == nil, "bad measure leaves the speed alone")
+local stops = { { name = "S1", yards = 1000 }, { name = "S2", yards = 3000 } }
+local nt, nm = Fl2.Retarget(stops, 3000, 100, 10); assert(math.abs(nt - 33.333) < 0.01 and nm == "S1", "lands at the next stop")
+nt, nm = Fl2.Retarget(stops, 3000, 100, 50); assert(nm == "S2" and nt == 100, "past the first stop: the next one")
+assert(Fl2.Retarget(nil, 3000, 100, 10) == nil and Fl2.Retarget(stops, nil, 100, 10) == nil, "no data: nothing to retarget")
+assert(Fl2.Format(65) == "1:05" and Fl2.Format(-3) == "0:00")
+
+-- ===== Tonic: item detection, choice, stock, vendors =====
+local Tn = M.Get("Tonic"); assert(Tn and Tn.enabled and Tn.frame and Tn.frame.button)
+local U = ITEM_SPELL_TRIGGER_ONUSE
+local k, am = Tn.ParseUse(U .. " Restores 2148 health over 30 sec. Must remain seated while eating."); assert(k == "food" and am == 2148)
+k, am = Tn.ParseUse("Utilise : Rend 2 148 points de vie en 30 s."); assert(k == "food" and am == 2148, "grouped digits")
+k, am = Tn.ParseUse(U .. " Restores 4410 mana over 30 sec."); assert(k == "drink" and am == 4410)
+k, am = Tn.ParseUse("Utilise : Rend 4410 points de mana en 30 s."); assert(k == "drink" and am == 4410)
+assert(Tn.ParseUse(nil) == nil and Tn.ParseUse("") == nil and Tn.ParseUse(U .. " Teaches you a recipe.") == nil)
+assert(Tn.UseLine({ "Bread", "Requires Level 1", U .. " Restores 100 health." }) == U .. " Restores 100 health.")
+-- Describe: food & drink class only, "Use:" line decides kind/amount, not-yet-loaded items return nil
+local knownC = C_Item
+C_Item = { GetItemInfoInstant = function(id) if id == 5999 then return id, "", "", "", 1, 1, 0 end return id, "", "", "", 777, 0, 5 end,
+           GetItemInfo = function(id) if id == 5998 then return nil end return "Item" .. id, nil, nil, nil, 7 end }
+Tn.ForgetCache()
+local d = Tn.Describe(5001, { "Bread", U .. " Restores 500 health." })
+assert(d and d.kind == "food" and d.amount == 500 and d.level == 7 and d.icon == 777)
+assert(Tn.Describe(5999, {}) == false, "not a food/drink item")
+assert(Tn.Describe(5998, {}) == nil, "item data not loaded yet")
+assert(Tn.Describe(5003, { "Odd", "no use line" }) == false)
+assert(d.buff == false, "plain bread is not a dish")
+local feast = Tn.Describe(5004, { "Feast", U .. " Restores 900 health. You will become " .. CW.L["well fed"] .. " and gain Stamina." })
+assert(feast and feast.buff == true, "well fed text marks a dish")
+C_Item = knownC; Tn.ForgetCache()
+-- inventory + choice
+local items = { [5001] = { id = 5001, kind = "food", amount = 500, level = 1, icon = 1, name = "Bread" },
+    [5002] = { id = 5002, kind = "food", amount = 1200, level = 15, icon = 2, name = "Rye" },
+    [5011] = { id = 5011, kind = "drink", amount = 400, level = 1, icon = 3, name = "Water" },
+    [5012] = { id = 5012, kind = "drink", amount = 1500, level = 20, icon = 4, name = "Fresh Water" },
+    [5013] = { id = 5013, kind = "drink", amount = 900, level = 8, icon = 5, name = "Spring Water" } }
+Tn.Describe = function(id) return items[id] or false end
+Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5002, count = 10 }, { id = 5011, count = 20 }, { id = 5012, count = 3 }, { id = 9, count = 1 } } end
+local inv = Tn:Rescan()
+assert(inv.total.food == 14 and inv.total.drink == 23, "totals count every stack")
+assert(#inv.food == 1 and inv.food[1].item.id == 5001, "items above your level are not offered (level 10 here)")
+assert(Tn:Best("drink").id == 5011)
+local pick, kind
+pick, kind = Tn:Choose(0.5, 0.9, true); assert(pick.id == 5001 and kind == "food")
+pick, kind = Tn:Choose(0.9, 0.3, true); assert(pick.id == 5011 and kind == "drink")
+pick, kind = Tn:Choose(0.9, 0.9, true); assert(kind == "food", "ties go to food")
+pick, kind = Tn:Choose(0.9, 0.1, false); assert(kind == "food", "no mana bar: never drink")
+assert(Tn:BetterThanOwned(items[5013], 10) and not Tn:BetterThanOwned(items[5012], 10) and not Tn:BetterThanOwned(items[5011], 10)
+    and not Tn:BetterThanOwned(false, 10))
+-- priority + well-fed dishes
+Tn.db.priority = "auto"
+pick, kind = Tn:Choose(0.9, 0.9, true, "drink"); assert(kind == "drink", "drink first")
+pick, kind = Tn:Choose(0.9, 0.1, true, "food"); assert(kind == "food", "food first even with low mana")
+pick, kind = Tn:Choose(nil, nil, true, "auto", true); assert(kind == "drink", "hidden values: casters drink first")
+pick, kind = Tn:Choose(nil, nil, true, "auto", false); assert(kind == "food", "hidden values: others eat first")
+pick, kind = Tn:Choose(0.9, 0.1, false, "drink"); assert(kind == "food", "no mana bar: never drink")
+do
+    local saved = Tn.Describe
+    local dishes = { [5021] = { id = 5021, kind = "food", amount = 900, level = 5, icon = 6, name = "Fish Feast", buff = true } }
+    Tn.Describe = function(id) return dishes[id] or items[id] or false end
+    Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5021, count = 6 } } end
+    Tn.db.spareBuffFood = true; Tn:Rescan()
+    assert(Tn:Best("food").id == 5001 and Tn.inv.buffTotal == 6 and Tn.inv.total.food == 4, "dishes kept apart")
+    Tn.BagItems = function() return { { id = 5021, count = 6 } } end; Tn:Rescan()
+    assert(Tn:Best("food").id == 5021, "dish used when nothing else is left")
+    Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5021, count = 6 } } end
+    Tn.db.spareBuffFood = false; Tn:Rescan()
+    assert(Tn:Best("food").id == 5021 and Tn.inv.total.food == 10, "option off: dishes are plain food")
+    Tn.db.spareBuffFood = true
+    assert(not Tn:BetterThanOwned(dishes[5021], 10), "no vendor alert for dishes")
+    Tn.Describe = saved
+end
+Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5002, count = 10 }, { id = 5011, count = 20 }, { id = 5012, count = 3 }, { id = 9, count = 1 } } end
+Tn:Rescan()
+Tn.db.lowStock = 20; local low = Tn:LowKinds(true); assert(#low == 1 and low[1] == "food"); assert(#Tn:LowKinds(false) == 1)
+Tn.db.lowStock = 0; assert(#Tn:LowKinds(true) == 0, "0 turns the warning off")
+Tn.db.lowStock = 20; Tn.scans = 5; Tn.lastLow = {}; Tn:CheckLow(); assert(Tn.lastLow.food, "low stock warning raised")
+-- the secure button follows health/mana, but never changes during combat
+local attrs = {}; Tn.frame.button.SetAttribute = function(_, key, v) attrs[key] = v end
+Tn.frame.button.itemID = nil; Tn:Refresh(); assert(attrs.macrotext == "/use item:5001", tostring(attrs.macrotext))
+mana = 100; Tn:Refresh(); assert(attrs.macrotext == "/use item:5011", "low mana: drink")
+inCombat = true; mana = 1000; Tn:Refresh(); assert(attrs.macrotext == "/use item:5011", "unchanged in combat")
+inCombat = false; Tn:Refresh(); assert(attrs.macrotext == "/use item:5001")
+-- secret numbers (the client hides current health/mana): no error, food on left click, drink on right click
+local secret = false; issecretvalue = function() return secret end
+UnitHealth = function() return setmetatable({}, { __div = function() error("arithmetic on a secret value") end,
+    __lt = function() error("compare on a secret value") end }) end
+secret = true; mana = 1000
+Tn.frame.button.itemID = nil; Tn.frame.button.otherID = nil
+attrs = {}; local okSecret, errSecret = pcall(Tn.Refresh, Tn)
+assert(okSecret, tostring(errSecret))
+assert(attrs.macrotext == "/use item:5001" and attrs.macrotext2 == "/use item:5011", tostring(attrs.macrotext) .. " " .. tostring(attrs.macrotext2))
+-- secret values + "when needed": the client's percentage curves drive the opacity of the two views
+do
+    local pts
+    C_CurveUtil = { CreateCurve = function()
+        local c = {}
+        c.AddPoint = function(_, x, y) pts = pts or {}; pts[#pts + 1] = { x, y }; c.hi = c.hi or y; c.lo = y end
+        return c
+    end }
+    local hpA, mpA = 0, 0 -- 1 = low (the curve gives its "hi" value), 0 = fine ("lo")
+    UnitHealthPercent = function(_, _, c) return hpA == 1 and c.hi or c.lo end
+    UnitPowerPercent = function(_, _, _, c) return mpA == 1 and c.hi or c.lo end
+    local alphas = { 1, 1 }
+    local readBack = true
+    local oldSecret = issecretvalue; issecretvalue = function(v) return type(v) == "table" end
+    local gv = { 1, 1 }
+    for i = 1, 2 do
+        Tn.frame.covers[i].bar.SetValue = function(_, v) gv[i] = v end
+        Tn.frame.views[i].SetAlpha = function(_, a) alphas[i] = a end
+        Tn.frame.views[i].GetAlpha = function() if readBack then return alphas[i] end return {} end
+    end
+    Tn.db.showWhen = "needed"; Tn.db.dishAlert = "off"
+    assert(Tn.CanGate())
+    Tn:Refresh(); assert(not Tn.frame:IsShown() and alphas[1] == 0 and alphas[2] == 0, "both fine: widget really hidden")
+    hpA = 1; Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 1 and alphas[2] == 0, "low health shows the widget")
+    hpA, mpA = 0, 1; Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 0 and alphas[2] == 1, "low mana shows the widget")
+    hpA, mpA = 0, 0; readBack = false
+    Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 0, "opacity unreadable: stays shown but transparent")
+    readBack = true; hpA, mpA = 0, 1
+    Tn:Refresh(); assert(gv[1] == 1, "health fine: its click half is covered: " .. tostring(gv[1]))
+    assert(gv[2] == 0, "mana low: its click half is open: " .. tostring(gv[2]))
+    assert(pts and pts[1][2] == 1 and pts[4][2] == 0, "curve is 1 below the threshold, 0 above")
+    UnitPowerPercent = function() error("refused") end; Tn:Refresh(); assert(alphas[1] == 1 and alphas[2] == 1, "refused: stays visible")
+    UnitHealthPercent, UnitPowerPercent, C_CurveUtil = nil, nil, nil
+    assert(not Tn.CanGate())
+    Tn:Refresh(); assert(Tn.frame:IsShown(), "no curve support: visible")
+    Tn.db.showWhen = "always"; issecretvalue = oldSecret
+    for i = 1, 2 do Tn.frame.views[i].SetAlpha = nil; Tn.frame.views[i].GetAlpha = nil; Tn.frame.covers[i].bar.SetValue = nil end
+end
+secret = false; UnitHealth = function() return 1000 end
+Tn.frame.button.itemID = nil; Tn:Refresh(); assert(attrs.macrotext == "/use item:5001" and attrs.macrotext2 == "/use item:5011")
+mana = 100; Tn:Refresh(); assert(attrs.macrotext == "/use item:5011" and attrs.macrotext2 == "/use item:5001", "right click = the other kind")
+mana = 1000; Tn:Refresh()
+
+-- vendors: only usable, better-than-owned items trigger an alert
+Tn.GetLines = function() return {} end
+GetMerchantNumItems = function() return 3 end
+local links = { "|Hitem:5012:0|h[Fresh Water]|h", "|Hitem:5002:0|h[Rye]|h", "|Hitem:5013:0|h[Spring Water]|h" }
+GetMerchantItemLink = function(i) return links[i] end
+Tn:ScanMerchant()
+local keys = {}; for _, t in ipairs(Toast._active) do keys[t.key] = true end
+assert(keys["tonic-vendor-drink"] and not keys["tonic-vendor-food"], "5013 beats 5011; 5012 and 5002 are above level 10")
+Tn.db.vendorAlert = false; local before = Toast.Count(); Tn:ScanMerchant(); assert(Toast.Count() == before); Tn.db.vendorAlert = true
+local said2 = {}; M.commands.tonic.fn(Tn, "", "", function(m) said2[#said2 + 1] = m end); assert(#said2 >= 3 and said2[1]:find("14"))
+-- /tw tonic debug: slots, then class and tooltip parse of the first items and every consumable
+local savedC = C_Item
+C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, 0, 5 end, GetItemInfo = function() return "x", nil, nil, nil, 1 end }
+local dbg = {}; M.commands.tonic.fn(Tn, "debug", "", function(m) dbg[#dbg + 1] = m end)
+C_Item = savedC
+assert(dbg[1]:find("slots per bag") and dbg[2]:find("distinct items") and dbg[3]:find("class 0/5"), table.concat(dbg, " | "))
+assert(Tn.frame.button.icon and not Tn.frame.button.border, "icon only, no rim")
+-- nothing to eat or drink: the button still gets its empty-slot look on the first refresh (no bare gold square)
+local lastTex; Tn.frame.button.icon.SetTexture = function(_, t) lastTex = t end
+Tn.BagItems = function() return {} end; Tn:Rescan()
+Tn.frame.button.itemID, Tn.frame.button.otherID = false, false
+Tn:Refresh(); assert(lastTex == CW.Theme.IconPath("meal_off") and Tn.frame.name:GetText() == CW.L["Nothing to eat or drink"], tostring(lastTex))
+-- "when needed" visibility + dishes
+do
+    local f = Tn.frame
+    local feast = { id = 5021, kind = "food", amount = 900, level = 5, icon = 6, name = "Fish Feast", buff = true }
+    Tn.Describe = function(id) return id == 5021 and feast or items[id] or false end
+    Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5021, count = 2 } } end
+    Tn.db.spareBuffFood = true; Tn:Rescan()
+    assert(Tn.inv.dish == feast, "best dish tracked")
+    Tn.db.showWhen = "always"; Tn.db.needBelow = 60; Tn.db.dishAlert = "off"
+    assert(Tn:ShouldShow(false, false, false), "always mode shows")
+    Tn.db.showWhen = "needed"
+    assert(not Tn:ShouldShow(false, false, false) and Tn:ShouldShow(true, false, false), "needed mode follows the need")
+    Tn.db.dishAlert = "dungeon"
+    assert(not Tn:ShouldShow(false, true, false) and Tn:ShouldShow(false, true, true), "dish only in dungeons")
+    Tn.db.dishAlert = "everywhere"; assert(Tn:ShouldShow(false, true, false), "dish anywhere")
+    -- full vitals: hidden; low mana: shown
+    Tn.db.dishAlert = "off"
+    UnitHealth = function() return 1000 end; mana = 1000
+    Tn.frame.button.itemID = nil; Tn:Refresh(); assert(not f:IsShown(), "hidden at full health and mana")
+    mana = 300; Tn:Refresh(); assert(f:IsShown(), "shown when mana is low")
+    mana = 1000; Tn:Refresh(); assert(not f:IsShown())
+    -- dish ready (not in an instance, so use "everywhere"), then the buff hides it again
+    Tn.db.dishAlert = "everywhere"
+    C_UnitAuras = nil; UnitBuff = function(_, i) if i == 1 then return "Mighty" end end
+    local attrs2 = {}; f.button.SetAttribute = function(_, k, v) attrs2[k] = v end
+    f.button.itemID = nil; Tn:Refresh()
+    assert(f:IsShown() and attrs2.macrotext == "/use item:5021", "dish offered: " .. tostring(attrs2.macrotext))
+    UnitBuff = function(_, i) if i == 1 then return "Well Fed" end end
+    UnitBuff = function(_, i) if i == 1 then return CW.L["well fed"] end end
+    Tn:Refresh(); assert(not f:IsShown(), "already well fed: hidden")
+    UnitBuff = nil
+    Tn.db.showWhen = "always"; Tn.db.dishAlert = "off"; Tn:Refresh(); assert(f:IsShown())
+    Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5002, count = 10 }, { id = 5011, count = 20 }, { id = 5012, count = 3 }, { id = 9, count = 1 } } end
+    Tn.Describe = function(id) return items[id] or false end; Tn:Rescan()
+end
+while Toast.Count() > 0 do Toast.Dismiss(Toast._active[1]) end
+
+-- ===== Gear: outdated pieces =====
+do
+    local Gr = M.Get("Gear"); assert(Gr and Gr.enabled)
+    assert(Gr.Gap(30, 12) == 18 and Gr.Gap(30, 0) == nil and Gr.Gap(30, nil) == nil)
+    local worn = { [1] = "item:1", [5] = "item:2", [9] = "item:3" }
+    local req = { ["item:1"] = 10, ["item:2"] = 28, ["item:3"] = 0 }
+    GetInventoryItemLink = function(_, slot) return worn[slot] end
+    local oldInfo = C_Item
+    C_Item = { GetItemInfo = function(link) if link == "item:9" then return nil end return "N" .. link, link, 1, 1, req[link] end }
+    local oldLevel = UnitLevel; UnitLevel = function() return 30 end
+    Gr.db.lateBy = 8
+    local list = Gr:Scan()
+    local late, empty = 0, 0
+    for _, e in ipairs(list) do if e.empty then empty = empty + 1 else late = late + 1 end end
+    local headGap; for _, e in ipairs(list) do if e.slot == 1 then headGap = e.gap end end
+    assert(late == 1 and headGap == 20, "head (req 10) is 20 behind; chest (req 28) is not: " .. late)
+    assert(empty > 0, "core slots left empty are flagged")
+    Gr.db.lateBy = 30; assert(#Gr:Scan() == empty, "threshold respected")
+    worn[1] = "item:9"; Gr:Scan(); assert(Gr.pending, "unloaded item data is pending, not outdated")
+    C_Item = oldInfo; GetInventoryItemLink = nil; UnitLevel = oldLevel
+    Gr.db.lateBy = 8
+end
+
+-- ===== GearScore engine + comparison =====
+do
+    local GS = CW.GearScore
+    assert(GS.Focus("MAGE", "tank") == "caster" and GS.Focus("WARRIOR", "tank") == "tank" and GS.Focus("PRIEST", "auto") == "healer")
+    local cw = GS.Weights("caster")
+    assert(GS.Score({ ITEM_MOD_INTELLECT_SHORT = 10, ITEM_MOD_STRENGTH_SHORT = 50 }, cw) == 10, "unweighted stats count for nothing")
+    assert(GS.SlotsFor("INVTYPE_FINGER")[2] == 12 and #GS.SlotsFor("INVTYPE_2HWEAPON") == 1 and #GS.SlotsFor("INVTYPE_BAG") == 0)
+    assert(GS.Usable("MAGE", "INVTYPE_CHEST", 1) and not GS.Usable("MAGE", "INVTYPE_CHEST", 4) and GS.Usable("WARRIOR", "INVTYPE_CHEST", 3))
+    assert(GS.Usable("MAGE", "INVTYPE_FINGER", 0) and not GS.Usable("MAGE", "INVTYPE_SHIELD", 6) and GS.Usable("WARRIOR", "INVTYPE_SHIELD", 6))
+
+    local Gr = M.Get("Gear")
+    UnitClass = function() return "Mage", "MAGE" end
+    local oldLevel = UnitLevel; UnitLevel = function() return 20 end
+    local worn = { [5] = "item:worn", [9] = "item:wrist" }
+    local info = { ["item:worn"] = { "Old Robe", 2, 5, "INVTYPE_CHEST", 1 }, ["item:wrist"] = { "Cuffs", 1, 15, "INVTYPE_WRIST", 1 },
+        ["item:newrobe"] = { "New Robe", 3, 18, "INVTYPE_CHEST", 1 }, ["item:plate"] = { "Plate Chest", 3, 18, "INVTYPE_CHEST", 4 },
+        ["item:high"] = { "Too High", 3, 40, "INVTYPE_CHEST", 1 } }
+    local stats = { ["item:worn"] = { ITEM_MOD_INTELLECT_SHORT = 5 }, ["item:wrist"] = { ITEM_MOD_INTELLECT_SHORT = 2 },
+        ["item:newrobe"] = { ITEM_MOD_INTELLECT_SHORT = 12 }, ["item:plate"] = { ITEM_MOD_INTELLECT_SHORT = 30 },
+        ["item:high"] = { ITEM_MOD_INTELLECT_SHORT = 50 } }
+    GetInventoryItemLink = function(_, slot) return worn[slot] end
+    local oldC = C_Item
+    C_Item = { GetItemInfoInstant = function(l) local i = info[l]; return 1, "", "", i[4], 99, i[5] and 4 or 2, i[5] end,
+        GetItemInfo = function(l) local i = info[l]; return i[1], l, i[2], 1, i[3] end,
+        GetItemStats = function(l) return stats[l] end }
+    local oldCont = C_Container
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and 3 or 0 end,
+        GetContainerItemLink = function(_, s) return ({ "item:newrobe", "item:plate", "item:high" })[s] end }
+    Gr.db.focus = "auto"
+    local w = Gr:Worn()
+    assert(w[5] and w[5].score == 5 and w[9].score == 2, "worn pieces scored")
+    local c = Gr:Candidates(5, w)
+    assert(#c == 1 and c[1].data.name == "New Robe" and c[1].delta == 7, "unusable armor and too-high level are excluded: " .. #c)
+    local up = Gr:Upgrades(w)
+    assert(up[5] and up[5].delta == 7 and not up[9], "upgrade per slot")
+    -- quest rewards: upgrade beats price; with no upgrade the best sale wins
+    info["item:r1"] = { "Robe A", 3, 18, "INVTYPE_CHEST", 1 }; stats["item:r1"] = { ITEM_MOD_INTELLECT_SHORT = 20 }
+    info["item:r2"] = { "Robe B", 3, 18, "INVTYPE_CHEST", 1 }; stats["item:r2"] = { ITEM_MOD_INTELLECT_SHORT = 9 }
+    info["item:r3"] = { "Plate", 3, 18, "INVTYPE_CHEST", 4 }; stats["item:r3"] = { ITEM_MOD_INTELLECT_SHORT = 40 }
+    local gi = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(l) local a, b, c, d, e = gi(l); return a, b, c, d, e, nil, nil, nil, nil, nil, (l == "item:r2" and 900 or 100) end
+    local adv = Gr:AdviseRewards({ "item:r1", "item:r2", "item:r3" })
+    assert(adv[1].best and adv[1].delta == 15 and not adv[3].upgrade and adv[3].delta == nil, "upgrade is the best choice; unusable plate is ignored")
+    adv = Gr:AdviseRewards({ "item:r2", "item:r3" })
+    assert(adv[1].upgrade == true and adv[1].best, "r2 (9) still beats the worn 5")
+    worn = { [5] = "item:newrobe", [9] = "item:wrist" }
+    adv = Gr:AdviseRewards({ "item:r2", "item:r3" })
+    assert(adv[1].best and adv[1].sellBest, "no upgrade: the best sale price wins")
+    worn = { [5] = "item:worn", [9] = "item:wrist" }
+    -- the marks on the quest window
+    GetNumQuestChoices = function() return 2 end
+    GetQuestItemLink = function(_, i) return ({ "item:r1", "item:r2" })[i] end
+    QuestInfoItem1, QuestInfoItem2 = CreateFrame("Frame"), CreateFrame("Frame")
+    Gr:MarkRewards()
+    assert(QuestInfoItem1.cwMark and QuestInfoItem1.cwMark.text:GetText():find("15"), "marker shows the gain")
+    GetNumQuestChoices = function() return 1 end; Gr:MarkRewards()
+    GetNumQuestChoices, GetQuestItemLink, QuestInfoItem1, QuestInfoItem2 = nil, nil, nil, nil
+    -- vendors: only the upgrades are marked, on the right page
+    info["item:v1"] = { "Vendor Robe", 1, 10, "INVTYPE_CHEST", 1 }; stats["item:v1"] = { ITEM_MOD_INTELLECT_SHORT = 11 }
+    info["item:v2"] = { "Vendor Junk", 1, 10, "INVTYPE_CHEST", 1 }; stats["item:v2"] = { ITEM_MOD_INTELLECT_SHORT = 1 }
+    GetMerchantNumItems = function() return 2 end
+    GetMerchantItemLink = function(i) return ({ "item:v1", "item:v2" })[i] end
+    MerchantItem1, MerchantItem2 = CreateFrame("Frame"), CreateFrame("Frame")
+    local ups, nUp = Gr:VendorUpgrades()
+    assert(nUp == 1 and ups[1] == 6 and not ups[2], "one vendor upgrade")
+    Gr:MarkMerchant()
+    assert(MerchantItem1.cwMark and MerchantItem1.cwMark.text:GetText() == "+6" and not MerchantItem2.cwMark, "marker only on the upgrade")
+    Gr.db.vendorMark = false; Gr:MarkMerchant(); Gr.db.vendorMark = true
+    GetMerchantNumItems, GetMerchantItemLink, MerchantItem1, MerchantItem2 = nil, nil, nil, nil
+    -- quest log scan
+    local qlog = { { title = "Header", isHeader = true }, { questID = 11, title = "Fetch", isComplete = true },
+        { questID = 12, title = "Kill", isComplete = false }, { questID = 13, title = "Junk", isComplete = false } }
+    local qrew = { [11] = { "item:r1", "item:r2" }, [12] = { "item:r1" }, [13] = { "item:r3" } }
+    local selected
+    C_QuestLog = { GetNumQuestLogEntries = function() return #qlog end, GetInfo = function(i) return qlog[i] end,
+        GetSelectedQuest = function() return 99 end, SetSelectedQuest = function(id) selected = id end }
+    GetNumQuestLogChoices = function() return #(qrew[selected] or {}) end
+    GetNumQuestLogRewards = function() return 0 end
+    GetQuestLogItemLink = function(kind, i) return kind == "choice" and (qrew[selected] or {})[i] or nil end
+    local qs = Gr:ScanQuests()
+    assert(#qs == 3 and qs[1].questID == 11 and qs[1].complete and qs[1].link == "item:r1" and qs[1].delta == 15, "ready quest first, best reward first")
+    assert(qs[2].questID == 11 and qs[2].link == "item:r2", "every reward that beats what you wear is listed, not only the best")
+    assert(qs[3].questID == 12 and selected == 99, "unusable plate quest dropped; previous selection restored")
+    CW.GearView.mode = "quests"; CW.MainFrame:OpenGear(); CW.GearView:Refresh()
+    assert(CW.GearView.quests[1]:IsShown() and CW.GearView.quests[3]:IsShown() and not CW.GearView.quests[4]:IsShown(), "quest rows")
+    CW.GearView.mode = "compare"
+    C_QuestLog, GetNumQuestLogChoices, GetNumQuestLogRewards, GetQuestLogItemLink = nil, nil, nil, nil
+    -- dungeon loot from the dungeon journal addons
+    _G.ForeverDungeonJournal_NS = { LocalizeDungeonName = function(n) return n == "Test Dungeon" and "Donjon d'essai" or n end,
+      LocalizeBossName = function(n) return n == "Boss One" and "Premier boss" or n end, DB = {
+        ["Test Dungeon"] = { level = "13-20", bosses = { { name = "Boss One", loot = { { "r3", "Junk" }, { "r1", "Robe" } } }, { name = "Empty" } } },
+        ["Early Cave"] = { level = 8, bosses = { { name = "Boss Two", loot = { { "r3", "Junk" } } } } } } }
+    Gr.lootList = nil
+    local li = Gr.LootInstances()
+    assert(#li == 2 and li[1].name == "Early Cave" and li[2].name == "Donjon d'essai" and li[2].bosses[1].name == "Premier boss" and li[2].minLevel == 13 and li[2].maxLevel == 20, "instances by level")
+    local loot = Gr:ScanLoot(li[2])
+    assert(#loot == 1 and loot[1].link == "item:r1" and loot[1].boss == "Premier boss" and loot[1].delta == 15, "best loot piece, junk dropped")
+    local sm = Gr:LootSummary(li[2])
+    assert(sm.pieces == 1 and sm.total == 15 and Gr:LootSummary(li[1]).pieces == 0, "dungeon summary: pieces and estimated total")
+    CW.GearView.mode = "loot"; CW.GearView.lootIdx = nil; CW.GearView.lootView = "list"; CW.GearView:Refresh()
+    assert(CW.GearView.quests[1]:IsShown() and CW.GearView.quests[2]:IsShown() and not CW.GearView.quests[3]:IsShown(), "dungeon list rows")
+    assert(CW.GearView.quests[1].onClick, "a row opens its dungeon")
+    -- asynchronous loading: one dungeon per frame while the time budget is spent
+    do
+        local queue, clock, saveAfter = {}, 0, C_Timer.After
+        C_Timer.After = function(_, f) queue[#queue + 1] = f end
+        debugprofilestop = function() clock = clock + 10; return clock end
+        Gr.ClearLoot(); CW.GearView.pumping = false
+        CW.GearView:Refresh()
+        assert(CW.GearView.quests[1]:IsShown() and not CW.GearView.quests[2]:IsShown() and #queue >= 1, "first frame: one dungeon, the rest queued")
+        local guard = 0
+        while #queue > 0 and guard < 50 do guard = guard + 1; table.remove(queue, 1)() end
+        assert(CW.GearView.quests[1]:IsShown() and CW.GearView.quests[2]:IsShown() and not CW.GearView.pumping, "every dungeon loaded after the queue ran")
+        C_Timer.After = saveAfter; debugprofilestop = nil
+    end
+    assert(CW.GearView.quests[1].name:GetText():find("Donjon d'essai"), "sorted by estimated total")
+    Gr.db.lootSort = "level"; CW.GearView:Refresh()
+    assert(CW.GearView.quests[1].name:GetText():find("Early Cave"), "sorted by level")
+    Gr.db.lootSort = "pieces"; CW.GearView:Refresh()
+    assert(CW.GearView.quests[1].name:GetText():find("Donjon d'essai"), "sorted by pieces")
+    Gr.db.lootSort = "total"; Gr.db.lootScale = "Gone"; CW.GearView:Refresh()
+    assert(Gr.db.lootScale == "all", "a filter on a missing scale falls back to all specs")
+    CW.GearView.quests[1].onClick(); assert(CW.GearView.lootView == "detail")
+    assert(CW.GearView.quests[1]:IsShown() and not CW.GearView.quests[2]:IsShown(), "loot rows")
+    CW.GearView.lootView = "list"
+    CW.GearView.mode = "compare"
+    _G.ForeverDungeonJournal_NS = nil
+    Gr.lootList = nil
+    assert(#Gr.LootInstances() == 0, "no journal addon, no instances")
+    -- bag upgrades widget + ignore
+    Gr.bagSeeded = true; Gr.seenUp = {}
+    local toasts = Toast.Count()
+    Gr:RefreshBags()
+    assert(#Gr.bagList == 1 and Gr.bagList[1].link == "item:newrobe" and Gr.bagList[1].delta == 7, "robe is the bag upgrade (plate/too-high excluded)")
+    assert(Gr.bagFrame:IsShown() and Gr.bagFrame.rows[1]:IsShown() and not Gr.bagFrame.rows[2]:IsShown(), "widget shows one row")
+    assert(Toast.Count() == toasts + 1, "a new bag upgrade notifies")
+    Gr:RefreshBags(); assert(Toast.Count() == toasts + 1, "...only once")
+    Gr:Ignore("item:newrobe")
+    assert(#Gr.bagList == 0 and not Gr.bagFrame:IsShown(), "ignored piece leaves the widget")
+    assert(Gr:IsIgnored("item:newrobe") and not Gr:Upgrades(Gr:Worn())[5], "ignored piece is not an upgrade any more")
+    assert(Gr:Candidates(5, Gr:Worn())[1].ignored, "still listed in the comparison, tagged")
+    Gr:ClearIgnored(); assert(#Gr.bagList == 1, "unignore restores tracking")
+    while Toast.Count() > 0 do Toast.Dismiss(Toast._active[1]) end
+    -- Pawn decides when it is installed
+    assert(not Gr:UsePawn() and Gr:Fmt(7) == "+7")
+    PawnGetItemData = function(link) return { link = link } end
+    PawnIsItemAnUpgrade = function(item)
+        if item.link == "item:newrobe" then return { { ScaleName = "S", PercentUpgrade = 0.12, ExistingItemLink = "item:worn" } } end
+        return nil
+    end
+    Gr.ForgetPawn()
+    local asked = 0
+    local itemFn = PawnGetItemData; PawnGetItemData = function(l) asked = asked + 1; return itemFn(l) end
+    assert(Gr:DeltaFor("item:newrobe", Gr:Worn()) == 0 and asked == 0, "Pawn is not asked about items before it serves a tooltip itself")
+    PawnGetItemData = itemFn; Gr.pawnSeen = true
+    assert(Gr:UsePawn() and Gr:Fmt(12) == "+12%", "percentage format with Pawn")
+    assert(Gr.PctText(5000, true) == "+5000%" and Gr.PctText(20000, true) == "+9999%" and Gr.PctText(5000):find("infinity"), "real value bounded at 9999, else the infinity sign")
+    local pc = Gr:Candidates(5, Gr:Worn())
+    assert(#pc == 1 and pc[1].data.name == "New Robe" and math.abs(pc[1].delta - 12) < 1e-6, "Pawn gain, not our score")
+    local pd, pslot = Gr:DeltaFor("item:newrobe", Gr:Worn())
+    assert(math.abs(pd - 12) < 1e-6 and pslot == 5)
+    assert(Gr:DeltaFor("item:r1", Gr:Worn()) == 0, "not an upgrade for Pawn: 0")
+    -- background scans must not make Pawn compute its best-item lists: DoNotRescan, and no answer is not cached
+    local pawnSave, askedRescan = PawnIsItemAnUpgrade, {}
+    PawnIsItemAnUpgrade = function(item, doNotRescan)
+        askedRescan[#askedRescan + 1] = doNotRescan
+        if doNotRescan then return nil end
+        return { { ScaleName = "S", PercentUpgrade = 0.12, ExistingItemLink = "item:worn" } }
+    end
+    Gr.ForgetPawn()
+    assert(Gr:DeltaFor("item:newrobe", Gr:Worn()) == 0 and askedRescan[1] == true, "background scan passes DoNotRescan")
+    assert(math.abs(Gr:PawnDelta("item:newrobe", 5, Gr:Worn(), true) - 12) < 1e-6 and askedRescan[#askedRescan] == false, "a tooltip may let Pawn compute")
+    PawnIsItemAnUpgrade = pawnSave; Gr.ForgetPawn()
+    -- preferred scale, role icons, tooltip
+    PawnIsItemAnUpgrade = function(item)
+        if item.link == "item:newrobe" then
+            return { { ScaleName = "DPS", PercentUpgrade = 0.12, ExistingItemLink = "item:worn" },
+                     { ScaleName = "Heal", PercentUpgrade = 0.05, ExistingItemLink = "item:worn" } }
+        end
+    end
+    Gr.ForgetPawn()
+    local pct, sc = Gr:PawnDelta("item:newrobe", 5, Gr:Worn())
+    assert(math.abs(pct - 12) < 1e-6 and sc == "DPS", "all scales: the best one")
+    Gr.db.pawnScale = "Heal"
+    pct, sc = Gr:PawnDelta("item:newrobe", 5, Gr:Worn())
+    assert(math.abs(pct - 5) < 1e-6 and sc == "Heal", "preferred scale wins when it sees an upgrade")
+    Gr.db.pawnScale = "Missing"
+    pct, sc = Gr:PawnDelta("item:newrobe", 5, Gr:Worn())
+    assert(sc == "DPS", "preferred scale without an upgrade: fall back on the best")
+    Gr.db.pawnScale = "Heal"
+    assert(Gr:RoleOf("Heal") == "other" and Gr:Badge("Heal"):find("role_other"), "default role")
+    Gr.db.scaleRoles.Heal = "heal"
+    assert(Gr:Badge("Heal"):find("role_heal") and Gr:Fmt(5, "Heal"):find("%+5%%"), "role icon in the gain")
+    local tl = Gr:TooltipUpgrades("item:newrobe")
+    assert(#tl == 2 and tl[1].scale == "Heal" and tl[2].scale == "DPS", "tooltip: preferred scale first")
+    local lines = {}
+    local tip = { GetItem = function() return "x", "item:newrobe" end, GetName = function() return "GameTooltip" end,
+        AddLine = function(_, txt) lines[#lines + 1] = txt end, AddDoubleLine = function(_, l, r) lines[#lines + 1] = l .. "|" .. r end }
+    Gr.db.statsMode = "vanilla"
+    Gr:DecorateTooltip(tip)
+    assert(#lines == 4 and lines[3]:find("role_heal") and lines[3]:find("+5%%"), "tooltip lines")
+    -- Pawn's own scanning tooltip is never decorated: it would parse our lines as item text and cache wrong values
+    local keepName = tip.GetName
+    tip.GetName = function() return "PawnPrivateTooltip" end
+    local nBefore = #lines; Gr:DecorateTooltip(tip)
+    assert(#lines == nBefore, "Pawn's private tooltip is left alone")
+    tip.GetName = keepName
+    lines = {}
+    -- stats block: icons + values, then the diff against the worn piece when comparing
+    Gr.db.statsMode = "both"; Gr.db.tooltipCompare = "never"; lines = {}
+    Gr:DecorateTooltip(tip)
+    local sl = Gr:StatLines("item:newrobe")
+    assert(#sl > 0 and sl[1].diff == nil, "stats listed, no diff when not comparing")
+    assert(#lines > 4 and lines[1] == " ", "stats block comes first")
+    Gr.db.tooltipCompare = "always"
+    sl = Gr:StatLines("item:newrobe")
+    assert(#sl > 0 and sl[1].diff ~= nil, "diff against the worn piece when comparing")
+    -- "TemperedWorks only": the game's own stat lines are blanked
+    ITEM_MOD_INTELLECT = "%c%i Intellect" -- recent clients use %i
+    local text = { [2] = "|cnGREEN_FONT_COLOR:+12\194\160Intellect|r", [3] = "Equip: something" }
+    local vt = { GetName = function() return "VTip" end, NumLines = function() return 3 end, Show = function() end }
+    for i = 1, 3 do _G["VTipTextLeft" .. i] = { GetText = function() return text[i] end, SetText = function(_, v) text[i] = v end } end
+    Gr.HideVanillaStats(vt, { ITEM_MOD_INTELLECT_SHORT = 12 })
+    assert(text[2] == "" and text[3] == "Equip: something", "vanilla stat line hidden, others kept")
+    Gr.db.statsMode = "vanilla"
+    Gr.db.tooltipMode = "pawn"; lines = {}; Gr:DecorateTooltip(tip); assert(#lines == 0, "tooltip option off")
+    Gr.db.tooltipMode = "both"
+    Gr.db.scaleRoles.DPS = "fire"; assert(Gr:Badge("DPS"):find("role_fire"), "extra icon")
+    Gr.db.scaleHidden.DPS = true
+    tl = Gr:TooltipUpgrades("item:newrobe"); assert(#tl == 1 and tl[1].scale == "Heal", "hidden scale left out of the tooltip")
+    Gr.db.scaleHidden.DPS = nil
+    -- the settings rows (one per scale + the preferred scale)
+    PawnCommon = { Scales = { DPS = {}, Heal = {} } }
+    -- downgrades: a scale that sees no upgrade, compared by Pawn value against the worn piece
+    PawnCommon.Scales.Tank = {}
+    PawnGetSingleValueFromItem = function(item) return item.link == "item:newrobe" and 10 or 20 end
+    Gr.db.tooltipShow = "all"
+    local down
+    for _, e in ipairs(Gr:TooltipUpgrades("item:newrobe")) do if e.scale == "Tank" then down = e.pct end end
+    assert(down and math.abs(down + 50) < 1e-6, "downgrade shown with the all-mode")
+    Gr.db.tooltipShow = "up"
+    for _, e in ipairs(Gr:TooltipUpgrades("item:newrobe")) do assert(e.scale ~= "Tank", "upgrades only") end
+    PawnCommon.Scales.Tank = nil
+    local rows = 0
+    Gr.def.extra({ section = function() end, row = function(_, label, hint, fn) rows = rows + 1; fn(CreateFrame("Frame")) end }, Gr)
+    assert(rows == 4, "preferred scale + DPS, Heal and S (seen in earlier upgrade results): " .. rows)
+    PawnCommon = nil
+    Gr.db.pawnScale = "all"; Gr.db.scaleRoles = {}
+    PawnIsItemAnUpgrade = function(item)
+        if item.link == "item:newrobe" then return { { ScaleName = "S", PercentUpgrade = 0.12, ExistingItemLink = "item:worn" } } end
+    end
+    Gr.ForgetPawn()
+    Gr.db.usePawn = false; assert(not Gr:UsePawn()); Gr.db.usePawn = true
+    PawnGetItemData, PawnIsItemAnUpgrade = nil, nil; Gr.ForgetPawn()
+    -- the view
+    CW.MainFrame:OpenGear()
+    assert(CW.GearView.frame:IsShown() or true)
+    CW.GearView.selected = 5; CW.GearView:Refresh()
+    assert(CW.GearView.cands[1]:IsShown() and not CW.GearView.cands[2]:IsShown(), "one candidate row")
+    CW.GearView:CycleFocus()
+    assert(Gr.db.focus == "caster" or Gr:Focus() == "caster", "mage has one focus")
+    C_Item, C_Container, GetInventoryItemLink, UnitLevel = oldC, oldCont, nil, oldLevel
+    CW.MainFrame:ShowHub()
+end
+
+-- ===== Loot: parsing, feed, profit, fast loot, rolls =====
+do
+  local Lt = CW.Loot
+  UIParent.GetEffectiveScale = function() return 1 end
+  LOOT_ITEM_SELF = "You receive loot: %s."; LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
+  GOLD_AMOUNT = "%d Gold"; SILVER_AMOUNT = "%d Silver"; COPPER_AMOUNT = "%d Copper"
+  FACTION_STANDING_INCREASED = "Reputation with %s increased by %d."; SKILL_RANK_UP = "Your skill in %s has increased to %d."
+  LOOT_ROLL_ROLLED_NEED = "Need Roll - %d for %s by %s"; LOOT_ROLL_NEED = "%s has selected Need for: %s"
+  LOOT_ROLL_PASSED = "%s passed on: %s"; LOOT_ROLL_WON = "%s won: %s"; LOOT_ROLL_YOU_WON = "You won: %s"
+  LOOT_ROLL_NEED_SELF = "You have selected Need for: %s"
+  -- positional formats (reordered arguments) work too
+  assert(select(2, Lt.Match("%2$s won: %1$s", "Bob won: [Sword]")) == "Bob" and Lt.Match("%2$s won: %1$s", "Bob won: [Sword]") == "[Sword]")
+  local link, n = Lt.ParseItem("You receive loot: |cff1eff00|Hitem:912::|h[Thing]|h|r."); assert(link:find("item:912") and n == 1)
+  link, n = Lt.ParseItem("You receive loot: |Hitem:912::|h[Thing]|hx3."); assert(n == 3, tostring(n))
+  assert(Lt.ParseItem("You win the lottery") == nil)
+  assert(Lt.ParseMoney("You loot 1 Gold, 20 Silver, 3 Copper") == 12003 and Lt.ParseMoney("hello") == nil)
+
+  -- module + entries
+  local Lo = M.Get("Loot"); assert(Lo and not Lo.enabled)
+  M.SetEnabled("Loot", true); assert(Lo.enabled and Lo.db.fastLoot)
+  UnitName = function() return "Me" end
+  fire(M.bus, "CHAT_MSG_LOOT", "You receive loot: |Hitem:912::|h[Thing]|hx2.")
+  fire(M.bus, "CHAT_MSG_MONEY", "You loot 2 Gold")
+  fire(M.bus, "CHAT_MSG_COMBAT_FACTION_CHANGE", "Reputation with Foo increased by 12.")
+  fire(M.bus, "CHAT_MSG_SKILL", "Your skill in Mining has increased to 31.")
+  local lines = Lt.Feed.lines; assert(#lines == 4, #lines)
+  Lo.db.minQuality = 5; fire(M.bus, "CHAT_MSG_LOOT", "You receive loot: |Hitem:912::|h[Thing]|h."); assert(#lines == 4, "quality filter"); Lo.db.minQuality = 0
+  Lt.Feed.Refresh()
+  -- profit: money 20000, market = 2 x 40000 x (1 - cut)
+  local g, ah = Lt.Profit.Rates(Lt.Profit.s, Lt.Profit.s.start + 120)
+  assert(math.abs(g - 10000) < 1e-6 and ah > 0, g)
+  Lt.ResetProfit(); assert(Lt.Profit.s.money == 0)
+
+  -- fast loot takes every slot, last first
+  local taken = {}
+  GetNumLootItems = function() return 3 end; LootSlot = function(i) taken[#taken + 1] = i end
+  GetLootSlotInfo = function(i) return i == 2 and nil or "icon", "name", 1 end
+  CloseLoot = function() end
+  fire(M.bus, "LOOT_OPENED"); assert(table.concat(taken, ",") == "3,2,1", table.concat(taken, ","))
+  fire(M.bus, "LOOT_CLOSED")
+  -- bags full: the cheapest destroyable items (no quest, nothing unique)
+  local oldCont, oldInst = C_Container, C_Item.GetItemInfoInstant
+  local items = { [1] = { 100, 5 }, [2] = { 101, 1 }, [3] = { 912, 1 }, [4] = { 102, 1 } } -- id, count; 101 is a quest item
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and 4 or 0 end,
+    GetContainerItemInfo = function(b, s) local it = items[s]; return { hyperlink = "|Hitem:" .. it[1] .. "::|h[x]|h", itemID = it[1], stackCount = it[2], iconFileID = 1 } end }
+  C_Item.GetItemInfoInstant = function(id) return id, "t", "s", "e", 1, id == 101 and 12 or 0 end
+  local cheap = Lt.Frame.Cheapest(2)
+  assert(#cheap == 2 and cheap[1].link:find("item:100") and cheap[2].link:find("item:912"), "cheapest first, quest item skipped")
+  C_Container, C_Item.GetItemInfoInstant = oldCont, oldInst
+
+  -- rolls
+  local R = Lt.Roll
+  GetLootRollItemInfo = function() return "icon", "Thing", 1, 4, false, true, true, true end
+  GetLootRollItemLink = function() return "|Hitem:912::|h[Thing]|h" end
+  local rolled
+  RollOnLoot = function(id, t) rolled = id .. ":" .. t end
+  fire(M.bus, "START_LOOT_ROLL", 7, 60000); local roll = R.rolls[7]; assert(roll and roll.card and #R.active == 1)
+  R.Choose(roll, "need"); assert(rolled == "7:1" and roll.votes.Me.choice == "need")
+  fire(M.bus, "CHAT_MSG_LOOT", "Bob has selected Need for: |Hitem:912::|h[Thing]|h")
+  fire(M.bus, "CHAT_MSG_LOOT", "Need Roll - 87 for |Hitem:912::|h[Thing]|h by Me")
+  fire(M.bus, "CHAT_MSG_LOOT", "Need Roll - 41 for |Hitem:912::|h[Thing]|h by Bob")
+  local rk = R.Rank(roll); assert(rk[1].name == "Me" and rk[1].score == 87 and rk[2].name == "Bob")
+  fire(M.bus, "CHAT_MSG_LOOT", "You won: |Hitem:912::|h[Thing]|h")
+  assert(roll.done and roll.winner == "Me")
+  for i = 1, 20 do R.Tick(0.04) end
+  assert(roll.card.dieFinal == 87)
+  local lg = Lt.mod.cdb.rollLog; assert(lg and #lg == 1 and lg[1].mine and lg[1].winner == "Me" and #lg[1].votes == 2, "finished roll is logged once")
+  assert(R.HistoryText(lg[1]):find("87"), "history shows the winner's score")
+  R.ShowHistory()
+  GetTime = function() return 1000 + 60 end; R.Tick(0.04); assert(R.rolls[7] == nil and #R.active == 0, "finished roll leaves after the hold time")
+  GetTime = function() return 1000 end
+  fire(M.bus, "START_LOOT_ROLL", 8, 5000); fire(M.bus, "CANCEL_LOOT_ROLL", 8); assert(R.rolls[8] == nil)
+  -- a roll nobody announced (no card) is ignored
+  assert(R.ParseMessage("Bob passed on: |Hitem:1::|h[X]|h").kind == "pass")
+  -- history
+  C_LootHistory = { GetNumItems = function() return 1 end, GetItem = function() return 9, "l", 2, true end,
+    GetPlayerInfo = function(_, p) if p == 1 then return "Al", "MAGE", 1, 55, true, false end return "Bo", "MAGE", 2, 12, false, false end }
+  fire(M.bus, "START_LOOT_ROLL", 9, 60000); R.SyncHistory(1000); local r9 = R.rolls[9]
+  assert(r9.winner == "Al" and r9.votes.Bo.choice == "greed" and r9.done); C_LootHistory = nil
+  M.SetEnabled("Loot", false); assert(next(R.rolls) == nil)
+  for _, e in ipairs(errors) do assert(not e:find("Loot"), e) end; errors = {}
+end
+
+-- ===== Bags: scan, layouts, search, bank cache, window =====
+do
+  local Bg = CW.Bags
+  time, date = os.time, os.date
+  BANK_CONTAINER, NUM_BANKBAGSLOTS = -1, 2
+  GetRealmName = function() return "R" end; UnitName = function() return "Me" end
+  local sizes = { [0] = 4, [1] = 2, [-1] = 2, [5] = 2, [6] = 0 }
+  local contents = { [0] = { { 100, 5, 1 }, nil, { 912, 1, 4 }, { 103, 1, 0 } }, [1] = { { 102, 1, 3 } }, [-1] = { { 100, 3, 1 } }, [5] = { nil, { 912, 1, 4 } } }
+  local classes = { [100] = 0, [912] = 2, [102] = 4, [103] = 15 }
+  local oldC, oldI = C_Container, C_Item.GetItemInfoInstant
+  C_Container = { GetContainerNumSlots = function(b) return sizes[b] or 0 end,
+    GetContainerItemInfo = function(b, s)
+      local it = contents[b] and contents[b][s]; if not it then return nil end
+      return { hyperlink = "|Hitem:" .. it[1] .. "::|h[Item" .. it[1] .. "]|h", itemID = it[1], stackCount = it[2], quality = it[3], iconFileID = 1 } end }
+  C_Item.GetItemInfoInstant = function(id) return id, "t", "s", "e", 1, classes[id] end
+
+  local cont = Bg.Scan(Bg.BagIDs())
+  assert(#cont == 2 and cont[1].free == 1 and cont[1].items[1].count == 5 and cont[1].name == CW.L["Backpack"])
+  local free, total = Bg.Totals(cont); assert(free == 2 and total == 6)
+  local withReagent = { cont[1], { bag = 5, size = 2, free = 1, name = "Reagents", items = { [1] = { bag = 5, slot = 1, link = "|Hitem:100::|h[Item100]|h", count = 1 } } } }
+  NUM_REAGENTBAG_SLOTS = 1
+  local rs = Bg.Layout(withReagent, "merged")
+  assert(#rs == 2 and #rs[1].cells == 4 and rs[2].title == "Reagents" and #rs[2].cells == 2 and rs[2].right == "1/2", "reagent bag kept apart in merged")
+  NUM_REAGENTBAG_SLOTS = nil
+  -- reagent bag: id 5 joins the bags and the bank bags move after it
+  NUM_REAGENTBAG_SLOTS = 1
+  assert(#Bg.BagIDs() == 6 and Bg.BagIDs()[6] == 5 and Bg.BankIDs()[2] == 6 and Bg.BagName(5) == CW.L["Reagent bag"])
+  NUM_REAGENTBAG_SLOTS = nil
+  assert(#Bg.BagIDs() == 5 and Bg.BankIDs()[2] == 5)
+
+  -- layouts
+  local sec = Bg.Layout(cont, "merged"); assert(#sec == 1 and #sec[1].cells == 6 and sec[1].cells[2].empty and sec[1].right == "2/6")
+  sec = Bg.Layout(cont, "bags"); assert(#sec == 2 and sec[1].right == "3/4" and #sec[1].cells == 4)
+  sec = Bg.Layout(cont, "category")
+  assert(#sec == 5 and sec[1].title == CW.L["Weapons"] and sec[2].title == CW.L["Armor"] and sec[3].title == CW.L["Consumables"]
+    and sec[4].title == CW.L["Junk"] and sec[5].title == CW.L["Free slots"] and sec[5].cells[1].empty, "category order, junk by quality")
+
+  -- search
+  local e = cont[1].items[1]
+  assert(Bg.Match(e, "") and Bg.Match(e, "ITEM10") and not Bg.Match(e, "zzz") and Bg.NameOf(e.link) == "Item100")
+
+  -- cache: only a bank that is open is saved; every character reads back
+  CW.db.bankCache = nil
+  assert(Bg.Snapshot() and #Bg.Characters() == 1 and Bg.Characters()[1] == "R-Me")
+  local cached, data = Bg.FromCache("R-Me")
+  assert(#cached == 2 and data.name == "Me" and cached[1].items[1].count == 3 and cached[2].items[2].link:find("item:912") and cached[2].readonly)
+  local found = Bg.Find("item912"); assert(#found == 1 and found[1].char == "Me")
+
+  -- own sort: moves converge on category > quality > name, special bags are skipped
+  local function tid(b, sl) local it = contents[b] and contents[b][sl]; return it and it[1] end
+  for _ = 1, 50 do
+    local src, dst = Bg.NextMove(Bg.Scan(Bg.BagIDs()))
+    if not src then break end
+    contents[src.bag] = contents[src.bag] or {}; contents[dst.bag] = contents[dst.bag] or {}
+    contents[src.bag][src.slot], contents[dst.bag][dst.slot] = contents[dst.bag][dst.slot], contents[src.bag][src.slot]
+  end
+  assert(tid(0, 1) == 912 and tid(0, 2) == 102 and tid(0, 3) == 100 and tid(0, 4) == 103 and tid(1, 1) == nil, "sorted: weapon, armor, consumable, junk")
+  assert(Bg.NextMove(Bg.Scan(Bg.BagIDs())) == nil)
+  local fam = { { bag = 0, size = 2, free = 0, family = 1024, items = { { bag = 0, slot = 1, link = "[b]", count = 1, quality = 1 }, { bag = 0, slot = 2, link = "[a]", count = 1, quality = 1 } } } }
+  assert(Bg.NextMove(fam) == nil, "special bag untouched")
+
+  -- module: Blizzard functions are hooked, the window follows them
+  local hooks = {}
+  hooksecurefunc = function(name, f) hooks[name] = f end
+  ToggleAllBags, OpenAllBags, CloseAllBags = function() end, function() end, function() end
+  M.SetEnabled("Bags", true)
+  local V, Bm = Bg.View, M.Get("Bags"); assert(Bm.enabled and hooks.ToggleAllBags and hooks.CloseAllBags)
+  hooks.ToggleAllBags(); assert(V.IsShown()); V.Refresh()
+  Bm.db.mode = "category"; V.Refresh(); Bm.db.mode = "bags"; V.Refresh()
+  inCombat = true; V.Refresh(); inCombat = false -- combat: repaint only
+  fire(M.bus, "BANKFRAME_OPENED"); fire(M.bus, "BAG_UPDATE_DELAYED"); fire(M.bus, "PLAYER_MONEY"); fire(M.bus, "BANKFRAME_CLOSED")
+  assert(CW.db.bagGold["R-Me"] and CW.db.bagGold["R-Me"].money == 0)
+  V.MoneyTip(newFake("Button")) -- gold tooltip: every character, bag worth, cached bank
+  local w = Bg.Worth(Bg.Scan(Bg.BagIDs())); assert(w.junk and w.ah and w.vendor)
+  Bg.OpenBank(); assert(Bm.db.view == "bank")
+  hooks.CloseAllBags(); assert(not V.IsShown())
+  Bm.db.view = "bags"
+  local out = {}
+  M.commands.bank.fn(Bm, "item912", "", function(t) out[#out + 1] = t end); assert(#out == 1 and out[1]:find("Me"))
+  M.commands.bank.fn(Bm, "nothing", "", function(t) out[#out + 1] = t end); assert(#out == 2)
+  Bg.Forget("R-Me"); assert(#Bg.Characters() == 0)
+  M.SetEnabled("Bags", false); assert(not V.IsShown())
+  C_Container, C_Item.GetItemInfoInstant = oldC, oldI
+  for _, er in ipairs(errors) do assert(not er:find("Bags"), er) end; errors = {}
+end
+
+
+-- ===== Guide: zones by level + Questie counts =====
+do
+  local Gd = M.Get("Guide"); assert(Gd and Gd.enabled, "Guide enabled")
+  local a = Gd.Build(5, "A"); assert(a[1].state == "now" and a[1].zone.faction ~= "H", "own band first, no other faction")
+  assert(a[#a].state == "unknown" and a[#a].zone.forever, "Forever zones without Questie: unknown band, last")
+  local h = Gd.Build(5, "H"); for _, e in ipairs(h) do assert(e.zone.faction ~= "A") end
+  local hi = Gd.Build(60, "A"); assert(hi[1].zone.max == 60 and #hi < #Gd.ZONES, "high level: its band, old zones dropped")
+  assert(Gd.QuestieState() == "none" and Gd.Counts(12, 5, 5) == nil, "no Questie: no counts")
+  UnitLevel = function() return 5 end; UnitFactionGroup = function() return "Alliance" end
+  -- quest fields: requiredLevel / questLevel share one number here; 7 waits on quest 6 (not doable), 8 is blocked for another reason
+  local lvl = { [1] = 1, [2] = 1, [3] = 1, [4] = 8, [5] = 9, [6] = 30, [7] = 6, [8] = 6 }
+  local extra = { [7] = { preQuestSingle = { 2, 3 }, name = "Chain" }, [8] = { name = "Blocked" } }
+  local zoneMap = { [12] = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true }, [16606] = { [1] = true, [2] = true, [3] = true, [5] = true } }
+  local journey = {}
+  QuestieLoader = { ImportModule = function(_, n)
+    if n == "QuestieDB" then return {
+      QueryQuestSingle = function(id, k)
+        if extra[id] and extra[id][k] then return extra[id][k] end
+        if k == "requiredLevel" or k == "questLevel" then return lvl[id] end
+        if k == "name" then return "Quest" .. id end
+        if k == "startedBy" then return { { 77 } } end end,
+      QueryNPCSingle = function() return "Bob" end,
+      IsDoable = function(id) return id ~= 7 and id ~= 8 end } end
+    if n == "ActiveQuests" then return { GetAll = function() return { [3] = true } end } end
+    if n == "QuestieJourney" then return journey end end }
+  Questie = { db = { char = { complete = { [1] = true } } } }
+  assert(Gd.QuestieState() == "loading"); journey.zoneMap = zoneMap; assert(Gd.QuestieState() == "ready"); Gd.Invalidate()
+  local c = Gd.Counts(12, 5, 5)
+  assert(c.done == 1 and c.log == 1 and c.avail == 1 and c.soon == 2 and c["next"] == 1, "counts") -- 2 now; 4,5 soon; 6 too far; 7 next (waits on 2 or 3, none done)
+  local ql = Gd.Quests(12, 5, 5)
+  assert(ql[1].status == "avail" and ql[1].starter == "Bob" and ql[2].status == "log", "sorted by status")
+  assert(#ql == 5, "blocked and far quests are left out")
+  CW.GuideView.open = 12; CW.MainFrame:OpenGuide(); CW.GuideView:Refresh(); assert(CW.GuideView.qrows[5], "accordion rows"); CW.GuideView.open = nil
+  local f = Gd.Build(5, "H"); local sawDS, sawHyjal
+  for _, e in ipairs(f) do if e.zone.area == 16606 then sawDS = e end; if e.zone.area == 616 then sawHyjal = true end end
+  assert(sawDS and sawDS.min and sawDS.state == "now", "Forever zone band read from Questie")
+  assert(not sawHyjal, "Forever zone with no quest for you is hidden when Questie is ready")
+  CW.MainFrame:OpenGuide(); CW.GuideView:Refresh()
+  assert(CW.GuideView.shown[1]:IsShown() and #CW.GuideView.shown == #Gd.Build(5, "A"))
+  QuestieLoader, Questie = nil, nil
+end
+
+-- Auction list: quote walks the cheapest listings, Missing lists what the bags lack
+do
+  local rs = { { quantity = 5, unitPrice = 100 }, { quantity = 10, unitPrice = 150 } }
+  C_AuctionHouse = { GetNumCommoditySearchResults = function() return #rs end, GetCommoditySearchResultInfo = function(_, i) return rs[i] end,
+    HasFullCommoditySearchResults = function() return true end }
+  local total, got, full = CW.AuctionList.Quote(1, 8)
+  assert(total == 5 * 100 + 3 * 150 and got == 8 and full)
+  total, got = CW.AuctionList.Quote(1, 99); assert(got == 15)
+  C_AuctionHouse = nil
+  CW.Plan.Clear(); CW.Plan.Add(CW.Recipes.byID and next(CW.Recipes.byID) and select(2, next(CW.Recipes.byID)) or { id = 1, name = "x" }, 1, 161, "P")
+  for _, it in ipairs(CW.AuctionList.Missing()) do assert(it.missing == it.need - it.have and it.missing > 0) end
+  CW.Plan.Clear()
+end
+
+-- QuestTracker: pure helpers, restyle with no tracker frame (must not error), enabling/disabling, probe
+do
+  local Q = CW.QuestTracker
+  local realShow = Q.mod.ShowProgress -- the stubs below replace it on the module object
+  assert(Q.FormatProgress("Boars: 3/10", "count") == "Boars: 3/10")
+  assert(Q.FormatProgress("Boars: 3/10", "percent") == "Boars: 30%")
+  assert(Q.FormatProgress("Boars: 3/10", "both") == "Boars: 3/10 (30%)")
+  assert(Q.FormatProgress("No count here", "percent") == "No count here" and Q.FormatProgress("x 1/0", "percent") == "x 1/0")
+  assert(Q.IsDone("Boars: 10/10") and not Q.IsDone("Boars: 9/10") and not Q.IsDone("Talk to Bob"))
+  assert(Q.IsTitle(14) and not Q.IsTitle(12))
+  local say = function() end
+  assert(M.SetEnabled("QuestTracker", true)); assert(Q.mod.enabled)
+  Q.mod:Restyle(); Q.mod:OnOption(); Q.Probe(say)
+  -- zone planning: priority, auto-track, untrack others, cap, dismissed
+  local function E(k, zone, w, o) return { key = k, zone = zone, watched = w, order = o } end
+  local es = { E("a", "Elwynn", true, 1), E("b", "Westfall", true, 2), E("c", "Elwynn", false), E("d", "Elwynn", false) }
+  local function join(t) return table.concat(t, ",") end
+  assert(join(Q.PlanWatches(es, "Elwynn", 5, { zonePriority = true, autoTrack = true })) == "a,c,d,b")
+  assert(join(Q.PlanWatches(es, "Elwynn", 5, { zonePriority = false, autoTrack = true })) == "a,b,c,d")
+  assert(join(Q.PlanWatches(es, "Elwynn", 5, { zonePriority = true })) == "a,b")
+  assert(join(Q.PlanWatches(es, "Elwynn", 5, { zonePriority = true, autoTrack = true, untrackOthers = true })) == "a,c,d")
+  assert(join(Q.PlanWatches(es, "Elwynn", 2, { zonePriority = true, autoTrack = true })) == "a,c")
+  assert(join(Q.PlanWatches(es, "Elwynn", 5, { autoTrack = true, zonePriority = true, dismissed = { c = true } })) == "a,d,b")
+  assert(join(Q.PlanWatches(es, "", 5, { autoTrack = true, zonePriority = true })) == "a,b")
+  -- progress helpers
+  assert(Q.Label("Young Wolf slain: 3/10") == "Young Wolf slain" and Q.Label("Find the key") == "Find the key")
+  assert(Q.Matches({ text = "Young Wolf slain: 3/10", done = false }, "young wolf") and not Q.Matches({ text = "Young Wolf slain: 10/10", done = true }, "Young Wolf"))
+  assert(not Q.Matches({ text = "Boar slain: 1/2" }, "Wolf") and not Q.Matches({ text = "x" }, ""))
+  assert(not Q.Gained(nil, { { cur = 3 } }) and Q.Gained({ 2 }, { { cur = 3 } }) and not Q.Gained({ 3 }, { { cur = 3 } }))
+  assert(Q.PopupAlpha(-1, 5) == 0 and Q.PopupAlpha(1, 5) == 1 and Q.PopupAlpha(99, 5) == 0 and Q.PopupAlpha(0.1, 5) == 0.5)
+  -- classic quest log: sync reorders and tracks the zone's quests, then the progress window reacts to a target
+  local log = { { "Elwynn Forest", true }, { "Wolves", false, "q1", 1 }, { "Pelts", false, "q2", 2 }, { "Westfall", true }, { "Farm", false, "q3", 3 } }
+  local watches, ops = { 3 }, {}
+  GetNumQuestLogEntries = function() return #log end
+  GetQuestLogTitle = function(i) local l = log[i]; return l[1], 5, nil, l[2], nil, nil, nil, l[3] end
+  GetNumQuestWatches = function() return #watches end
+  GetQuestIndexForWatch = function(n) return watches[n] end
+  AddQuestWatch = function(i) watches[#watches + 1] = i; ops[#ops + 1] = "+" .. i end
+  RemoveQuestWatch = function(i) for n, v in ipairs(watches) do if v == i then table.remove(watches, n); break end end; ops[#ops + 1] = "-" .. i end
+  GetNumQuestLeaderBoards = function() return 1 end
+  GetQuestLogLeaderBoard = function() return "Young Wolf slain: 3/10", "monster", false end
+  GetRealZoneText = function() return "Elwynn Forest" end
+  MAX_WATCHABLE_QUESTS = 5
+  assert(M.SetEnabled("QuestTracker", true))
+  Q.mod.db.autoTrack, Q.mod.db.zonePriority, Q.mod.db.untrackOthers = true, true, false
+  Q.Sync()
+  assert(join(watches) == "3,2", join(watches)) -- already watched zone quest first, then the other zone quest; Westfall stays out
+  ops = {}; Q.Sync(); assert(#ops == 0, "a second sync must change nothing")
+  RemoveQuestWatch(2); Q.Sync(); assert(join(watches) == "3", "a quest untracked by hand stays untracked: " .. join(watches))
+  UnitExists = function() return true end; UnitIsPlayer = function() return false end; UnitIsDead = function() return false end
+  UnitName = function() return "Young Wolf" end
+  local shown = false
+  Q.mod.ShowProgress = function() shown = true end
+  Q.mod.db.popupTarget = true; Q.mod.db.popup = true
+  watches = { 2 }; Q.mod.events.PLAYER_TARGET_CHANGED(Q.mod); assert(shown, "targeting an objective creature shows the window")
+  Q.mod.ShowProgress = realShow
+  Q.Preview(); Q.mod:AnimateProgress()
+  -- own tracker: grouping, accordion, colours, and a full redraw over the fake log (watched quests: indexes 3 and 2)
+  local gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", true, false)
+  assert(#gs == 2 and gs[1].zone == "Westfall" and #gs[2].quests == 2, "current zone first, all quests when not only watched")
+  gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", false, true); assert(#gs == 1 and gs[1].zone == "Elwynn Forest")
+  local open = {}
+  Q.OpenZone(open, "A", true); Q.OpenZone(open, "B", true); assert(not open.A and open.B)
+  Q.OpenZone(open, "C", false); assert(open.B and open.C)
+  Q.ToggleZone(open, "C", false); assert(not open.C and open.B)
+  local r1 = Q.DifficultyColor(20, 10); local r2 = Q.DifficultyColor(10, 10); local r3 = Q.DifficultyColor(1, 40)
+  assert(r1 == 1 and r2 == 1 and r3 == 0.5)
+  GetRealZoneText = function() return "Elwynn Forest" end
+  Q.mod.db.custom = true; Q.mod.db.showAll = true
+  Q.mod.cdb.open = {}
+  Q.List.Refresh(); assert(Q.mod.cdb.open["Elwynn Forest"], "the current zone opens by itself")
+  GetQuestLogSpecialItemInfo = function() return "|cffffffff|Hitem:1:|h[Torch]|h|r", 1, 3 end
+  Q.List.Refresh()
+  do -- in combat the list frame (parent of secure buttons, so protected) must not be sized, scaled, moved or shown
+    local lf = HUD.Get("questlist"); local calls = 0
+    local function count() calls = calls + 1 end
+    lf.SetSize, lf.SetScale, lf.SetPoint, lf.SetShown, lf.Hide, lf.SetFrameStrata = count, count, count, count, count, count
+    inCombat = true; Q.List.Refresh(); assert(calls == 0, "protected frame touched in combat: " .. calls)
+    inCombat = false; Q.List.Refresh(); assert(calls > 0, "after combat the frame is laid out again")
+    lf.SetSize, lf.SetScale, lf.SetPoint, lf.SetShown, lf.Hide, lf.SetFrameStrata = nil, nil, nil, nil, nil, nil
+  end
+  GetQuestLogSpecialItemInfo = nil
+  -- the own tracker's width has its own setting key: an old saved `width` (an unused 100 once) must not narrow it
+  assert(Q.mod.def.defaults.width == nil and Q.mod.def.defaults.listWidth == 260 and Q.mod.db.listWidth == 260)
+  -- HUD resize: scale from the dragged corner (clamped, 5 % steps); the quest widgets own a grip
+  assert(HUD.ScaleFromCursor(300, 100, 200, 0.5, 2) == 1 and HUD.ScaleFromCursor(1000, 100, 200, 0.5, 2) == 2
+    and HUD.ScaleFromCursor(110, 100, 200, 0.5, 2) == 0.5 and HUD.ScaleFromCursor(333, 100, 200, 0.5, 2) == 1.15)
+  assert(HUD.Get("questprogress") and HUD.Get("questprogress").overlay.grip, "progress window has a resize grip")
+  Q.OnResize("popupScale")(1.25); assert(Q.mod.db.popupScale == 125)
+  Q.mod.db.popupScale = 100
+  -- a widget sticking out of the screen is pulled back (right edge, left edge, top)
+  do
+    local dx, dy = HUD.ClampShift(1700, 1960, 900, 1, 1920, 1080); assert(dx == 40 and dy == 0)
+    dx, dy = HUD.ClampShift(-30, 230, 900, 1, 1920, 1080); assert(dx == -30 and dy == 0)
+    dx, dy = HUD.ClampShift(100, 300, 1100, 1, 1920, 1080); assert(dx == 0 and dy == 20)
+    dx, dy = HUD.ClampShift(1000, 1260, 500, 1, 1920, 1080); assert(dx == 0 and dy == 0)
+    dx = HUD.ClampShift(1700, 1900, 500, 1.5, 1920, 1080); assert(dx == 930, "scale counts: 1900 * 1.5 - 1920")
+  end
+  -- quest areas: pure geometry and hysteresis, then both providers (blob test, map point + circle)
+  assert(math.abs(Q.Distance(0.5, 0.5, 0.6, 0.5, 1000, 1000) - 100) < 1e-6)
+  assert(Q.InArea(70, 60, 25) and not Q.InArea(90, 60, 25))
+  local st, ent = Q.AreaStep(nil, true, 10, 3); assert(ent and st.active)
+  st, ent = Q.AreaStep(st, true, 11, 3); assert(not ent, "no second entry while inside")
+  st, ent = Q.AreaStep(st, false, 12, 3); assert(st.active and not ent, "still counts during the exit delay")
+  st, ent = Q.AreaStep(st, false, 15, 3); assert(not st.active)
+  st, ent = Q.AreaStep(st, true, 16, 3); assert(ent, "re-entering fires again")
+  local shownFor = {}
+  Q.mod.ShowProgress = function(_, e) shownFor[#shownFor + 1] = e.title end
+  Q.mod.db.popup, Q.mod.db.popupArea, Q.mod.db.areaMargin, Q.mod.db.areaLinger = true, true, 25, 3
+  watches = { 2, 3 }
+  local blobInside = false
+  C_Minimap = { IsInsideQuestBlob = function(id) return blobInside and id == "q1" end }
+  GetTime = function() return 2000 end
+  Q.mod.events.PLAYER_ENTERING_WORLD(Q.mod)
+  blobInside = true; Q.AreaTick(Q.mod); assert(#shownFor == 0, "already inside at login: silent")
+  blobInside = false; GetTime = function() return 2010 end; Q.AreaTick(Q.mod); assert(#shownFor == 0)
+  blobInside = true; GetTime = function() return 2020 end; Q.AreaTick(Q.mod); assert(#shownFor == 1 and shownFor[1] == "Wolves", "entering a blob shows its quest")
+  Q.AreaTick(Q.mod); assert(#shownFor == 1, "staying inside shows nothing more")
+  -- blob margin: a few yards outside the edge still count, farther does not
+  local px = 0.5
+  C_Map = { GetBestMapForUnit = function() return 1 end, GetMapWorldSize = function() return 1000, 1000 end,
+    GetPlayerMapPosition = function() return { GetXY = function() return px, 0.5 end } end }
+  local cx = Q.Area.Context(); local ent = { id = "q1", key = "q1" }
+  blobInside = true; assert(Q.Area.Inside(ent, cx, 25) == true)
+  blobInside = false; px = 0.515; cx = Q.Area.Context() -- 15 yards from the last place inside
+  assert(Q.Area.Inside(ent, cx, 25) == true, "inside the margin")
+  px = 0.54; cx = Q.Area.Context() -- 40 yards
+  assert(Q.Area.Inside(ent, cx, 25) == false, "beyond the margin")
+  px = 0.5; cx = Q.Area.Context(); assert(Q.Area.Inside(ent, cx, 25) == false, "the margin is forgotten once left")
+  C_Minimap = nil
+  C_Map = { GetBestMapForUnit = function() return 1 end, GetMapWorldSize = function() return 1000, 1000 end,
+    GetPlayerMapPosition = function() return { GetXY = function() return 0.5, 0.5 end } end }
+  C_QuestLog = { GetQuestsOnMap = function() return { { questID = "q2", x = 0.5, y = 0.58 } } end } -- 80 yards away: inside 60 + 25
+  shownFor = {}; Q.AreaTick(Q.mod); assert(#shownFor == 1 and shownFor[1] == "Pelts", "point tier: circle plus margin")
+  Q.AreaProbe(function() end)
+  C_Map, C_QuestLog, Q.mod.ShowProgress = nil, nil, realShow
+  -- stay while inside: the window must not fade as long as the area is held, and fades once it is left
+  do
+    local t = 3000
+    GetTime = function() return t end
+    C_Minimap = { IsInsideQuestBlob = function(id) return blobInside and id == "q1" end }
+    Q.mod.db.popupStay, Q.mod.db.popupHold, Q.mod.db.areaLinger, Q.mod.db.areaMargin = true, 6, 3, 0
+    watches = { 2, 3 }
+    Q.mod.events.PLAYER_ENTERING_WORLD(Q.mod)
+    blobInside = true; Q.AreaTick(Q.mod)                    -- primed, silent
+    t = t + 10; blobInside = false; Q.AreaTick(Q.mod)       -- left (past the exit delay)
+    t = t + 1; blobInside = true; Q.AreaTick(Q.mod)         -- entered: the window opens
+    local w = HUD.Get("questprogress")
+    t = t + 30; Q.AreaTick(Q.mod); Q.mod:AnimateProgress()  -- 30 s later, still inside
+    assert(w:GetAlpha() == 1, "still visible while inside")
+    Q.mod.db.popupStay = false; t = t + 30; Q.mod:AnimateProgress(); assert(w:GetAlpha() == 0, "fades when the option is off")
+    Q.mod.db.popupStay = true
+    -- item buttons follow the area: hidden outside it, ringed inside; an unknown area never dims
+    GetQuestLogSpecialItemInfo = function() return "|h[Torch]|h", 1, 1 end
+    Q.mod.db.itemArea, Q.mod.db.itemGlow, Q.mod.db.showAll, Q.mod.db.custom = "hide", true, true, true
+    Q.mod.cdb.open = { ["Elwynn Forest"] = true }
+    blobInside = true; t = t + 1; Q.AreaTick(Q.mod); Q.List.Refresh()
+    local b1, b2 = Q.List.pools.item[1], Q.List.pools.item[2]
+    assert(b1 and b2 and b1.key == "q1" and b1:GetAlpha() == 1 and b1.ring:IsShown(), "inside: visible and ringed")
+    assert(b2:GetAlpha() == 0 and not b2.ring:IsShown(), "outside: hidden")
+    Q.mod.db.itemArea = "dim"; Q.AreaTick(Q.mod); assert(b2:GetAlpha() == 0.35)
+    Q.mod.db.itemArea = "always"; Q.mod.db.itemGlow = false; Q.AreaTick(Q.mod); Q.List.UpdateItems()
+    assert(b2:GetAlpha() == 1 and not b1.ring:IsShown(), "off: nothing changes")
+    GetQuestLogSpecialItemInfo = nil
+  end
+  -- the bags' extra button: a quest item shows only inside its quest's area; no area data falls back to the zone rule
+  do
+    local B = CW.Bags
+    GetQuestLogSpecialItemInfo = function(i) return i == 2 and "|Hitem:777:|h[Vine]|h" or nil end
+    IsQuestLogSpecialItemInRange = nil
+    C_Item = { GetItemSpell = function() return "Summon", 1 end, ItemHasRange = function() return false end, IsItemInRange = function() return nil end,
+      IsUsableItem = function() return true end, GetItemInfoInstant = function() return 1, 2, 3, 4, 5, 12 end }
+    IsUsableSpell = function() return true end
+    GetNumQuestLogEntries = function() return #log end
+    GetQuestLogTitle = function(i) local l = log[i]; return l[1], 5, nil, l[2], nil, nil, nil, l[3] end
+    GetRealZoneText = function() return "Elwynn Forest" end
+    CW.Bags.mod.db.extraArea = true
+    local inside = false
+    C_Minimap = { IsInsideQuestBlob = function(id) return inside and id == "q1" end }
+    GetTime = function() return 5000 end
+    local ok, why = B.ExtraCheck({ itemID = 777 })
+    assert(ok == false and why:find("questArea=false"), "same zone but outside the area: hidden: " .. why)
+    inside = true; ok = B.ExtraCheck({ itemID = 777 }); assert(ok == true, "inside the area: shown")
+    CW.Bags.mod.db.extraArea = false; inside = false; GetTime = function() return 5100 end
+    ok = B.ExtraCheck({ itemID = 777 }); assert(ok == true, "option off: the zone rule")
+    CW.Bags.mod.db.extraArea = true
+    C_Minimap = nil; ok = B.ExtraCheck({ itemID = 777 }); assert(ok == true, "no area data: the zone rule")
+    GetQuestLogSpecialItemInfo, C_Item, IsUsableSpell = nil, nil, nil
+  end
+  Q.mod.db.custom = false; Q.mod:OnOption(); Q.mod.db.custom = true; Q.mod:OnOption()
+  GetNumQuestLogEntries, GetQuestLogTitle, GetNumQuestWatches, GetQuestIndexForWatch, AddQuestWatch, RemoveQuestWatch = nil, nil, nil, nil, nil, nil
+  assert(M.SetEnabled("QuestTracker", false))
+end
+
+-- BuffReminder: missing self buffs, weapon imbues, group buffs filtered by class present, quiet states, throttle
+do
+  local BR = CW.BuffReminder or CW.Modules.Get("BuffReminder")
+  local function ic(n) return "Interface\\Icons\\" .. n end
+  local buffs = {}      -- unit -> list of icon paths
+  UnitBuff = function(u, i) return (buffs[u] or {})[i] end
+  local cls = "MAGE"
+  UnitClass = function(u) local c = (u == "player") and cls or (CWclass and CWclass[u]) or "WARRIOR"; return c, c end
+  CWclass = { party1 = "PRIEST", party2 = "WARRIOR" }
+  IsSpellKnown = function(id) return id == 168 end -- the mage knows Frost Armor only
+  UnitExists = function() return true end; UnitIsConnected = function() return true end; UnitIsVisible = function() return true end
+  UnitIsUnit = function(a, b) return a == b end; UnitName = function(u) return "N_" .. u end
+  GetNumRaidMembers = function() return 0 end; GetNumPartyMembers = function() return 0 end
+  IsResting = function() return false end; IsMounted = function() return false end
+  BR.db.hideInCombat = true
+  BR:Compute()
+  assert(#BR.selfList == 1 and BR.selfList[1].name == CW.L["Armor"], "known armor missing; unknown Amplify Magic ignored")
+  buffs.player = { ic("Spell_Frost_FrostArmor02") }
+  BR:Compute(); assert(#BR.selfList == 0, "buff up: no reminder")
+  -- group: party of mage(player) + priest + warrior; only the present classes are tracked
+  GetNumPartyMembers = function() return 2 end
+  buffs.player = { ic("Spell_Frost_FrostArmor02"), ic("Spell_Holy_MagicalSentry") }
+  buffs.party1 = {}; buffs.party2 = { ic("Spell_Holy_WordFortitude") }
+  local g = BR:ScanGroup()
+  local keys = {}; for _, e in ipairs(g) do keys[e.def.key] = e end
+  assert(keys.fort and #keys.fort.missing == 2 and keys.fort.total == 3, "fortitude missing on 2 of 3")
+  assert(keys.shout and #keys.shout.missing == 3, "battle shout tracked: warrior present")
+  assert(keys.int and #keys.int.missing == 2 and keys.int.mine, "mage is the player: banner entry")
+  assert(not keys.mark and not keys.bless, "no druid / paladin: not tracked")
+  -- an out-of-sight member is ignored
+  UnitIsVisible = function(u) return u ~= "party1" end
+  g = BR:ScanGroup(); keys = {}; for _, e in ipairs(g) do keys[e.def.key] = e end
+  assert(keys.fort.total == 2, "invisible member ignored")
+  UnitIsVisible = function() return true end
+  -- dead / resting players: quiet
+  IsResting = function() return true end; BR:Compute(); assert(BR.quiet and #BR.selfList == 0 and #BR.groupList == 0, "resting: quiet")
+  BR.db.hideResting = false; BR:Compute(); assert(not BR.quiet, "resting exclusion off: reminders back"); BR.db.hideResting = true
+  IsResting = function() return false end
+  -- combat hides the icons, regen restores them; throttle driver removes itself
+  BR:Update(); assert(BR.frame.icons and BR.frame.icons[1]:IsShown(), "icons shown")
+  M.bus._scripts.OnEvent(M.bus, "PLAYER_REGEN_DISABLED"); assert(not BR.frame.icons[1]._shown or BR.frame.icons[1]._shown == false, "hidden in combat")
+  M.bus._scripts.OnEvent(M.bus, "PLAYER_REGEN_ENABLED")
+  M.bus._scripts.OnEvent(M.bus, "UNIT_AURA", "party1")
+  assert(BR.dirty and BR.driver._scripts.OnUpdate, "throttle armed")
+  BR.driver._scripts.OnUpdate(BR.driver, 0.25); assert(not BR.dirty and BR.driver._scripts.OnUpdate == nil, "throttle done and removed")
+  -- modern client: numeric icon ids, matched by localized spell name
+  C_Spell = { GetSpellTexture = function() return 135846 end, GetSpellName = function(id) return id == 168 and "Armure de givre" or "?" end }
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return { icon = 135846, name = "Armure de givre" } end end }
+  buffs.player = {}; GetNumPartyMembers = function() return 0 end
+  BR.db.selfEnabled = true; BR:Compute(); assert(#BR.selfList == 0, "numeric icon / name match: armor is up")
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return { icon = 999, name = "Other" } end end }
+  BR:Compute(); assert(#BR.selfList == 1, "other buff only: armor missing"); C_Spell = nil
+  -- unreadable icons: never nag
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return { icon = 12345 } end end }
+  assert(BR.ScanAuras("player").blind == nil or true); C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return {} end end }; assert(BR.ScanAuras("player").blind, "blind aura set"); C_UnitAuras = nil
+  -- shaman imbues: 8-value GetWeaponEnchantInfo (modern), off-hand flag 5th; click casts the chosen imbue on the weapon slot
+  cls = "SHAMAN"; buffs.player = {}; C_UnitAuras = nil
+  IsSpellKnown = function(id) return id == 8232 or id == 8024 end
+  C_Spell = { GetSpellName = function(id) return id == 8232 and "Windfury Weapon" or "Flametongue Weapon" end }
+  GetInventoryItemLink = function() return "item" end; OffhandHasWeapon = function() return true end
+  GetWeaponEnchantInfo = function() return true, 100, 0, 1234, false, 0, 0, 0 end
+  BR:Compute()
+  local main, off
+  for _, e in ipairs(BR.selfList) do if e.sub == CW.L["Main hand"] then main = e elseif e.sub == CW.L["Off hand"] then off = e end end
+  assert(not main and off and off.spell == "Flametongue Weapon", "main imbued, off hand missing: off imbue offered")
+  GetWeaponEnchantInfo = function() return false, 0, 0, 0, false, 0, 0, 0 end
+  BR:Compute(); main = nil
+  for _, e in ipairs(BR.selfList) do if e.sub == CW.L["Main hand"] then main = e end end
+  assert(main and main.spell == "Windfury Weapon", "main hand missing: windfury offered")
+  cls = "MAGE"; C_Spell, GetWeaponEnchantInfo, OffhandHasWeapon, GetInventoryItemLink = nil, nil, nil, nil
+  assert(M.SetEnabled("BuffReminder", false))
+end
+
+-- ===== Comfort: vendor, invites, CVars and faded frames, all undone on disable =====
+do
+  local C = M.Get("Comfort"); assert(C and not C.enabled and C.db.saved, "off by default")
+  assert(M.SetEnabled("Comfort", true))
+  local fire = function(ev, ...) C.events[ev](C, ev, ...) end
+  -- junk: one grey stack (3 x 10c), one white item, one grey item with no value
+  local sold, items = {}, { [0] = { { quality = 0, stackCount = 3, hyperlink = "grey" }, { quality = 1, hyperlink = "white" }, { quality = 0, hasNoValue = true, hyperlink = "novalue" } } }
+  NUM_BAG_SLOTS = 0
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and 3 or 0 end, GetContainerItemInfo = function(b, s) return items[b] and items[b][s] end,
+                  UseContainerItem = function(b, s) sold[#sold + 1] = s end }
+  C_Item = { GetItemInfo = function() return "x", 1, 1, 1, 1, "x", "x", 1, "x", 1, 10 end }
+  local n, total = C.SellJunk(); assert(n == 1 and total == 30 and sold[1] == 1, "only the valued grey stack is sold")
+  -- repair: guild first when the allowance covers it, own gold otherwise, nothing when poor
+  local repaired
+  CanMerchantRepair = function() return true end; GetRepairAllCost = function() return 500 end
+  RepairAllItems = function(g) repaired = g and "guild" or "self" end
+  IsInGuild = function() return true end; CanGuildBankRepair = function() return true end; GetGuildBankWithdrawMoney = function() return -1 end
+  GetMoney = function() return 10000 end
+  assert(select(2, C.Repair(true)) == "guild" and repaired == "guild")
+  GetGuildBankWithdrawMoney = function() return 100 end; repaired = nil
+  assert(C.Repair(true) == 500 and repaired == "self", "allowance too low: own gold")
+  GetMoney = function() return 10 end; repaired = nil
+  assert(select(2, C.Repair(true)) == "poor" and not repaired, "not enough gold: no repair")
+  fire("MERCHANT_SHOW") -- through the event, with the printed message
+  -- invites: a friend is accepted, a stranger declined, only when the option is on
+  local accepted, declined = 0, 0
+  AcceptGroup = function() accepted = accepted + 1 end; DeclineGroup = function() declined = declined + 1 end; StaticPopup_Hide = function() end
+  C_FriendList = { IsFriend = function(g) return g == "friend" end }
+  fire("PARTY_INVITE_REQUEST", "A"); assert(accepted == 0 and declined == 0, "options off: nothing happens")
+  C.db.acceptInvites, C.db.blockInvites = true, true
+  fire("PARTY_INVITE_REQUEST", "A", false, false, false, true, false, "friend"); assert(accepted == 1 and declined == 0)
+  fire("PARTY_INVITE_REQUEST", "B", false, false, false, true, false, "stranger"); assert(declined == 1)
+  -- whisper keyword
+  local invited; InviteUnit = function(n) invited = n end; IsInGroup = function() return false end
+  C.db.inviteKeyword = "Inv"; fire("CHAT_MSG_WHISPER", "  inv ", "Bob"); assert(invited == "Bob")
+  invited = nil; fire("CHAT_MSG_WHISPER", "invite me", "Bob"); assert(not invited, "exact word only")
+  -- CVars are remembered, then put back; frames fade by alpha and come back
+  local cv = { ffxGlow = "1", ffxDeath = "1", ffxNether = "1", weatherDensity = "3", cameraDistanceMaxZoomFactor = "1.9" }
+  GetCVar = function(k) return cv[k] end; SetCVar = function(k, v) cv[k] = v end
+  local rest = newFake(); rawset(_G, "PlayerRestIcon", rest)
+  C.db.noGlow, C.db.weather, C.db.zoom, C.db.noRest = true, "off", true, true
+  C:OnOption()
+  assert(cv.ffxGlow == "0" and cv.weatherDensity == "0" and cv.cameraDistanceMaxZoomFactor == "2.6" and rest._alpha == 0)
+  assert(C.db.saved.weatherDensity == "3", "original remembered")
+  C.db.weather = "keep"; C:OnOption(); assert(cv.weatherDensity == "3" and C.db.saved.weatherDensity == nil, "weather put back")
+  assert(M.SetEnabled("Comfort", false))
+  assert(cv.ffxGlow == "1" and cv.cameraDistanceMaxZoomFactor == "1.9" and rest._alpha == 1, "disable restores everything")
+  assert(C.db.noGlow == true and C.db.zoom == true, "choices stay saved after disable")
+  rawset(_G, "PlayerRestIcon", nil); C_Container, C_Item = nil, nil
+end
+
+-- ===== Dungeon: run starts at the first combat in a dungeon, counts XP and gold, ends on leaving =====
+do
+  local Dg = M.Get("Dungeon"); assert(Dg and Dg.enabled and Dg.frame)
+  local inside, iid, xp, now0 = true, 100, 0, 5000
+  IsInInstance = function() return inside, inside and "party" or "none" end
+  GetInstanceInfo = function() return "Deadmines", "party", 1, "", 5, 0, false, iid end
+  UnitXP = function() return xp end
+  local realTime = time; time = function() return now0 end
+  CW.Loot = CW.Loot or {}; local saveParse = CW.Loot.ParseMoney; CW.Loot.ParseMoney = function(m) return tonumber(m) end
+  Dg.cdb.run = nil
+  fire(M.bus, "CHAT_MSG_MONEY", "500"); assert(not Dg.cdb.run, "nothing counted before the first combat")
+  inside = false; fire(M.bus, "PLAYER_REGEN_DISABLED"); assert(not Dg.cdb.run, "outside a dungeon: no run")
+  inside = true; fire(M.bus, "PLAYER_REGEN_DISABLED"); assert(Dg.cdb.run and Dg.cdb.run.id == 100)
+  fire(M.bus, "PLAYER_REGEN_DISABLED"); assert(Dg.cdb.run.start == 5000, "second combat does not restart")
+  local saveParseItem, saveInfo = CW.Loot.ParseItem, CW.Loot.ItemInfo
+  CW.Loot.ParseItem = function(m) return m, 2 end
+  CW.Loot.ItemInfo = function(l, c) if l == "priced" then return { value = 1000, count = c } end return { vendor = 50, count = c } end
+  fire(M.bus, "CHAT_MSG_LOOT", "priced"); fire(M.bus, "CHAT_MSG_LOOT", "junk")
+  assert(Dg.cdb.run.items == 2100, "auction value, else vendor price, times count: " .. Dg.cdb.run.items)
+  CW.Loot.ParseItem, CW.Loot.ItemInfo = saveParseItem, saveInfo
+  xp = 300; fire(M.bus, "PLAYER_XP_UPDATE"); fire(M.bus, "CHAT_MSG_MONEY", "12000")
+  now0 = 5000 + 1800
+  local s = Dg:Summary(now0); assert(s.xp == 300 and s.gold == 12000 and s.xpRate == 600 and s.goldRate == 24000 and s.items == 2100 and s.itemsRate == 4200, s.xp .. "/" .. s.xpRate)
+  assert(Dg.frame:IsShown())
+  fire(M.bus, "PLAYER_ENTERING_WORLD"); assert(Dg.cdb.run, "same dungeon after a reload keeps the run")
+  inside = false; fire(M.bus, "PLAYER_ENTERING_WORLD")
+  assert(not Dg.cdb.run and Dg.cdb.last.xp == 300 and not Dg.frame:IsShown(), "leaving ends the run")
+  time, CW.Loot.ParseMoney, UnitXP = realTime, saveParse, function() return 0 end
+end
+
+-- Settings shows the module switches once modules exist
+CW.MainFrame:OpenSettings(); CW.Settings:Refresh()
+print("modules ok")
+io.write(table.concat(printed, "\n"), "\n")

@@ -1,0 +1,222 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- One route per profession (per character). Route = { startSkill, steps = { step... } }
+-- step = { recipeID, name, icon, targetSkill, thresholds?, skillGain? }
+-- A step's range is [previous target (or startSkill), targetSkill).
+local RM = {}
+CW.RouteManager = RM
+
+local ipairs, type, math_max, math_min, math_floor = ipairs, type, math.max, math.min, math.floor
+local table_sort, table_remove, table_insert = table.sort, table.remove, table.insert
+
+-- Recipe APIs expose only a relative colour, not skill thresholds, so a step may carry explicit
+-- `thresholds = {yellow, green, grey}`. Otherwise these offsets from the step's start are used.
+RM.DEFAULT_OFFSETS = { yellow = 15, green = 25, grey = 35 }
+RM.DEFAULT_SPAN = 25 -- default range length for a freshly added step
+
+----------------------------------------------------------------------
+-- Professions
+----------------------------------------------------------------------
+function RM:GetProfessions()
+    local out = {}
+    if not GetProfessions then return out end
+    local idx = { GetProfessions() }
+    for i = 1, 6 do
+        if idx[i] then
+            local name, icon, rank, maxRank, _, _, line = GetProfessionInfo(idx[i])
+            if name then out[#out + 1] = { key = line or name, name = name, icon = icon, rank = rank or 0, max = maxRank or 0, primary = i <= 2 } end
+        end
+    end
+    return out
+end
+
+function RM:GetProfession(key)
+    for _, p in ipairs(self:GetProfessions()) do
+        if p.key == key then return p end
+    end
+end
+
+----------------------------------------------------------------------
+-- Routes
+----------------------------------------------------------------------
+function RM:Init()
+    CW.charDB.routes = CW.charDB.routes or {}
+    CW.charDB.recipeCache = CW.charDB.recipeCache or {}
+end
+
+function RM:GetRoute(key) return CW.charDB.routes[key] end
+
+function RM:CreateRoute(key)
+    -- Routes always start at skill 1 (steps below the current skill show as done); the start can be raised in the route view.
+    CW.charDB.routes[key] = { startSkill = 1, steps = {} }
+    return CW.charDB.routes[key]
+end
+
+function RM:DeleteRoute(key) CW.charDB.routes[key] = nil end
+
+function RM:SetStartSkill(key, v)
+    local route = self:GetRoute(key)
+    if not route or not v then return end
+    route.startSkill = math_max(1, math_floor(v))
+    self:Normalize(route)
+end
+
+--- Keep targets strictly increasing.
+function RM:Normalize(route)
+    local prev = route.startSkill or 1
+    for _, s in ipairs(route.steps) do
+        if s.targetSkill <= prev then s.targetSkill = prev + 1 end
+        prev = s.targetSkill
+    end
+end
+
+function RM:AddStep(key, entry)
+    local route = self:GetRoute(key)
+    if not route or not entry then return end
+    local last = route.steps[#route.steps]
+    local from = last and last.targetSkill or route.startSkill or 1
+    route.steps[#route.steps + 1] = {
+        recipeID = entry.id, name = entry.name, icon = entry.icon, targetSkill = from + RM.DEFAULT_SPAN,
+    }
+end
+
+function RM:SetStepRecipe(key, i, entry)
+    local s = self:GetRoute(key) and self:GetRoute(key).steps[i]
+    if s and entry then s.recipeID, s.name, s.icon, s.thresholds = entry.id, entry.name, entry.icon, nil end
+end
+
+function RM:SetStepTarget(key, i, to)
+    local route = self:GetRoute(key)
+    local s = route and route.steps[i]
+    if not s or not to then return end
+    s.targetSkill = math_floor(to)
+    -- Re-clamp: this step above its start, later steps above this one.
+    local from = i == 1 and (route.startSkill or 1) or route.steps[i - 1].targetSkill
+    if s.targetSkill <= from then s.targetSkill = from + 1 end
+    self:Normalize(route)
+end
+
+--- Swap the recipes of two adjacent ranges (ranges themselves stay in place).
+function RM:SwapRecipes(key, i, j)
+    local steps = self:GetRoute(key).steps
+    if not steps[i] or not steps[j] then return end
+    for _, f in ipairs({ "recipeID", "name", "icon", "thresholds", "skillGain" }) do
+        steps[i][f], steps[j][f] = steps[j][f], steps[i][f]
+    end
+end
+
+--- Split a range in two; the new second half starts with the same recipe.
+function RM:SplitStep(key, i)
+    local route = self:GetRoute(key)
+    local s = route and route.steps[i]
+    if not s then return end
+    local from = i == 1 and (route.startSkill or 1) or route.steps[i - 1].targetSkill
+    if s.targetSkill - from < 2 then return end
+    local copy = { recipeID = s.recipeID, name = s.name, icon = s.icon, targetSkill = s.targetSkill,
+                   thresholds = s.thresholds, skillGain = s.skillGain }
+    s.targetSkill = from + math_floor((s.targetSkill - from) / 2)
+    table_insert(route.steps, i + 1, copy)
+end
+
+function RM:RemoveStep(key, i)
+    local route = self:GetRoute(key)
+    if route and route.steps[i] then table_remove(route.steps, i) end
+end
+
+----------------------------------------------------------------------
+-- Recipe cache (the recipe list is only readable while a profession window is open)
+----------------------------------------------------------------------
+function RM:CacheRecipes()
+    local T = C_TradeSkillUI
+    if not (CW.charDB and T and T.GetAllRecipeIDs and T.GetBaseProfessionInfo) then return false end
+    if CW.Recipes.IsOther() then return false end -- someone else's profession: never save it as ours
+    local base = T.GetBaseProfessionInfo()
+    local key = base and base.professionID
+    if not key then return false end
+    local ids = T.GetAllRecipeIDs()
+    if not ids or #ids == 0 then return false end
+    local list = {}
+    for _, id in ipairs(ids) do
+        local info = T.GetRecipeInfo(id)
+        if info and info.name then
+            list[#list + 1] = { id = id, name = info.name, icon = info.icon, learned = info.learned and true or false,
+                                categoryID = info.categoryID, spellID = info.spellID, favorite = info.favorite }
+        end
+    end
+    if #list == 0 then return false end
+    table_sort(list, function(a, b) return a.name < b.name end)
+    CW.charDB.recipeCache[key] = { name = base.professionName, recipes = list }
+    return true
+end
+
+function RM:GetCachedRecipes(key)
+    local c = CW.charDB.recipeCache[key]
+    return c and c.recipes or nil
+end
+
+local function recipeDisplay(recipeID)
+    local info = C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(recipeID)
+    if info then return info.name, info.icon end
+end
+
+----------------------------------------------------------------------
+-- Evaluation
+----------------------------------------------------------------------
+local function thresholdsFor(step, from)
+    if step.thresholds then return step.thresholds end
+    local real = CW.Recipes and CW.Recipes.Thresholds(step.recipeID) -- exact, from the game tables
+    if real then return real end
+    local o = RM.DEFAULT_OFFSETS
+    return { yellow = from + o.yellow, green = from + o.green, grey = from + o.grey }
+end
+
+--- Evaluate a profession's route against the character's current skill.
+--- @return table { route, current, max, steps = { {status, fromSkill, targetSkill, remaining, safe, err, ...} }, active }
+function RM:Evaluate(key)
+    local prof = self:GetProfession(key)
+    local route = self:GetRoute(key)
+    local result = { route = route, current = prof and prof.rank or 0, max = prof and prof.max or 0, steps = {} }
+    if not route then return result end
+
+    local activeFound = false
+    local prevTarget = route.startSkill or 1
+    for i, step in ipairs(route.steps) do
+        local from = prevTarget
+        local e = { index = i, recipeID = step.recipeID, name = step.name, icon = step.icon,
+                    fromSkill = from, targetSkill = step.targetSkill }
+        if not e.name then
+            step.name, step.icon = recipeDisplay(step.recipeID)
+            e.name, e.icon = step.name, step.icon
+        end
+        e.name = e.name or string.format(L["Recipe %s"], tostring(step.recipeID))
+
+        if result.current >= step.targetSkill then
+            e.status, e.remaining = "done", 0
+        else
+            e.status = activeFound and "pending" or "active"
+            if e.status == "active" then result.active = i end
+            activeFound = true
+            local start = (e.status == "active") and math_max(result.current, from) or from
+            local est, err = CW.Calculator.Estimate(start, step.targetSkill, thresholdsFor(step, from), step.skillGain)
+            if est then e.remaining, e.safe = est.expected, est.safeEstimate else e.err = err end
+        end
+        result.steps[i] = e
+        prevTarget = step.targetSkill
+    end
+    return result
+end
+
+--- Evaluate and push into the visible view. Called (debounced) from events.
+function RM:Refresh()
+    if CW.db and CW.MainFrame and CW.MainFrame:GetFrame() then CW.MainFrame:Refresh() end
+end
+
+----------------------------------------------------------------------
+-- Click to select in the profession window
+----------------------------------------------------------------------
+function RM:SelectStep(step)
+    if not step or not step.recipeID or not C_TradeSkillUI then return end
+    local fn = C_TradeSkillUI.SelectRecipe or C_TradeSkillUI.OpenRecipe
+    if fn then fn(step.recipeID) end
+end

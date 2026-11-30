@@ -1,0 +1,1163 @@
+#!/usr/bin/env python3
+"""Generate every TemperedWorks texture (Art/*.tga) plus a preview sheet.
+
+Original artwork, drawn procedurally with Pillow (no game assets). Run from anywhere:
+
+    python3 -I Tools/build_art.py [--out Art] [--preview Tools/art/preview.png]
+
+TGA is written uncompressed 32-bit; sizes are powers of two where the client needs it
+(9-slice frames, tiles). Banners/wordmark are 256x64 / 512x64 which the client accepts.
+"""
+import argparse
+import math
+import os
+
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+
+SS = 4  # supersampling factor
+AMBER = (255, 176, 0)       # color-amber-primary
+GOLD_HI = (255, 196, 64)
+GOLD = (200, 142, 35)       # color-gold-muted
+GOLD_LO = (120, 84, 20)
+SAND = (238, 214, 165)
+SLATE = (18, 19, 23)
+EMBER = (255, 128, 64)
+
+FONT_BOLD = "/usr/share/fonts/stix-fonts/STIXTwoText-Bold.otf"
+
+
+# Steel theme: every texture is derived from the Forge one by moving the amber/orange hues to blue and calming the
+# saturation; greys, greens and reds are left alone. (Banners, glyphs and icons are shared by both themes.)
+def to_steel(img):
+    rgb = img.convert("RGB").convert("HSV")
+    h, sat, v = (np.asarray(ch, dtype=np.int16) for ch in rgb.split())
+    band = (h >= 4) & (h <= 40) & (sat > 40)
+    h = np.where(band, (h + 122) % 256, h)
+    sat = np.where(band, sat * 0.62, sat)
+    out = Image.merge("HSV", [Image.fromarray(x.astype(np.uint8)) for x in (h, sat, v)]).convert("RGB")
+    out.putalpha(img.getchannel("A"))
+    return out
+
+
+THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hud_border", "side_tab", "side_tab_hover",
+             "side_tab_active", "panel", "panel_hover", "button", "button_hover", "button_primary", "button_primary_hover",
+             "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
+             "minimap", "card_frame", "card_frame_hover", "tab_glow",
+             "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring")
+
+
+# ---------------------------------------------------------------- helpers
+def vgrad(w, h, top, bot, alpha=255):
+    t = np.linspace(0, 1, h)[:, None, None]
+    arr = np.array(top, float) * (1 - t) + np.array(bot, float) * t
+    arr = np.repeat(arr, w, axis=1)
+    a = np.full((h, w, 1), alpha, float)
+    return Image.fromarray(np.concatenate([arr, a], 2).astype(np.uint8), "RGBA")
+
+
+def hgrad(w, h, left, right):
+    return vgrad(h, w, left, right).rotate(90, expand=True).transpose(Image.FLIP_TOP_BOTTOM) \
+        if False else Image.fromarray(
+            np.concatenate([
+                (np.array(left, float) * (1 - np.linspace(0, 1, w)[None, :, None])
+                 + np.array(right, float) * np.linspace(0, 1, w)[None, :, None]).repeat(h, 0),
+                np.full((h, w, 1), 255, float)], 2).astype(np.uint8), "RGBA")
+
+
+def vgrad_a(w, h, top, bot):
+    """Vertical gradient between two RGBA tuples (alpha interpolated too)."""
+    t = np.linspace(0, 1, h)[:, None, None]
+    arr = np.array(top, float) * (1 - t) + np.array(bot, float) * t
+    arr = np.repeat(arr, w, axis=1)
+    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+
+
+def rrect(size, inset, radius, fill=255):
+    """Mask of a rounded rectangle inset by `inset` px (all in supersampled pixels)."""
+    m = Image.new("L", size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((inset, inset, size[0] - inset - 1, size[1] - inset - 1), radius=radius, fill=fill)
+    return m
+
+
+def ring(size, inset, radius, width):
+    """Rounded-rect outline mask (outer edge at `inset`, `width` thick)."""
+    return ImageChops.subtract(rrect(size, inset, radius), rrect(size, inset + width, max(0, radius - width)))
+
+
+def through(mask, fill):
+    """Fill image visible only where mask is set (keeps colour at the edges: no dark fringe)."""
+    out = fill.copy()
+    out.putalpha(ImageChops.multiply(fill.getchannel("A"), mask))
+    return out
+
+
+def mask_of(size):
+    m = Image.new("L", size, 0)
+    return m, ImageDraw.Draw(m)
+
+
+def down(img, size):
+    return img.resize(size, Image.LANCZOS)
+
+
+def save(img, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path, format="TGA")
+
+
+def radial(w, h, cx, cy, r, inner, outer):
+    ys, xs = np.mgrid[0:h, 0:w]
+    d = np.clip(np.sqrt((xs - cx) ** 2 + (ys - cy) ** 2) / r, 0, 1)[..., None]
+    arr = np.array(inner, float) * (1 - d) + np.array(outer, float) * d
+    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+
+
+def rot(px, py, ang):
+    a = math.radians(ang)
+    return px * math.cos(a) - py * math.sin(a), px * math.sin(a) + py * math.cos(a)
+
+
+def rect_poly(cx, cy, w, h, ang=0, off=(0, 0)):
+    ox, oy = rot(off[0], off[1], ang)
+    pts = []
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        x, y = rot(sx * w / 2, sy * h / 2, ang)
+        pts.append((cx + ox + x, cy + oy + y))
+    return pts
+
+
+def wrap_blur(arr, k):
+    out = arr.copy()
+    for ax in (0, 1):
+        acc = np.zeros_like(out)
+        for s in range(-k, k + 1):
+            acc += np.roll(out, s, axis=ax)
+        out = acc / (2 * k + 1)
+    return out
+
+
+def nine_slice(tex, w, h, m):
+    tw, th = tex.size
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    xs_src = [0, m, tw - m, tw]
+    ys_src = [0, m, th - m, th]
+    xs_dst = [0, m, w - m, w]
+    ys_dst = [0, m, h - m, h]
+    for j in range(3):
+        for i in range(3):
+            part = tex.crop((xs_src[i], ys_src[j], xs_src[i + 1], ys_src[j + 1]))
+            size = (xs_dst[i + 1] - xs_dst[i], ys_dst[j + 1] - ys_dst[j])
+            if size[0] > 0 and size[1] > 0:
+                out.paste(part.resize(size, Image.BILINEAR), (xs_dst[i], ys_dst[j]))
+    return out
+
+
+# ---------------------------------------------------------------- backgrounds
+def make_slate(size=256):
+    rng = np.random.default_rng(7)
+    fine = rng.normal(0, 3.2, (size, size))
+    low = wrap_blur(rng.normal(0, 14, (size, size)), 9)
+    brush = wrap_blur(rng.normal(0, 22, (size, size)), 1)
+    streak = np.zeros((size, size))
+    for s in range(-22, 23):  # long horizontal brushing
+        streak += np.roll(brush, s, axis=1)
+    streak /= 45
+    lum = fine + low * 0.5 + streak * 0.9
+    base = np.array([19, 20, 25], float)
+    arr = base[None, None, :] + lum[..., None] * np.array([1.0, 1.0, 1.1])
+    arr = np.clip(arr, 0, 255)
+    a = np.full((size, size, 1), 255.0)
+    return Image.fromarray(np.concatenate([arr, a], 2).astype(np.uint8), "RGBA")
+
+
+def make_vignette(size=256):
+    ys, xs = np.mgrid[0:size, 0:size]
+    d = np.sqrt(((xs - size / 2) / (size / 2)) ** 2 + ((ys - size / 2) / (size / 2)) ** 2) / 1.2
+    a = np.clip((d - 0.45) / 0.55, 0, 1) ** 1.6 * 200
+    arr = np.zeros((size, size, 4), np.uint8)
+    arr[..., 3] = a.astype(np.uint8)
+    return Image.fromarray(arr, "RGBA")
+
+
+def make_glow(size=64):
+    ys, xs = np.mgrid[0:size, 0:size]
+    d = np.sqrt((xs - size / 2 + .5) ** 2 + (ys - size / 2 + .5) ** 2) / (size / 2)
+    a = np.clip(1 - d, 0, 1) ** 2 * 255
+    arr = np.zeros((size, size, 4), np.uint8)
+    arr[..., 0], arr[..., 1], arr[..., 2], arr[..., 3] = 240, 200, 100, a.astype(np.uint8)
+    return Image.fromarray(arr, "RGBA")
+
+
+# ---------------------------------------------------------------- frames
+def make_frame():
+    """128x128 window border, 9-slice margin 32, transparent centre: soft shadow, thin outer line, bright inner line."""
+    W = 128 * SS
+    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    R = 22 * SS
+    # shadow just outside the border (kept inside the 3px safe margin)
+    outer = rrect((W, W), 0, R + 3 * SS)
+    inner = rrect((W, W), 3 * SS, R)
+    sh = ImageChops.subtract(outer, inner).filter(ImageFilter.GaussianBlur(1.5 * SS))  # ring outside the border only
+    shadow = Image.new("RGBA", (W, W), (0, 0, 0, 255))
+    shadow.putalpha(sh.point(lambda v: int(v * 0.55)))
+    layer.alpha_composite(shadow)
+    layer.alpha_composite(through(ring((W, W), 3 * SS, R, int(1.2 * SS)), vgrad_a(W, W, (255, 176, 0, 150), (200, 142, 35, 90))))
+    layer.alpha_composite(through(ring((W, W), 6 * SS, R - 3 * SS, SS), vgrad_a(W, W, (255, 196, 64, 230), (200, 142, 35, 150))))
+    # faint inner highlight along the top
+    layer.alpha_composite(through(ring((W, W), 8 * SS, R - 5 * SS, SS), vgrad_a(W, W, (255, 176, 0, 50), (255, 176, 0, 0))))
+    return down(layer, (128, 128))
+
+
+def make_window_bg():
+    """128x128 window fill (opaque; the addon applies the user's opacity at runtime), 9-slice margin 32."""
+    W = 128 * SS
+    R = 22 * SS
+    fill = vgrad(W, W, (30, 27, 24), (13, 13, 15))
+    return down(through(rrect((W, W), 4 * SS, R - SS), fill), (128, 128))
+
+
+def make_panel(border=((89, 66, 24, 255), (60, 45, 22, 255)), fill=((31, 27, 23, 255), (21, 19, 17, 255))):
+    """64x64 translucent card, margin 10, radius 8 (border/fill are RGBA)."""
+    W = 64 * SS
+    R = 8 * SS
+    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    layer.alpha_composite(through(rrect((W, W), SS, R - SS), vgrad_a(W, W, fill[0], fill[1])))
+    layer.alpha_composite(through(ring((W, W), 0, R, SS), vgrad_a(W, W, border[0], border[1])))
+    hl = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    ImageDraw.Draw(hl).line((R, 2 * SS, W - R, 2 * SS), fill=(255, 236, 190, 22), width=SS)
+    layer.alpha_composite(hl)
+    return down(layer, (64, 64))
+
+
+def make_hud_bg():
+    """64x64 opaque fill for on-screen widgets (margin 12, radius 10); the addon sets its opacity at runtime."""
+    W = 64 * SS
+    return down(through(rrect((W, W), SS, 9 * SS), vgrad(W, W, (31, 27, 23), (20, 18, 16))), (64, 64))
+
+
+def make_hud_border():
+    """64x64 matching hairline border (margin 12): amber, with a faint top highlight."""
+    W = 64 * SS
+    layer = through(ring((W, W), 0, 10 * SS, SS), vgrad_a(W, W, (170, 122, 34, 255), (110, 80, 24, 255)))
+    layer.alpha_composite(through(ring((W, W), SS, 9 * SS, SS), vgrad_a(W, W, (255, 220, 140, 40), (255, 220, 140, 0))))
+    return down(layer, (64, 64))
+
+
+def make_button(border, fill, top_hl=22):
+    """64x32 button, margin 10, radius 9. border/fill are RGBA (top, bottom)."""
+    W, H = 64 * SS, 32 * SS
+    R = 9 * SS
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    layer.alpha_composite(through(rrect((W, H), SS, R - SS), vgrad_a(W, H, fill[0], fill[1])))
+    layer.alpha_composite(through(ring((W, H), 0, R, SS), vgrad_a(W, H, border[0], border[1])))
+    hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(hl).line((R, 2 * SS, W - R, 2 * SS), fill=(255, 255, 255, top_hl), width=SS)
+    layer.alpha_composite(hl)
+    return down(layer, (64, 32))
+
+
+def _left_round(size, inset, radius):
+    m = Image.new("L", size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((inset, inset, size[0] - inset - 1, size[1] - inset - 1), radius=radius, fill=255,
+                                        corners=(True, False, False, True))
+    return m
+
+
+def make_side_tab(state):
+    """64x64 vertical profession tab (9-slice margin 16), opaque, rounded on the LEFT only; no right border
+    (the tab slides under the window, or - when active - merges into it). 'idle', 'hover' or 'active'."""
+    W = 64 * SS
+    R = 13 * SS
+    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    if state == "active":
+        fill, border = ((74, 50, 14, 255), (36, 26, 12, 255)), ((255, 196, 64, 255), (214, 156, 40, 255))
+    elif state == "hover":
+        fill, border = ((46, 38, 27, 255), (28, 24, 20, 255)), ((214, 156, 40, 255), (160, 114, 30, 255))
+    else:
+        fill, border = ((30, 27, 23, 255), (20, 18, 16, 255)), ((126, 90, 28, 255), (88, 64, 22, 255))
+    body = _left_round((W, W), SS, R - SS)
+    layer.alpha_composite(through(body, vgrad_a(W, W, fill[0], fill[1])))
+    if state == "active":  # warm inner glow along the edges
+        inner = Image.new("L", (W, W), 0)
+        ImageDraw.Draw(inner).rounded_rectangle((7 * SS, 7 * SS, W + 20 * SS, W - 7 * SS - 1), radius=R - 6 * SS, fill=255,
+                                                corners=(True, False, False, True))
+        glow = ImageChops.subtract(body, inner).filter(ImageFilter.GaussianBlur(4 * SS))
+        g = Image.new("RGBA", (W, W), (255, 176, 0, 255))
+        g.putalpha(glow.point(lambda v: int(v * 0.45)))
+        layer.alpha_composite(through(body, g))
+    wd = int(1.6 * SS) if state != "idle" else int(1.2 * SS)
+    hole = Image.new("L", (W, W), 0)  # inner shape extended past the right edge: border on top, left and bottom only
+    ImageDraw.Draw(hole).rounded_rectangle((wd, wd, W + 30 * SS, W - wd - 1), radius=max(0, R - wd), fill=255,
+                                           corners=(True, False, False, True))
+    outline = ImageChops.subtract(_left_round((W, W), 0, R), hole)
+    layer.alpha_composite(through(outline, vgrad_a(W, W, border[0], border[1])))
+    return down(layer, (64, 64))
+
+
+def make_tab_glyph(key, size=64):
+    """Bevelled amber profession icon: light top edge, darker body and underside. Dimmed at runtime when inactive."""
+    name, _ = BANNERS[key]
+    W = size * SS
+    gm, gd = mask_of((W, W))
+    glyph(name, gd, W // 2, W // 2, W * 0.86)
+    m = np.array(gm, float) / 255
+    blur = np.array(gm.filter(ImageFilter.GaussianBlur(1.6 * SS)), float) / 255
+    off = int(1.6 * SS)
+    shifted = np.roll(np.roll(blur, off, axis=0), off, axis=1)
+    bevel = np.clip((blur - shifted) * 3.0, -1, 1)          # + on lit top-left edges, - on the far side
+    t = np.linspace(0, 1, W)[:, None]
+    base = np.array((255, 205, 98), float)[None, None, :] * (1 - t[..., None]) + np.array((222, 150, 34), float)[None, None, :] * t[..., None]
+    base = np.repeat(base, W, axis=1)
+    lit = np.clip(bevel, 0, 1)[..., None]
+    dark = np.clip(-bevel, 0, 1)[..., None]
+    rgb = base * (1 - 0.45 * dark) + (np.array((255, 244, 200), float) - base) * 0.7 * lit
+    rgb = np.clip(rgb, 0, 255)
+    out = np.concatenate([rgb, (m * 255)[..., None]], 2).astype(np.uint8)
+    return down(Image.fromarray(out, "RGBA"), (size, size))
+
+
+def make_bar_bg():
+    W, H = 64 * SS, 16 * SS
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    m, d = mask_of((W, H))
+    d.rounded_rectangle((0, 0, W - 1, H - 1), radius=4 * SS, fill=255)
+    layer.alpha_composite(through(m, vgrad(W, H, (96, 68, 24), (58, 42, 20))))
+    m2, d2 = mask_of((W, H))
+    d2.rounded_rectangle((SS, SS, W - SS - 1, H - SS - 1), radius=3 * SS, fill=255)
+    layer.alpha_composite(through(m2, vgrad(W, H, (8, 8, 11), (22, 23, 29))))
+    return down(layer, (64, 16))
+
+
+def make_bar_fill():
+    """White-ish so the runtime vertex colour tints it."""
+    W, H = 64 * SS, 16 * SS
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    m, d = mask_of((W, H))
+    d.rounded_rectangle((0, 0, W - 1, H - 1), radius=3 * SS, fill=255)
+    layer.alpha_composite(through(m, vgrad(W, H, (255, 255, 255), (150, 150, 150))))
+    hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(hl).line((3 * SS, 2 * SS, W - 3 * SS, 2 * SS), fill=(255, 255, 255, 110), width=SS)
+    layer.alpha_composite(hl)
+    return down(layer, (64, 16))
+
+
+DIVIDER_W = 1024
+
+
+def make_divider():
+    """Thin amber line fading out at both ends."""
+    W, H = DIVIDER_W * SS, 16 * SS
+    t = np.linspace(-1, 1, W)
+    fade = np.clip(1 - np.abs(t) ** 2.2, 0, 1)
+    line = np.zeros((H, W), float)
+    line[H // 2 - SS // 2: H // 2 + SS // 2 + 1, :] = 255
+    a = (line * fade[None, :] * 0.8).astype(np.uint8)
+    return down(through(Image.fromarray(a, "L"), Image.new("RGBA", (W, H), GOLD + (255,))), (DIVIDER_W, 16))
+
+
+ZONE_SEP = (768, 24)
+
+
+def make_zone_sep():
+    """Separator under the zone name: amber hairline fading out at both ends, a gap and a small diamond in the middle."""
+    w, h = ZONE_SEP
+    W, H = w * SS, h * SS
+    t = np.linspace(-1, 1, W)
+    fade = np.clip(1 - np.abs(t) ** 1.8, 0, 1)
+    line = np.zeros((H, W), float)
+    line[H // 2 - SS: H // 2 + SS, :] = 255
+    gap = 20 * SS / (W / 2)          # 20 px each side of the centre stays empty
+    line[:, np.abs(t) < gap] = 0
+    a = Image.fromarray((line * fade[None, :] * 0.85).astype(np.uint8), "L")
+    d = ImageDraw.Draw(a)
+    cx, cy, r = W // 2, H // 2, 8 * SS
+    d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=255)
+    r2 = 3 * SS                        # a darker core so the diamond reads as an ornament, not a blob
+    core = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(core).polygon([(cx, cy - r2), (cx + r2, cy), (cx, cy + r2), (cx - r2, cy)], fill=110)
+    a = Image.fromarray(np.clip(np.asarray(a, float) - np.asarray(core, float), 0, 255).astype(np.uint8), "L")
+    return down(through(a, Image.new("RGBA", (W, H), GOLD + (255,))), (w, h))
+
+
+def make_bag_ring(size=128):
+    """Round ring around a bag icon: light (tinted in game per bag type), thin dark inner edge so the icon sits in a socket."""
+    S = size * SS
+    ys, xs = np.mgrid[0:S, 0:S]
+    d = np.hypot(xs - S / 2 + 0.5, ys - S / 2 + 0.5) / (S / 2)
+    ring = ((d <= 0.97) & (d >= 0.86)).astype(float)
+    inner = ((d < 0.86) & (d >= 0.80)).astype(float) * 0.55       # dark lip inside the ring
+    light = 235 - 55 * (ys / S)                                      # lit from the top
+    rgb = np.where(ring > 0, light, 0)
+    a = np.clip(ring * 255 + inner * 255, 0, 255)
+    img = np.dstack([rgb, rgb, rgb, a]).astype(np.uint8)
+    return down(Image.fromarray(img, "RGBA"), (size, size))
+
+
+def make_hearth_badge(size=64):
+    """Round badge for the minimap's hearthstone button: dark disc with a lit bronze-to-gold ring, like the minimap's own
+    ornaments. The glyph (Icon/hearth) is drawn on top in game."""
+    S = size * SS
+    ys, xs = np.mgrid[0:S, 0:S]
+    d = np.hypot(xs - S / 2 + 0.5, ys - S / 2 + 0.5) / (S / 2)
+    t = ys / S                                                       # lit from the top
+    ring = ((d <= 0.98) & (d >= 0.80)).astype(float)
+    disc = (d < 0.80).astype(float)
+    r = np.where(ring > 0, 255 - 115 * t, 30 - 14 * d)
+    g = np.where(ring > 0, 196 - 96 * t, 26 - 12 * d)
+    b = np.where(ring > 0, 64 - 38 * t, 22 - 10 * d)
+    rim = ((d < 0.80) & (d >= 0.74)).astype(float) * 0.35           # soft inner shadow under the ring
+    a = np.clip((ring + disc) * 255, 0, 255)
+    r, g, b = r * (1 - rim * 0.5), g * (1 - rim * 0.5), b * (1 - rim * 0.5)
+    img = np.dstack([r, g, b, a]).clip(0, 255).astype(np.uint8)
+    return down(Image.fromarray(img, "RGBA"), (size, size))
+
+
+def make_card_frame(hover=False):
+    """64x64 9-slice card frame (margin 16): rounded amber hairline + inner shadow, transparent centre."""
+    S = 64
+    W = S * SS
+    R = 12 * SS
+    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    inner = ImageChops.subtract(rrect((W, W), SS, R), rrect((W, W), 9 * SS, R - 6 * SS)).filter(ImageFilter.GaussianBlur(4 * SS))
+    sh = Image.new("RGBA", (W, W), (60, 36, 0, 255) if hover else (0, 0, 0, 255))
+    sh.putalpha(inner.point(lambda v: int(v * (0.35 if hover else 0.5))))
+    layer.alpha_composite(through(rrect((W, W), SS, R), sh))
+    top, bot = ((255, 196, 64, 255), (200, 142, 35, 255)) if hover else ((150, 106, 28, 255), (100, 72, 22, 255))
+    layer.alpha_composite(through(ring((W, W), 0, R, int(1.5 * SS) if hover else SS), vgrad_a(W, W, top, bot)))
+    return down(layer, (S, S))
+
+
+def make_tab_glow():
+    w, h = 128, 32
+    ys = np.linspace(1, 0, h)[:, None]
+    xs = np.clip(1 - np.abs(np.linspace(-1, 1, w))[None, :] ** 3, 0, 1)
+    a = (ys ** 2 * xs * 120).astype(np.uint8)
+    arr = np.zeros((h, w, 4), np.uint8)
+    arr[..., 0], arr[..., 1], arr[..., 2], arr[..., 3] = 255, 176, 0, a
+    return Image.fromarray(arr, "RGBA")
+
+
+def make_glyph(key, size=128):
+    """Baked, tinted profession silhouette for the Hub card banners."""
+    name, tint = BANNERS[key]
+    W = size * SS
+    gm, gd = mask_of((W, W))
+    glyph(name, gd, W // 2, W // 2, W * 0.78)
+    light = tuple(min(255, int(t * 0.9 + 40)) for t in tint)
+    dark = tuple(int(t * 0.55) for t in tint)
+    g = through(gm, vgrad(W, W, light, dark))
+    ga = np.array(g, float)
+    ga[..., 3] *= 0.8
+    return down(Image.fromarray(ga.astype(np.uint8), "RGBA"), (size, size))
+
+
+# ---------------------------------------------------------------- logo
+ANVIL = [(215, 455), (330, 425), (790, 425), (790, 490), (690, 500), (640, 540), (640, 640),
+         (720, 680), (720, 745), (300, 745), (300, 680), (380, 640), (380, 540), (330, 500), (250, 490)]
+
+
+def star4(cx, cy, r1, r2, n=4, rot0=-90):
+    pts = []
+    for i in range(n * 2):
+        r = r1 if i % 2 == 0 else r2
+        a = math.radians(rot0 + i * 180 / n)
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def make_logo(out=256):
+    """TW monogram: dark disc, gold ring with studs, serif T and W sharing a stroke, a tempering spark above."""
+    W = 1024
+    img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    c = W // 2
+    disc = radial(W, W, c, 700, 520, (86, 42, 24, 255), (16, 17, 22, 255))
+    m, d = mask_of((W, W))
+    d.ellipse((c - 436, c - 436, c + 436, c + 436), fill=255)
+    img.alpha_composite(through(m, disc))
+    # letters: T and W side by side, overlapped by a few px so they read as one mark
+    font = ImageFont.truetype(FONT_BOLD, 450)
+    lm, ld = mask_of((W, W))
+    wT, wW = font.getlength("T"), font.getlength("W")
+    overlap = 34
+    x0 = c - (wT + wW - overlap) / 2
+    ld.text((x0, 560), "T", font=font, fill=255, anchor="ls")
+    ld.text((x0 + wT - overlap, 560), "W", font=font, fill=255, anchor="ls")
+    # centre the ink (not the font box) on the disc: the glyph metrics leave it off-centre
+    x1, y1, x2, y2 = lm.getbbox()
+    lm = ImageChops.offset(lm, c - (x1 + x2) // 2, c + 25 - (y1 + y2) // 2)
+    x1, y1, x2, y2 = lm.getbbox()
+    outline = lm.filter(ImageFilter.MaxFilter(21))
+    img.alpha_composite(through(ImageChops.multiply(outline, m), Image.new("RGBA", (W, W), (14, 14, 18, 255))))
+    img.alpha_composite(through(ImageChops.multiply(lm, m), vgrad(W, W, GOLD_HI, GOLD_LO)))
+    # top highlight on the letters
+    hm = ImageChops.multiply(lm, Image.fromarray((np.arange(W)[:, None] < y1 + (y2 - y1) * 0.3).astype(np.uint8).repeat(W, 1) * 255))
+    img.alpha_composite(through(ImageChops.multiply(hm, m), Image.new("RGBA", (W, W), (255, 240, 190, 90))))
+    # quench line under the letters
+    qm, qd = mask_of((W, W))
+    qd.polygon([(c - 270, y2 + 20), (c + 270, y2 + 20), (c + 230, y2 + 40), (c - 230, y2 + 40)], fill=255)
+    img.alpha_composite(through(ImageChops.multiply(qm, m), vgrad(W, W, GOLD_HI, GOLD_LO)))
+    # spark
+    glow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    gm, gd = mask_of((W, W))
+    gd.polygon(star4(c, 262, 96, 15), fill=255)
+    glow.alpha_composite(through(gm.filter(ImageFilter.GaussianBlur(22)), Image.new("RGBA", (W, W), EMBER + (255,))))
+    img.alpha_composite(glow)
+    sm, sd = mask_of((W, W))
+    sd.polygon(star4(c, 262, 90, 13), fill=255)
+    sd.polygon(star4(c + 120, 300, 26, 5), fill=255)
+    img.alpha_composite(through(sm, vgrad(W, W, (255, 236, 170), (255, 140, 60))))
+    # rings
+    rm, rd = mask_of((W, W))
+    rd.ellipse((c - 480, c - 480, c + 480, c + 480), fill=255)
+    rd.ellipse((c - 440, c - 440, c + 440, c + 440), fill=0)
+    rd.ellipse((c - 424, c - 424, c + 424, c + 424), outline=255, width=7)
+    img.alpha_composite(through(rm, vgrad(W, W, GOLD_HI, GOLD_LO)))
+    sm, sd = mask_of((W, W))
+    for k in range(8):
+        a = math.radians(k * 45 + 22.5)
+        x, y = c + 460 * math.cos(a), c + 460 * math.sin(a)
+        sd.ellipse((x - 12, y - 12, x + 12, y + 12), fill=255)
+    img.alpha_composite(through(sm, Image.new("RGBA", (W, W), (30, 24, 12, 255))))
+    return down(img, (out, out))
+
+
+def make_wordmark(text="TEMPEREDWORKS", out=(256, 32)):
+    W, H = 512 * SS, 64 * SS
+    font = ImageFont.truetype(FONT_BOLD, 44 * SS)
+    track = 7 * SS
+    widths = [font.getlength(ch) for ch in text]
+    total = sum(widths) + track * (len(text) - 1)
+    scale = min(1.0, (W * 0.94) / total)
+    if scale < 1.0:
+        font = ImageFont.truetype(FONT_BOLD, int(44 * SS * scale))
+        widths = [font.getlength(ch) for ch in text]
+        total = sum(widths) + track * scale * (len(text) - 1)
+        track *= scale
+    m, d = mask_of((W, H))
+    x = (W - total) / 2
+    for ch, w in zip(text, widths):
+        d.text((x, H / 2), ch, font=font, fill=255, anchor="lm")
+        x += w + track
+    shadow = through(m.filter(ImageFilter.GaussianBlur(3 * SS)), Image.new("RGBA", (W, H), (0, 0, 0, 255)))
+    shadow = ImageChops.offset(shadow, 0, 2 * SS)
+    out_img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out_img.alpha_composite(shadow)
+    out_img.alpha_composite(through(m, vgrad(W, H, GOLD_HI, GOLD_LO)))
+    return down(out_img, out)
+
+
+# ---------------------------------------------------------------- banners
+def U(cx, cy, s):
+    """Unit (-50..50) -> pixel mapper."""
+    k = s / 100.0
+    return lambda x, y: (cx + x * k, cy + y * k)
+
+
+def glyph(name, d, cx, cy, s):
+    p = U(cx, cy, s)
+    k = s / 100.0
+
+    def poly(pts, ang=0):
+        d.polygon([p(*rot(x, y, ang)) for x, y in pts], fill=255)
+
+    def circ(x, y, r, fill=255):
+        a, b = p(x, y)
+        d.ellipse((a - r * k, b - r * k, a + r * k, b + r * k), fill=fill)
+
+    if name == "anvil":
+        poly([((x - 502) / 5.8, (y - 585) / 5.8) for x, y in ANVIL])
+    elif name == "flask":
+        circ(0, 14, 30)
+        poly([(-9, -44), (9, -44), (9, -6), (-9, -6)])
+        poly([(-15, -48), (15, -48), (15, -40), (-15, -40)])
+        circ(-8, 20, 5, 0); circ(8, 8, 3.5, 0); circ(6, 28, 4, 0)
+    elif name == "needle":
+        poly([(-5, -46), (5, -46), (5, 44), (-5, 44)], 35)
+        a, b = p(*rot(0, -34, 35))
+        d.ellipse((a - 4 * k, b - 8 * k, a + 4 * k, b + 8 * k), fill=0)
+        x0, y0 = p(-42, 8)
+        d.arc((x0, y0 - 30 * k, x0 + 64 * k, y0 + 40 * k), 150, 330, fill=255, width=max(2, int(6 * k)))
+    elif name == "hide":
+        poly([(-20, -35), (20, -35), (42, -20), (30, -4), (42, 22), (28, 42), (10, 28), (-10, 28),
+              (-28, 42), (-42, 22), (-30, -4), (-42, -20)])
+    elif name == "gear":
+        circ(0, 0, 30)
+        for i in range(8):
+            poly([(-8, -42), (8, -42), (8, -26), (-8, -26)], i * 45)
+        circ(0, 0, 12, 0)
+    elif name == "rune":
+        poly([(0, -48), (9, -9), (48, 0), (9, 9), (0, 48), (-9, 9), (-48, 0), (-9, -9)])
+        a, b = p(0, 0)
+        d.ellipse((a - 36 * k, b - 36 * k, a + 36 * k, b + 36 * k), outline=255, width=max(2, int(3 * k)))
+        circ(0, 0, 6, 0)
+    elif name == "flame":
+        poly([(0, -46), (18, -18), (28, 8), (20, 34), (0, 44), (-20, 34), (-28, 8), (-14, -10), (-8, -24)])
+        poly([(0, 2), (9, 18), (0, 36), (-9, 18)], 0)
+        d.polygon([p(0, 2), p(9, 18), p(0, 36), p(-9, 18)], fill=0)
+    elif name == "cross":
+        poly([(-13, -44), (13, -44), (13, -13), (44, -13), (44, 13), (13, 13), (13, 44), (-13, 44), (-13, 13),
+              (-44, 13), (-44, -13), (-13, -13)])
+    elif name == "fish":
+        a, b = p(-6, 0)
+        d.ellipse((a - 34 * k, b - 20 * k, a + 34 * k, b + 20 * k), fill=255)
+        poly([(24, 0), (48, -20), (48, 20)])
+        circ(-24, -4, 4, 0)
+    elif name == "pick":
+        poly([(-4, -34), (4, -34), (4, 46), (-4, 46)], 30)
+        poly([(-46, -8), (-30, -34), (0, -42), (30, -34), (46, -8), (32, -16), (0, -28), (-32, -16)], 30)
+    elif name == "leaf":
+        pts = []
+        for i in range(0, 21):
+            t = i / 20
+            pts.append((-34 + 68 * t, -math.sin(t * math.pi) * 28))
+        for i in range(20, -1, -1):
+            t = i / 20
+            pts.append((-34 + 68 * t, math.sin(t * math.pi) * 28))
+        poly(pts, -35)
+        poly([(-44, 36), (-40, 32), (4, -4), (0, 2)], 0)
+    elif name == "claw":
+        a, b = p(0, 0)
+        d.ellipse((a - 40 * k, b - 40 * k, a + 40 * k, b + 40 * k), fill=255)
+        a2, b2 = p(14, -6)
+        d.ellipse((a2 - 38 * k, b2 - 38 * k, a2 + 38 * k, b2 + 38 * k), fill=0)
+
+
+BANNERS = {
+    164: ("anvil", (232, 112, 52)), 165: ("hide", (176, 112, 62)), 171: ("flask", (64, 176, 124)),
+    185: ("flame", (226, 160, 52)), 186: ("pick", (172, 152, 112)), 197: ("needle", (152, 104, 204)),
+    202: ("gear", (84, 152, 214)), 333: ("rune", (182, 94, 224)), 129: ("cross", (206, 74, 74)),
+    182: ("leaf", (96, 184, 74)), 393: ("claw", (164, 94, 74)), 356: ("fish", (72, 172, 204)),
+}
+
+
+def make_banner(key, size=(256, 64)):
+    w, h = size
+    name, tint = BANNERS[key]
+    W, H = w * SS, h * SS
+    base = hgrad(W, H, (20, 21, 26), tuple(int(t * 0.42) + 8 for t in tint))
+    rng = np.random.default_rng(key)
+    noise = rng.normal(0, 5, (H, W, 1))
+    arr = np.clip(np.array(base, float)[..., :3] + noise, 0, 255)
+    base = Image.fromarray(np.concatenate([arr, np.full((H, W, 1), 255.0)], 2).astype(np.uint8), "RGBA")
+    # warm glow behind the glyph
+    cx, cy = int(W * 0.84), int(H * 0.52)
+    glow = radial(W, H, cx, cy, H * 1.3, tuple(int(t * 0.8) for t in tint) + (255,), (0, 0, 0, 255))
+    ga = np.array(glow, float)
+    ga[..., 3] = np.clip(255 - (np.array(radial(W, H, cx, cy, H * 1.3, (0, 0, 0, 255), (255, 255, 255, 255)))[..., 0]), 0, 255) * 0.35
+    base.alpha_composite(Image.fromarray(ga.astype(np.uint8), "RGBA"))
+    # glyph
+    gm, gd = mask_of((W, H))
+    glyph(name, gd, cx, cy, H * 0.78)
+    light = tuple(min(255, int(t * 0.9 + 40)) for t in tint)
+    dark = tuple(int(t * 0.55) for t in tint)
+    g = through(gm, vgrad(W, H, light, dark))
+    ga = np.array(g, float)
+    ga[..., 3] *= 0.72
+    base.alpha_composite(Image.fromarray(ga.astype(np.uint8), "RGBA"))
+    # alpha ramp: transparent on the left (card text), solid on the right
+    ramp = np.clip((np.linspace(0, 1, W) - 0.22) / 0.55, 0, 1) ** 1.2 * np.clip((1 - np.linspace(0, 1, W)) / 0.06, 0, 1)
+    out = np.array(base)
+    out[..., 3] = (out[..., 3] * ramp[None, :]).astype(np.uint8)
+    return down(Image.fromarray(out, "RGBA"), (w, h))
+
+
+# ---------------------------------------------------------------- icons
+def draw_icon(name, S=32):
+    K = 8
+    W = S * K
+    img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    m, d = mask_of((W, W))
+    u = lambda v: v * K
+    white = Image.new("RGBA", (W, W), (255, 255, 255, 255))
+    lw = int(3 * K)
+
+    def pl(pts, width=lw, fill=255):
+        d.line([(u(x), u(y)) for x, y in pts], fill=fill, width=width, joint="curve")
+        for x, y in (pts[0], pts[-1]):
+            d.ellipse((u(x) - width / 2, u(y) - width / 2, u(x) + width / 2, u(y) + width / 2), fill=fill)
+
+    if name in ("star", "star_empty"):
+        pts = [(16 + 14 * math.cos(math.radians(-90 + i * 36)) * (1 if i % 2 == 0 else 0.45),
+                17 + 14 * math.sin(math.radians(-90 + i * 36)) * (1 if i % 2 == 0 else 0.45)) for i in range(10)]
+        d.polygon([(u(x), u(y)) for x, y in pts], fill=255)
+        if name == "star_empty":
+            pts2 = [(16 + 8.4 * math.cos(math.radians(-90 + i * 36)) * (1 if i % 2 == 0 else 0.45),
+                     17.6 + 8.4 * math.sin(math.radians(-90 + i * 36)) * (1 if i % 2 == 0 else 0.45)) for i in range(10)]
+            d.polygon([(u(x), u(y)) for x, y in pts2], fill=0)
+    elif name == "filter":
+        d.polygon([(u(4), u(6)), (u(28), u(6)), (u(19), u(16)), (u(19), u(27)), (u(13), u(24)), (u(13), u(16))], fill=255)
+    elif name == "search":
+        d.ellipse((u(4), u(4), u(22), u(22)), outline=255, width=int(3 * K))
+        pl([(20, 20), (28, 28)], int(4 * K))
+    elif name == "list":
+        for y in (8, 16, 24):
+            d.ellipse((u(4), u(y - 2), u(8), u(y + 2)), fill=255)
+            d.rounded_rectangle((u(11), u(y - 1.6), u(28), u(y + 1.6)), radius=u(1.6), fill=255)
+    elif name == "pin":
+        d.ellipse((u(8), u(3), u(24), u(19)), fill=255)
+        d.polygon([(u(12), u(17)), (u(20), u(17)), (u(16), u(29))], fill=255)
+        d.ellipse((u(13), u(8), u(19), u(14)), fill=0)
+    elif name == "arrow":
+        pl([(5, 16), (26, 16)]); pl([(18, 8), (26, 16), (18, 24)])
+    elif name == "back":
+        pl([(27, 16), (6, 16)]); pl([(14, 8), (6, 16), (14, 24)])
+    elif name == "chevron_right":
+        pl([(11, 6), (21, 16), (11, 26)], int(3.4 * K))
+    elif name == "chevron_down":
+        pl([(6, 11), (16, 21), (26, 11)], int(3.4 * K))
+    elif name == "check":
+        pl([(6, 17), (13, 24), (27, 8)], int(3.6 * K))
+    elif name == "cross":
+        pl([(8, 8), (24, 24)], int(3.4 * K)); pl([(24, 8), (8, 24)], int(3.4 * K))
+    elif name == "plus":
+        pl([(16, 6), (16, 26)], int(3.6 * K)); pl([(6, 16), (26, 16)], int(3.6 * K))
+    elif name == "minus":
+        pl([(6, 16), (26, 16)], int(3.6 * K))
+    elif name == "chat":
+        d.rounded_rectangle((u(3), u(5), u(29), u(21)), radius=u(5), fill=255)
+        d.polygon([(u(9), u(19)), (u(17), u(19)), (u(8), u(28))], fill=255)
+        for x in (10, 16, 22):
+            d.ellipse((u(x - 1.7), u(13 - 1.7), u(x + 1.7), u(13 + 1.7)), fill=0)
+    elif name == "micro_char":
+        d.ellipse((u(10.5), u(3), u(21.5), u(14)), fill=255)
+        d.ellipse((u(4), u(17), u(28), u(37)), fill=255)
+    elif name == "micro_book":
+        d.polygon([(u(3), u(7)), (u(15), u(9.5)), (u(15), u(28)), (u(3), u(25.5))], fill=255)
+        d.polygon([(u(29), u(7)), (u(17), u(9.5)), (u(17), u(28)), (u(29), u(25.5))], fill=255)
+    elif name == "micro_talents":
+        pl([(6, 14), (16, 5), (26, 14)], int(3.4 * K)); pl([(6, 26), (16, 17), (26, 26)], int(3.4 * K))
+    elif name == "micro_quest":
+        d.rounded_rectangle((u(13), u(3), u(19), u(20)), radius=u(3), fill=255)
+        d.ellipse((u(12.5), u(23), u(19.5), u(30)), fill=255)
+    elif name == "micro_map":
+        d.polygon([(u(3), u(8)), (u(11), u(5.5)), (u(11), u(25)), (u(3), u(27.5))], fill=255)
+        d.polygon([(u(12.5), u(5.5)), (u(19.5), u(8)), (u(19.5), u(27.5)), (u(12.5), u(25))], fill=255)
+        d.polygon([(u(21), u(8)), (u(29), u(5.5)), (u(29), u(25)), (u(21), u(27.5))], fill=255)
+    elif name == "micro_social":
+        for cx in (9, 23):
+            d.ellipse((u(cx - 4.5), u(5), u(cx + 4.5), u(14)), fill=255)
+            d.ellipse((u(cx - 7), u(16.5), u(cx + 7), u(37)), fill=255)
+    elif name == "micro_guild":
+        d.polygon([(u(5), u(5)), (u(16), u(3)), (u(27), u(5)), (u(27), u(16)), (u(16), u(29.5)), (u(5), u(16))], fill=255)
+        pl([(16, 8.5), (16, 21)], int(1.6 * K), fill=0)
+    elif name == "micro_prof":  # hammer
+        pl([(8, 26), (21, 13)], int(3.6 * K))
+        d.rounded_rectangle((u(15), u(4), u(28), u(13)), radius=u(2), fill=255)
+    elif name == "micro_heritage":  # crown
+        d.polygon([(u(4), u(24)), (u(4), u(9)), (u(11), u(16)), (u(16), u(5)), (u(21), u(16)), (u(28), u(9)), (u(28), u(24))], fill=255)
+        d.rounded_rectangle((u(4), u(25.5), u(28), u(29)), radius=u(1.2), fill=255)
+    elif name == "micro_lfg":  # eye
+        d.ellipse((u(2), u(8), u(30), u(24)), fill=255)
+        d.ellipse((u(10), u(9.5), u(22), u(22.5)), fill=0)
+        d.ellipse((u(13), u(13), u(19), u(19)), fill=255)
+    elif name == "micro_collect":  # chest
+        d.pieslice((u(4), u(5), u(28), u(21)), 180, 360, fill=255)
+        d.rounded_rectangle((u(4), u(13), u(28), u(27)), radius=u(2), fill=255)
+        d.rectangle((u(14), u(15), u(18), u(21)), fill=0)
+    elif name == "trash":
+        d.rounded_rectangle((u(4.5), u(7), u(27.5), u(10.5)), radius=u(1.4), fill=255)
+        d.rounded_rectangle((u(12), u(3.5), u(20), u(8)), radius=u(1.6), fill=255)
+        d.rounded_rectangle((u(13.4), u(5), u(18.6), u(8.2)), radius=u(0.8), fill=0)
+        d.polygon([(u(7.5), u(12.5)), (u(24.5), u(12.5)), (u(23), u(28)), (u(9), u(28))], fill=255)
+        for x in (12.6, 16, 19.4):
+            pl([(x, 15.5), (x, 25)], int(1.5 * K), fill=0)
+    elif name == "micro_store":  # shopping bag
+        d.arc((u(10), u(3), u(22), u(17)), 180, 360, fill=255, width=int(2.4 * K))
+        d.rounded_rectangle((u(5), u(11), u(27), u(29)), radius=u(2.5), fill=255)
+    elif name == "bag":  # satchel: rounded body, flap line, top handle
+        d.arc((u(11), u(2), u(21), u(12)), 180, 360, fill=255, width=int(2.4 * K))
+        d.rounded_rectangle((u(5), u(8), u(27), u(29)), radius=u(5), fill=255)
+        pl([(7, 16), (25, 16)], int(1.6 * K), fill=0)
+        d.rounded_rectangle((u(12.5), u(15), u(19.5), u(21)), radius=u(1.5), fill=0)
+    elif name == "hearth":  # the spiral of a hearthstone
+        tmax = 4.6 * math.pi
+        pts = []
+        for i in range(0, 121):
+            t = tmax * i / 120
+            r = 1.0 + 13.0 * t / tmax
+            pts.append((16 + r * math.cos(t - math.pi / 2), 16 + r * math.sin(t - math.pi / 2)))
+        pl(pts, int(2.6 * K))
+    elif name == "mm_bag":  # four tiles: the bag of addon buttons
+        for x, y in ((4, 4), (17, 4), (4, 17), (17, 17)):
+            d.rounded_rectangle((u(x), u(y), u(x + 11), u(y + 11)), radius=u(2.6), fill=255)
+    elif name == "mm_track":  # radar: ring, centre dot and a sweep line
+        d.ellipse((u(3), u(3), u(29), u(29)), outline=255, width=int(2.4 * K))
+        d.ellipse((u(13), u(13), u(19), u(19)), fill=255)
+        pl([(16, 16), (24, 8)], int(2.2 * K))
+    elif name == "micro_menu":
+        for y in (8, 16, 24):
+            d.rounded_rectangle((u(5), u(y - 1.8), u(27), u(y + 1.8)), radius=u(1.8), fill=255)
+    elif name == "mail":  # envelope: body with the flap drawn as a gap
+        d.rounded_rectangle((u(3), u(7), u(29), u(25)), radius=u(3), fill=255)
+        pl([(4.5, 9), (16, 18.5), (27.5, 9)], int(2.2 * K), fill=0)
+    elif name == "flight":  # bird in flight, facing right: two raised wings, body, head and beak
+        d.polygon([(u(3), u(9)), (u(12), u(13)), (u(19), u(17)), (u(15), u(20)), (u(9), u(17))], fill=255)       # near wing sweeping up/back
+        d.polygon([(u(10), u(3)), (u(14), u(11)), (u(20), u(17)), (u(14), u(18))], fill=255)                  # far wing raised
+        d.ellipse((u(10), u(15), u(26), u(24)), fill=255)                                                       # body
+        d.ellipse((u(21), u(12), u(28), u(19)), fill=255)                                                       # head
+        d.polygon([(u(27), u(14)), (u(31), u(16)), (u(27), u(17.5))], fill=255)                                 # beak
+        d.polygon([(u(11), u(20)), (u(2), u(25)), (u(4), u(28)), (u(13), u(23))], fill=255)                     # tail
+    elif name == "zzz":  # three rising Z's (resting)
+        for x0, y0, sz, w in ((2.5, 23, 5, 2.2), (10.5, 14, 7, 2.6), (19.5, 3, 9, 3.0)):
+            pl([(x0, y0), (x0 + sz, y0), (x0, y0 + sz), (x0 + sz, y0 + sz)], int(w * K))
+    elif name == "meal_off":  # fork + goblet, struck through (empty food/drink slot)
+        for x in (6.8, 10, 13.2):
+            d.rounded_rectangle((u(x - 0.9), u(5), u(x + 0.9), u(14)), radius=u(0.9), fill=255)
+        d.rounded_rectangle((u(5.6), u(12), u(14.4), u(15.5)), radius=u(1.6), fill=255)
+        d.rounded_rectangle((u(8.8), u(14), u(11.2), u(27.5)), radius=u(1.2), fill=255)
+        d.polygon([(u(17.5), u(6)), (u(28.5), u(6)), (u(27), u(14)), (u(19), u(14))], fill=255)
+        d.ellipse((u(19), u(10), u(27), u(18)), fill=255)
+        d.rounded_rectangle((u(22), u(16), u(24), u(25)), radius=u(1), fill=255)
+        d.rounded_rectangle((u(18.8), u(24.6), u(27.2), u(27.4)), radius=u(1.4), fill=255)
+        pl([(4.5, 27.5), (27.5, 4.5)], int(7.2 * K), fill=0)   # gap around the strike
+        pl([(4.5, 27.5), (27.5, 4.5)], int(2.6 * K))
+    elif name == "gear":
+        d.ellipse((u(8), u(8), u(24), u(24)), fill=255)
+        for i in range(8):
+            a = math.radians(i * 45)
+            cx, cy = 16 + 10.5 * math.cos(a), 16 + 10.5 * math.sin(a)
+            pts = rect_poly(u(cx), u(cy), u(4.6), u(5.6), i * 45 + 90)
+            d.polygon(pts, fill=255)
+        d.ellipse((u(12), u(12), u(20), u(20)), fill=0)
+    elif name == "role_heal":  # thick cross
+        d.rounded_rectangle((u(12), u(4), u(20), u(28)), radius=u(2), fill=255)
+        d.rounded_rectangle((u(4), u(12), u(28), u(20)), radius=u(2), fill=255)
+    elif name == "role_melee":  # two crossed swords, hilts at the top
+        pl([(9, 9), (27, 27)], int(3.0 * K))
+        pl([(23, 9), (5, 27)], int(3.0 * K))
+        pl([(5, 13), (13, 5)], int(2.6 * K))   # guards
+        pl([(19, 5), (27, 13)], int(2.6 * K))
+        pl([(5, 5), (8, 8)], int(3.2 * K))     # grips
+        pl([(27, 5), (24, 8)], int(3.2 * K))
+    elif name == "role_ranged":  # bow: limb, string and a drawn arrow
+        pts = [(6 + 14 * math.cos(math.radians(a)), 16 + 14 * math.sin(math.radians(a))) for a in range(-62, 63, 6)]
+        pl(pts, int(3.0 * K))
+        pl([pts[0], pts[-1]], int(1.2 * K))
+        pl([(8, 16), (28, 16)], int(2.2 * K))
+        d.polygon([(u(23), u(11)), (u(31), u(16)), (u(23), u(21))], fill=255)
+    elif name == "role_tank":  # shield
+        d.polygon([(u(5), u(5)), (u(27), u(5)), (u(27), u(16)), (u(16), u(29)), (u(5), u(16))], fill=255)
+        d.polygon([(u(10), u(10)), (u(22), u(10)), (u(22), u(15)), (u(16), u(23)), (u(10), u(15))], fill=0)
+    elif name == "role_fire":  # fireball: round head with two flame streaks
+        d.ellipse((u(12), u(12), u(29), u(29)), fill=255)
+        d.polygon([(u(2), u(2)), (u(17), u(11)), (u(11), u(17))], fill=255)
+        d.polygon([(u(2), u(13)), (u(14), u(15)), (u(11), u(19))], fill=255)
+        d.polygon([(u(13), u(2)), (u(18), u(12)), (u(14), u(14))], fill=255)
+        d.ellipse((u(16.5), u(16.5), u(24.5), u(24.5)), fill=0)
+    elif name == "role_bolt":  # lightning bolt
+        d.polygon([(u(19), u(2)), (u(6), u(18)), (u(14), u(18)), (u(11), u(30)), (u(26), u(12)), (u(17.5), u(12))], fill=255)
+    elif name == "role_leaf":  # leaf with its vein
+        N = 24
+        up = [(5 + 22 * t / N + 7 * math.sin(math.pi * t / N) * 0.7, 27 - 22 * t / N + 7 * math.sin(math.pi * t / N) * 0.7) for t in range(N + 1)]
+        dn = [(5 + 22 * t / N - 7 * math.sin(math.pi * t / N) * 0.7, 27 - 22 * t / N - 7 * math.sin(math.pi * t / N) * 0.7) for t in range(N, -1, -1)]
+        d.polygon([(u(x), u(y)) for x, y in up + dn], fill=255)
+        pl([(3, 29), (22, 10)], int(1.6 * K), fill=0)
+    elif name == "role_skull":  # skull
+        d.ellipse((u(5), u(2), u(27), u(23)), fill=255)
+        d.rounded_rectangle((u(10), u(17), u(22), u(29)), radius=u(2), fill=255)
+        d.ellipse((u(8.5), u(10), u(14.5), u(16.5)), fill=0)
+        d.ellipse((u(17.5), u(10), u(23.5), u(16.5)), fill=0)
+        d.polygon([(u(16), u(17)), (u(14.2), u(21)), (u(17.8), u(21))], fill=0)
+        for x in (13.3, 16, 18.7):
+            pl([(x, 24.5), (x, 29)], int(1.0 * K), fill=0)
+    elif name == "stat_str":  # dumbbell
+        d.rounded_rectangle((u(8), u(14), u(24), u(18)), radius=u(1.5), fill=255)
+        d.rounded_rectangle((u(4), u(8), u(10), u(24)), radius=u(2), fill=255)
+        d.rounded_rectangle((u(22), u(8), u(28), u(24)), radius=u(2), fill=255)
+        d.rounded_rectangle((u(1), u(12), u(4), u(20)), radius=u(1.2), fill=255)
+        d.rounded_rectangle((u(28), u(12), u(31), u(20)), radius=u(1.2), fill=255)
+    elif name == "stat_agi":  # two stacked chevrons, pointing up
+        pl([(6, 15), (16, 5), (26, 15)], int(3.2 * K))
+        pl([(6, 26), (16, 16), (26, 26)], int(3.2 * K))
+    elif name == "stat_sta":  # heart
+        d.ellipse((u(3), u(4), u(17), u(18)), fill=255)
+        d.ellipse((u(15), u(4), u(29), u(18)), fill=255)
+        d.polygon([(u(4.2), u(14)), (u(27.8), u(14)), (u(16), u(29.5))], fill=255)
+    elif name == "stat_int":  # cut gem
+        d.polygon([(u(9), u(4)), (u(23), u(4)), (u(29), u(12)), (u(16), u(29)), (u(3), u(12))], fill=255)
+        pl([(3, 12), (29, 12)], int(1.3 * K), fill=0)
+        pl([(9, 4), (12, 12), (16, 29), (20, 12), (23, 4)], int(1.3 * K), fill=0)
+    elif name == "stat_spi":  # ring with a core
+        d.ellipse((u(3), u(3), u(29), u(29)), outline=255, width=int(3.4 * K))
+        d.ellipse((u(12), u(12), u(20), u(20)), fill=255)
+    elif name == "stat_hit":  # crosshair
+        d.ellipse((u(6), u(6), u(26), u(26)), outline=255, width=int(2.6 * K))
+        d.ellipse((u(13.5), u(13.5), u(18.5), u(18.5)), fill=255)
+        for (x1, y1, x2, y2) in ((16, 1, 16, 9), (16, 23, 16, 31), (1, 16, 9, 16), (23, 16, 31, 16)):
+            pl([(x1, y1), (x2, y2)], int(2.4 * K))
+    elif name == "stat_mana":  # droplet
+        d.ellipse((u(7), u(12), u(25), u(30)), fill=255)
+        d.polygon([(u(16), u(1.5)), (u(8.2), u(17)), (u(23.8), u(17))], fill=255)
+        d.ellipse((u(11), u(18), u(15), u(22.5)), fill=0)
+    elif name == "infinity":  # lemniscate of Bernoulli
+        pts = []
+        for i in range(0, 101):
+            t = 2 * math.pi * i / 100
+            den = 1 + math.sin(t) ** 2
+            pts.append((16 + 14.5 * math.cos(t) / den, 16 + 14.5 * math.sin(t) * math.cos(t) / den * 1.6))
+        pl(pts, int(3.0 * K))
+    elif name == "role_other":  # four-point spark
+        d.polygon([(u(16), u(3)), (u(20), u(12)), (u(29), u(16)), (u(20), u(20)), (u(16), u(29)), (u(12), u(20)), (u(3), u(16)), (u(12), u(12))], fill=255)
+    if name.startswith("coin_"):
+        col = {"coin_gold": ((255, 224, 96), (178, 128, 20)), "coin_silver": ((236, 238, 244), (132, 138, 152)),
+               "coin_copper": ((236, 150, 96), (140, 70, 34))}[name]
+        d.ellipse((u(3), u(3), u(29), u(29)), fill=255)
+        coin = through(m, vgrad(W, W, col[0], col[1]))
+        rim = Image.new("L", (W, W), 0)
+        ImageDraw.Draw(rim).ellipse((u(7), u(7), u(25), u(25)), outline=255, width=int(1.6 * K))
+        coin.alpha_composite(through(rim, Image.new("RGBA", (W, W), tuple(int(c * .55) for c in col[1]) + (255,))))
+        return down(coin, (S, S))
+    return down(through(m, white), (S, S))
+
+
+ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back", "chevron_right", "chevron_down",
+         "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "coin_gold", "coin_silver", "coin_copper",
+         "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other",
+         "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "micro_map",
+         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag"]
+
+
+# ---------------------------------------------------------------- skins
+SKIN_PANELS = {
+    # kind: (fill top, fill bottom, fill alpha, border top, border bottom, border width px, inner line RGB)
+    "bar": ((34, 29, 24), (18, 16, 14), 235, (150, 104, 48), (92, 62, 28), 3, (232, 176, 64)),
+    "unit": ((38, 31, 25), (20, 17, 14), 235, (170, 118, 50), (100, 68, 30), 4, (240, 190, 80)),
+    "chat": ((26, 23, 20), (14, 13, 12), 215, (110, 80, 36), (70, 50, 24), 2, (190, 142, 56)),
+}
+
+
+def make_skin_panel(kind):
+    """64x64 9-slice panel for the skin decorations (margin 16): bronze border, gold inner line, dark fill."""
+    ft, fb, fa, bt, bb, bw, line = SKIN_PANELS[kind]
+    W, R = 64 * SS, 13 * SS
+    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    layer.alpha_composite(through(rrect((W, W), SS, R - SS), vgrad(W, W, ft, fb, fa)))
+    layer.alpha_composite(through(ring((W, W), 0, R, bw * SS), vgrad_a(W, W, bt + (255,), bb + (255,))))
+    layer.alpha_composite(through(ring((W, W), bw * SS, R - bw * SS, SS), vgrad_a(W, W, line + (210,), line + (90,))))
+    layer.alpha_composite(through(ring((W, W), (bw + 1) * SS, R - (bw + 1) * SS, SS), vgrad_a(W, W, (0, 0, 0, 90), (0, 0, 0, 0))))
+    return down(layer, (64, 64))
+
+
+def make_skin_ring():
+    """256x256 ornamental ring for the minimap: transparent centre (radius ~98 px, the map shows through), bronze body,
+    gold inner line, studs at the four points. Shown at ~1.3x the minimap's size, lit from the top left."""
+    S = 256 * SS
+    c = S / 2
+    ys, xs = np.mgrid[0:S, 0:S]
+    dx, dy = xs - c + 0.5, ys - c + 0.5
+    r = np.sqrt(dx * dx + dy * dy) / SS
+    light = 0.7 + 0.3 * np.cos(np.arctan2(dy, dx) - math.radians(-135))
+    img = np.zeros((S, S, 4), float)
+
+    def paint(m, color, mult=1.0):
+        img[m, :3] = np.clip(np.array(color, float)[None, :] * (light[m] * (mult if np.isscalar(mult) else mult[m]))[:, None], 0, 255)
+        img[m, 3] = 255
+
+    sh = (r >= 123) & (r < 127)
+    img[sh, :3] = 0
+    img[sh, 3] = 120 * (1 - (r[sh] - 123) / 4)
+    body = (r >= 97) & (r < 122)
+    paint(body, (122, 86, 42), 0.8 + 0.35 * np.sin(np.pi * np.clip((r - 97) / 25, 0, 1)))
+    paint((r >= 97) & (r < 99.5), (226, 174, 62))
+    paint((r >= 99.5) & (r < 101), (30, 22, 12), 1.0)
+    paint((r >= 118) & (r < 119.5), (34, 24, 12), 1.0)
+    paint((r >= 119.5) & (r < 121.5), (196, 144, 50))
+    paint((r >= 121.5) & (r < 123), (24, 18, 10), 1.0)
+    base = Image.fromarray(img.astype(np.uint8), "RGBA")
+    studs = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(studs)
+    for k, ang in enumerate((-90, 0, 90, 180)):
+        x, y = rot(110 * SS, 0, ang)
+        sz = (11 if k == 0 else 8) * SS
+        d.polygon([(c + x, c + y - sz), (c + x + sz * 0.8, c + y), (c + x, c + y + sz), (c + x - sz * 0.8, c + y)],
+                  fill=(244, 200, 88, 255), outline=(30, 20, 8, 255), width=SS)
+        d.ellipse((c + x - 2 * SS, c + y - 2 * SS, c + x + 2 * SS, c + y + 2 * SS), fill=(120, 40, 24, 255))
+    for ang in (-45, 45, 135, 225):
+        x, y = rot(110 * SS, 0, ang)
+        d.ellipse((c + x - 2.5 * SS, c + y - 2.5 * SS, c + x + 2.5 * SS, c + y + 2.5 * SS), fill=(214, 162, 60, 255), outline=(30, 20, 8, 255), width=SS // 2)
+    base.alpha_composite(studs)
+    return down(base, (256, 256))
+
+
+# ---------------------------------------------------------------- preview
+# Loader animation: a goblin rummaging in a sack, tossing a coin. 8 frames of 64x64 in a 4x2 sheet (256x128).
+GOB, GOB_LO = (110, 164, 66), (62, 108, 44)
+SACK, SACK_LO = (150, 106, 60), (96, 64, 36)
+
+
+def make_goblin_frame(i, n=8):
+    S = SS
+    img = Image.new("RGBA", (64 * S, 64 * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    t = i / n
+    wob = 0.5 + 0.5 * math.sin(t * 2 * math.pi)
+    hy = 31 - 7 * wob  # head centre: bobs in and out of the sack
+    tilt = 2.0 * math.sin(t * 2 * math.pi + 1.0)
+
+    def E(cx, cy, rx, ry, fill, outline=None):
+        d.ellipse([(cx - rx) * S, (cy - ry) * S, (cx + rx) * S, (cy + ry) * S], fill=fill, outline=outline, width=S)
+
+    def P(pts, fill):
+        d.polygon([(x * S, y * S) for x, y in pts], fill=fill)
+
+    E(32, 38, 21, 5, SACK_LO)  # sack mouth, inside
+    # the tossed coin (drawn before the sack front so it rises out of it)
+    p = t
+    cx, cy = 38 + 12 * p, 38 - 30 * math.sin(math.pi * p)
+    E(cx, cy, 4.2, 4.2, GOLD_LO)
+    E(cx, cy, 3.4, 3.4 * (0.6 + 0.4 * abs(math.cos(p * 5))), GOLD_HI)
+    # goblin: ears, head, eyes, nose, grin
+    P([(32 - 9 + tilt, hy - 2), (32 - 23 + tilt, hy - 8 - 2 * wob), (32 - 10 + tilt, hy + 5)], GOB_LO)
+    P([(32 + 9 + tilt, hy - 2), (32 + 23 + tilt, hy - 8 - 2 * wob), (32 + 10 + tilt, hy + 5)], GOB_LO)
+    E(32 + tilt, hy, 11, 10, GOB)
+    for sx in (-1, 1):
+        E(32 + tilt + sx * 4.5, hy - 2, 3.3, 3.6, (250, 232, 120))
+        E(32 + tilt + sx * 4.5 + tilt * 0.3, hy - 1.5, 1.4, 1.8, (30, 30, 24))
+    P([(32 + tilt - 2, hy), (32 + tilt + 2, hy), (32 + tilt + tilt * 0.2, hy + 5)], GOB_LO)
+    d.arc([(32 + tilt - 5) * S, (hy + 1) * S, (32 + tilt + 5) * S, (hy + 9) * S], 20, 160, fill=(40, 60, 30), width=S)
+    # sack front with a tied rim
+    P([(11, 38), (53, 38), (57, 62), (7, 62)], SACK)
+    P([(11, 38), (17, 38), (14, 62), (7, 62)], SACK_LO)
+    E(32, 62, 25, 2.2, SACK_LO)
+    d.rectangle([11 * S, 36 * S, 53 * S, 40 * S], fill=GOLD_LO)
+    d.rectangle([11 * S, 36 * S, 53 * S, 37.5 * S], fill=GOLD)
+    # hands grabbing the rim, alternating
+    for k, sx in enumerate((-1, 1)):
+        up = 3 * (0.5 + 0.5 * math.sin(t * 4 * math.pi + k * math.pi))
+        for fx in (-2.4, 0, 2.4):
+            E(32 + sx * 17 + fx, 36 - up, 1.9, 2.6, GOB)
+        E(32 + sx * 17, 38 - up, 4, 2.6, GOB)
+    return down(img, (64, 64))
+
+
+def make_goblin_sheet():
+    sheet = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
+    for i in range(8):
+        sheet.alpha_composite(make_goblin_frame(i), ((i % 4) * 64, (i // 4) * 64))
+    return sheet
+
+
+def make_preview(art, path):
+    W, H = 1620, 1160
+    # stand-in for the game world behind the translucent window
+    yy, xx = np.mgrid[0:H, 0:W]
+    world = np.zeros((H, W, 4), np.uint8)
+    world[..., 0] = 40 + 30 * (xx / W)
+    world[..., 1] = 70 + 40 * (1 - yy / H)
+    world[..., 2] = 50
+    world[..., 3] = 255
+    sheet = Image.fromarray(world, "RGBA")
+    MX, MY, MW, MH = 96, 30, 760, 520
+    mock = Image.new("RGBA", (MW, MH), (0, 0, 0, 0))
+    bg = nine_slice(art["window_bg"], MW, MH, 32)
+    bg.putalpha(bg.getchannel("A").point(lambda v: int(v * 0.68)))  # default window opacity
+    mock.alpha_composite(bg)
+    mock.alpha_composite(nine_slice(art["frame"], MW, MH, 32))
+    mock.alpha_composite(art["logo"].resize((40, 40), Image.LANCZOS), (24, 12))
+    mock.alpha_composite(art["divider"].resize((MW - 60, 16), Image.LANCZOS), (30, 58))
+    keys = list(BANNERS)
+    for i, k in enumerate(keys[:6]):
+        x, y = 30 + (i % 2) * 350, 90 + (i // 2) * 110
+        mock.alpha_composite(nine_slice(art["panel_hover" if i == 0 else "panel"], 340, 100, 10), (x, y))
+        ban = art["banner"][k].resize((300, 75), Image.LANCZOS)
+        mock.alpha_composite(ban, (x + 20, y + 12))
+        mock.alpha_composite(nine_slice(art["bar_bg"], 150, 12, 4), (x + 20, y + 80))
+        fill = ImageChops.multiply(art["bar_fill"].resize((90, 12), Image.BILINEAR), Image.new("RGBA", (90, 12), GOLD + (255,)))
+        mock.alpha_composite(fill, (x + 20, y + 80))
+    mock.alpha_composite(nine_slice(art["button"], 130, 30, 10), (30, 456))
+    mock.alpha_composite(nine_slice(art["button_hover"], 130, 30, 10), (170, 456))
+    mock.alpha_composite(nine_slice(art["button_primary"], 130, 30, 10), (310, 456))
+    mock.alpha_composite(nine_slice(art["button_primary_hover"], 130, 30, 10), (450, 456))
+    sheet.alpha_composite(mock, (MX, MY))
+    # vertical profession tabs on the window's left flank (tucked 8px under the window border)
+    for i, k in enumerate([164, 171, 202, 197, 186]):
+        state = "side_tab_active" if i == 0 else "side_tab"
+        ty = MY + 60 + i * 80
+        sheet.alpha_composite(nine_slice(art[state], 84, 70, 16), (MX - 76, ty))
+        gl = make_tab_glyph(k, 64).resize((38, 38), Image.LANCZOS)
+        if i:
+            gl = ImageChops.multiply(gl, Image.new("RGBA", gl.size, (150, 120, 80, 255)))
+        sheet.alpha_composite(gl, (MX - 76 + 19, ty + 6))
+    sheet.alpha_composite(mock.crop((0, 0, 40, MH)), (MX, MY)) if False else None
+    RX = 890
+    sheet.alpha_composite(art["logo"], (RX, 30))
+    sheet.alpha_composite(art["minimap"].resize((64, 64), Image.LANCZOS), (RX + 280, 60))
+    sheet.alpha_composite(art["wordmark"], (RX, 300))
+    for i, k in enumerate(keys):
+        x, y = RX + (i % 2) * 330, 770 + (i // 2) * 56
+        sheet.alpha_composite(art["banner"][k].resize((320, 80), Image.LANCZOS).crop((0, 0, 320, 52)), (x, y))
+    for i, n in enumerate(ICONS):
+        ic = art["icon"][n]
+        tinted = ic if n.startswith("coin") else ImageChops.multiply(ic, Image.new("RGBA", ic.size, GOLD + (255,)))
+        sheet.alpha_composite(tinted.resize((64, 64), Image.LANCZOS), (30 + i * 76, 590))
+        sheet.alpha_composite(tinted, (30 + i * 76 + 16, 664))
+    sheet.alpha_composite(art["glow"], (RX + 500, 40))
+    # skin: ring around a stand-in minimap, then 1-row / 2-row bar panels, unit and chat panels
+    mm = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    ImageDraw.Draw(mm).ellipse((256 / 2 - 99, 256 / 2 - 99, 256 / 2 + 99, 256 / 2 + 99), fill=(70, 110, 60, 255))
+    sheet.alpha_composite(mm, (RX, 340))
+    sheet.alpha_composite(art["skin_forge_ring"], (RX, 340))
+    sheet.alpha_composite(nine_slice(art["skin_forge_bar"], 330, 56, 16), (RX + 280, 340))
+    sheet.alpha_composite(nine_slice(art["skin_forge_bar"], 330, 110, 16), (RX + 280, 410))
+    sheet.alpha_composite(nine_slice(art["skin_forge_unit"], 150, 56, 16), (RX + 280, 530))
+    sheet.alpha_composite(nine_slice(art["skin_forge_chat"], 170, 56, 16), (RX + 440, 530))
+    # tab glyphs (white, tinted amber)
+    for i, k in enumerate(BANNERS):
+        gl = make_tab_glyph(k, 64)
+        sheet.alpha_composite(gl, (30 + i * 76, 760))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    sheet.convert("RGB").save(path)
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.path.join(here, "..", "Art"))
+    ap.add_argument("--preview", default=os.path.join(here, "art", "preview.png"))
+    a = ap.parse_args()
+    out = os.path.abspath(a.out)
+
+    art = {
+        "bg_slate": make_slate(), "vignette": make_vignette(), "glow": make_glow(),
+        "frame": make_frame(), "window_bg": make_window_bg(), "panel": make_panel(),
+        "panel_hover": make_panel(((255, 196, 64, 255), (200, 142, 35, 255)), ((44, 37, 28, 255), (28, 24, 20, 255))),
+        "button": make_button(((140, 100, 30, 255), (100, 72, 24, 255)), ((44, 37, 28, 255), (28, 24, 20, 255))),
+        "button_hover": make_button(((255, 196, 64, 255), (214, 156, 40, 255)), ((66, 52, 30, 255), (40, 32, 22, 255)), 34),
+        "button_primary": make_button(((255, 208, 96, 255), (200, 142, 35, 255)), ((255, 176, 0, 255), (200, 142, 35, 255)), 70),
+        "button_primary_hover": make_button(((255, 232, 150, 255), (230, 170, 50, 255)), ((255, 198, 52, 255), (222, 160, 44, 255)), 100),
+        "hud_bg": make_hud_bg(), "hud_border": make_hud_border(),
+        "side_tab": make_side_tab("idle"), "side_tab_hover": make_side_tab("hover"), "side_tab_active": make_side_tab("active"),
+        "bar_bg": make_bar_bg(), "bar_fill": make_bar_fill(), "divider": make_divider(), "zone_sep": make_zone_sep(), "hearth_badge": make_hearth_badge(), "bag_ring": make_bag_ring(),
+        "logo": make_logo(), "logo_small": make_logo(64), "wordmark": make_wordmark(),
+        "card_frame": make_card_frame(), "card_frame_hover": make_card_frame(True), "tab_glow": make_tab_glow(),
+        "banner": {k: make_banner(k) for k in BANNERS},
+        "icon": {n: draw_icon(n) for n in ICONS},
+    }
+    art["minimap"] = art["logo"].resize((64, 64), Image.LANCZOS)
+    for kind in SKIN_PANELS:
+        art["skin_forge_" + kind] = make_skin_panel(kind)
+    art["skin_forge_ring"] = make_skin_ring()
+
+    steel = dict(art)
+    for name in THEME_ART:
+        save(art[name], os.path.join(out, "forge", name + ".tga"))
+        steel[name] = to_steel(art[name])
+        save(steel[name], os.path.join(out, "steel", name + ".tga"))
+    for k in BANNERS:
+        save(make_glyph(k), os.path.join(out, "Glyph", "%d.tga" % k))
+    for k in BANNERS:
+        save(make_tab_glyph(k), os.path.join(out, "Tab", "%d.tga" % k))
+    for n, im in art["icon"].items():
+        save(im, os.path.join(out, "Icon", n + ".tga"))
+    gob = make_goblin_sheet()
+    save(gob, os.path.join(out, "Anim", "goblin.tga"))
+    bgp = Image.new("RGBA", gob.size, (24, 24, 28, 255)); bgp.alpha_composite(gob)
+    bgp.resize((768, 384), Image.NEAREST).save(os.path.join(here, "art", "goblin_preview.png"))
+    make_preview(art, a.preview)
+    make_preview(steel, a.preview.replace(".png", "_steel.png"))
+    print("wrote", out, "and", a.preview)
+
+
+if __name__ == "__main__":
+    main()

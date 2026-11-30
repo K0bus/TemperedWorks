@@ -1,0 +1,445 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- QuestList: the module's own quest tracker. Quests are grouped under their zone in folding sections (an accordion: opening
+-- one can fold the others), the current zone first. Everything the game's tracker gives stays: objectives with progress, the
+-- quest item button (a real secure button: it works in combat), click to open the quest log, shift-click to link it in an open chat box (else untrack), right-click for a menu.
+-- The game's tracker is only made invisible by the module (see Restyle in QuestTracker.lua), never hidden.
+local Theme, HUD = CW.Theme, CW.HUD
+local Q = CW.QuestTracker
+local M, Log = Q.mod, Q.Log
+local ipairs, pairs, next, max = ipairs, pairs, next, math.max
+
+local List = {}
+Q.List = List
+
+----------------------------------------------------------------------
+-- Pure helpers (tested offline)
+----------------------------------------------------------------------
+
+--- Zone sections: { { zone, quests = { entries } } }, in quest log order; the current zone first when `zoneFirst`.
+function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched)
+    local groups, by = {}, {}
+    for _, e in ipairs(entries) do
+        if e.watched or not onlyWatched then
+            local z = e.zone or "?"
+            if not by[z] then by[z] = { zone = z, quests = {} }; groups[#groups + 1] = by[z] end
+            local q = by[z].quests
+            q[#q + 1] = e
+        end
+    end
+    if zoneFirst and by[zone] and groups[1] ~= by[zone] then
+        for i, g in ipairs(groups) do if g == by[zone] then table.remove(groups, i); break end end
+        table.insert(groups, 1, by[zone])
+    end
+    return groups
+end
+
+--- Open a zone section (`open` = { [zone] = true }); with `accordion` the others fold.
+function Q.OpenZone(open, zone, accordion)
+    if accordion then for k in pairs(open) do open[k] = nil end end
+    open[zone] = true
+end
+
+--- Click on a section header: close it when open, open it otherwise.
+function Q.ToggleZone(open, zone, accordion)
+    if open[zone] then open[zone] = nil else Q.OpenZone(open, zone, accordion) end
+end
+
+--- Quest name colour from its level against yours (the game's own colours when it has the function).
+function Q.DifficultyColor(level, mine)
+    if GetQuestDifficultyColor and level then
+        local c = GetQuestDifficultyColor(level)
+        if c then return c.r, c.g, c.b end
+    end
+    local d = (level or 0) - (mine or 0)
+    if d >= 5 then return 1, 0.1, 0.1 end
+    if d >= 3 then return 1, 0.5, 0.25 end
+    if d >= -2 then return 1, 0.82, 0 end
+    if d >= -8 then return 0.25, 0.75, 0.25 end
+    return 0.5, 0.5, 0.5
+end
+
+----------------------------------------------------------------------
+-- Frame and row pools
+----------------------------------------------------------------------
+local PAD, INDENT, ITEM = 8, 14, 26
+local frame
+local pools = { header = {}, title = {}, obj = {}, item = {} }
+local used = { header = 0, title = 0, obj = 0, item = 0 }
+local dirty, pendingItems, lastZone
+
+local function build()
+    if frame then return frame end
+    local f = HUD.Create("questlist", { w = 260, h = 40, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -40, y = -220, label = L["Quest tracker"], panel = false, top = true,
+        resize = { min = 0.5, max = 2, onChange = Q.OnResize("scale") } })
+    f.bg = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    f.bg:SetPoint("TOPLEFT", -4, 4); f.bg:SetPoint("BOTTOMRIGHT", 4, -4)
+    f.bg:SetFrameLevel(max(f:GetFrameLevel() - 1, 0))
+    -- small button above the top-right corner: fold every section at once
+    local c = CreateFrame("Button", nil, f, "BackdropTemplate")
+    c:SetSize(16, 16)
+    c:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, 3)
+    Theme.ApplyBackdrop(c, "bgRow", "border")
+    c.icon = Theme.CreateIcon(c, "minus", 10, "muted")
+    c.icon:SetPoint("CENTER")
+    c:SetScript("OnEnter", function(self)
+        Theme.SetBorderColor(self, "gold"); self.icon:SetVertexColor(Theme.Color("goldBright"))
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText(L["Collapse all"]); GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function(self)
+        Theme.SetBorderColor(self, "border"); self.icon:SetVertexColor(Theme.Color("muted")); GameTooltip:Hide()
+    end)
+    c:SetScript("OnClick", function()
+        for k in pairs(M.cdb.open) do M.cdb.open[k] = nil end
+        List.Refresh()
+    end)
+    f.collapse = c
+    frame = f
+    return f
+end
+
+local function colorText(fs, r, g, b) fs:SetTextColor(r, g, b) end
+
+local function acquire(kind, make)
+    used[kind] = used[kind] + 1
+    local p = pools[kind]
+    if not p[used[kind]] then p[used[kind]] = make(used[kind]) end
+    local o = p[used[kind]]
+    o:Show()
+    return o
+end
+
+local function makeHeader()
+    local b = CreateFrame("Button", nil, frame)
+    b.sign = Theme.CreateFontString(b, 12, "goldBright")
+    b.sign:SetPoint("LEFT", 0, 0)
+    b.text = Theme.CreateFontString(b, 12, "goldBright")
+    b.text:SetPoint("LEFT", 14, 0)
+    b.count = Theme.CreateFontString(b, 11, "muted")
+    b.count:SetPoint("RIGHT", 0, 0)
+    b:SetScript("OnClick", function(self)
+        Q.ToggleZone(M.cdb.open, self.zone, M.db.accordion)
+        List.Refresh()
+    end)
+    return b
+end
+
+local function openLog(e)
+    if QuestLog_OpenToQuest then QuestLog_OpenToQuest(e.idx)
+    elseif e.id and QuestMapFrame_OpenToQuestDetails then QuestMapFrame_OpenToQuestDetails(e.id)
+    elseif ShowUIPanel and QuestLogFrame then
+        ShowUIPanel(QuestLogFrame)
+        if QuestLog_SetSelection then QuestLog_SetSelection(e.idx) end
+    end
+end
+
+----------------------------------------------------------------------
+-- Right-click menu: every action on a quest, with an icon each
+----------------------------------------------------------------------
+local menu
+local ROW_H = 22
+
+local function confirmAbandon(e)
+    StaticPopupDialogs["TEMPEREDWORKS_ABANDON_QUEST"] = StaticPopupDialogs["TEMPEREDWORKS_ABANDON_QUEST"] or {
+        text = L["Abandon \"%s\"?"], button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true,
+        OnAccept = function(_, entry) Log.Abandon(entry); dirty = true end,
+    }
+    StaticPopup_Show("TEMPEREDWORKS_ABANDON_QUEST", e.title, nil, e)
+end
+
+local function buildMenu()
+    local m = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    m:SetFrameStrata("FULLSCREEN_DIALOG")
+    m:EnableMouse(true)
+    Theme.ApplyBackdrop(m, "bg", "border")
+    m.catcher = CreateFrame("Button", nil, m) -- invisible full-screen layer: a click anywhere else closes the menu
+    m.catcher:SetFrameStrata("FULLSCREEN")
+    m.catcher:SetAllPoints(UIParent)
+    m.catcher:RegisterForClicks("AnyUp")
+    m.catcher:SetScript("OnClick", function() m:Hide() end)
+    m.rows = {}
+    m:Hide()
+    return m
+end
+
+local function menuRow(i)
+    local r = menu.rows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, menu)
+    r:SetHeight(ROW_H)
+    r:SetPoint("TOPLEFT", 3, -3 - (i - 1) * ROW_H)
+    r:SetPoint("TOPRIGHT", -3, -3 - (i - 1) * ROW_H)
+    r.hl = r:CreateTexture(nil, "BACKGROUND")
+    r.hl:SetAllPoints()
+    r.hl:SetColorTexture(Theme.Color("bgRowHover"))
+    r.hl:Hide()
+    r.icon = Theme.CreateIcon(r, "list", 14, "gold")
+    r.icon:SetPoint("LEFT", 4, 0)
+    r.text = Theme.CreateFontString(r, 12, "text")
+    r.text:SetPoint("LEFT", 24, 0)
+    r:SetScript("OnEnter", function(self) self.hl:Show() end)
+    r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+    r:SetScript("OnClick", function(self) menu:Hide(); if self.fn then self.fn() end end)
+    menu.rows[i] = r
+    return r
+end
+
+--- Open the menu of quest `e` under the cursor.
+function List.Menu(owner, e)
+    menu = menu or buildMenu()
+    local actions = {
+        { "list", L["Open in quest log"], function() openLog(e) end },
+        e.watched and { "cross", L["Stop tracking"], function() Log.Unwatch(e); dirty = true end }
+            or { "pin", L["Track"], function() Log.Watch(e); dirty = true end },
+        { "chat", L["Link in chat"], function()
+            if not Log.LinkToChat(e) and ChatFrame_OpenChat and Log.Link(e) then ChatFrame_OpenChat(Log.Link(e)) end
+        end },
+    }
+    local grouped = IsInGroup and IsInGroup()
+    actions[#actions + 1] = { "micro_social", L["Share with party"], function()
+        if grouped then Log.Share(e) else print("|cffffb000TemperedWorks|r " .. L["You are not in a group."]) end
+    end, grouped and "text" or "muted" }
+    actions[#actions + 1] = { "trash", L["Abandon quest"], function() confirmAbandon(e) end, "remaining" }
+    local widest = 0
+    for i, a in ipairs(actions) do
+        local r = menuRow(i)
+        r.fn = a[3]
+        r.icon:SetTexture(Theme.IconPath(a[1]))
+        r.icon:SetVertexColor(Theme.Color(a[4] == "muted" and "muted" or a[4] == "remaining" and "remaining" or "gold"))
+        r.text:SetText(a[2])
+        r.text:SetTextColor(Theme.Color(a[4] or "text"))
+        r:Show()
+        widest = max(widest, r.text:GetStringWidth() or 0)
+    end
+    for i = #actions + 1, #menu.rows do menu.rows[i]:Hide() end
+    menu:SetSize(widest + 36, #actions * ROW_H + 6)
+    local x, y = GetCursorPosition()
+    local sc = UIParent:GetEffectiveScale()
+    menu:SetScale(1)
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / sc, y / sc)
+    menu:Show()
+end
+
+local function makeTitle()
+    local b = CreateFrame("Button", nil, frame)
+    b.text = Theme.CreateFontString(b, 13, "text")
+    b.text:SetPoint("TOPLEFT", 0, 0)
+    b.text:SetJustifyH("LEFT")
+    b.text:SetWordWrap(false)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, button)
+        local e = self.entry
+        if button == "RightButton" then List.Menu(self, e)
+        elseif IsShiftKeyDown and IsShiftKeyDown() then
+            if not Log.LinkToChat(e) then -- an open chat box takes the link, otherwise shift-click untracks
+                if e.watched then Log.Unwatch(e) else Log.Watch(e) end
+                dirty = true
+            end
+        else
+            openLog(e)
+        end
+    end)
+    return b
+end
+
+local function makeObj()
+    local fs = Theme.CreateFontString(frame, 12, "text")
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(true)
+    return fs
+end
+
+local function makeItem(n)
+    local b = CreateFrame("Button", "TemperedWorksQuestItem" .. n, frame, "SecureActionButtonTemplate")
+    b.ring = CreateFrame("Frame", nil, b, "BackdropTemplate") -- gold frame while you are in the quest's area (a plain child: shown in combat too)
+    b.ring:SetPoint("TOPLEFT", -2, 2); b.ring:SetPoint("BOTTOMRIGHT", 2, -2)
+    Theme.ApplyBackdrop(b.ring, "bg", "goldBright")
+    b.ring:SetBackdropColor(0, 0, 0, 0)
+    b.ring:Hide()
+    b:SetAttribute("type", "item")
+    b:RegisterForClicks("AnyUp")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.count = Theme.CreateFontString(b, 10, "text")
+    b.count:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd:SetAllPoints()
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        if GameTooltip.SetQuestLogSpecialItem then GameTooltip:SetQuestLogSpecialItem(self.idx) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+--- Item button look from the quest's area: dimmed or hidden outside it, a gold ring inside. Only alpha and a child frame change, which
+--- the game allows in combat. An unknown area (no data) never dims anything.
+local function paintItem(b)
+    local db = M.db
+    local inside = b.key and Q.Area and Q.Area.State(b.key)
+    local a = 1
+    if inside == false then a = db.itemArea == "hide" and 0 or db.itemArea == "dim" and 0.35 or 1 end
+    b:SetAlpha(a)
+    b.ring:SetShown(inside == true and db.itemGlow and true or false)
+    if not (InCombatLockdown and InCombatLockdown()) then b:EnableMouse(a > 0) end
+end
+
+--- Repaint the item buttons of the list (called by the area detection when something may have changed).
+function List.UpdateItems()
+    for i = 1, used.item do paintItem(pools.item[i]) end
+end
+List.pools = pools
+
+--- { name, icon, charges } of the quest's usable item, or nil.
+local function itemOf(e)
+    if not GetQuestLogSpecialItemInfo then return nil end
+    local link, icon, charges = GetQuestLogSpecialItemInfo(e.idx)
+    local name = type(link) == "string" and link:match("%[(.-)%]")
+    if not name then return nil end
+    return name, icon, charges
+end
+
+----------------------------------------------------------------------
+-- Layout
+----------------------------------------------------------------------
+local function reset()
+    for _, kind in ipairs({ "header", "title", "obj" }) do used[kind] = 0 end
+    used.item = 0
+end
+
+local function hideUnused()
+    for _, kind in ipairs({ "header", "title", "obj" }) do
+        for i = used[kind] + 1, #pools[kind] do pools[kind][i]:Hide() end
+    end
+    -- secure buttons cannot be shown or hidden in combat: the pass is repeated when it ends
+    if InCombatLockdown and InCombatLockdown() then pendingItems = true; return end
+    for i = used.item + 1, #pools.item do pools.item[i]:Hide() end
+end
+
+function List.Refresh()
+    local db = M.db
+    if not (M.enabled and db and db.custom) then
+        if frame and not (InCombatLockdown and InCombatLockdown()) then frame:Hide() end
+        return
+    end
+    dirty = false
+    local f = build()
+    local combat = InCombatLockdown and InCombatLockdown()
+    -- The item buttons are secure and anchored to this frame, so the game treats the frame as protected too: scale, strata, size,
+    -- position and Show/Hide of it wait for the end of combat (the rows inside still update).
+    if not combat then
+        HUD.SetScale(f, db.scale / 100)
+        if db.strata ~= "default" then f:SetFrameStrata(db.strata) end
+    end
+    local zone = GetRealZoneText and GetRealZoneText() or ""
+    if zone ~= lastZone then
+        lastZone = zone
+        if db.autoOpen and zone ~= "" then Q.OpenZone(M.cdb.open, zone, db.accordion) end
+    end
+
+    local groups = Q.GroupByZone(Log.Entries(), zone, db.zonePriority, not db.showAll)
+    local w = max(db.listWidth or 260, 150) -- never narrower than the settings allow
+    local ts, os = db.titleSize, db.objSize
+    local mine = UnitLevel and UnitLevel("player") or 0
+    local y = -PAD
+    reset()
+    pendingItems = false
+
+    for _, g in ipairs(groups) do
+        local open = M.cdb.open[g.zone] or HUD.editing -- edit mode shows the full size: place the list for its largest extent
+        local h = acquire("header", makeHeader)
+        h.zone = g.zone
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
+        h:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
+        h:SetHeight(ts + 6)
+        Q.SetFont(h.sign, ts); Q.SetFont(h.text, ts); Q.SetFont(h.count, os)
+        h.sign:SetText(open and "-" or "+")
+        h.text:SetText(g.zone)
+        h.count:SetText("(" .. #g.quests .. ")")
+        y = y - (ts + 8)
+        if open then
+            for _, e in ipairs(g.quests) do
+                local objs = Log.Objectives(e)
+                local item, icon, charges = itemOf(e)
+                local textW = w - 2 * PAD - INDENT - (item and (ITEM * db.itemScale / 100 + 4) or 0)
+                local t = acquire("title", makeTitle)
+                t.entry = e
+                t:ClearAllPoints()
+                t:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT, y)
+                t:SetSize(textW, ts + 4)
+                Q.SetFont(t.text, ts)
+                t.text:SetWidth(textW)
+                t.text:SetText((db.showLevel and e.level and ("[" .. e.level .. "] ") or "") .. e.title .. (e.done and (" " .. L["(Complete)"]) or ""))
+                if db.titleColorOn then colorText(t.text, db.titleColor[1], db.titleColor[2], db.titleColor[3])
+                else colorText(t.text, Q.DifficultyColor(e.level, mine)) end
+                local top = y
+                y = y - (ts + 4)
+                for _, o in ipairs(objs) do
+                    local fs = acquire("obj", makeObj)
+                    fs:ClearAllPoints()
+                    fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT * 2, y)
+                    fs:SetWidth(textW - INDENT)
+                    Q.SetFont(fs, os)
+                    fs:SetText(Q.FormatProgress(o.text, db.progress))
+                    local c = (db.dimDone and (o.done or Q.IsDone(o.text))) and db.doneColor or db.todoColor
+                    colorText(fs, c[1], c[2], c[3])
+                    y = y - ((fs:GetStringHeight() or os) + 2)
+                end
+                if item then
+                    if combat then pendingItems = true
+                    else
+                        local b = acquire("item", makeItem)
+                        b.idx, b.key = e.idx, e.key
+                        b:SetAttribute("item", item)
+                        b:SetSize(ITEM * db.itemScale / 100, ITEM * db.itemScale / 100)
+                        b:ClearAllPoints()
+                        b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, top)
+                        b.icon:SetTexture(icon)
+                        paintItem(b)
+                        b.count:SetText(charges and charges > 1 and charges or "")
+                        if GetQuestLogSpecialItemCooldown and CooldownFrame_Set then
+                            local s, d, en = GetQuestLogSpecialItemCooldown(e.idx)
+                            if s then CooldownFrame_Set(b.cd, s, d, en) end
+                        end
+                    end
+                end
+                y = y - 2
+            end
+        end
+    end
+    hideUnused()
+
+    if combat then pendingItems = true else
+        -- the top-left corner stays put whatever the saved anchor is: the list grows downward, never around its centre
+        local l, t = f:GetLeft(), f:GetTop()
+        f:SetSize(w, max(-y + PAD, 40))
+        if l and t then f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t); HUD.SavePosition(f) end
+        HUD.Clamp(f) -- a wider list or a bigger scale must not run off the screen edge
+    end
+    if db.bgAlpha > 0 then
+        Theme.ApplyBackdrop(f.bg, "bgRow", db.border and "border" or "bgRow")
+        f.bg:SetAlpha(db.bgAlpha / 100)
+        f.bg:Show()
+    else
+        f.bg:Hide()
+    end
+    if not combat then f:SetShown(#groups > 0 or HUD.editing) end
+    f.collapse:SetShown(next(M.cdb.open) ~= nil and not HUD.editing)
+end
+
+----------------------------------------------------------------------
+-- Triggers: a change marks the list dirty; a light ticker redraws it (events come in bursts)
+----------------------------------------------------------------------
+for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_ACCEPTED", "UNIT_QUEST_LOG_CHANGED", "ZONE_CHANGED_NEW_AREA",
+    "ZONE_CHANGED", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "PLAYER_REGEN_ENABLED" }) do
+    Q.Listen(ev, function() dirty = true end)
+end
+local wasEditing
+M:Every(0.25, function()
+    if wasEditing ~= HUD.editing then wasEditing = HUD.editing; dirty = true end
+    if dirty or pendingItems and not (InCombatLockdown and InCombatLockdown()) then List.Refresh() end
+end)
