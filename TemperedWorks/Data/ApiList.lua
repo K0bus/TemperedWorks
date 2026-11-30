@@ -361,6 +361,7 @@ CW.ApiList = {
     "QuestieLoader",
     "QuickJoinToastButton",
     "RAID_CLASS_COLORS",
+    "ReloadUI",
     "RemoveQuestWatch",
     "RepairAllItems",
     "RepopMe",

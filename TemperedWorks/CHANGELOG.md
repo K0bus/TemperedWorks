@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.0 - Presets and first-run assistant
+- **Presets** (`Presets.lua`, Settings > Presets, `/tw presets`): save the whole setup under a name (modules on/off, every module setting, widget positions, theme and display settings; never per-character data or what a module learns), apply it (the interface reloads), export it as one text and import one from a friend. An imported text is only parsed (never run), checked against the settings this addon declares, and brought up to date with the same migration steps as the saved variables; a newer one is refused. **Undo** restores the setup that was there before the last preset.
+- **Shipped presets** (`Presets/Builtin.lua`): Minimal, Leveling, Complete. `Tools/make_preset.py` turns a preset exported in game into a shipped file.
+- **First-run assistant** (`UI/Welcome.lua`, `/tw welcome`): language and theme, overlapping addons detected (ElvUI, bag addons, Details, Naowh professions…), a preset, a short tour, the commands to remember. Nothing changes until Finish, which applies the preset and theme and reloads once. Shown once after login until finished or skipped.
+- Modules can declare `presetSkip = { key = true }` for settings that are really data (Flight's learned routes).
+
 ## 1.18.0 - Settings and layout
 - **Settings search**: a box above every page searches the label, hint, section, page and module name of every setting (accents ignored); a click opens the page at the setting and flashes it.
 - **Simple / Advanced** switch: Simple keeps only the key options of a page (`basic = true` in the module's option list; pages with none show everything), Advanced shows all. Nothing is removed. Key options are tagged for Quest tracker, Comfort, Chat, Skin, Tooltip, Loot, Information bar, Bags, Gear and Buff reminder: a first proposal, to review page by page.

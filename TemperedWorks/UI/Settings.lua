@@ -299,6 +299,130 @@ local function buildRoutes(_, B)
         L["Uses the +18% RNG-buffered number of crafts for materials and costs."])
 end
 
+----------------------------------------------------------------------
+-- Presets page: ready-made, import / export, the player's own
+----------------------------------------------------------------------
+--- A button that asks for a second click before running `action` (applying a preset reloads the interface).
+local function confirmButton(parent, w, label, action)
+    local b = Theme.CreateButton(parent, w, 22, label)
+    local armed
+    b:SetScript("OnClick", function()
+        if armed then armed = nil; b.text:SetText(label); action(); return end
+        armed = true
+        b.text:SetText(L["Click again to confirm"])
+        C_Timer.After(4, function() if armed then armed = nil; b.text:SetText(label) end end)
+    end)
+    return b
+end
+
+local function applyPreset(data)
+    if data then CW.Presets.Apply(data) end -- writes, then reloads the interface
+end
+
+local function failure(msg) print("|cffd4af37TemperedWorks:|r " .. msg) end
+
+local function showImport()
+    CW.ReportView.Ask(L["Import a preset"], function(text)
+        local data, res = CW.Presets.Import(text)
+        if not data then failure(res); return end
+        local summary = format(L["Preset checked: %d modules, %d settings, %d positions.\nApplying it replaces them and reloads the interface; the previous setup can be restored with Undo."], res.modules, res.settings, res.positions)
+        CW.ReportView.Show(L["Import a preset"], summary, { { label = L["Apply and reload"], onClick = function() applyPreset(data) end } })
+    end)
+end
+
+local PRESET_ROW_H = 40
+local function buildPresets(_, B, page)
+    B:section(L["Ready-made presets"])
+    for _, def in ipairs(CW.Presets.shipped) do
+        B:row(def.title, def.desc, function(rw)
+            local b = confirmButton(rw, 170, L["Apply"], function()
+                local data, err = CW.Presets.LoadShipped(def)
+                if data then applyPreset(data) else failure(err) end
+            end)
+            b:SetPoint("RIGHT", 0, 0)
+            return b
+        end, 190)
+    end
+    B:section(L["Share"])
+    B:row(L["Export the current setup"], L["Modules, settings, widget positions and theme as one text to copy. Nothing from your characters."], function(rw)
+        local b = Theme.CreateButton(rw, 170, 22, L["Export..."])
+        b:SetScript("OnClick", function() CW.ReportView.Show(L["Export the current setup"], CW.Presets.Encode(CW.Presets.Wrap(nil))) end)
+        b:SetPoint("RIGHT", 0, 0)
+        return b
+    end, 190)
+    B:row(L["Import a preset"], L["Paste a preset text you received. It is checked first; nothing changes until you confirm."], function(rw)
+        local b = Theme.CreateButton(rw, 170, 22, L["Import..."])
+        b:SetScript("OnClick", showImport)
+        b:SetPoint("RIGHT", 0, 0)
+        return b
+    end, 190)
+    page.undoRow = B:row(L["Undo the last preset"], L["Puts back the setup that was there before the last preset was applied."], function(rw)
+        local b = confirmButton(rw, 170, L["Undo"], function() CW.Presets.Undo() end)
+        b:SetPoint("RIGHT", 0, 0)
+        return b
+    end, 190)
+    B:section(L["My presets"])
+    B:row(L["Save the current setup"], L["Type a name. A preset with the same name is replaced."], function(rw)
+        local box = Theme.CreateEditBox(rw, 200, 22)
+        box:SetMaxLetters(40)
+        local save = Theme.CreateButton(rw, 90, 22, L["Save"])
+        save:SetPoint("RIGHT", 0, 0)
+        box:SetPoint("RIGHT", save, "LEFT", -8, 0)
+        save:SetScript("OnClick", function()
+            if CW.Presets.Save(box:GetText()) then box:SetText(""); S:RefreshPresets() end
+        end)
+        return save
+    end, 330)
+    page.listTop, page.pool = B.y, {}
+    page.empty = Theme.CreateFontString(page.frame, 12, "muted")
+    page.empty:SetPoint("TOPLEFT", PAD, B.y - 4)
+    page.empty:SetText(L["No preset of your own yet."])
+    page.onOpen = function() S:RefreshPresets() end
+end
+
+local function presetRow(page)
+    local r = CreateFrame("Frame", nil, page.frame)
+    r:SetHeight(PRESET_ROW_H)
+    r.name = Theme.CreateFontString(r, 13, "text")
+    r.name:SetPoint("LEFT", 0, 0)
+    r.name:SetPoint("RIGHT", r, "RIGHT", -330, 0)
+    r.name:SetWordWrap(false)
+    r.del = confirmButton(r, 80, L["Delete"], function() CW.Presets.Delete(r.preset); S:RefreshPresets() end)
+    r.del:SetPoint("RIGHT", 0, 0)
+    r.exp = Theme.CreateButton(r, 90, 22, L["Export..."])
+    r.exp:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
+    r.exp:SetScript("OnClick", function() CW.ReportView.Show(r.preset, CW.Presets.Export(r.preset)) end)
+    r.apply = confirmButton(r, 110, L["Apply"], function()
+        local data, err = CW.Presets.Load(r.preset)
+        if data then applyPreset(data) else failure(err) end
+    end)
+    r.apply:SetPoint("RIGHT", r.exp, "LEFT", -6, 0)
+    return r
+end
+
+function S:RefreshPresets()
+    local page = pageById.presets
+    if not (page and page.pool) then return end
+    local names, y = CW.Presets.Names(), page.listTop
+    for i, name in ipairs(names) do
+        local r = page.pool[i] or presetRow(page)
+        page.pool[i] = r
+        r.preset = name
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", PAD, y)
+        r:SetPoint("TOPRIGHT", -PAD, y)
+        r.name:SetText(name)
+        r:Show()
+        y = y - PRESET_ROW_H
+    end
+    for i = #names + 1, #page.pool do page.pool[i]:Hide() end
+    page.empty:SetShown(#names == 0)
+    page.undoRow:SetAlpha(CW.Presets.HasBackup() and 1 or 0.4)
+    page.frame.contentHeight = -y + PAD + (#names == 0 and 24 or 0)
+    page.frame:SetHeight(page.frame.contentHeight)
+    if self.scroll and self.pageId == "presets" then self.updateThumb() end
+end
+
 --- Layout page: behaviour switches, then one row per registered element (HUD widgets and attached windows), rebuilt on opening
 --- because modules create their widgets when they are enabled.
 local LAYOUT_ROW_H = 40
@@ -875,6 +999,8 @@ function S:Create(parent)
         desc = L["Auction house cut and how profit is shown (needs Auctionator)."] })
     addPage({ id = "routes", title = L["Routes"], icon = "pin", build = buildRoutes,
         desc = L["How leveling routes estimate crafts, materials and costs."] })
+    addPage({ id = "presets", title = L["Presets"], icon = "star", build = buildPresets, lazy = true, resettable = false,
+        desc = L["Save, share and restore your whole setup: modules, settings, widget positions and theme."] })
     addPage({ id = "layout", title = L["Layout"], icon = "list", build = buildLayout, lazy = true,
         desc = L["Every movable widget and window: scale and reset. Drag them while the game's Edit Mode is open."] })
     for _, m in ipairs(CW.Modules.List()) do

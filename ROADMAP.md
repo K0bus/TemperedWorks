@@ -38,7 +38,7 @@ aucune vérification des appels API hors du jeu. À confirmer par audit au fil d
   existants sans perdre les positions sauvegardées.
 - **Fin du lot** : toute option est trouvable par la recherche ; tout widget se déplace par le même mécanisme.
 
-### 1.19 — Presets et onboarding
+### 1.19 — Presets et onboarding (livré, à valider en jeu)
 - Preset = modules, réglages, positions, thème, panneaux, règles de visibilité, blocs d'InfoBar ; pas de données de personnage.
 - Sauvegarde en jeu, export / import (chaîne unique), presets livrés (`Presets/*.lua`, générés à partir d'une chaîne).
 - Assistant de premier lancement : langue et thème, détection de conflits, preset, tour guidé du Hub, rappel des commandes.

@@ -1667,5 +1667,73 @@ do
   db5.hud.bagswindow.x = 9; db5.mod.Bags.pos = { point = "TOP", x = 1, y = 1 }; db5.dbVersion = 4; Mig.Run(db5, {})
   assert(db5.hud.bagswindow.x == 9, "migration never overwrites a position already saved")
 end
+
+-- ===== 1.19: presets and first-run assistant =====
+do
+  local P, Wl = CW.Presets, CW.Welcome
+  local reloads = 0; ReloadUI = function() reloads = reloads + 1 end
+  CW.DEFAULTS = CW.DEFAULTS or {}
+  -- serialization round trip (strings with quotes, accents, newlines; floats; numeric keys; nested tables)
+  local w = { v = 1, name = "Prï \"x\"\n", data = { n = 0.1 + 0.2, list = { [1] = "a", [2] = "b", [10] = true }, off = false, t = { deep = { x = -5 } } } }
+  local back = assert(P.Decode(P.Encode(w)))
+  assert(back.name == w.name and math.abs(back.data.n - 0.3) < 1e-12 and back.data.list[10] == true and back.data.off == false and back.data.t.deep.x == -5, "round trip")
+  local str = P.Encode(w)
+  assert(P.Encode(w) == str, "deterministic")
+  assert(not P.Decode("hello") and not P.Decode("") and not P.Decode(nil), "garbage refused")
+  assert(not P.Decode(str:sub(1, -5)) and not P.Decode(str:gsub("TW1:%x", "TW1:0", 1)) , "damaged text refused")
+  assert(P.Decode("  \n" .. str .. " \n"), "surrounding whitespace is ignored")
+  -- capture: only declared settings, never learned data
+  local Fl, Bg = M.Get("Flight"), M.Get("Bags")
+  Fl.db.routes = { ["1:2"] = { n = 3 } }
+  local cap = P.Capture()
+  assert(cap.mod.Flight.routes == nil and cap.mod.Flight.width == Fl.db.width and cap.mod.Bags.pos == nil, "learned data and dead keys stay out")
+  for _, m in ipairs(M.List()) do assert(cap.modules[m.name] ~= nil and cap.mod[m.name], m.name) end
+  -- sanitize: unknown modules, wrong types, newer version
+  local dirty = { v = Mig.LATEST, data = { core = { theme = "steel", windowOpacity = "bad", evil = 1 }, modules = { Tonic = true, Nope = true, Pacing = "yes" },
+    mod = { Tonic = { priority = "food", showWidget = "no", madeUp = 1 }, Nope = { a = 1 } }, hud = { good = { point = "TOP", x = 1, y = 2, scale = 9 }, bad = { point = 5 } } } }
+  CW.DEFAULTS = { windowOpacity = 0.7, theme = "forge" }
+  local clean, n = P.Sanitize(dirty)
+  assert(clean.core.theme == "steel" and clean.core.windowOpacity == nil and clean.core.evil == nil, "core keys are whitelisted and typed")
+  assert(clean.modules.Tonic == true and clean.modules.Nope == nil and clean.modules.Pacing == nil, "modules checked")
+  assert(clean.mod.Tonic.priority == "food" and clean.mod.Tonic.showWidget == nil and clean.mod.Tonic.madeUp == nil and clean.mod.Nope == nil, "settings checked against the declared defaults")
+  assert(clean.hud.good.scale == 3 and clean.hud.bad == nil and n.positions == 1, "positions checked and clamped")
+  assert(not P.Sanitize({ v = Mig.LATEST + 1, data = {} }) and not P.Sanitize({}) and not P.Sanitize({ v = 1 }), "newer / malformed refused")
+  local old = P.Sanitize({ v = 1, data = { modules = { Tonic = false } } }); assert(old and old.modules.Tonic == false, "older presets are migrated")
+  -- apply, backup, undo
+  local To = M.Get("Tonic")
+  local before = To.db.priority
+  CW.db.modules.Tonic = true; CW.db.theme = "forge" -- Core.lua (which sets the defaults) is not loaded here
+  P.Apply({ core = { theme = "steel" }, modules = { Tonic = false }, mod = { Tonic = { priority = "drink" } }, hud = { w1 = { point = "TOP", x = 1, y = 2 } } }, { noReload = true })
+  assert(CW.db.theme == "steel" and CW.db.modules.Tonic == false and To.db.priority == "drink" and CW.db.hud.w1 and P.HasBackup(), "applied")
+  assert(P.Undo() and CW.db.theme == "forge" and To.db.priority == before and CW.db.modules.Tonic == true and not P.HasBackup() and reloads == 1, "undo restores the previous setup")
+  -- stored presets and export / import
+  assert(not P.Save("   ") and P.Save("  Mine  ") == "Mine" and P.Names()[1] == "Mine")
+  local d1 = P.Load("Mine"); assert(d1 and d1.modules.Tonic ~= nil)
+  local exported = P.Export("Mine"); local imp, cnt = P.Import(exported)
+  assert(imp and cnt.modules == #M.List() and imp.mod.Tonic.priority == To.db.priority, "export then import")
+  assert(not P.Import("TW1:00000000:AAAA"), "import refuses bad text")
+  P.Delete("Mine"); assert(#P.Names() == 0)
+  -- shipped presets only name modules that exist
+  assert(#P.shipped >= 3)
+  for _, def in ipairs(P.shipped) do
+    local data = assert(P.LoadShipped(def), def.id)
+    local cnt2 = 0; for _ in pairs(data.modules) do cnt2 = cnt2 + 1 end
+    local fixtures, real = { Alpha = 1, Beta = 1, Gamma = 1, Bad = 1, Boot = 1, BootInit = 1 }, 0 -- modules made by this test file
+    for _, m in ipairs(M.List()) do if not fixtures[m.name] then real = real + 1 end end
+    assert(cnt2 == real, def.id .. " covers every module: " .. cnt2 .. "/" .. real)
+    for name in pairs(def.data.modules) do assert(M.Get(name), def.id .. ": unknown module " .. name) end
+  end
+  -- settings page + assistant
+  local Sx = CW.Settings
+  Sx:OpenPage("presets"); Sx:RefreshPresets(); P.Save("A"); Sx:RefreshPresets(); P.Delete("A")
+  CW.db.onboarded = false; Wl.Maybe(); assert(Wl.Step() == 1, "the assistant opens on its own until it was finished or skipped")
+  for i = 2, 5 do Wl.Next(); assert(Wl.Step() == i) end -- every step builds and shows without error
+  Wl.Back(); assert(Wl.Step() == 4); Wl.Show(); assert(Wl.Step() == 1)
+  local mini; for _, def in ipairs(P.shipped) do if def.id == "minimal" then mini = def end end
+  Wl.choice = { preset = mini, theme = "steel" }
+  reloads = 0; Wl.Finish()
+  assert(CW.db.onboarded == Mig.LATEST and CW.db.theme == "steel" and CW.db.modules.Pacing == true and CW.db.modules.Comfort == false and reloads == 1, "assistant applies preset and theme, reloads once")
+  P.Undo(); assert(CW.db.theme == "forge")
+end
 print("modules ok")
 io.write(table.concat(printed, "\n"), "\n")

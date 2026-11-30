@@ -357,6 +357,7 @@ present Questie
 present QuestieLoader
 present QuickJoinToastButton
 present RAID_CLASS_COLORS
+unverified ReloadUI
 absent RemoveQuestWatch
 present RepairAllItems
 present RepopMe

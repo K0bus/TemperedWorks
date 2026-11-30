@@ -18,6 +18,7 @@ local F = CW.Modules.Register("Flight", {
     desc = L["Flight path time left from route lengths and the speed learned on your own flights, shown as a winged mark riding a bar."],
     icon = "flight",
     defaults = { width = 260, routes = {} },
+    presetSkip = { routes = true }, -- learned flight times belong to the account, not to a look
     options = {
         { key = "width", group = L["Widget"], type = "number", min = 160, max = 480, step = 20, label = L["Flight timer width"], hint = L["Width of the flight timer in pixels."] },
     },

@@ -421,6 +421,7 @@ local M = CW.Modules.Register("Bags", {
     icon = "bag",
     default = false,
     defaults = { mode = "merged", view = "bags", columns = 10, size = 36, qualityBorder = true, extraButton = true, extraArea = true, replace = true, cache = true, pos = false },
+    presetSkip = { pos = true },
     options = {
         { key = "replace", basic = true, group = L["Window"], type = "check", label = L["Replace the game's bags"], hint = L["Opening bags (B, the bag buttons, vendors, the bank) shows this window instead of the game's."] },
         { key = "mode", basic = true, group = L["Window"], type = "choice", label = L["Layout"], hint = L["Merged: one grid. Per bag: a section for each bag. Categories: items grouped by kind."],

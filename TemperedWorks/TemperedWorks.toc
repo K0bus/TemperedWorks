@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.18.0
+## Version: 1.19.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -15,6 +15,8 @@ Locales\frFR.lua
 Errors.lua
 Modules.lua
 Migrations.lua
+Presets.lua
+Presets\Builtin.lua
 Calculator.lua
 Data\Gathering.lua
 Data\FlightRoutes.lua
@@ -34,6 +36,7 @@ UI\Theme.lua
 UI\HUD.lua
 UI\Toast.lua
 UI\ReportView.lua
+UI\Welcome.lua
 SelfTest.lua
 Modules\Pacing.lua
 Modules\Flight.lua

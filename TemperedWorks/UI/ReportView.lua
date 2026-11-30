@@ -41,8 +41,9 @@ local function build()
     f.edit:SetWidth(640)
     f.edit:SetScript("OnEscapePressed", function() f:Hide() end)
     -- read-only: any edit puts the shown text back, the copy keeps working
+    f.edit:SetMaxLetters(0)
     f.edit:SetScript("OnTextChanged", function(self, user)
-        if user and self.shown then self:SetText(self.shown); self:HighlightText() end
+        if user and self.shown and not self.editable then self:SetText(self.shown); self:HighlightText() end
     end)
     f.scroll:SetScrollChild(f.edit)
     f.close = Theme.CreateButton(f, 100, 26, L["Close"])
@@ -61,6 +62,8 @@ end
 function RV.Show(title, text, extras)
     if not f then build() end
     f.title:SetText(title or "")
+    f.edit.editable = false
+    f.hint:SetText(L["Select all, then Ctrl+C to copy."])
     f.edit.shown = text or ""
     f.edit:SetText(f.edit.shown)
     f.scroll:SetVerticalScroll(0)
@@ -82,3 +85,12 @@ function RV.Show(title, text, extras)
 end
 
 function RV.Text() return f and f.edit.shown or nil end
+
+--- A box to paste text into (an exported preset): `onSubmit(text)` runs from the "Import" button.
+function RV.Ask(title, onSubmit)
+    RV.Show(title, "", { { label = L["Import"], onClick = function() onSubmit(f.edit:GetText()) end } })
+    f.edit.editable = true
+    f.hint:SetText(L["Paste the text here (Ctrl+V), then click Import."])
+    f.edit:SetText("")
+    f.edit:SetFocus()
+end
