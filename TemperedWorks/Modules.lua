@@ -28,17 +28,29 @@ local function report(err)
     if h then h(err) elseif print then print(tostring(err)) end
 end
 
-local function safe(fn, ...)
-    local ok, err = pcall(fn, ...)
-    if not ok then report(err) end
+local function traceback(err)
+    local st = debugstack and debugstack(3, 8, 0) or ""
+    return tostring(err) .. "\n" .. st
+end
+
+-- Run fn(...) isolated. The error goes to the game's handler and to CW.Errors, attributed to `mod` (safe mode).
+-- `fatal`: the module could not start, so it is switched off at once.
+local function safe(mod, fn, ...)
+    local ok, err = xpcall(fn, traceback, ...)
+    if not ok then
+        CW.Errors.muted = true
+        pcall(report, err)
+        CW.Errors.muted = false
+        CW.Errors.Note(mod, err)
+    end
     return ok
 end
 
 -- /tw prof: time spent per ticker and per event handler (ms), off by default (a flag test per call).
 M.prof, M.stats = false, {}
-local function timed(label, fn, ...)
+local function timed(mod, label, fn, ...)
     local t0 = debugprofilestop()
-    local ok = safe(fn, ...)
+    local ok = safe(mod, fn, ...)
     local dt = debugprofilestop() - t0
     local s = M.stats[label]
     if not s then s = { n = 0, ms = 0, max = 0 }; M.stats[label] = s end
@@ -47,7 +59,7 @@ local function timed(label, fn, ...)
     return ok
 end
 
-M.Time = timed
+M.Time = function(label, fn, ...) return timed(nil, label, fn, ...) end
 
 local function ensureBus()
     if bus then return bus end
@@ -56,9 +68,9 @@ local function ensureBus()
         local hs = handlers[event]
         if not hs then return end
         if M.prof then
-            for mod, fn in pairs(hs) do timed(mod.name .. " event " .. event, fn, mod, event, ...) end
+            for mod, fn in pairs(hs) do timed(mod, mod.name .. " event " .. event, fn, mod, event, ...) end
         else
-            for mod, fn in pairs(hs) do safe(fn, mod, event, ...) end
+            for mod, fn in pairs(hs) do safe(mod, fn, mod, event, ...) end
         end
     end)
     M.bus = bus
@@ -124,7 +136,7 @@ function Module:StartTimer(t)
     local label = self.name .. " ticker " .. t.interval .. "s"
     t.handle = C_Timer.NewTicker(t.interval, function()
         if not self.enabled then return end
-        if M.prof then timed(label, t.fn, self) else safe(t.fn, self) end
+        if M.prof then timed(self, label, t.fn, self) else safe(self, t.fn, self) end
     end)
 end
 
@@ -133,7 +145,7 @@ function Module:Enable()
     self.enabled = true
     for event, fn in pairs(self.events) do bind(self, event, fn) end
     for _, t in ipairs(self.timers) do self:StartTimer(t) end
-    if self.OnEnable then safe(self.OnEnable, self) end
+    if self.OnEnable and not safe(self, self.OnEnable, self) then M.AutoDisable(self, "start") end
 end
 
 function Module:Disable()
@@ -143,7 +155,7 @@ function Module:Disable()
     for _, t in ipairs(self.timers) do
         if t.handle then t.handle:Cancel(); t.handle = nil end
     end
-    if self.OnDisable then safe(self.OnDisable, self) end
+    if self.OnDisable then safe(self, self.OnDisable, self) end
 end
 
 ----------------------------------------------------------------------
@@ -186,7 +198,7 @@ function M.InitModule(mod)
     CW.charDB.mod[mod.name] = CW.charDB.mod[mod.name] or {}
     mod.db = mergeDefaults(CW.db.mod[mod.name], mod.def.defaults)
     mod.cdb = mergeDefaults(CW.charDB.mod[mod.name], mod.def.charDefaults)
-    if mod.OnInit then safe(mod.OnInit, mod) end
+    if mod.OnInit and not safe(mod, mod.OnInit, mod) then return M.AutoDisable(mod, "start") end
     if wanted(mod) then mod:Enable() end
 end
 
@@ -203,6 +215,33 @@ function M.SetEnabled(name, on)
     if not mod then return false end
     CW.db.modules = CW.db.modules or {}
     CW.db.modules[name] = on and true or false
-    if on then mod:Enable() else mod:Disable() end
+    if on then
+        if CW.db.autoDisabled then CW.db.autoDisabled[name] = nil end
+        mod.errTimes, mod.tripping = nil, nil
+        mod:Enable()
+    else
+        mod:Disable()
+    end
     return true
+end
+
+--- Safe mode: a module that failed to start or keeps failing is switched off and stays off until re-enabled.
+function M.AutoDisable(mod, why)
+    if mod.tripping then return end
+    mod.tripping = true
+    local e = CW.Errors.List()
+    local msg
+    for i = #e, 1, -1 do if e[i].mod == mod.name then msg = e[i].msg break end end
+    if CW.db then
+        CW.db.autoDisabled = CW.db.autoDisabled or {}
+        CW.db.autoDisabled[mod.name] = { why = why, msg = msg or "", t = time and time() or 0 }
+        CW.db.modules = CW.db.modules or {}
+        CW.db.modules[mod.name] = false
+    end
+    mod:Disable()
+    if CW.Toast then
+        pcall(CW.Toast.Show, { key = "autodisable:" .. mod.name, title = CW.L["Module disabled after errors"],
+            text = string.format(CW.L["%s was switched off. Click for details (/tw errors)."], mod.title or mod.name),
+            duration = 12, onClick = function() CW.Errors.Show() end })
+    end
 end

@@ -1579,6 +1579,38 @@ do
   time, CW.Loot.ParseMoney, UnitXP = realTime, saveParse, function() return 0 end
 end
 
+-- ===== 1.17: error log, safe mode, selftest =====
+do
+  local E, ST, RV = CW.Errors, CW.SelfTest, CW.ReportView
+  E.Clear(); errors = {}
+  local bad = M.Register("Bad", {}); M.InitModule(bad)
+  bad:On("PLAYER_XP_UPDATE", function() error("boom in Bad") end)
+  for i = 1, E.LIMIT - 1 do fire(M.bus, "PLAYER_XP_UPDATE", "p") end
+  local mine; for _, e in ipairs(E.List()) do if e.mod == "Bad" then mine = e end end
+  assert(bad.enabled and mine and mine.n == E.LIMIT - 1, "errors counted, not yet tripped")
+  fire(M.bus, "PLAYER_XP_UPDATE", "p")
+  assert(not bad.enabled and CW.db.modules.Bad == false and CW.db.autoDisabled.Bad, "safe mode: LIMIT errors switch the module off")
+  assert(E.Disabled()[1].name == "Bad" and E.Report():find("boom in Bad"), "report and disabled list")
+  M.SetEnabled("Bad", true)
+  assert(bad.enabled and not CW.db.autoDisabled.Bad, "re-enable clears the safe-mode flag")
+  M.SetEnabled("Bad", false)
+  -- a module that cannot start is switched off at once; the others are unaffected
+  local boot = M.Register("Boot", {}); function boot:OnEnable() error("cannot start") end
+  boot:Disable(); boot:Enable(); assert(not boot.enabled and CW.db.autoDisabled.Boot, "OnEnable failure switches the module off")
+  local bootInit = M.Register("BootInit", {}); function bootInit:OnInit() error("init fails") end
+  M.InitModule(bootInit); assert(not bootInit.enabled and CW.db.autoDisabled.BootInit, "OnInit failure switches the module off")
+  -- the report window gets the text; selftest runs every section and ends with a summary
+  E.Show(); assert(RV.Text():find("Bad"), "errors window shows the log")
+  local text = ST.Run()
+  assert(text:find("== TemperedWorks selftest ==", 1, true) and text:find("-- API --", 1, true) and text:find("-- Data --", 1, true), "sections")
+  assert(text:find("%d+ OK, %d+ WARN, %d+ FAIL") and text:find("api:[+-]CreateFrame"), "summary and machine-readable API lines")
+  assert(ST.Resolve("CreateFrame") and ST.Resolve("C_Timer.After") and not ST.Resolve("C_Nope.Nope") and not ST.Resolve("NopeGlobal"))
+  ST.Register("Crash", function() error("section bug") end)
+  assert(ST.Run():find("section crashed"), "a crashing section is reported, not fatal")
+  ST.Show(); assert(RV.Text():find("TemperedWorks selftest", 1, true))
+  E.Clear(); errors = {}
+end
+
 -- Settings shows the module switches once modules exist
 CW.MainFrame:OpenSettings(); CW.Settings:Refresh()
 print("modules ok")

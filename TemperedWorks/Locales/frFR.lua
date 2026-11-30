@@ -4,7 +4,7 @@ local L = CW.L
 
 L["NaowhForever_Professions is enabled and also covers the profession window. Disable it to let TemperedWorks replace it (or use /tw replace off)."] = "NaowhForever_Professions est activé et recouvre aussi la fenêtre de métier. Désactivez-le pour laisser TemperedWorks la remplacer (ou utilisez /tw replace off)."
 L["not ready yet."] = "pas encore prêt."
-L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug"] = "/tw  ouvre/ferme la fenêtre   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug"
+L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest"] = "/tw  ouvre/ferme la fenêtre   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest"
 L["Blizzard profession window replacement: on"] = "Remplacement de la fenêtre de métier Blizzard : activé"
 L["Blizzard profession window replacement: off"] = "Remplacement de la fenêtre de métier Blizzard : désactivé"
 L["Favorites"] = "Favoris"
@@ -1437,3 +1437,14 @@ L["Dungeon run reset."] = "Run de donjon réinitialisée."
 L["No dungeon run yet: it starts at your first combat in a dungeon."] = "Pas encore de run : elle démarre au premier combat en donjon."
 L["%s: %s XP (%s/h), %s gold (%s/h), %s items (%s/h) in %s."] = "%s : %s XP (%s/h), %s d'or (%s/h), %s d'objets (%s/h) en %s."
 L["Items: %s (%s/h)"] = "Objets : %s (%s/h)"
+
+-- Diagnostics (1.17): errors log, safe mode, self test
+L["Re-enable %s"] = "Réactiver %s"
+L["Clear"] = "Effacer"
+L["TemperedWorks errors"] = "Erreurs de TemperedWorks"
+L["Module disabled after errors"] = "Module désactivé après des erreurs"
+L["%s was switched off. Click for details (/tw errors)."] = "%s a été désactivé. Cliquez pour les détails (/tw errors)."
+L["Select all"] = "Tout sélectionner"
+L["Select all, then Ctrl+C to copy."] = "Tout sélectionner, puis Ctrl+C pour copier."
+L["TemperedWorks selftest"] = "Auto-test de TemperedWorks"
+L["Run again"] = "Relancer"

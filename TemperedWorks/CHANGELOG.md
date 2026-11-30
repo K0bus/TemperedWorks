@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.0 - Diagnostics
+- **Error log and safe mode** (`Errors.lua`): errors caught in modules are recorded per module (deduplicated, with count and stack); `/tw errors` shows them. A module that fails to start or raises 5 errors in 60 s is switched off with a toast and stays off until re-enabled (button in `/tw errors`, or its switch in Settings).
+- **`/tw selftest`** (`SelfTest.lua`, `UI/ReportView.lua`): a copyable report of environment, game APIs present in this client, modules and views, data integrity, optional integrations and recent errors.
+- **API manifest**: `Tools/gen_api_list.py` writes `Data/ApiList.lua` (every game API the addon reads); `tests/run.sh` fails when new code reads an API missing from `tests/fixtures/api_reference.txt`; `--import` merges the `api:` lines of a pasted selftest report.
+- `CraftwrightDB` / `CraftwrightCharDB` are no longer declared in the `.toc`. Project under git, `ROADMAP.md` at the repository root.
+
 ## 1.15.0 - Dungeon tracker
 - **Dungeon tracker module** (`Modules/Dungeon.lua`): from the first combat in a 5-player dungeon, counts XP gained, gold looted and item value with hourly rates, in a movable widget (`/tw hud`); toast summary when you leave; survives a /reload; `/tw dungeon [reset]`. Looted items are valued at auction price (vendor price when unpriced).
 

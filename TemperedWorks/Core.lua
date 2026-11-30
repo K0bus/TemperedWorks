@@ -56,6 +56,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         CW.Minimap.Setup()
         CW.Sources.Setup()
         CW.HUD.HookEditMode() -- widgets follow the game's Edit Mode
+        CW.Errors.Hook()
         CW.Modules.Init() -- optional modules start once the saved variables exist
         C_Timer.After(1, CW.Theme.Preload) -- warm the textures before the window is first opened
         local naowh = CW.Takeover.IsAddOnLoaded("NaowhForever_Professions")
@@ -174,6 +175,10 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
                 say(format("%s: %.1f ms total, %d calls, %.3f ms avg, %.2f ms max", rows[i][1], v.ms, v.n, v.ms / v.n, v.max))
             end
         end
+    elseif cmd == "errors" then
+        CW.Errors.Show()
+    elseif cmd == "selftest" then
+        CW.SelfTest.Show()
     elseif cmd == "modules" then
         local mods = CW.Modules.List()
         if #mods == 0 then say(L["No optional module installed."]) end
@@ -185,7 +190,7 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             say(format(L["Unknown module: %s"], arg))
         end
     elseif cmd == "help" or cmd == "?" then
-        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug"])
+        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest"])
     elseif cmd == "replace" then
         CW.Takeover.SetReplacing(arg ~= "off")
         say(arg ~= "off" and L["Blizzard profession window replacement: on"] or L["Blizzard profession window replacement: off"])

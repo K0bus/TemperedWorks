@@ -5,19 +5,21 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.16.0
-## SavedVariables: TemperedWorksDB, CraftwrightDB
-## SavedVariablesPerCharacter: TemperedWorksCharDB, CraftwrightCharDB
+## Version: 1.17.0
+## SavedVariables: TemperedWorksDB
+## SavedVariablesPerCharacter: TemperedWorksCharDB
 
 Locales\Locales.lua
 Locales\enUS.lua
 Locales\frFR.lua
+Errors.lua
 Modules.lua
 Migrations.lua
 Calculator.lua
 Data\Gathering.lua
 Data\FlightRoutes.lua
 Data\ProfessionSpells.lua
+Data\ApiList.lua
 Data\Recipes.lua
 Data\RecipeSources.lua
 Craft\Recipes.lua
@@ -31,6 +33,8 @@ Craft\Sources.lua
 UI\Theme.lua
 UI\HUD.lua
 UI\Toast.lua
+UI\ReportView.lua
+SelfTest.lua
 Modules\Pacing.lua
 Modules\Flight.lua
 Modules\Tonic.lua

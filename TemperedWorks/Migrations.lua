@@ -6,7 +6,8 @@ local Migrations = {}
 CW.Migrations = Migrations
 
 -- Step 4 adopts the saved variables of the addon's previous name (Craftwright). Those are loaded only if the old
--- WTF file was copied next to the new one (Tools/migrate_wtf.sh); the .toc declares them for that purpose.
+-- WTF file was copied next to the new one (Tools/migrate_wtf.sh). Since 1.17 the .toc no longer declares them, so this step
+-- is inert (the globals are nil) and kept only so the step numbering stays stable.
 local function deepCopy(v)
     if type(v) ~= "table" then return v end
     local t = {}
