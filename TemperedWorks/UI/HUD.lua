@@ -22,6 +22,7 @@ local function savePosition(f)
 end
 
 local function restorePosition(f)
+    if not HUD.CanMove(f) then return end -- the game refuses to move a protected frame in combat
     local p = CW.db and CW.db.hud and CW.db.hud[f.hudName] or f.hudDefault
     if p.scale then f:SetScale(p.scale) end -- offsets are in the widget's own scale: it comes first
     f:ClearAllPoints()
@@ -72,6 +73,44 @@ end
 
 HUD.SavePosition = savePosition
 
+--- Combat rule for every movable element: protected frames cannot be moved by addons in combat, and by default (setting
+--- "Lock widgets in combat") nothing is dragged while you fight.
+function HUD.CanMove(f)
+    if not (InCombatLockdown and InCombatLockdown()) then return true end
+    if f.IsProtected and f:IsProtected() then return false end
+    return CW.db and CW.db.hudLockCombat == false
+end
+
+--- Register an existing frame (a window with its own look, like the bag window) in the layout: its position is stored with
+--- the widgets', listed in Settings > Layout and reset with them. opts: label, point/relPoint/x/y (default place).
+--- Dragging stays the frame's own: call HUD.SavePosition(frame) when it stops, and test HUD.CanMove(frame) when it starts.
+function HUD.Attach(f, name, opts)
+    opts = opts or {}
+    if frames[name] == f then return f end
+    f.hudName, f.hudLabel, f.hudWindow = name, opts.label or name, true
+    f.hudDefault = { point = opts.point or "CENTER", relPoint = opts.relPoint, x = opts.x or 0, y = opts.y or 0 }
+    frames[name] = f
+    restorePosition(f)
+    return f
+end
+
+--- Every registered element, sorted by label: { name, label, frame, window (own drag), fixed (placed by its module) }.
+function HUD.List()
+    local out = {}
+    for name, f in pairs(frames) do
+        out[#out + 1] = { name = name, label = f.hudLabel or name, frame = f, window = f.hudWindow, fixed = not f.overlay and not f.hudWindow }
+    end
+    table.sort(out, function(a, b) return a.label == b.label and a.name < b.name or a.label < b.label end)
+    return out
+end
+
+--- Back to the default place for every element a module does not place itself.
+function HUD.ResetAll()
+    for name, f in pairs(frames) do
+        if f.overlay or f.hudWindow then HUD.Reset(name) end
+    end
+end
+
 --- Create (or return) the widget `name`. opts: w, h, point/relPoint/x/y (default position), label (shown while
 --- editing), panel (false = no background). Returns a plain frame to fill with your own content.
 function HUD.Create(name, opts)
@@ -104,7 +143,7 @@ function HUD.Create(name, opts)
         Theme.ApplyBackdrop(ov, "goldDim", "gold")
         ov:EnableMouse(true)
         ov:RegisterForDrag("LeftButton")
-        ov:SetScript("OnDragStart", function() f:StartMoving() end)
+        ov:SetScript("OnDragStart", function() if HUD.CanMove(f) then f:StartMoving() end end)
         ov:SetScript("OnDragStop", function() f:StopMovingOrSizing(); HUD.SnapFrame(f); savePosition(f) end)
         ov.text = Theme.CreateFontString(ov, 11, "goldBright")
         ov.text:SetPoint("CENTER")

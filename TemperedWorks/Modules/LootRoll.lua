@@ -408,10 +408,12 @@ local hist
 local function buildHistory()
     if hist then return hist end
     hist = CreateFrame("Frame", "TemperedWorksRollLog", UIParent, "BackdropTemplate")
-    hist:SetSize(420, 36 + LOG_ROWS * 18 + 12); hist:SetPoint("CENTER"); hist:SetFrameStrata("DIALOG")
+    hist:SetSize(420, 36 + LOG_ROWS * 18 + 12); hist:SetFrameStrata("DIALOG")
+    HUD.Attach(hist, "rollhistory", { label = L["Roll history"] })
     Theme.Surface(hist, "bg", "border")
     hist:SetMovable(true); hist:EnableMouse(true); hist:RegisterForDrag("LeftButton")
-    hist:SetScript("OnDragStart", hist.StartMoving); hist:SetScript("OnDragStop", hist.StopMovingOrSizing)
+    hist:SetScript("OnDragStart", function(s) if HUD.CanMove(s) then s:StartMoving() end end)
+    hist:SetScript("OnDragStop", function(s) s:StopMovingOrSizing(); HUD.SavePosition(s) end)
     hist.title = Theme.CreateFontString(hist, 13, "goldBright"); hist.title:SetPoint("TOPLEFT", 12, -10); hist.title:SetText(L["Roll history"])
     hist.rows = {}
     for i = 1, LOG_ROWS do

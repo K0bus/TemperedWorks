@@ -11,7 +11,7 @@ local S = {}
 CW.Settings = S
 
 local CreateFrame, ipairs, pairs, format = CreateFrame, ipairs, pairs, string.format
-local PAD, ROW_H, NAV_W, HEAD_H, NAV_ITEM_H = 24, 58, 188, 66, 32
+local PAD, ROW_H, NAV_W, HEAD_H, NAV_ITEM_H, BAR_H, RESULT_STEP = 24, 58, 188, 66, 32, 36, 46
 
 local f
 local controls, moduleBoxes, moduleOptions = {}, {}, {}
@@ -32,7 +32,7 @@ local Builder = {}
 Builder.__index = Builder
 
 local function newBuilder(frame)
-    return setmetatable({ frame = frame, y = -8, rows = {} }, Builder)
+    return setmetatable({ frame = frame, y = -8, rows = {}, items = {} }, Builder)
 end
 
 function Builder:section(text)
@@ -40,6 +40,49 @@ function Builder:section(text)
     local fs = Theme.CreateSectionLabel(self.frame, text)
     fs:SetPoint("TOPLEFT", PAD, self.y)
     self.y = self.y - 28
+    self.sectionText = text
+    self.items[#self.items + 1] = { kind = "section", obj = fs }
+end
+
+--- Stack the items again from the top, skipping hidden rows (r.hidden) and the sections left empty. Only for pages built
+--- purely with the builder: pages with hand-placed content (module `extra` pages) are never re-laid out.
+function Builder:relayout()
+    local y, items = -8, self.items
+    local function rowVisible(i) -- a section shows when a row before the next section does
+        for j = i + 1, #items do
+            local it = items[j]
+            if it.kind == "section" then return false end
+            if it.kind == "row" and not it.obj.hidden then return true end
+        end
+        return false
+    end
+    local prevShown = false
+    for i, it in ipairs(items) do
+        local o = it.obj
+        if it.kind == "section" then
+            local vis = rowVisible(i)
+            o:SetShown(vis)
+            if vis then y = y - 10; o:ClearAllPoints(); o:SetPoint("TOPLEFT", PAD, y); y = y - 28 end
+            prevShown = vis
+        elseif it.kind == "row" then
+            local vis = not o.hidden
+            o:SetShown(vis)
+            if vis then
+                o:ClearAllPoints(); o:SetPoint("TOPLEFT", PAD, y); o:SetPoint("TOPRIGHT", -PAD, y)
+                y = y - ROW_H
+            end
+            prevShown = vis
+        else -- note: follows the row before it
+            o:SetShown(prevShown)
+            if prevShown then
+                o:ClearAllPoints(); o:SetPoint("TOPLEFT", PAD, y + 4); o:SetPoint("RIGHT", self.frame, "RIGHT", -PAD, 0)
+                y = y - 34
+            end
+        end
+    end
+    self.y = y
+    self.frame.contentHeight = -y + PAD
+    self.frame:SetHeight(self.frame.contentHeight)
 end
 
 --- Row: label + description on the left, control created by `make(row)` on the right.
@@ -64,8 +107,10 @@ function Builder:row(label, hint, make, rightW)
         r.hint = h
     end
     r.control = make(r)
+    r.label, r.hintText, r.section = label, hint, self.sectionText
     self.y = self.y - ROW_H
     self.rows[#self.rows + 1] = r
+    self.items[#self.items + 1] = { kind = "row", obj = r }
     return r
 end
 
@@ -75,11 +120,12 @@ function Builder:note()
     fs:SetPoint("RIGHT", self.frame, "RIGHT", -PAD, 0)
     fs:SetWordWrap(true)
     self.y = self.y - 34
+    self.items[#self.items + 1] = { kind = "note", obj = fs }
     return fs
 end
 
 function Builder:check(key, label, hint, onChange)
-    return self:row(label, hint, function(rw)
+    local r = self:row(label, hint, function(rw)
         local cb = Theme.CreateCheckbox(rw, nil, function(on)
             CW.db[key] = on
             if onChange then onChange(on) end
@@ -89,10 +135,12 @@ function Builder:check(key, label, hint, onChange)
         controls[key] = cb
         return cb
     end)
+    r.key, r.onChange = key, onChange
+    return r
 end
 
 function Builder:stepper(key, label, hint, minV, maxV, toStore, step)
-    return self:row(label, hint, function(rw)
+    local r = self:row(label, hint, function(rw)
         local st = Theme.CreateStepper(rw, minV, maxV, function(n)
             CW.db[key] = toStore and toStore(n) or n
             refreshAll()
@@ -101,6 +149,8 @@ function Builder:stepper(key, label, hint, minV, maxV, toStore, step)
         controls[key] = st
         return st
     end)
+    r.key = key
+    return r
 end
 
 function Builder:finish()
@@ -112,7 +162,7 @@ end
 -- Module option controls
 ----------------------------------------------------------------------
 local function moduleOption(B, m, o)
-    return B:row(o.label, o.hint, function(rw)
+    local r = B:row(o.label, o.hint, function(rw)
         local ctl
         if o.type == "check" then
             ctl = Theme.CreateCheckbox(rw, nil, function(on)
@@ -181,6 +231,8 @@ local function moduleOption(B, m, o)
         moduleOptions[#moduleOptions + 1] = { mod = m, opt = o, ctl = ctl }
         return ctl
     end, (o.type == "choice" or o.type == "text") and 220 or nil)
+    r.opt, r.mod = o, m
+    return r
 end
 
 ----------------------------------------------------------------------
@@ -203,7 +255,7 @@ local function buildGeneral(S_, B)
         function() CW.Minimap.Apply() end)
     B:stepper("windowOpacity", L["Window opacity (%)"], L["How opaque the window background is. Raise it if the text is hard to read over bright scenery."],
         30, 100, function(n) return n / 100 end, 5)
-    B:row(L["Theme"], L["Colours and artwork of the whole addon. Takes effect after /reload."], function(rw)
+    local themeRow = B:row(L["Theme"], L["Colours and artwork of the whole addon. Takes effect after /reload."], function(rw)
         local b = Theme.CreateButton(rw, 200, 22, "")
         local function title() for _, t in ipairs(Theme.THEMES) do if t.id == CW.db.theme then return t.title end end return Theme.THEMES[1].title end
         b.text:SetText(title())
@@ -217,6 +269,10 @@ local function buildGeneral(S_, B)
         b:SetPoint("RIGHT", 0, 0)
         return b
     end, 220)
+    themeRow.key = "theme"
+    themeRow.onChange = function()
+        for _, t in ipairs(Theme.THEMES) do if t.id == CW.db.theme then themeRow.control.text:SetText(t.title) end end
+    end
     if #CW.Modules.List() > 0 then
         B:row(L["Move the on-screen widgets"], L["Drag the widgets of the modules, then turn this off to lock them."], function(rw)
             local cb = Theme.CreateCheckbox(rw, nil, function(on) CW.HUD.SetEditing(on) end)
@@ -241,6 +297,68 @@ local function buildRoutes(_, B)
     B:section(L["Estimates"])
     B:check("useSafeEstimate", L["Plan materials with the safe estimate"],
         L["Uses the +18% RNG-buffered number of crafts for materials and costs."])
+end
+
+--- Layout page: behaviour switches, then one row per registered element (HUD widgets and attached windows), rebuilt on opening
+--- because modules create their widgets when they are enabled.
+local LAYOUT_ROW_H = 40
+local function buildLayout(_, B, page)
+    B:section(L["Behaviour"])
+    B:check("hudLockCombat", L["Lock widgets in combat"], L["Widgets and windows cannot be dragged while you are in combat."])
+    B:row(L["Reset every position"], L["Puts every widget and window back to its default place."], function(rw)
+        local b = Theme.CreateButton(rw, 150, 22, L["Reset all"])
+        b:SetScript("OnClick", function() CW.HUD.ResetAll(); S:RefreshLayout() end)
+        b:SetPoint("RIGHT", 0, 0)
+        return b
+    end)
+    B:section(L["Positions"])
+    page.listTop, page.pool = B.y, {}
+    page.empty = Theme.CreateFontString(page.frame, 12, "muted")
+    page.empty:SetPoint("TOPLEFT", PAD, B.y - 4)
+    page.empty:SetText(L["No widget yet: turn on a module that has one."])
+    page.onOpen = function() S:RefreshLayout() end
+end
+
+local function layoutRow(page)
+    local r = CreateFrame("Frame", nil, page.frame)
+    r:SetHeight(LAYOUT_ROW_H)
+    r.name = Theme.CreateFontString(r, 13, "text")
+    r.name:SetPoint("LEFT", 0, 0)
+    r.name:SetPoint("RIGHT", r, "RIGHT", -300, 0)
+    r.name:SetWordWrap(false)
+    r.reset = Theme.CreateButton(r, 90, 22, L["Reset"])
+    r.reset:SetPoint("RIGHT", 0, 0)
+    r.reset:SetScript("OnClick", function() if r.e then CW.HUD.Reset(r.e.name); S:RefreshLayout() end end)
+    r.scale = Theme.CreateStepper(r, 50, 200, function(n) if r.e and r.e.frame.overlay then CW.HUD.SetScale(r.e.frame, n / 100) end end, 5)
+    r.scale:SetPoint("RIGHT", r.reset, "LEFT", -12, 0)
+    return r
+end
+
+--- Fill the Layout page with the elements registered right now.
+function S:RefreshLayout()
+    local page = pageById.layout
+    if not (page and page.pool) then return end
+    local list, y = CW.HUD.List(), page.listTop
+    for i, e in ipairs(list) do
+        local r = page.pool[i] or layoutRow(page)
+        page.pool[i] = r
+        r.e = e
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", PAD, y)
+        r:SetPoint("TOPRIGHT", -PAD, y)
+        r.name:SetText(e.label .. (e.window and ("  |cff8a8a8a" .. L["(window)"] .. "|r") or ""))
+        local scalable = e.frame.overlay ~= nil -- fixed elements (the info bar) are placed and sized by their module
+        r.scale:SetShown(scalable)
+        r.reset:SetShown(not e.fixed)
+        if scalable then r.scale:SetValue(math.floor((e.frame:GetScale() or 1) * 100 + 0.5)) end
+        r:Show()
+        y = y - LAYOUT_ROW_H
+    end
+    for i = #list + 1, #page.pool do page.pool[i]:Hide() end
+    page.empty:SetShown(#list == 0)
+    page.frame.contentHeight = -y + PAD + (#list == 0 and 24 or 0)
+    page.frame:SetHeight(page.frame.contentHeight)
+    if self.scroll and self.pageId == "layout" then self.updateThumb() end
 end
 
 --- Page of a module. `sub` (an entry of the module's `subpages`: { title, icon, desc, groups = {option groups}, extra = bool })
@@ -281,7 +399,11 @@ local function buildModule(m, sub)
         end
         if sub and sub.extra and m.def.extra then m.def.extra(B, m) end
         page.optionRows = {}
-        for i = first, #B.rows do page.optionRows[#page.optionRows + 1] = B.rows[i] end
+        for i = first, #B.rows do
+            local r = B.rows[i]
+            page.optionRows[#page.optionRows + 1] = r
+            if r.opt and r.opt.basic then page.hasBasic = true end -- Simple mode keeps only these on this page
+        end
     end
 end
 
@@ -292,6 +414,199 @@ local function buildPage(self, p)
     local B = newBuilder(p.frame)
     p.build(self, B, p)
     B:finish()
+    p.builder, p.rows = B, B.rows
+end
+
+----------------------------------------------------------------------
+-- Modified-from-default, Simple / Advanced, reset
+----------------------------------------------------------------------
+local function deepEq(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not deepEq(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+local function deepCopy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = deepCopy(x) end
+    return t
+end
+
+--- has, default value of the setting a row edits (rows that edit nothing, like the module switch, have none).
+local function defaultOf(r)
+    if r.opt then
+        local d = r.mod.def.defaults and r.mod.def.defaults[r.opt.key]
+        return d ~= nil, d
+    end
+    if r.key then
+        local d = CW.DEFAULTS and CW.DEFAULTS[r.key]
+        return d ~= nil, d
+    end
+    return false
+end
+
+local function rowModified(r)
+    local has, d = defaultOf(r)
+    if not has then return false end
+    local v
+    if r.opt then v = r.mod.db and r.mod.db[r.opt.key] else v = CW.db and CW.db[r.key] end
+    return v ~= nil and not deepEq(v, d)
+end
+S.RowModified = rowModified
+
+local function isSimple() return CW.db and CW.db.settingsMode == "simple" end
+
+--- Hide the rows Simple mode or the "modified" filter leaves out, count the modified ones, stack the page again.
+local function applyPage(p)
+    if not (p.builder and p.rows) then return end
+    local simple, only, n = isSimple() and p.hasBasic, S.modifiedOnly, 0
+    for _, r in ipairs(p.rows) do
+        local mod = rowModified(r)
+        if mod then n = n + 1 end
+        r.hiddenBySimple = simple and r.opt and not r.opt.basic or false
+        r.hidden = r.hiddenBySimple or (only and not mod) or false
+    end
+    p.modifiedCount = n
+    if not p.lazy then p.builder:relayout() end -- hand-placed pages keep their layout
+end
+
+function S:ApplyFilters()
+    for _, p in ipairs(pages) do applyPage(p) end
+    local cur = pageById[self.pageId]
+    if cur and self.scroll then
+        cur.frame:SetHeight(cur.frame.contentHeight or 1)
+        self.updateThumb()
+    end
+    self:UpdateBar()
+end
+
+function S:SetMode(simple)
+    CW.db.settingsMode = simple and "simple" or "advanced"
+    self:ApplyFilters()
+end
+
+local function resetOption(m, o)
+    local d = m.def.defaults and m.def.defaults[o.key]
+    if d ~= nil then m.db[o.key] = deepCopy(d) end
+end
+
+--- Put the settings of a page back to their defaults: the options of a module page, the settings of a core page, or (on a
+--- module's main page when it has sub-pages) every option of the module. Nothing else the module stores is touched.
+function S:ResetPage(page)
+    if not page then return end
+    local touched, core = {}, false
+    if page.module and not page.parent and #(page.module.def.subpages or {}) > 0 then
+        for _, o in ipairs(page.module.def.options or {}) do resetOption(page.module, o) end
+        touched[page.module] = true
+    else
+        for _, r in ipairs(page.rows or {}) do
+            local has, d = defaultOf(r)
+            if has and r.opt then resetOption(r.mod, r.opt); touched[r.mod] = true
+            elseif has then
+                CW.db[r.key] = deepCopy(d); core = true
+                if r.onChange then pcall(r.onChange, d) end
+            end
+        end
+    end
+    for m in pairs(touched) do if m.OnOption then pcall(m.OnOption, m) end end
+    if core then refreshAll() end
+    self:Refresh()
+    self:ApplyFilters()
+end
+
+----------------------------------------------------------------------
+-- Search: every setting row of every page, by label, hint, section, page and module name
+----------------------------------------------------------------------
+local FOLD = { ["é"] = "e", ["è"] = "e", ["ê"] = "e", ["ë"] = "e", ["à"] = "a", ["â"] = "a", ["î"] = "i", ["ï"] = "i",
+    ["ô"] = "o", ["û"] = "u", ["ù"] = "u", ["ç"] = "c", ["œ"] = "oe",
+    ["É"] = "e", ["È"] = "e", ["Ê"] = "e", ["À"] = "a", ["Â"] = "a", ["Î"] = "i", ["Ô"] = "o", ["Û"] = "u", ["Ç"] = "c", ["Œ"] = "oe" } -- lower() leaves UTF-8 capitals alone
+local function fold(t)
+    t = (t or ""):lower()
+    for k, v in pairs(FOLD) do t = t:gsub(k, v) end
+    return t
+end
+S.Fold = fold
+
+local index
+local function buildIndex(self)
+    for _, p in ipairs(pages) do -- pages built on first opening are built now, so none hides a setting
+        if p.pending then
+            p.pending = nil
+            local ok, err = pcall(buildPage, self, p)
+            if not ok then CW.Errors.Record("Settings", err, "search") end
+        end
+    end
+    index = {}
+    for _, p in ipairs(pages) do
+        for _, r in ipairs(p.rows or {}) do
+            if r.label and not r.label:find("^%s*$") then
+                index[#index + 1] = { page = p, row = r, hay = fold(table.concat({ r.label, r.hintText or "", r.section or "", p.title or "",
+                    p.module and p.module.title or "" }, " ")) }
+            end
+        end
+    end
+    self:ApplyFilters()
+end
+
+--- Rows matching every word of `text`, in page order (at most `limit`).
+function S:Search(text, limit)
+    if not index then buildIndex(self) end
+    local words = {}
+    for w in fold(text):gmatch("%S+") do words[#words + 1] = w end
+    local out = {}
+    if #words == 0 then return out end
+    for _, e in ipairs(index) do
+        local ok = true
+        for _, w in ipairs(words) do if not e.hay:find(w, 1, true) then ok = false break end end
+        if ok then
+            out[#out + 1] = e
+            if #out >= (limit or 30) then break end
+        end
+    end
+    return out
+end
+
+--- Open the page of a row, scroll to it and flash it.
+function S:GoTo(page, row)
+    if row.hiddenBySimple then self:SetMode(false) end -- the setting exists in Advanced mode only
+    if S.modifiedOnly and row.hidden then S.modifiedOnly = false; self:ApplyFilters() end
+    self:OpenPage(page.id)
+    local _, _, _, _, y = row:GetPoint(1)
+    if y then self.scroll:SetVerticalScroll(math.max(0, math.min(math.max(0, (page.frame.contentHeight or 0) - self.scroll:GetHeight()), -y - 30))) end
+    self.updateThumb()
+    if self.flash then
+        self.flash:ClearAllPoints()
+        self.flash:SetAllPoints(row)
+        self.flash:SetParent(row)
+        self.flash:Show()
+        local tag = (self.flashTag or 0) + 1
+        self.flashTag = tag
+        C_Timer.After(2, function() if self.flashTag == tag then self.flash:Hide() end end)
+    end
+end
+
+function S:ShowResults(text)
+    local res = self.results
+    local list = (text and #text >= 2) and self:Search(text, 100) or {}
+    res:SetShown(text ~= nil and #text >= 2)
+    -- only the rows that fit inside the panel: the rest is announced, the search is to be narrowed
+    local fit = math.max(1, math.min(#res.rows, math.floor(((res:GetHeight() or 0) - 40) / RESULT_STEP)))
+    for i, b in ipairs(res.rows) do
+        local e = i <= fit and list[i] or nil
+        b:SetShown(e ~= nil)
+        if e then
+            b.entry = e
+            b.name:SetText(e.row.label)
+            local where = e.page.parent and (e.page.module.title .. " > " .. e.page.title) or e.page.title
+            if e.row.section and e.row.section ~= where then where = where .. " > " .. e.row.section end
+            b.where:SetText(where)
+        end
+    end
+    res.empty:SetShown(text ~= nil and #text >= 2 and #list == 0)
+    res.more:SetShown(#list > fit)
+    if #list > fit then res.more:SetText(format(L["%d more: type more words to narrow the search."], #list - fit)) end
 end
 
 function S:OpenPage(id)
@@ -304,6 +619,8 @@ function S:OpenPage(id)
         self:Refresh()
     end
     for _, p in ipairs(pages) do p.frame:SetShown(p == page) end
+    applyPage(page)
+    if page.onOpen then page.onOpen() end
     for pid, b in pairs(navButtons) do b:SetActive(pid == page.id) end
     if self.nav then self:LayoutNav() end
     self.title:SetText(page.title)
@@ -313,6 +630,8 @@ function S:OpenPage(id)
     page.frame:SetHeight(page.frame.contentHeight or 1)
     self.scroll:SetVerticalScroll(0)
     self.updateThumb()
+    if self.results then self.results:Hide(); self.search:SetText("") end
+    self:UpdateBar()
 end
 
 local navLabels = {}
@@ -411,9 +730,63 @@ function S:Create(parent)
     line:SetPoint("BOTTOMLEFT", PAD, 0)
     line:SetPoint("BOTTOMRIGHT", -PAD, 0)
 
+    -- tool bar: search, Simple / Advanced, modified filter, reset
+    local bar = CreateFrame("Frame", nil, f)
+    bar:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, 0)
+    bar:SetHeight(BAR_H)
+    self.bar = bar
+    local search = Theme.CreateEditBox(bar, 190, 24)
+    search:SetPoint("LEFT", PAD, 0)
+    search:SetMaxLetters(60)
+    search.ph = Theme.CreateFontString(search, 11, "muted")
+    search.ph:SetPoint("LEFT", 8, 0)
+    search.ph:SetText(L["Search the settings..."])
+    search:SetScript("OnTextChanged", function(e)
+        e.ph:SetShown(e:GetText() == "")
+        S:ShowResults(e:GetText())
+    end)
+    search:SetScript("OnEscapePressed", function(e) e:SetText(""); e:ClearFocus() end)
+    self.search = search
+    local reset = Theme.CreateButton(bar, 150, 24, "")
+    reset:SetPoint("RIGHT", -PAD, 0)
+    local armed
+    reset:SetScript("OnClick", function()
+        local page = pageById[S.pageId]
+        if not armed then -- two clicks: the first only asks
+            armed = true
+            reset.text:SetText(L["Click again to confirm"])
+            C_Timer.After(4, function() if armed then armed = nil; S:UpdateBar() end end)
+            return
+        end
+        armed = nil
+        S:ResetPage(page)
+    end)
+    self.resetBtn = reset
+    local modBtn = Theme.CreateButton(bar, 120, 24, "")
+    modBtn:SetPoint("RIGHT", reset, "LEFT", -8, 0)
+    modBtn:SetScript("OnClick", function() S.modifiedOnly = not S.modifiedOnly; S:ApplyFilters() end)
+    self.modBtn = modBtn
+    local modeBtn = Theme.CreateButton(bar, 120, 24, "")
+    modeBtn:SetPoint("RIGHT", modBtn, "LEFT", -8, 0)
+    modeBtn:SetScript("OnClick", function() S:SetMode(not isSimple()) end)
+    self.modeBtn = modeBtn
+    function self:UpdateBar()
+        armed = nil
+        local page = pageById[self.pageId]
+        modeBtn.text:SetText(isSimple() and L["Mode: Simple"] or L["Mode: Advanced"])
+        local n = page and page.modifiedCount or 0
+        modBtn.text:SetText(S.modifiedOnly and format(L["Modified only (%d)"], n) or format(L["Modified: %d"], n))
+        modBtn.text:SetTextColor(Theme.Color(S.modifiedOnly and "goldBright" or "text"))
+        local hasSettings = page and page.rows and #page.rows > 0 and page.resettable ~= false
+        reset:SetShown(hasSettings and true or false)
+        local whole = page and page.module and not page.parent and #(page.module.def.subpages or {}) > 0
+        reset.text:SetText(whole and L["Reset this module"] or L["Reset this page"])
+    end
+
     -- scrollable page area
     local scroll = CreateFrame("ScrollFrame", nil, f)
-    scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, 0)
+    scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
     scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     self.scroll = scroll
     local thumb = f:CreateTexture(nil, "OVERLAY")
@@ -449,6 +822,51 @@ function S:Create(parent)
     end)
     self.updateThumb = updateThumb
 
+    -- search results: a list laid over the page area; a click opens the page at the setting
+    local res = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    res:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+    res:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 0, 0)
+    res:SetFrameLevel(scroll:GetFrameLevel() + 20)
+    Theme.Surface(res, "bg", "bg")
+    res:EnableMouse(true)
+    res:Hide()
+    res.rows = {}
+    for i = 1, 12 do
+        local b = CreateFrame("Button", nil, res)
+        b:SetHeight(44)
+        b:SetPoint("TOPLEFT", PAD, -8 - (i - 1) * RESULT_STEP)
+        b:SetPoint("TOPRIGHT", -PAD, -8 - (i - 1) * RESULT_STEP)
+        b.name = Theme.CreateFontString(b, 13, "text")
+        b.name:SetPoint("TOPLEFT", 8, -6)
+        b.name:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+        b.name:SetWordWrap(false)
+        b.where = Theme.CreateFontString(b, 11, "muted")
+        b.where:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -4)
+        b.where:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+        b.where:SetWordWrap(false)
+        b.hl = b:CreateTexture(nil, "BACKGROUND")
+        b.hl:SetAllPoints()
+        b.hl:SetTexture(Theme.WHITE)
+        b.hl:SetVertexColor(Theme.Color("goldDim"))
+        b.hl:Hide()
+        b:SetScript("OnEnter", function(x) x.hl:Show() end)
+        b:SetScript("OnLeave", function(x) x.hl:Hide() end)
+        b:SetScript("OnClick", function(x) if x.entry then S:GoTo(x.entry.page, x.entry.row) end end)
+        res.rows[i] = b
+    end
+    res:SetClipsChildren(true)
+    res.more = Theme.CreateFontString(res, 11, "muted")
+    res.more:SetPoint("BOTTOMLEFT", PAD, 10)
+    res.more:Hide()
+    res.empty = Theme.CreateFontString(res, 12, "muted")
+    res.empty:SetPoint("TOPLEFT", PAD, -16)
+    res.empty:SetText(L["No setting matches."])
+    self.results = res
+    local flash = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    Theme.ApplyBackdrop(flash, "goldDim", "gold")
+    flash:Hide()
+    self.flash = flash
+
     -- page list: core pages first, then one per module
     pages, pageById, navButtons = {}, {}, {}
     addPage({ id = "general", title = L["General"], icon = "gear", build = buildGeneral,
@@ -457,6 +875,8 @@ function S:Create(parent)
         desc = L["Auction house cut and how profit is shown (needs Auctionator)."] })
     addPage({ id = "routes", title = L["Routes"], icon = "pin", build = buildRoutes,
         desc = L["How leveling routes estimate crafts, materials and costs."] })
+    addPage({ id = "layout", title = L["Layout"], icon = "list", build = buildLayout, lazy = true,
+        desc = L["Every movable widget and window: scale and reset. Drag them while the game's Edit Mode is open."] })
     for _, m in ipairs(CW.Modules.List()) do
         local main = { id = "mod:" .. m.name, title = m.title, icon = m.def.icon or "star", group = L["Modules"],
             module = m, desc = m.desc, build = buildModule(m) }
@@ -507,7 +927,7 @@ function S:Refresh()
             c:SetChecked(CW.HUD.editing)
         elseif c.GetChecked then
             local v = CW.db[key]
-            if key == "replaceBlizzard" or key == "listProfit" or key == "showMinimap" then v = v ~= false end
+            if key == "replaceBlizzard" or key == "listProfit" or key == "showMinimap" or key == "hudLockCombat" then v = v ~= false end
             c:SetChecked(v)
         else
             local v = CW.db[key]

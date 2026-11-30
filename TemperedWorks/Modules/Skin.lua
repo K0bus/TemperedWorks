@@ -177,9 +177,9 @@ local DIRS = { { "down", L["Down"] }, { "up", L["Up"] }, { "left", L["Left"] }, 
 local skinChoices = {}
 for _, sk in ipairs(skinList) do skinChoices[#skinChoices + 1] = { sk.id, sk.title } end
 local options = {
-    { key = "skin", group = L["Skin"], type = "choice", choices = skinChoices, label = L["Skin"], hint = L["The look of the panels and the minimap ring."] },
-    { key = "opacity", group = L["Skin"], type = "number", min = 20, max = 100, step = 5, label = L["Panel opacity (%)"], hint = L["Opacity of the panels behind the bars and the chat."] },
-    { key = "hideBarArt", group = L["Action bars"], type = "check", label = L["Hide the Blizzard bar art"], hint = L["Hides the game's bar background and end caps (the buttons stay)."] },
+    { key = "skin", basic = true, group = L["Skin"], type = "choice", choices = skinChoices, label = L["Skin"], hint = L["The look of the panels and the minimap ring."] },
+    { key = "opacity", basic = true, group = L["Skin"], type = "number", min = 20, max = 100, step = 5, label = L["Panel opacity (%)"], hint = L["Opacity of the panels behind the bars and the chat."] },
+    { key = "hideBarArt", basic = true, group = L["Action bars"], type = "check", label = L["Hide the Blizzard bar art"], hint = L["Hides the game's bar background and end caps (the buttons stay)."] },
 }
 for _, bar in ipairs(BARS) do
     defaults[bar.id .. "_group"] = bar.group
@@ -203,9 +203,9 @@ for _, g in ipairs(LETTERS) do padOptions(g, format(L["Panel %s padding"], g), 6
 padOptions("chat", L["Chat padding"], 4)
 
 for _, o in ipairs({
-    { key = "minimap", group = L["Minimap"], type = "check", label = L["Minimap ring"], hint = L["An ornamental ring around the minimap; the game's own border is hidden."] },
+    { key = "minimap", basic = true, group = L["Minimap"], type = "check", label = L["Minimap ring"], hint = L["An ornamental ring around the minimap; the game's own border is hidden."] },
     { key = "ringScale", group = L["Minimap"], type = "number", min = 105, max = 170, step = 5, label = L["Ring size (%)"], hint = L["Size of the ring compared to the minimap."] },
-    { key = "mapMove", group = L["Minimap"], type = "check", label = L["Move the minimap"], hint = L["Offsets the minimap from where the game puts it (not while in combat)."] },
+    { key = "mapMove", basic = true, group = L["Minimap"], type = "check", label = L["Move the minimap"], hint = L["Offsets the minimap from where the game puts it (not while in combat)."] },
     { key = "mapX", group = L["Minimap"], type = "number", min = -1000, max = 1000, step = 5, label = L["Minimap horizontal offset"], hint = L["Positive moves it right."] },
     { key = "mapY", group = L["Minimap"], type = "number", min = -1000, max = 1000, step = 5, label = L["Minimap vertical offset"], hint = L["Positive moves it up."] },
     { key = "addonButtons", group = L["Minimap"], type = "choice", label = L["Addon buttons"], hint = L["Addon buttons around the minimap: leave them, gather them in a pop-up bag opened by one button, or hide them. Shift-drag the bag button to move it."],
@@ -222,10 +222,10 @@ for _, o in ipairs({
     { key = "mail", group = L["Minimap"], type = "choice", label = L["Mail icon"], hint = L["Info bar: hide the minimap icon and turn on the Mail block in the information bar's settings."],
       choices = { { "show", L["On the minimap"] }, { "hide", L["Hidden"] }, { "infobar", L["Info bar"] } } },
     { key = "showAddons", group = L["Minimap"], type = "check", label = L["Show the Add-ons button"], hint = L["The game's own Add-ons list button next to the minimap."] },
-    { key = "hearth", group = L["Minimap"], type = "check", label = L["Hearthstone button"], hint = L["A button next to the day/night icon that takes you home. Shamans use Astral Recall first. It shows the shortest cooldown; the tooltip details both. Shift-drag to move it."] },
+    { key = "hearth", basic = true, group = L["Minimap"], type = "check", label = L["Hearthstone button"], hint = L["A button next to the day/night icon that takes you home. Shamans use Astral Recall first. It shows the shortest cooldown; the tooltip details both. Shift-drag to move it."] },
     { key = "hearthX", group = L["Minimap"], type = "number", min = -400, max = 400, step = 1, label = L["Hearthstone button: horizontal position"], hint = L["From the minimap's centre; positive is right."] },
     { key = "hearthY", group = L["Minimap"], type = "number", min = -400, max = 400, step = 1, label = L["Hearthstone button: vertical position"], hint = L["From the minimap's centre; positive is up."] },
-    { key = "showClock", group = L["Minimap"], type = "check", label = L["Show the clock"], hint = L["The game's clock on the minimap."] },
+    { key = "showClock", basic = true, group = L["Minimap"], type = "check", label = L["Show the clock"], hint = L["The game's clock on the minimap."] },
     { key = "showZone", group = L["Minimap"], type = "check", label = L["Show the zone name"], hint = L["The zone name above the minimap."] },
     { key = "showCalendar", group = L["Minimap"], type = "check", label = L["Show the calendar button"], hint = L["The calendar button on the minimap."] },
 }) do options[#options + 1] = o end

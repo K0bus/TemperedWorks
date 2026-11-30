@@ -47,6 +47,17 @@ local steps = {
         adopt(db, _G.CraftwrightDB)
         adopt(cdb, _G.CraftwrightCharDB)
     end,
+    -- 5: layout registry: the bag window's position moves to the shared widget positions (db.hud)
+    function(db)
+        local bags = db.mod and db.mod.Bags
+        if bags and type(bags.pos) == "table" then
+            db.hud = db.hud or {}
+            if not db.hud.bagswindow then
+                db.hud.bagswindow = { point = bags.pos.point, relPoint = bags.pos.relPoint, x = bags.pos.x, y = bags.pos.y }
+            end
+            bags.pos = false
+        end
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

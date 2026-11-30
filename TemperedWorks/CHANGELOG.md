@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18.0 - Settings and layout
+- **Settings search**: a box above every page searches the label, hint, section, page and module name of every setting (accents ignored); a click opens the page at the setting and flashes it.
+- **Simple / Advanced** switch: Simple keeps only the key options of a page (`basic = true` in the module's option list; pages with none show everything), Advanced shows all. Nothing is removed. Key options are tagged for Quest tracker, Comfort, Chat, Skin, Tooltip, Loot, Information bar, Bags, Gear and Buff reminder: a first proposal, to review page by page.
+- **Modified from default**: each page counts the settings that differ from their default; one click shows only those.
+- **Reset**: "Reset this page" puts a page's settings back to their defaults (on a module's main page with sub-pages: the whole module). Two clicks to confirm; only declared options are touched, never the data a module keeps.
+- **Layout registry** (`UI/HUD.lua`): `HUD.Attach` puts an existing window in the shared position store (the bag window and the roll history now use it; the bag window's saved position moves there, `Migrations.lua` step 5), `HUD.List`, `HUD.ResetAll`, `HUD.CanMove` (nothing is dragged in combat by default, a protected frame never is). New **Layout** page in Settings: lock in combat, reset every position, and per element its scale and reset.
+
 ## 1.17.0 - Diagnostics
 - **Error log and safe mode** (`Errors.lua`): errors caught in modules are recorded per module (deduplicated, with count and stack); `/tw errors` shows them. A module that fails to start or raises 5 errors in 60 s is switched off with a toast and stays off until re-enabled (button in `/tw errors`, or its switch in Settings).
 - **`/tw selftest`** (`SelfTest.lua`, `UI/ReportView.lua`): a copyable report of environment, game APIs present in this client, modules and views, data integrity, optional integrations and recent errors.

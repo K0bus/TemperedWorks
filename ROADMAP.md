@@ -32,7 +32,7 @@ aucune vérification des appels API hors du jeu. À confirmer par audit au fil d
 - Retrait de `CraftwrightDB` / `CraftwrightCharDB` du `.toc`, `git init`.
 - **Fin du lot** : `/tw selftest` s'ouvre en jeu, le rapport se copie ; un module forcé en erreur se désactive ; tests verts.
 
-### 1.18 — Settings et moteur de mise en page
+### 1.18 — Settings et moteur de mise en page (livré, à valider en jeu)
 - Recherche globale, interrupteur Simple / Avancé (100 % des options gardées), Réinitialiser par page, vue « modifié ».
 - Registre unique d'éléments déplaçables (position, échelle, ancrage, snapping, verrou en combat) ; migration des modules
   existants sans perdre les positions sauvegardées.

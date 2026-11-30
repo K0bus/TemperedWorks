@@ -4,8 +4,9 @@ local L = CW.L
 local DEFAULTS = {
     drawerExpanded = true, ahCut = 0.05, replaceBlizzard = true, listProfit = true,
     roiGreyBelow = 10, roiGreenFrom = 30, useSafeEstimate = false, showMinimap = true, minimapAngle = 215,
-    windowOpacity = 0.7, theme = "forge",
+    windowOpacity = 0.7, theme = "forge", settingsMode = "advanced", hudLockCombat = true,
 }
+CW.DEFAULTS = DEFAULTS
 local print, C_Timer = print, C_Timer
 
 local function mergeDefaults(db, defaults)

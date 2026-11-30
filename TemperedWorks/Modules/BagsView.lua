@@ -352,10 +352,7 @@ function V.MoneyTip(self)
     GameTooltip:Show()
 end
 
-local function savePos()
-    local point, _, relPoint, x, y = frame:GetPoint()
-    M.db.pos = { point = point, relPoint = relPoint, x = x, y = y }
-end
+local function savePos() CW.HUD.SavePosition(frame) end -- shared layout store (Settings > Layout)
 
 local function setSel(b, on)
     b.sel = on
@@ -379,11 +376,10 @@ local function build()
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(s) s:StartMoving() end)
+    f:SetScript("OnDragStart", function(s) if CW.HUD.CanMove(s) then s:StartMoving() end end)
     f:SetScript("OnDragStop", function(s) s:StopMovingOrSizing(); savePos() end)
     if not Theme.ApplyWindow(f) then Theme.ApplyBackdrop(f, "bg", "border") end
-    local p = M.db.pos
-    f:SetPoint(p and p.point or "BOTTOMRIGHT", UIParent, p and p.relPoint or "BOTTOMRIGHT", p and p.x or -60, p and p.y or 110)
+    CW.HUD.Attach(f, "bagswindow", { label = L["Bags"], point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -60, y = 110 })
 
     f.title = Theme.CreateTitle(f, 22, "sand")
     f.title:SetPoint("TOPLEFT", PAD + 4, -PAD - 6)

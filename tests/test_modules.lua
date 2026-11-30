@@ -1613,5 +1613,59 @@ end
 
 -- Settings shows the module switches once modules exist
 CW.MainFrame:OpenSettings(); CW.Settings:Refresh()
+
+-- ===== 1.18: settings search, Simple / Advanced, modified, reset =====
+do
+  local S, L = CW.Settings, CW.L
+  CW.DEFAULTS = { ahCut = 0.05, windowOpacity = 0.7, theme = "forge", replaceBlizzard = true, listProfit = true, showMinimap = true } -- Core.lua is not loaded here
+  assert(S.Fold("Opacité Écran Œuvre") == "opacite ecran oeuvre", S.Fold("Opacité Écran"))
+  local hits = S:Search(L["Sell junk"])
+  assert(#hits > 0 and hits[1].page.module and hits[1].page.module.name == "Comfort", "search finds a module option")
+  assert(#S:Search("zzzz nothing like this") == 0 and #S:Search("") == 0)
+  assert(#S:Search(L["Theme"]) > 0 and S:Search(L["Theme"])[1].page.id == "general", "core pages are searchable too")
+  local Co = M.Get("Comfort")
+  local function rowOf(key) for _, e in ipairs(S:Search(L[({ sellJunk = "Sell junk", weather = "Weather density" })[key]])) do if e.row.opt and e.row.opt.key == key then return e end end end
+  local junk, weather = rowOf("sellJunk"), rowOf("weather")
+  assert(junk and weather and junk.page == weather.page and junk.page.hasBasic, "Comfort tags its key options")
+  -- Simple keeps the basic options, Advanced shows everything again
+  CW.db.settingsMode = "simple"; S:ApplyFilters()
+  assert(not junk.row.hidden and weather.row.hidden, "simple hides the advanced options")
+  S:SetMode(false); assert(not weather.row.hidden, "advanced shows all")
+  -- modified-from-default and reset
+  local def = Co.def.defaults.sellJunk
+  Co.db.sellJunk = not def; S:ApplyFilters()
+  assert(S.RowModified(junk.row) and junk.page.modifiedCount >= 1, "a changed option counts as modified")
+  S.modifiedOnly = true; S:ApplyFilters()
+  assert(not junk.row.hidden and weather.row.hidden, "modified-only keeps the changed row only")
+  S.modifiedOnly = false
+  S:ResetPage(junk.page)
+  assert(Co.db.sellJunk == def and junk.page.modifiedCount == 0, "reset restores the default")
+  -- a core page: reset puts the stored value back to CW.DEFAULTS
+  CW.db.ahCut = 0.2; local pr = S:Search(L["Auction house cut (%)"])[1]
+  S:ResetPage(pr.page); assert(CW.db.ahCut == CW.DEFAULTS.ahCut, "core settings reset too")
+  S:ResetPage(pr.page); assert(CW.db.ahCut == CW.DEFAULTS.ahCut, "core settings reset too")
+  -- nothing else the module stores is touched
+  Co.db.someInternal = 5; S:ResetPage(junk.page); assert(Co.db.someInternal == 5)
+  S:GoTo(junk.page, junk.row)
+  S:ShowResults("sell"); assert(S.results:IsShown()); S:ShowResults(""); assert(not S.results:IsShown())
+  CW.db.settingsMode = "advanced"
+  -- layout registry: windows join the widgets, reset together, combat lock
+  local win = CreateFrame("Frame")
+  HUD.Attach(win, "testwin", { label = "Test window", point = "CENTER", x = 5, y = 6 })
+  local found; for _, e in ipairs(HUD.List()) do if e.name == "testwin" then found = e end end
+  assert(found and found.window and not found.fixed and win.hudName == "testwin", "attached window is listed")
+  CW.db.hud = CW.db.hud or {}; CW.db.hud.testwin = { point = "TOP", x = 1, y = 2 }
+  HUD.ResetAll(); assert(CW.db.hud.testwin == nil, "reset all clears saved positions")
+  inCombat = true; CW.db.hudLockCombat = true
+  assert(not HUD.CanMove(win), "locked in combat by default"); CW.db.hudLockCombat = false; assert(HUD.CanMove(win)); inCombat = false
+  assert(HUD.CanMove(win))
+  S:OpenPage("layout"); S:RefreshLayout()
+  assert(S.Search and #S:Search(L["Lock widgets in combat"]) > 0, "layout page is searchable")
+  -- migration 5: the bag window position moves to the shared store
+  local db5 = { mod = { Bags = { pos = { point = "TOP", relPoint = "TOP", x = 3, y = 4 } } }, hud = {}, dbVersion = 4 }
+  assert(Mig.LATEST >= 5 and Mig.Run(db5, {}) and db5.hud.bagswindow.x == 3 and db5.mod.Bags.pos == false, "bags position migrated")
+  db5.hud.bagswindow.x = 9; db5.mod.Bags.pos = { point = "TOP", x = 1, y = 1 }; db5.dbVersion = 4; Mig.Run(db5, {})
+  assert(db5.hud.bagswindow.x == 9, "migration never overwrites a position already saved")
+end
 print("modules ok")
 io.write(table.concat(printed, "\n"), "\n")
