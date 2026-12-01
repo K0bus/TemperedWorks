@@ -594,12 +594,18 @@ function U:UpdateCast(unit)
         dur = UnitCastingDuration and UnitCastingDuration(unit)
         if not dur then dur = UnitChannelDuration and UnitChannelDuration(unit); channel = dur and true end
     end
-    if not dur then cb.groove:Hide() return end
+    if not dur then
+        cb.groove:Hide()
+        f.btn.castf:Hide() -- the text lives in its own frame above the bar: it has to go with it
+        f.btn.castText:SetText("")
+        return
+    end
     local dir = channel and Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime
     if not pcall(cb.SetTimerDuration, cb, dur, nil, dir) then pcall(cb.SetTimerDuration, cb, dur) end
     local ok, name = pcall(channel and UnitChannelInfo or UnitCastingInfo, unit)
     pcall(f.btn.castText.SetText, f.btn.castText, ok and name or "")
     cb.groove:Show()
+    f.btn.castf:Show()
 end
 
 local PVP_TEX = { Horde = "Interface\\TargetingFrame\\UI-PVP-Horde", Alliance = "Interface\\TargetingFrame\\UI-PVP-Alliance",

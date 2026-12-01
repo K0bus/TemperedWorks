@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.28.1 - Cast bar text
+- Unit frames: the spell name stays no longer on screen after the cast ends: the text frame above the bar is hidden and cleared with the bar.
+
 ## 1.28.0 - Group rolls: real data, end animation
 - The roll card now reads this client's per-encounter loot history (`C_LootHistory.GetAllEncounterInfos` / `GetSortedDropsForEncounter`: `rollInfos` with name, class, state, roll; `winner`, `allPassed`) instead of the old item/player calls that no longer exist here, so the list of players, their choice, their roll and the winner fill in. Names are class-coloured, undecided players show "...", Transmog is a choice of its own.
 - `CANCEL_LOOT_ROLL` (sent as soon as you choose) no longer removes the card: it stays for the result and the hold time.
