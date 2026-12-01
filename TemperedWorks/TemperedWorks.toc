@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.21.1
+## Version: 1.22.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 

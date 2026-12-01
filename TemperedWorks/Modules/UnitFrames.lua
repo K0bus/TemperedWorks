@@ -15,10 +15,15 @@ local U = CW.Modules.Register("UnitFrames", {
     icon = "star",
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
-        healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true },
+        healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
+        { key = "showFocus", basic = true, group = L["Frames"], type = "check", label = L["Focus frame"], hint = L["Shown while you have a focus. Drag it while the game's Edit Mode is open."] },
+        { key = "showPet", group = L["Frames"], type = "check", label = L["Pet frame"], hint = L["Shown while you have a pet. Drag it while the game's Edit Mode is open."] },
+        { key = "showToT", group = L["Frames"], type = "check", label = L["Target of target frame"], hint = L["A smaller frame for what your target is targeting."] },
+        { key = "showCast", basic = true, group = L["Content"], type = "check", label = L["Cast bar"], hint = L["A bar under the player, target and focus frames while they cast or channel."] },
         { key = "width", group = L["Frames"], type = "number", min = 120, max = 420, step = 10, label = L["Width"], hint = L["Width of both frames, in pixels."] },
         { key = "height", group = L["Frames"], type = "number", min = 48, max = 90, step = 2, label = L["Height"], hint = L["Height of both frames, in pixels. The portrait ring is drawn at this size: 56 is sharpest."] },
         { key = "portrait", basic = true, group = L["Frames"], type = "check", label = L["Portrait"], hint = L["A round portrait with a ring: gold and studded for elites, silver for rares."] },
@@ -37,6 +42,8 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "auraSize", group = L["Auras"], type = "number", min = 14, max = 32, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
         { key = "auraCount", group = L["Auras"], type = "number", min = 4, max = 16, step = 1, label = L["Icons per row"], hint = L["How many buffs and how many debuffs are shown at most."] },
         { key = "hidePlayer", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's player frame"], hint = L["The game's own frame is moved out of sight (and put back when this is off)."] },
+        { key = "hideFocus", group = L["Game frames"], type = "check", label = L["Hide the game's focus frame"], hint = L["Hides the game's focus frame: this module shows it instead."] },
+        { key = "hidePet", group = L["Game frames"], type = "check", label = L["Hide the game's pet frame"], hint = L["Hides the game's pet frame: this module shows it instead."] },
         { key = "hideTarget", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's target frame"], hint = L["Hides the game's target frame with its portrait and auras: this module shows them instead."] },
     },
 })
@@ -93,8 +100,13 @@ end
 local UNITS = {
     player = { name = "TemperedWorksUnitPlayer", label = L["Player frame"], x = -250, y = -150 },
     target = { name = "TemperedWorksUnitTarget", label = L["Target frame"], x = 250, y = -150 },
+    focus = { name = "TemperedWorksUnitFocus", label = L["Focus frame"], x = -250, y = -230 },
+    targettarget = { name = "TemperedWorksUnitToT", label = L["Target of target frame"], x = 250, y = -230, scale = 0.75 },
+    pet = { name = "TemperedWorksUnitPet", label = L["Pet frame"], x = -250, y = -300, scale = 0.75 },
 }
-local ORDER = { "player", "target" }
+local ORDER = { "player", "target", "focus", "targettarget", "pet" }
+local CASTERS = { player = true, target = true, focus = true }
+local CAST_H = 12
 local frames = {}
 U.frames = frames
 
@@ -222,11 +234,30 @@ local function build(unit)
     b.raid:SetSize(16, 16)
     b.raid:SetPoint("TOP", b.rf, "TOP", 0, 6)
     b.raid:Hide()
+    if CASTERS[unit] then
+        b.cast = newBar(b, lvl + 2)
+        b.cast:SetStatusBarColor(Theme.Color("gold"))
+        b.cast.groove:Hide()
+        b.castf = CreateFrame("Frame", nil, b)
+        b.castf:SetFrameLevel(lvl + 8)
+        b.castf:SetAllPoints(b.cast.groove)
+        b.castText = Theme.CreateFontString(b.castf, 10, "white")
+        b.castText:SetPoint("LEFT", 5, 0)
+        b.castText:SetPoint("RIGHT", -5, 0)
+        b.castText:SetJustifyH("LEFT")
+        b.castText:SetWordWrap(false)
+    end
     if unit == "target" then
         b.auras = { buff = {}, debuff = {} }
         for _, row in ipairs({ "buff", "debuff" }) do
             for i = 1, MAX_AURAS do b.auras[row][i] = newAura(b, row == "debuff", i) end
         end
+    end
+    if unit == "targettarget" then -- its health does not raise events of its own: a light timer follows it
+        b:SetScript("OnUpdate", function(self, dt)
+            self.t = (self.t or 0) + dt
+            if self.t > 0.25 then self.t = 0; if UnitExists("targettarget") then U:Update("targettarget") end end
+        end)
     end
     if unit == "player" then
         -- resting: the zzz icon is written one Z at a time, bobs a little and fades out, then starts again
@@ -252,7 +283,7 @@ function U:Layout()
         local mirror = unit == "target" and db.mirrorTarget
         local portrait = db.portrait
         local lead = portrait and H or 0
-        f.box:SetSize(db.width, H)
+        f.box:SetSize(db.width * (UNITS[unit].scale or 1), H)
         -- ring, portrait and level badge
         b.rf:SetShown(portrait)
         b.rf:SetSize(H, H)
@@ -309,6 +340,12 @@ function U:Layout()
         b.power.groove:SetPoint("TOPRIGHT", b.health.groove, "BOTTOMRIGHT", 0, -2)
         b.power.groove:SetHeight(max(pw, 1))
         b.power.groove:SetShown(pw > 0)
+        if b.cast then
+            b.cast.groove:ClearAllPoints()
+            b.cast.groove:SetPoint("TOPLEFT", b, "BOTTOMLEFT", mirror and PAD or lead + 4, -2)
+            b.cast.groove:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", mirror and -(lead + 4) or -PAD, -2)
+            b.cast.groove:SetHeight(CAST_H)
+        end
         -- aura rows under the frame (target only): buffs, then debuffs
         if b.auras then
             local size, gap = db.auraSize, 2
@@ -316,7 +353,7 @@ function U:Layout()
                 for i, a in ipairs(b.auras[row]) do
                     a:SetSize(size, size)
                     a:ClearAllPoints()
-                    a:SetPoint("TOPLEFT", b, "BOTTOMLEFT", (mirror and PAD or lead + 4) + (i - 1) * (size + gap), -(2 + (r - 1) * (size + gap)))
+                    a:SetPoint("TOPLEFT", b, "BOTTOMLEFT", (mirror and PAD or lead + 4) + (i - 1) * (size + gap), -(2 + (db.showCast and CAST_H + 2 or 0) + (r - 1) * (size + gap)))
                 end
             end
         end
@@ -373,7 +410,7 @@ function U:Update(unit)
     local lvl = UnitLevel(unit)
     b.level:SetText(lvl and lvl > 0 and tostring(lvl) or "??")
     local lr, lg, lb
-    if unit == "target" and db.levelColor then lr, lg, lb = U.LevelColor(lvl) end
+    if unit ~= "player" and unit ~= "pet" and db.levelColor then lr, lg, lb = U.LevelColor(lvl) end
     if lr then b.level:SetTextColor(lr, lg, lb) else b.level:SetTextColor(Theme.Color("sand")) end
     local mode = db.healthText
     if mode == "none" then
@@ -387,7 +424,7 @@ function U:Update(unit)
     else
         b.hp:SetText(AbbreviateNumbers(UnitHealth(unit)))
     end
-    local ringKey = unit == "target" and U.RingKey(UnitClassification(unit)) or "unitRing"
+    local ringKey = unit ~= "player" and unit ~= "pet" and U.RingKey(UnitClassification(unit)) or "unitRing"
     b.ring:SetTexture(Theme.Art[ringKey])
     b.ring:ClearAllPoints()
     if ringKey == "unitRing" then
@@ -402,6 +439,25 @@ function U:Update(unit)
     b.status:SetText(UnitIsDead(unit) and L["Dead"] or (not UnitIsConnected(unit) and L["Offline"] or ""))
     b:SetAlpha(away and 0.55 or 1)
     pcall(setRaidIcon, b.raid, unit)
+end
+
+--- Show the cast or channel bar of a unit. The game hands out a duration object (not a secret) that drives the bar by itself; the
+--- spell name is a possibly secret text, only given to SetText.
+function U:UpdateCast(unit)
+    local f = frames[unit]
+    local cb = f and f.btn.cast
+    if not cb then return end
+    local dur, channel
+    if self.db.showCast and UnitExists(unit) then
+        dur = UnitCastingDuration and UnitCastingDuration(unit)
+        if not dur then dur = UnitChannelDuration and UnitChannelDuration(unit); channel = dur and true end
+    end
+    if not dur then cb.groove:Hide() return end
+    local dir = channel and Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime
+    if not pcall(cb.SetTimerDuration, cb, dur, nil, dir) then pcall(cb.SetTimerDuration, cb, dur) end
+    local ok, name = pcall(channel and UnitChannelInfo or UnitCastingInfo, unit)
+    pcall(f.btn.castText.SetText, f.btn.castText, ok and name or "")
+    cb.groove:Show()
 end
 
 --- Fill one row of aura icons from the game's aura data. Fields can be secret values: they only go to widgets, inside pcall.
@@ -510,6 +566,7 @@ function U:UpdateAll()
     for _, unit in ipairs(ORDER) do self:Update(unit) end
     self:UpdateAuras()
     self:UpdateRest()
+    for unit in pairs(CASTERS) do self:UpdateCast(unit) end
 end
 
 ----------------------------------------------------------------------
@@ -520,7 +577,7 @@ local function inCombat() return InCombatLockdown and InCombatLockdown() end
 local hiddenParent
 local origParent = {} -- frame -> its parent before we moved it (kept here, never written on the game's frame)
 local hooked = {}
-local BLIZZ = { player = "PlayerFrame", target = "TargetFrame" }
+local BLIZZ = { player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame", pet = "PetFrame" }
 local wantHidden = {} -- unit -> true while its game frame must stay out of sight
 
 local function blizzard(unit, hide)
@@ -561,18 +618,19 @@ end
 function U:Setup()
     self.pending = nil
     local db = self.db
-    local want = { player = db.showPlayer, target = db.showTarget }
+    local want = { player = db.showPlayer, target = db.showTarget, focus = db.showFocus, targettarget = db.showToT, pet = db.showPet }
+    local hide = { player = db.hidePlayer, target = db.hideTarget, focus = db.hideFocus, pet = db.hidePet }
     for _, unit in ipairs(ORDER) do
         local f = frames[unit]
         if want[unit] then
             f = f or build(unit)
             f.box:Show()
-            if unit == "target" then RegisterUnitWatch(f.btn) end
+            if unit ~= "player" then RegisterUnitWatch(f.btn) end
         elseif f then
-            if unit == "target" then UnregisterUnitWatch(f.btn) end
+            if unit ~= "player" then UnregisterUnitWatch(f.btn) end
             f.box:Hide()
         end
-        blizzard(unit, want[unit] and (unit == "player" and db.hidePlayer or unit == "target" and db.hideTarget))
+        if BLIZZ[unit] then blizzard(unit, want[unit] and hide[unit]) end
     end
     self:Layout()
     self:UpdateAll()
@@ -584,10 +642,10 @@ function U:Teardown()
     for _, unit in ipairs(ORDER) do
         local f = frames[unit]
         if f then
-            if unit == "target" then UnregisterUnitWatch(f.btn) end
+            if unit ~= "player" then UnregisterUnitWatch(f.btn) end
             f.box:Hide()
         end
-        blizzard(unit, false)
+        if BLIZZ[unit] then blizzard(unit, false) end
     end
 end
 
@@ -622,7 +680,14 @@ for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED", "UNIT_FACTION", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
     U:On(ev, onUnit)
 end
-U:On("PLAYER_TARGET_CHANGED", function(self) self:Update("target"); self:UpdateAuras(); self:Reassert() end)
+U:On("PLAYER_TARGET_CHANGED", function(self) self:Update("target"); self:Update("targettarget"); self:UpdateCast("target"); self:UpdateAuras(); self:Reassert() end)
+U:On("PLAYER_FOCUS_CHANGED", function(self) self:Update("focus"); self:UpdateCast("focus"); self:Reassert() end)
+U:On("UNIT_TARGET", function(self, _, unit) if unit == "target" then self:Update("targettarget") end end)
+U:On("UNIT_PET", function(self, _, unit) if unit == "player" then self:Update("pet") end end)
+for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED",
+    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP" }) do
+    U:On(ev, function(self, _, unit) if CASTERS[unit] then self:UpdateCast(unit) end end)
+end
 U:On("PLAYER_UPDATE_RESTING", function(self) self:UpdateRest() end)
 U:On("UNIT_AURA", function(self, _, unit) if unit == "target" then self:UpdateAuras() end end)
 U:On("UNIT_PORTRAIT_UPDATE", onUnit)

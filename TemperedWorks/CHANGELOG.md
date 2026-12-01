@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.0 - Unit frames: focus, pet, target of target, cast bar
+- New frames, same look as the player and target: **focus**, **pet** and a smaller **target of target** (75 % width), each with its own show option, movable in Edit Mode. The game's focus and pet frames are hidden with their own options (the target of target goes with the target frame).
+- **Cast bar** under the player, target and focus frames while they cast or channel, driven by the game's duration objects (`UnitCastingDuration`, `UnitChannelDuration`, `SetTimerDuration`, all inside pcall: unverified in game), with the spell name. Option "Cast bar"; aura rows slide down below it.
+- Target of target follows its health with a 0.25 s timer (no event exists for it).
+
 ## 1.21.1 - Unit frames: clicks, resting, stacking
 - Option **Resting animation** (on by default): the zzz icon at the top left of your frame while you are resting, written one Z at a time, bobbing a little and fading out in a 2.4 s loop (`PLAYER_UPDATE_RESTING`, no new art).
 - **Clicks with the game's mouse shortcuts**: the secure buttons now carry `*type1` = target and `*type2` = open the menu next to the plain `type1` / `type2`. The game's click bindings (spellbook > mouse shortcuts) take the plain left click for your spells and leave "target" and "open the context menu" to CTRL-left and CTRL-right; a modified click only looks under its own prefix or the `*` wildcard, so those two did nothing on our frames. They are also listed in `ClickCastFrames` for click-casting addons, and the mouse is enabled explicitly.
