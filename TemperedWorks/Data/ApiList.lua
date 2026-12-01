@@ -284,7 +284,6 @@ CW.ApiList = {
     "GetQuestLogSpecialItemInfo",
     "GetQuestLogTitle",
     "GetQuestReward",
-    "GetRaidRosterInfo",
     "GetRaidTargetIndex",
     "GetRealZoneText",
     "GetRealmName",

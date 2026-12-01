@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.0 - Raid frames on secure group headers
+- The raid frames are now made by the game: `SecureGroupHeaderTemplate` headers create, fill, sort and move the frames as the roster changes, **in combat too** (the old fixed 40 buttons could only be rearranged out of combat). One header per raid group, chained side by side (an empty group leaves no column; "One column per raid group"), or one header for everybody in columns of "frames per column"; one more for a party when "Use them in a party too" is on. "Anchor side" decides which edge the columns line up against.
+- New `UI\RaidTemplate.xml` (the compact button template: click attributes, then `TemperedWorksRaid_OnLoad` draws it); the first XML of the addon.
+- Unverified in game: the header attributes (`point`, `yOffset`, `groupFilter`, `initialConfigFunction`), the template loading, spacing sign of `yOffset`.
+
 ## 1.29.0 - Group rolls: columns, d20, style
 - The players of a roll are shown in four columns: Need, Greed (with Transmog), Pass and "..." (not chosen yet), each with a count; class-coloured names, rolls that climb to their value, the winner in gold with a star, losers faded.
 - A real **d20** (new art `die20`, an icosahedron seen from the front, tinted gold and grey by the animations) replaces the plain square; it spins while you roll and settles on your number.

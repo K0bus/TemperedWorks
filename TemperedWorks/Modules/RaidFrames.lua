@@ -2,10 +2,11 @@ local ADDON_NAME, CW = ...
 local L = CW.L
 
 -- Raid frames: the compact version of the unit frames. Plain rectangles in the same forge style (health bar, name, role, raid marker,
--- range dimming), for the 40 raid members and, if chosen, for a party of five in place of the large party frames. Every button is a secure
--- unit button of a fixed unit (raid1..raid40, or player and party1..party4): it follows its unit by itself, in combat too. Which set is
--- on screen is decided by the game (a visibility state driver on two containers), so a roster change in combat needs no addon work.
--- Health, name and power can be secret values: they only go to bars and texts. Frames are built and arranged out of combat only.
+-- range dimming), for the raid and, if chosen, for a party of five in place of the large party frames. The frames come from secure group
+-- headers (SecureGroupHeaderTemplate): the game itself creates, fills, sorts and moves them as the roster changes, in combat too, one
+-- header per raid group (a column each) or one for everybody, plus one for a party. Our code only describes the headers out of combat and
+-- draws each button (UI\RaidTemplate.xml calls TemperedWorksRaid_OnLoad). Health, name and power can be secret values: they only go to
+-- bars and texts.
 local Theme = CW.Theme
 local format, ipairs, pairs, pcall, type, max, ceil, floor = string.format, ipairs, pairs, pcall, type, math.max, math.ceil, math.floor
 
@@ -38,35 +39,102 @@ local R = CW.Modules.Register("RaidFrames", {
     },
 })
 
-local PARTY_SET = { "player", "party1", "party2", "party3", "party4" }
-local MAX_RAID = 40
-local box, raidBox, partyBox
-local btns, byUnit = {}, {}   -- every button, and unit token -> button
+local MAX_GROUPS, MAX_RAID_UNITS = 8, 40
+local box
+local headers = {}            -- "g1".."g8" (one per raid group), "all" (everybody in one block), "party"
+local btns, byUnit = {}, {}   -- every button the headers made, and unit token -> button
 local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
 local ROLE_SHEET_FILE = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
 local ROLE_SHEET = { TANK = { 0, 19 / 64, 22 / 64, 41 / 64 }, HEALER = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 }, DAMAGER = { 20 / 64, 39 / 64, 22 / 64, 41 / 64 } }
-local ROLE_LETTER = { TANK = "T", HEALER = "H", DAMAGER = "D" }
 
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
 
 ----------------------------------------------------------------------
--- One compact frame
+-- One compact frame: the header makes the button, this draws it
 ----------------------------------------------------------------------
-local function build(unit, parent)
-    local b = CreateFrame("Button", nil, parent, "SecureUnitButtonTemplate,BackdropTemplate")
-    b:SetAttribute("unit", unit)
-    b:SetAttribute("type1", "target"); b:SetAttribute("type2", "togglemenu")
-    b:SetAttribute("*type1", "target"); b:SetAttribute("*type2", "togglemenu") -- see UnitFrames: the game's click bindings take the plain clicks
-    b:RegisterForClicks("AnyUp")
-    b:EnableMouse(true)
+local function setBar(bar, value, maxValue)
+    pcall(bar.SetMinMaxValues, bar, 0, maxValue)
+    pcall(bar.SetValue, bar, value)
+end
+
+local function classColor(unit)
+    local _, token = UnitClass(unit)
+    local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    if c then return c.r, c.g, c.b end
+end
+
+local function updateRole(b, db)
+    local role
+    if db.showRole and UnitGroupRolesAssigned and b.unit then
+        local ok, r = pcall(function() local v = UnitGroupRolesAssigned(b.unit); return ROLE_ATLAS[v] and v or nil end)
+        role = ok and r or nil
+    end
+    if not role then b.role:Hide(); b.roleBadge:Hide(); b.roleText:SetText(""); return end
+    b.roleBadge:Show()
+    b.roleText:SetText("")
+    b.role:SetTexCoord(0, 1, 0, 1)
+    local known = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(ROLE_ATLAS[role])
+    if known and pcall(b.role.SetAtlas, b.role, ROLE_ATLAS[role]) then
+        b.role:Show()
+    else
+        b.role:SetTexture(ROLE_SHEET_FILE)
+        b.role:SetTexCoord(unpack(ROLE_SHEET[role]))
+        b.role:Show()
+    end
+end
+
+function R:UpdateButton(b)
+    local unit = b.unit
+    if not (unit and UnitExists(unit)) then return end
+    local db = self.db
+    setBar(b.health, UnitHealth(unit), UnitHealthMax(unit))
+    local r, g, bl
+    if db.classColor then r, g, bl = classColor(unit) end
+    if r then b.health:SetStatusBarColor(r, g, bl) else b.health:SetStatusBarColor(Theme.Color("done")) end
+    b.name:SetShown(db.showName)
+    if db.showName then b.name:SetText((UnitName(unit))) end
+    b.absorb:SetShown(db.showAbsorb and true or false)
+    if db.showAbsorb and UnitGetTotalAbsorbs then setBar(b.absorb, UnitGetTotalAbsorbs(unit), UnitHealthMax(unit)) end
+    b.power:SetShown(db.showPower and true or false)
+    if db.showPower then
+        setBar(b.power, UnitPower(unit), UnitPowerMax(unit))
+        local _, token = UnitPowerType(unit)
+        local pc = token and PowerBarColor and PowerBarColor[token]
+        local UF = CW.Modules.Get("UnitFrames") -- the mana colour is the unit frames' option
+        local mc = token == "MANA" and UF and UF.db and UF.db.manaColor
+        if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3])
+        elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
+    end
+    if db.healthText == "percent" and UnitHealthPercent then
+        pcall(b.hp.SetFormattedText, b.hp, "%.0f%%", UnitHealthPercent(unit, false, CurveConstants and CurveConstants.ScaleTo100))
+    else
+        b.hp:SetText("")
+    end
+    local dead, off = UnitIsDead(unit), not UnitIsConnected(unit)
+    b.status:SetText(dead and L["Dead"] or (off and L["Offline"] or ""))
+    pcall(function()
+        local i = GetRaidTargetIndex(unit)
+        if i then SetRaidTargetIconTexture(b.raid, i); b.raid:Show() else b.raid:Hide() end
+    end)
+    updateRole(b, db)
+end
+
+function R:Update(unit)
+    local b = byUnit[unit]
+    if b then self:UpdateButton(b) end
+end
+
+--- Draw one button (called by the template's OnLoad, also for buttons the game creates in combat). The unit comes later, from the header.
+local function style(b)
+    if b.twStyled then return end
+    b.twStyled = true
     if _G.ClickCastFrames then _G.ClickCastFrames[b] = true end
-    b.unit = unit
     Theme.ApplyBackdrop(b, "bgRow", "border")
     local lvl = b:GetFrameLevel()
     b.health = CreateFrame("StatusBar", nil, b)
     b.health:SetFrameLevel(lvl + 1)
     b.health:SetPoint("TOPLEFT", 1, -1); b.health:SetPoint("BOTTOMRIGHT", -1, 1)
-    b.health:SetStatusBarTexture(Theme.BarTexture("gloss"))
+    b.health:SetStatusBarTexture(Theme.BarTexture(R.db and R.db.barTexture))
     b.health:SetMinMaxValues(0, 1); b.health:SetValue(0)
     b.absorb = CreateFrame("StatusBar", nil, b.health)
     b.absorb:SetFrameLevel(lvl + 3)
@@ -106,80 +174,22 @@ local function build(unit, parent)
     b.raid:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -1)
     b.raid:Hide()
     b:SetScript("OnEnter", function(self)
-        if GameTooltip and GameTooltip.SetUnit then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); pcall(GameTooltip.SetUnit, GameTooltip, self.unit); GameTooltip:Show() end
+        if GameTooltip and GameTooltip.SetUnit and self.unit then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); pcall(GameTooltip.SetUnit, GameTooltip, self.unit); GameTooltip:Show() end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    btns[#btns + 1] = b
-    byUnit[unit] = b
-    return b
-end
-
-local function setBar(bar, value, maxValue)
-    pcall(bar.SetMinMaxValues, bar, 0, maxValue)
-    pcall(bar.SetValue, bar, value)
-end
-
-local function classColor(unit)
-    local _, token = UnitClass(unit)
-    local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-    if c then return c.r, c.g, c.b end
-end
-
-local function updateRole(b, db)
-    local role
-    if db.showRole and UnitGroupRolesAssigned then
-        local ok, r = pcall(function() local v = UnitGroupRolesAssigned(b.unit); return ROLE_ATLAS[v] and v or nil end)
-        role = ok and r or nil
-    end
-    if not (role and ROLE_ATLAS[role]) then b.role:Hide(); b.roleBadge:Hide(); b.roleText:SetText(""); return end
-    b.roleBadge:Show()
-    b.roleText:SetText("")
-    b.role:SetTexCoord(0, 1, 0, 1)
-    local known = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(ROLE_ATLAS[role])
-    if known and pcall(b.role.SetAtlas, b.role, ROLE_ATLAS[role]) then
-        b.role:Show()
-    else
-        b.role:SetTexture(ROLE_SHEET_FILE)
-        b.role:SetTexCoord(unpack(ROLE_SHEET[role]))
-        b.role:Show()
-    end
-end
-
-function R:Update(unit)
-    local b = byUnit[unit]
-    if not (b and UnitExists(unit)) then return end
-    local db = self.db
-    setBar(b.health, UnitHealth(unit), UnitHealthMax(unit))
-    local r, g, bl
-    if db.classColor then r, g, bl = classColor(unit) end
-    if r then b.health:SetStatusBarColor(r, g, bl) else b.health:SetStatusBarColor(Theme.Color("done")) end
-    b.name:SetShown(db.showName)
-    if db.showName then b.name:SetText((UnitName(unit))) end
-    b.absorb:SetShown(db.showAbsorb and true or false)
-    if db.showAbsorb and UnitGetTotalAbsorbs then setBar(b.absorb, UnitGetTotalAbsorbs(unit), UnitHealthMax(unit)) end
-    b.power:SetShown(db.showPower and true or false)
-    if db.showPower then
-        setBar(b.power, UnitPower(unit), UnitPowerMax(unit))
-        local _, token = UnitPowerType(unit)
-        local pc = token and PowerBarColor and PowerBarColor[token]
-        local UF = CW.Modules.Get("UnitFrames") -- the mana colour is the unit frames' option
-        local mc = token == "MANA" and UF and UF.db and UF.db.manaColor
-        if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3])
-        elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
-    end
-    if db.healthText == "percent" and UnitHealthPercent then
-        pcall(b.hp.SetFormattedText, b.hp, "%.0f%%", UnitHealthPercent(unit, false, CurveConstants and CurveConstants.ScaleTo100))
-    else
-        b.hp:SetText("")
-    end
-    local dead, off = UnitIsDead(unit), not UnitIsConnected(unit)
-    b.status:SetText(dead and L["Dead"] or (off and L["Offline"] or ""))
-    pcall(function()
-        local i = GetRaidTargetIndex(unit)
-        if i then SetRaidTargetIconTexture(b.raid, i); b.raid:Show() else b.raid:Hide() end
+    -- the header gives the button its unit through an attribute: follow it
+    b:HookScript("OnAttributeChanged", function(self, name, value)
+        if name ~= "unit" then return end
+        if self.unit and byUnit[self.unit] == self then byUnit[self.unit] = nil end
+        self.unit = type(value) == "string" and value or nil
+        if self.unit then byUnit[self.unit] = self; if R.enabled then R:UpdateButton(self) end end
     end)
-    updateRole(b, db)
+    local u = b:GetAttribute("unit")
+    if u then b.unit = u; byUnit[u] = b end
+    btns[#btns + 1] = b
 end
+
+_G.TemperedWorksRaid_OnLoad = style
 
 --- Dim the frames of members out of range (the unit frames' heal spell when there is one, else the game's group range).
 function R:UpdateRange()
@@ -187,96 +197,100 @@ function R:UpdateRange()
     local UF = CW.Modules.Get("UnitFrames")
     local spell = db.dimRange and UF and UF.HealSpell and UF:HealSpell()
     for _, b in ipairs(btns) do
-        if b:IsShown() and UnitExists(b.unit) then
+        local unit = b.unit
+        if unit and b:IsShown() and UnitExists(unit) then
             local out = false
             if db.dimRange then
                 pcall(function()
                     local r
-                    if spell and C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, b.unit)
-                    elseif spell and IsSpellInRange then r = IsSpellInRange(spell, b.unit) end
-                    if r == nil then r = UnitInRange(b.unit) end
+                    if spell and C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
+                    elseif spell and IsSpellInRange then r = IsSpellInRange(spell, unit) end
+                    if r == nil then r = UnitInRange(unit) end
                     out = (r == false or r == 0)
                 end)
             end
-            local away = UnitIsDead(b.unit) or not UnitIsConnected(b.unit)
+            local away = UnitIsDead(unit) or not UnitIsConnected(unit)
             b:SetAlpha(away and 0.55 or (out and db.rangeAlpha / 100 or 1))
         end
     end
 end
 
 function R:UpdateAll()
-    for _, b in ipairs(btns) do self:Update(b.unit) end
+    for _, b in ipairs(btns) do self:UpdateButton(b) end
     self:UpdateRange()
 end
 
 ----------------------------------------------------------------------
--- Layout, visibility, the game's frames
+-- The headers
 ----------------------------------------------------------------------
-local slots = {} -- the 40 raid buttons: slot k shows whichever raid member is k-th in the arrangement
-
-local function put(b, parent, db, col, row)
-    local x, y = col * (db.width + db.gap), row * (db.height + db.gap)
-    b:ClearAllPoints()
-    if db.anchor == "right" then b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -x, -y) else b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y) end
+local function makeHeader(key)
+    local h = CreateFrame("Frame", "TemperedWorksRaidHeader" .. key, box, "SecureGroupHeaderTemplate")
+    h:SetAttribute("template", "TemperedWorksRaidUnitTemplate")
+    h:SetAttribute("templateType", "Button")
+    h:SetAttribute("point", "TOP")
+    h:SetAttribute("sortMethod", "INDEX")
+    h:SetAttribute("showSolo", false)
+    h:SetAttribute("showPlayer", false)
+    headers[key] = h
+    return h
 end
 
---- Give each slot its raid member and its place: by group (one column per group of five, in group order) or in roster order. Changing a
---- secure button's unit or place is only possible out of combat; in combat this waits for the end of the fight.
-function R:SortRaid()
-    if inCombat() then self.pending = self.pending or "sort" return end
+--- Describe every header from the options: which units, how they stack, how big a button is. Only out of combat (the headers are protected).
+function R:Configure()
     local db = self.db
-    local n = (IsInRaid and IsInRaid() and GetNumGroupMembers) and GetNumGroupMembers() or 0
-    local members = {}
-    for i = 1, n do
-        local _, _, sub = GetRaidRosterInfo(i)
-        members[#members + 1] = { i = i, sub = tonumber(sub) or 1 }
+    local w, h, gap, per = db.width, db.height, db.gap, db.perColumn
+    local right = db.anchor == "right"
+    local size = format("self:SetWidth(%d) self:SetHeight(%d)", w, h)
+    local grouped = db.showRaid and db.sortByGroup
+    for _, key in ipairs({ "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "all", "party" }) do
+        local hd = headers[key]
+        hd:SetAttribute("initialConfigFunction", size)
+        hd:SetAttribute("yOffset", -gap)
+        hd:SetAttribute("columnSpacing", gap)
+        hd:SetAttribute("unitsPerColumn", per)
+        hd:SetAttribute("maxColumns", ceil(MAX_RAID_UNITS / per))
+        hd:SetAttribute("columnAnchorPoint", right and "RIGHT" or "LEFT")
+        hd:ClearAllPoints()
     end
-    if db.sortByGroup then table.sort(members, function(a, c) if a.sub ~= c.sub then return a.sub < c.sub end return a.i < c.i end) end
-    for i = 1, MAX_RAID do byUnit["raid" .. i] = nil end
-    local per, col, row, last = db.perColumn, 0, 0, nil
-    for k, m in ipairs(members) do
-        local b = slots[k]
-        local unit = "raid" .. m.i
-        b:SetAttribute("unit", unit); b.unit = unit; byUnit[unit] = b
-        if db.sortByGroup then
-            if last and m.sub ~= last then col, row = col + 1, 0 end
-            last = m.sub
-            if row >= per then col, row = col + 1, 0 end
+    for g = 1, MAX_GROUPS do -- one header per raid group, chained side by side: an empty group leaves no column
+        local hd = headers["g" .. g]
+        hd:SetAttribute("showRaid", grouped and true or false)
+        hd:SetAttribute("showParty", false)
+        hd:SetAttribute("groupFilter", tostring(g))
+        hd:SetAttribute("groupBy", nil)
+        hd:SetAttribute("maxColumns", 1)
+        hd:SetAttribute("unitsPerColumn", 5)
+        if g == 1 then
+            if right then hd:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0) else hd:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0) end
+        elseif right then
+            hd:SetPoint("TOPRIGHT", headers["g" .. (g - 1)], "TOPLEFT", -gap, 0)
         else
-            col, row = floor((k - 1) / per), (k - 1) % per
+            hd:SetPoint("TOPLEFT", headers["g" .. (g - 1)], "TOPRIGHT", gap, 0)
         end
-        put(b, raidBox, db, col, row)
-        row = row + 1
+        hd:SetShown(grouped and true or false)
     end
-    for k = n + 1, MAX_RAID do -- the unused slots point at units that do not exist: the game hides them
-        local b = slots[k]
-        local unit = "raid" .. k
-        b:SetAttribute("unit", unit); b.unit = unit; byUnit[unit] = b
-        b:SetSize(db.width, db.height)
-        put(b, raidBox, db, 0, 0)
-    end
-    for k = 1, n do slots[k]:SetSize(db.width, db.height) end
-end
-
-function R:Layout()
-    local db = self.db
-    for i, u in ipairs(PARTY_SET) do
-        local b = byUnit[u]
-        b:SetSize(db.width, db.height)
-        put(b, partyBox, db, floor((i - 1) / db.perColumn), (i - 1) % db.perColumn)
-    end
-    self:SortRaid()
+    local all = headers.all
+    all:SetAttribute("showRaid", (db.showRaid and not db.sortByGroup) and true or false)
+    all:SetAttribute("showParty", false)
+    all:SetAttribute("groupFilter", nil)
+    if right then all:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0) else all:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0) end
+    all:SetShown((db.showRaid and not db.sortByGroup) and true or false)
+    local party = headers.party
+    party:SetAttribute("showRaid", false)
+    party:SetAttribute("showParty", db.inParty and true or false)
+    party:SetAttribute("showPlayer", db.inParty and true or false)
+    party:SetAttribute("maxColumns", ceil(5 / per))
+    if right then party:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0) else party:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0) end
+    party:SetShown(db.inParty and true or false)
+    -- buttons that already exist keep their old size: resize them, restyle them
     local tex = Theme.BarTexture(db.barTexture)
-    for _, b in ipairs(btns) do b.health:SetStatusBarTexture(tex) end
-    local cols = db.sortByGroup and 8 or ceil(MAX_RAID / db.perColumn)
-    box:SetSize(cols * (db.width + db.gap) - db.gap, db.perColumn * (db.height + db.gap) - db.gap)
+    for _, b in ipairs(btns) do
+        b:SetSize(w, h)
+        b.health:SetStatusBarTexture(tex)
+    end
+    local cols = db.sortByGroup and MAX_GROUPS or ceil(MAX_RAID_UNITS / per)
+    box:SetSize(cols * (w + gap) - gap, per * (h + gap) - gap)
     if CW.HUD.Clamp then CW.HUD.Clamp(box) end
-end
-
-local function driver(frame, on, cond)
-    if not RegisterStateDriver then frame:SetShown(on and true or false) return end
-    UnregisterStateDriver(frame, "visibility")
-    if on then RegisterStateDriver(frame, "visibility", cond) else frame:Hide() end
 end
 
 local hiddenParent
@@ -311,18 +325,12 @@ function R:Setup()
     if not box then
         box = CW.HUD.Create("raid_frames", { w = 420, h = 200, point = "TOPLEFT", relPoint = "TOPLEFT", x = 20, y = -200, panel = false, label = L["Raid frames"] })
         box:SetFrameStrata("BACKGROUND")
-        raidBox = CreateFrame("Frame", nil, box)
-        raidBox:SetAllPoints(box)
-        partyBox = CreateFrame("Frame", nil, box)
-        partyBox:SetAllPoints(box)
-        for i = 1, MAX_RAID do slots[i] = build("raid" .. i, raidBox) end
-        for _, u in ipairs(PARTY_SET) do build(u, partyBox) end
-        for _, b in ipairs(btns) do RegisterUnitWatch(b) end
+        for g = 1, MAX_GROUPS do makeHeader("g" .. g) end
+        makeHeader("all")
+        makeHeader("party")
     end
     box:Show()
-    self:Layout()
-    driver(raidBox, db.showRaid, "[group:raid] show; hide")
-    driver(partyBox, db.inParty, "[group:raid] hide; [group:party] show; hide")
+    self:Configure()
     blizzard(db.hideBlizzard)
     self:UpdateAll()
     tellUnitFrames()
@@ -331,8 +339,7 @@ end
 function R:Teardown()
     self.pending = nil
     if box then
-        driver(raidBox, false)
-        driver(partyBox, false)
+        for _, hd in pairs(headers) do hd:SetAttribute("showRaid", false); hd:SetAttribute("showParty", false); hd:SetAttribute("showPlayer", false); hd:Hide() end
         box:Hide()
     end
     blizzard(false)
@@ -347,7 +354,7 @@ end
 
 function R:OnEnable() if inCombat() then self.pending = "setup" else self:Setup() end end
 function R:OnDisable()
-    if box then box:Hide() end -- hiding the container hides the secure buttons at once, even in combat
+    if box then box:Hide() end -- hiding the container hides the headers at once, even in combat
     if inCombat() then C_Timer.After(2, retryTeardown) else self:Teardown() end
 end
 function R:OnOption() if inCombat() then self.pending = "setup" else self:Setup() end end
@@ -359,12 +366,9 @@ for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
     R:On(ev, function(self, _, unit) if byUnit[unit] then self:Update(unit) end end)
 end
-R:On("GROUP_ROSTER_UPDATE", function(self) if box then self:SortRaid(); self:UpdateAll() end end)
+R:On("GROUP_ROSTER_UPDATE", function(self) if box then self:UpdateAll() end end)
 R:On("PLAYER_ROLES_ASSIGNED", function(self) self:UpdateAll() end)
 R:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)
 R:On("PLAYER_ENTERING_WORLD", function(self) if not inCombat() then self:Setup() end end)
-R:On("PLAYER_REGEN_ENABLED", function(self)
-    local p = self.pending
-    if p == "setup" then self:Setup() elseif p == "sort" then self.pending = nil; self:SortRaid(); self:UpdateAll() end
-end)
+R:On("PLAYER_REGEN_ENABLED", function(self) if self.pending then self:Setup() end end)
 R:Every(0.5, function(self) if box then self:UpdateRange() end end)
