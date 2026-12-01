@@ -59,6 +59,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         CW.HUD.HookEditMode() -- widgets follow the game's Edit Mode
         CW.Errors.Hook()
         C_Timer.After(5, CW.Welcome.Maybe) -- the first-run assistant, once
+        C_Timer.After(6, CW.Presets.CheckLayoutResult)
         CW.Modules.Init() -- optional modules start once the saved variables exist
         C_Timer.After(1, CW.Theme.Preload) -- warm the textures before the window is first opened
         local naowh = CW.Takeover.IsAddOnLoaded("NaowhForever_Professions")
@@ -179,6 +180,13 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
         end
     elseif cmd == "welcome" then
         CW.Welcome.Show()
+    elseif cmd == "layout" then
+        local pend = CW.db.layoutPending
+        if pend then
+            CW.ReportView.Show(L["Edit Mode layout to import by hand"], L["In Edit Mode, open the Layout menu, choose Import, paste this text and name the layout.\n\n"] .. pend.code)
+        else
+            say(L["No Edit Mode layout is waiting."])
+        end
     elseif cmd == "preset" or cmd == "presets" then
         CW.MainFrame:OpenSettings(); CW.Settings:OpenPage("presets")
     elseif cmd == "errors" then
@@ -196,7 +204,7 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             say(format(L["Unknown module: %s"], arg))
         end
     elseif cmd == "help" or cmd == "?" then
-        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets"])
+        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout"])
     elseif cmd == "replace" then
         CW.Takeover.SetReplacing(arg ~= "off")
         say(arg ~= "off" and L["Blizzard profession window replacement: on"] or L["Blizzard profession window replacement: off"])

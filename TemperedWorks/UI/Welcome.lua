@@ -2,7 +2,7 @@ local ADDON_NAME, CW = ...
 local L = CW.L
 
 -- First-run assistant (also /tw welcome): language and theme, overlapping addons, a preset, a short tour, the commands to remember.
--- Nothing is changed until "Finish"; then the preset and the theme are applied together and the interface reloads once.
+-- Nothing is changed until "Finish"; then the preset and the theme are applied together and you are asked to type /reload once.
 local Theme = CW.Theme
 local W = {}
 CW.Welcome = W
@@ -68,7 +68,7 @@ steps[1] = { title = L["Welcome"], build = function(p)
     local note = text(p, 11, "muted")
     note:SetPoint("TOPLEFT", p.themeBtns[1], "BOTTOMLEFT", 0, -10)
     note:SetPoint("RIGHT", p, "RIGHT", 0, 0)
-    note:SetText(L["The theme applies after the interface reloads at the end."])
+    note:SetText(L["The theme applies after /reload at the end."])
 end, show = function(p)
     for _, b in ipairs(p.themeBtns) do paint(b, b.themeId == (W.choice.theme or CW.db.theme)) end
 end }
@@ -162,7 +162,7 @@ function W.Finish()
     CW.db.onboarded = CW.Migrations.LATEST
     W.choice = {}
     f:Hide()
-    if changed and ReloadUI then ReloadUI() end
+    if changed then CW.Presets.Reload() end
 end
 
 local function build()

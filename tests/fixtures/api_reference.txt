@@ -41,6 +41,9 @@ present C_CurveUtil
 present C_CurveUtil.CreateCurve
 present C_DamageMeter
 present C_DamageMeter.ResetAllCombatSessions
+present C_EditMode
+present C_EditMode.ConvertLayoutInfoToString
+present C_EditMode.GetLayouts
 present C_FriendList
 present C_FriendList.GetFriendInfo
 present C_FriendList.IsFriend
@@ -357,7 +360,7 @@ present Questie
 present QuestieLoader
 present QuickJoinToastButton
 present RAID_CLASS_COLORS
-unverified ReloadUI
+present ReloadUI
 absent RemoveQuestWatch
 present RepairAllItems
 present RepopMe

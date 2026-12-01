@@ -1605,6 +1605,12 @@ do
   assert(text:find("== TemperedWorks selftest ==", 1, true) and text:find("-- API --", 1, true) and text:find("-- Data --", 1, true), "sections")
   assert(text:find("%d+ OK, %d+ WARN, %d+ FAIL") and text:find("api:[+-]CreateFrame"), "summary and machine-readable API lines")
   assert(ST.Resolve("CreateFrame") and ST.Resolve("C_Timer.After") and not ST.Resolve("C_Nope.Nope") and not ST.Resolve("NopeGlobal"))
+  assert(text:find("-- Edit Mode --", 1, true) and text:find("C_EditMode is absent", 1, true), "edit mode probe reports an absent API")
+  C_EditMode = { GetLayouts = function() return { activeLayout = 2, layouts = { { layoutName = "Mine", layoutType = 1, systems = { 1, 2 } } } } end,
+    ConvertLayoutInfoToString = function() return "abcdef" end }
+  local t2 = ST.Run()
+  assert(t2:find("layout 1: Mine", 1, true) and t2:find("6 characters", 1, true) and t2:find("C_EditMode missing: SaveLayouts", 1, true), "edit mode probe lists layouts")
+  C_EditMode = nil
   ST.Register("Crash", function() error("section bug") end)
   assert(ST.Run():find("section crashed"), "a crashing section is reported, not fatal")
   ST.Show(); assert(RV.Text():find("TemperedWorks selftest", 1, true))
@@ -1671,7 +1677,7 @@ end
 -- ===== 1.19: presets and first-run assistant =====
 do
   local P, Wl = CW.Presets, CW.Welcome
-  local reloads = 0; ReloadUI = function() reloads = reloads + 1 end
+  local function prompts() return P.prompts or 0 end
   CW.DEFAULTS = CW.DEFAULTS or {}
   -- serialization round trip (strings with quotes, accents, newlines; floats; numeric keys; nested tables)
   local w = { v = 1, name = "Prï \"x\"\n", data = { n = 0.1 + 0.2, list = { [1] = "a", [2] = "b", [10] = true }, off = false, t = { deep = { x = -5 } } } }
@@ -1705,7 +1711,7 @@ do
   CW.db.modules.Tonic = true; CW.db.theme = "forge" -- Core.lua (which sets the defaults) is not loaded here
   P.Apply({ core = { theme = "steel" }, modules = { Tonic = false }, mod = { Tonic = { priority = "drink" } }, hud = { w1 = { point = "TOP", x = 1, y = 2 } } }, { noReload = true })
   assert(CW.db.theme == "steel" and CW.db.modules.Tonic == false and To.db.priority == "drink" and CW.db.hud.w1 and P.HasBackup(), "applied")
-  assert(P.Undo() and CW.db.theme == "forge" and To.db.priority == before and CW.db.modules.Tonic == true and not P.HasBackup() and reloads == 1, "undo restores the previous setup")
+  assert(P.Undo() and CW.db.theme == "forge" and To.db.priority == before and CW.db.modules.Tonic == true and not P.HasBackup() and prompts() == 1, "undo restores the previous setup (and asks for /reload: the game forbids addons to reload)")
   -- stored presets and export / import
   assert(not P.Save("   ") and P.Save("  Mine  ") == "Mine" and P.Names()[1] == "Mine")
   local d1 = P.Load("Mine"); assert(d1 and d1.modules.Tonic ~= nil)
@@ -1731,9 +1737,54 @@ do
   Wl.Back(); assert(Wl.Step() == 4); Wl.Show(); assert(Wl.Step() == 1)
   local mini; for _, def in ipairs(P.shipped) do if def.id == "minimal" then mini = def end end
   Wl.choice = { preset = mini, theme = "steel" }
-  reloads = 0; Wl.Finish()
-  assert(CW.db.onboarded == Mig.LATEST and CW.db.theme == "steel" and CW.db.modules.Pacing == true and CW.db.modules.Comfort == false and reloads == 1, "assistant applies preset and theme, reloads once")
+  local before = prompts(); Wl.Finish()
+  assert(CW.db.onboarded == Mig.LATEST and CW.db.theme == "steel" and CW.db.modules.Pacing == true and CW.db.modules.Comfort == false and prompts() == before + 1, "assistant applies preset and theme, asks for /reload once")
   P.Undo(); assert(CW.db.theme == "forge")
+end
+
+-- ===== 1.19.1: Edit Mode layouts in presets =====
+do
+  local P = CW.Presets
+  local function prompts() return P.prompts or 0 end
+  local saved, cannot = nil, false
+  local layouts = { { layoutName = "Mine", layoutType = 1, systems = { 1 } }, { layoutName = "Other", layoutType = 1, systems = {} } }
+  C_EditMode = {
+    GetLayouts = function() return { layouts = layouts, activeLayout = 5 } end,
+    ConvertLayoutInfoToString = function(l) return "CODE:" .. l.layoutName end,
+    ConvertStringToLayoutInfo = function(c) if c:find("^CODE:") then return { layoutName = "x", systems = { 9 } } end end,
+    SaveLayouts = function(info) if cannot then error("blocked") end saved = info end,
+    IsValidLayoutName = function() return true end,
+  }
+  Enum.EditModeLayoutType = { Account = 1 }
+  CW.db.presetLayout = nil; assert(P.Capture().editmode == nil, "no layout carried unless picked")
+  assert(#P.LayoutNames() == 2 and P.LayoutNames()[1] == "Mine")
+  CW.db.presetLayout = "Mine"
+  local cap = P.Capture(); assert(cap.editmode.name == "Mine" and cap.editmode.code == "CODE:Mine", "picked layout is captured as the game's text")
+  CW.db.presetLayout = "Gone"; assert(P.Capture().editmode == nil, "a layout that no longer exists is skipped")
+  CW.db.presetLayout = "Mine"
+  -- survives export / import and is checked
+  local imp = assert(P.Import(P.Encode(P.Wrap("x", cap))))
+  assert(imp.editmode.name == "Mine" and imp.editmode.code == "CODE:Mine")
+  assert(not P.Sanitize({ v = Mig.LATEST, data = { editmode = { name = "n", code = 5 } } }).editmode and not P.Sanitize({ v = Mig.LATEST, data = { editmode = { name = "n", code = "a\0b" } } }).editmode, "bad layout data dropped")
+  -- apply: appended under our own name, never touching theirs; a second apply replaces it
+  P.Apply(imp, { noReload = true })
+  assert(saved and #saved.layouts == 3 and saved.layouts[3].layoutName == "TemperedWorks - Mine" and saved.layouts[1].layoutName == "Mine" and saved.activeLayout == 5, "added, active layout untouched")
+  assert(saved.layouts[3].layoutType == 1 and CW.db.layoutResult.ok and CW.db.layoutPending, "pending until a login confirms it")
+  -- next login: the game kept it -> confirmed and the pending text dropped; did not keep it -> text stays
+  local base = { layouts[1], layouts[2] }
+  layouts = base; P.CheckLayoutResult(); assert(CW.db.layoutPending and CW.db.layoutResult == nil, "not found: text kept, result reported once")
+  P.Apply(imp, { noReload = true }); layouts = saved.layouts; P.CheckLayoutResult(); assert(CW.db.layoutPending == nil, "found: confirmed")
+  P.Apply(imp, { noReload = true });
+  layouts = saved.layouts; saved = nil; P.Apply(imp, { noReload = true }); assert(#saved.layouts == 3, "same name is replaced, not duplicated")
+  local n0 = prompts(); P.Reload(); assert(prompts() == n0 + 1 and ReloadUI == nil, "never calls ReloadUI (protected): prompts instead")
+  -- failures keep the text for /tw layout
+  cannot = true; P.Apply(imp, { noReload = true })
+  assert(CW.db.layoutPending and CW.db.layoutPending.code == "CODE:Mine" and CW.db.layoutResult.ok == false, "failed save keeps the text")
+  cannot = false; inCombat = true; CW.db.layoutPending = nil; P.Apply(imp, { noReload = true }); inCombat = false
+  assert(CW.db.layoutPending, "in combat nothing is written")
+  C_EditMode = nil; CW.db.layoutPending = nil; P.Apply(imp, { noReload = true }); assert(CW.db.layoutPending, "no API: text kept")
+  CW.db.presetLayout, CW.db.layoutPending = nil, nil
+  CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 print("modules ok")
 io.write(table.concat(printed, "\n"), "\n")

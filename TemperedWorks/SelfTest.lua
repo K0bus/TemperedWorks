@@ -122,6 +122,39 @@ SelfTest.Register("Integrations", function(add)
     if loaded("NaowhForever_Professions") then add("WARN", "NaowhForever_Professions is loaded: it covers the profession window like TemperedWorks does") end
 end)
 
+-- Probe for presets that would carry the game's own Edit Mode layouts: which C_EditMode functions this client has, and what
+-- its layouts look like (read-only: nothing is saved or changed).
+SelfTest.Register("Edit Mode", function(add)
+    add(type(_G.EditModeManagerFrame) == "table" and "OK" or "WARN", "EditModeManagerFrame " .. (type(_G.EditModeManagerFrame) == "table" and "present" or "absent"))
+    if type(_G.C_EditMode) ~= "table" then
+        add("WARN", "C_EditMode is absent: the game's layouts cannot be read by an addon here")
+        return
+    end
+    local have, miss = {}, {}
+    for _, fn in ipairs({ "GetLayouts", "SaveLayouts", "ConvertLayoutInfoToString", "ConvertStringToLayoutInfo", "SetActiveLayout",
+        "OnLayoutAdded", "OnLayoutDeleted", "GetAccountSettings", "IsValidLayoutName" }) do
+        if type(C_EditMode[fn]) == "function" then have[#have + 1] = fn else miss[#miss + 1] = fn end
+    end
+    add("OK", "C_EditMode functions: " .. table.concat(have, ", "))
+    if #miss > 0 then add("WARN", "C_EditMode missing: " .. table.concat(miss, ", ")) end
+    local pend, res = CW.db and CW.db.layoutPending, CW.db and CW.db.layoutResult
+    if pend then add("WARN", format("a preset layout is waiting: %s (/tw layout)", tostring(pend.name))) end
+    if res then add(res.ok and "OK" or "WARN", "last preset layout: " .. (res.ok and ("saved as " .. tostring(res.name)) or ("failed: " .. tostring(res.why)))) end
+    if type(C_EditMode.GetLayouts) ~= "function" then return end
+    local ok, info = pcall(C_EditMode.GetLayouts)
+    if not ok or type(info) ~= "table" then add("WARN", "GetLayouts failed: " .. tostring(info)) return end
+    local layouts = info.layouts or {}
+    add("OK", format("%d layout(s) beyond the presets, active layout index %s", #layouts, tostring(info.activeLayout)))
+    for i, l in ipairs(layouts) do
+        add("OK", format("layout %d: %s (type %s, %d system(s))", i, tostring(l.layoutName), tostring(l.layoutType), type(l.systems) == "table" and #l.systems or 0))
+    end
+    local first = layouts[1]
+    if first and type(C_EditMode.ConvertLayoutInfoToString) == "function" then
+        local ok2, str = pcall(C_EditMode.ConvertLayoutInfoToString, first)
+        add(ok2 and type(str) == "string" and "OK" or "WARN", ok2 and format("export string of layout 1: %d characters", #tostring(str)) or ("export failed: " .. tostring(str)))
+    end
+end)
+
 SelfTest.Register("Errors", function(add)
     local list = CW.Errors.List()
     if #list == 0 then add("OK", "no error recorded this session") return end

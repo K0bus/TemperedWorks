@@ -302,7 +302,7 @@ end
 ----------------------------------------------------------------------
 -- Presets page: ready-made, import / export, the player's own
 ----------------------------------------------------------------------
---- A button that asks for a second click before running `action` (applying a preset reloads the interface).
+--- A button that asks for a second click before running `action` (applying a preset asks for a /reload).
 local function confirmButton(parent, w, label, action)
     local b = Theme.CreateButton(parent, w, 22, label)
     local armed
@@ -316,7 +316,7 @@ local function confirmButton(parent, w, label, action)
 end
 
 local function applyPreset(data)
-    if data then CW.Presets.Apply(data) end -- writes, then reloads the interface
+    if data then CW.Presets.Apply(data) end -- writes, then asks for /reload
 end
 
 local function failure(msg) print("|cffd4af37TemperedWorks:|r " .. msg) end
@@ -325,8 +325,9 @@ local function showImport()
     CW.ReportView.Ask(L["Import a preset"], function(text)
         local data, res = CW.Presets.Import(text)
         if not data then failure(res); return end
-        local summary = format(L["Preset checked: %d modules, %d settings, %d positions.\nApplying it replaces them and reloads the interface; the previous setup can be restored with Undo."], res.modules, res.settings, res.positions)
-        CW.ReportView.Show(L["Import a preset"], summary, { { label = L["Apply and reload"], onClick = function() applyPreset(data) end } })
+        local summary = format(L["Preset checked: %d modules, %d settings, %d positions.\nApplying it replaces them (then type /reload); the previous setup can be restored with Undo."], res.modules, res.settings, res.positions)
+        if res.layout then summary = summary .. "\n" .. format(L["It carries the Edit Mode layout \"%s\"."], res.layout) end
+        CW.ReportView.Show(L["Import a preset"], summary, { { label = L["Apply"], onClick = function() applyPreset(data) end } })
     end)
 end
 
@@ -350,6 +351,20 @@ local function buildPresets(_, B, page)
         b:SetPoint("RIGHT", 0, 0)
         return b
     end, 190)
+    B:row(L["Game layout (Edit Mode)"], L["A preset can carry one of your Edit Mode layouts. It is added to the game's layouts when the preset is applied; pick it there afterwards."], function(rw)
+        local b = Theme.CreateButton(rw, 200, 22, "")
+        b:SetScript("OnClick", function()
+            local names = CW.Presets.LayoutNames()
+            if #names == 0 then return end
+            local cur, nextName = CW.db.presetLayout, names[1]
+            for i, n in ipairs(names) do if n == cur then nextName = names[i + 1] end end -- past the last one: none
+            CW.db.presetLayout = nextName
+            S:RefreshPresets()
+        end)
+        b:SetPoint("RIGHT", 0, 0)
+        page.layoutBtn = b
+        return b
+    end, 220)
     B:row(L["Import a preset"], L["Paste a preset text you received. It is checked first; nothing changes until you confirm."], function(rw)
         local b = Theme.CreateButton(rw, 170, 22, L["Import..."])
         b:SetScript("OnClick", showImport)
@@ -411,13 +426,18 @@ function S:RefreshPresets()
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", PAD, y)
         r:SetPoint("TOPRIGHT", -PAD, y)
-        r.name:SetText(name)
+        local p = CW.db.presets[name]
+        r.name:SetText(name .. ((p and p.data and p.data.editmode) and ("  |cff8a8a8a" .. L["(+ Edit Mode layout)"] .. "|r") or ""))
         r:Show()
         y = y - PRESET_ROW_H
     end
     for i = #names + 1, #page.pool do page.pool[i]:Hide() end
     page.empty:SetShown(#names == 0)
     page.undoRow:SetAlpha(CW.Presets.HasBackup() and 1 or 0.4)
+    if page.layoutBtn then
+        local has = #CW.Presets.LayoutNames() > 0
+        page.layoutBtn.text:SetText(CW.db.presetLayout or (has and L["None"] or L["Not available"]))
+    end
     page.frame.contentHeight = -y + PAD + (#names == 0 and 24 or 0)
     page.frame:SetHeight(page.frame.contentHeight)
     if self.scroll and self.pageId == "presets" then self.updateThumb() end

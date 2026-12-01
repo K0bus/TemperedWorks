@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.1 - Edit Mode layouts in presets
+- A preset can carry **one of your game Edit Mode layouts** (pick it in Settings > Presets > Game layout): its export text travels in the preset. Applying the preset adds it to the game's layouts as "TemperedWorks - <name>" (a second apply replaces it, your own layouts are never touched, the active layout is not changed) and you pick it in Edit Mode. If the client refuses (combat, API error), the text is kept: `/tw layout` shows it to import by hand.
+- `/tw selftest` gets an **Edit Mode** section (which `C_EditMode` functions exist, the layouts, the export). The API reference is now fully verified in game (453 names).
+- The result is remembered across the reload and checked at the next login (the chat message used to be lost): confirmed, not kept by the game, or failed; the text stays pending for `/tw layout` until the game is seen to hold the layout. Presets that carry a layout say so in the list and in the import preview; `/tw selftest` shows the last result.
+- **The game forbids addons to reload the interface** (`ReloadUI` is protected: it was blocked and reported by BugGrabber): applying a preset, undoing one or finishing the assistant now writes the setup, then prints and shows a toast asking you to type `/reload`.
+
 ## 1.19.0 - Presets and first-run assistant
 - **Presets** (`Presets.lua`, Settings > Presets, `/tw presets`): save the whole setup under a name (modules on/off, every module setting, widget positions, theme and display settings; never per-character data or what a module learns), apply it (the interface reloads), export it as one text and import one from a friend. An imported text is only parsed (never run), checked against the settings this addon declares, and brought up to date with the same migration steps as the saved variables; a newer one is refused. **Undo** restores the setup that was there before the last preset.
 - **Shipped presets** (`Presets/Builtin.lua`): Minimal, Leveling, Complete. `Tools/make_preset.py` turns a preset exported in game into a shipped file.

@@ -132,6 +132,109 @@ function P.Decode(str)
 end
 
 ----------------------------------------------------------------------
+-- The game's own Edit Mode layouts: a preset can carry one of the player's layouts as the game's export text.
+-- It is added on apply under "TemperedWorks - <name>" (never replacing one of theirs) and picked in Edit Mode by hand.
+----------------------------------------------------------------------
+local LAYOUT_PREFIX, LAYOUT_MAX = "TemperedWorks - ", 31
+
+local function editMode()
+    local E = _G.C_EditMode
+    if type(E) == "table" and type(E.GetLayouts) == "function" then return E end
+end
+
+--- Names of the player's own Edit Mode layouts (empty when the client has no such API).
+function P.LayoutNames()
+    local E, out = editMode(), {}
+    if not E then return out end
+    local ok, info = pcall(E.GetLayouts)
+    if ok and type(info) == "table" then
+        for _, l in ipairs(info.layouts or {}) do if type(l.layoutName) == "string" then out[#out + 1] = l.layoutName end end
+    end
+    return out
+end
+
+--- { name, code } of the layout called `name` (the game's export text), or nil.
+function P.CaptureLayout(name)
+    local E = editMode()
+    if not (E and name and type(E.ConvertLayoutInfoToString) == "function") then return nil end
+    local ok, info = pcall(E.GetLayouts)
+    if not ok or type(info) ~= "table" then return nil end
+    for _, l in ipairs(info.layouts or {}) do
+        if l.layoutName == name then
+            local ok2, code = pcall(E.ConvertLayoutInfoToString, l)
+            if ok2 and type(code) == "string" and code ~= "" then return { name = name, code = code } end
+        end
+    end
+end
+
+local function say(msg) print("|cffd4af37TemperedWorks:|r " .. msg) end
+
+--- Add the layout of a preset to the game's layouts. Returns true, or false + a reason; on failure the text is kept for /tw layout.
+function P.ApplyLayout(em)
+    local E = editMode()
+    -- the text stays pending until the next login confirms the game kept the layout (the chat message is lost to the /reload that follows)
+    CW.db.layoutPending = { name = em.name, code = em.code }
+    local function fail(why)
+        CW.db.layoutResult = { ok = false, why = why, t = time and time() or 0 }
+        say(format(L["The Edit Mode layout could not be added (%s). /tw layout shows its text to import by hand."], why))
+        return false, why
+    end
+    if not (E and type(E.ConvertStringToLayoutInfo) == "function" and type(E.SaveLayouts) == "function") then return fail("API") end
+    if InCombatLockdown and InCombatLockdown() then return fail("combat") end
+    local ok, info = pcall(E.ConvertStringToLayoutInfo, em.code)
+    if not ok or type(info) ~= "table" then return fail("text") end
+    local name = (LAYOUT_PREFIX .. em.name):sub(1, LAYOUT_MAX)
+    if type(E.IsValidLayoutName) == "function" then
+        local okN, valid = pcall(E.IsValidLayoutName, name)
+        if okN and valid == false then name = LAYOUT_PREFIX:sub(1, -4) end -- "TemperedWorks"
+    end
+    local okG, cur = pcall(E.GetLayouts)
+    if not okG or type(cur) ~= "table" then return fail("layouts") end
+    info.layoutName = name
+    info.layoutType = (Enum and Enum.EditModeLayoutType and Enum.EditModeLayoutType.Account) or 1
+    local layouts, replaced = {}, false
+    for _, l in ipairs(cur.layouts or {}) do
+        if l.layoutName == name then layouts[#layouts + 1] = info; replaced = true else layouts[#layouts + 1] = l end
+    end
+    if not replaced then layouts[#layouts + 1] = info end
+    cur.layouts = layouts
+    local okS, err = pcall(E.SaveLayouts, cur)
+    if not okS then return fail(tostring(err)) end
+    CW.db.layoutResult = { ok = true, name = name, t = time and time() or 0 }
+    P.layoutSaved = true
+    return true
+end
+
+--- After a reload: say whether the game kept the layout a preset added, and drop the pending text when it did.
+function P.CheckLayoutResult()
+    local r = CW.db and CW.db.layoutResult
+    if not r then return end
+    CW.db.layoutResult = nil
+    if not r.ok then
+        say(format(L["The Edit Mode layout could not be added (%s). /tw layout shows its text to import by hand."], tostring(r.why)))
+        return
+    end
+    for _, n in ipairs(P.LayoutNames()) do
+        if n == r.name then
+            CW.db.layoutPending = nil
+            say(format(L["Edit Mode layout \"%s\" added: pick it in Edit Mode (Layout menu) to use it."], r.name))
+            return
+        end
+    end
+    say(format(L["The game did not keep the Edit Mode layout \"%s\". /tw layout shows its text to import by hand."], r.name))
+end
+
+--- The game forbids addons to reload the interface (ReloadUI is protected): ask the player to type /reload instead.
+function P.Reload()
+    P.layoutSaved = nil
+    P.prompts = (P.prompts or 0) + 1
+    say(L["Done. Type /reload to apply it."])
+    if CW.Toast then
+        pcall(CW.Toast.Show, { key = "reload", title = L["Type /reload"], text = L["Your setup was saved. /reload applies it."], duration = 40 })
+    end
+end
+
+----------------------------------------------------------------------
 -- Capture and checking
 ----------------------------------------------------------------------
 --- What a preset holds right now: { core, modules, mod, hud }.
@@ -139,6 +242,7 @@ function P.Capture()
     local db = CW.db
     local d = { core = {}, modules = {}, mod = {}, hud = deepCopy(db.hud or {}) }
     for _, k in ipairs(CORE) do if db[k] ~= nil then d.core[k] = deepCopy(db[k]) end end
+    d.editmode = P.CaptureLayout(db.presetLayout) -- only when the player picked a layout to carry (Settings > Presets)
     for _, m in ipairs(CW.Modules.List()) do
         d.modules[m.name] = m.enabled and true or false
         local t = {}
@@ -208,14 +312,20 @@ function P.Sanitize(w)
             n.positions = n.positions + 1
         end
     end
+    local em = w.data.editmode
+    if type(em) == "table" and type(em.name) == "string" and type(em.code) == "string" and #em.name <= 60 and #em.name > 0
+        and #em.code <= 40000 and not em.code:find("%c") then
+        clean.editmode = { name = em.name, code = em.code }
+        n.layout = em.name
+    end
     return clean, n
 end
 
 ----------------------------------------------------------------------
 -- Apply, undo, stored presets
 ----------------------------------------------------------------------
---- Write `data` (already sanitized) into the saved variables; the changes take effect after a reload. The previous state is kept
---- for P.Undo. opts.noReload: write only (the caller reloads).
+--- Write `data` (already sanitized) into the saved variables; the changes take effect after /reload. The previous state is kept
+--- for P.Undo. opts.noReload: write only (the caller prompts).
 function P.Apply(data, opts)
     local db = CW.db
     db.presetBackup = { v = CW.Migrations.LATEST, data = P.Capture(), t = time and time() or 0 }
@@ -229,7 +339,8 @@ function P.Apply(data, opts)
         for k, v in pairs((data.mod or {})[m.name] or {}) do m.db[k] = deepCopy(v) end
     end
     if next(data.hud or {}) then db.hud = deepCopy(data.hud) end
-    if not (opts and opts.noReload) and ReloadUI then ReloadUI() end
+    if data.editmode then P.ApplyLayout(data.editmode) end
+    if not (opts and opts.noReload) then P.Reload() end
 end
 
 function P.HasBackup() return CW.db and CW.db.presetBackup ~= nil end
@@ -242,7 +353,7 @@ function P.Undo()
     if not data then return false end
     P.Apply(data, { noReload = true })
     CW.db.presetBackup = nil -- the state before the undo is not kept: undo is one step
-    if ReloadUI then ReloadUI() end
+    P.Reload()
     return true
 end
 
