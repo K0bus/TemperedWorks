@@ -5,11 +5,19 @@ local L = CW.L
 -- Pass, who rolled what and their score, a rolling die for your own roll, and an animated winner. Votes come from
 -- C_LootHistory when the client has it (R.SyncHistory) and, always, from the roll chat lines (R.Message).
 local Theme, HUD, Loot = CW.Theme, CW.HUD, CW.Loot
-local format, floor, random, sin, min, max = string.format, math.floor, math.random, math.sin, math.min, math.max
+local format, floor, random, sin, cos, min, max = string.format, math.floor, math.random, math.sin, math.cos, math.min, math.max
 local M = Loot.mod
 
-local R = { rolls = {}, active = {}, pool = {} }
+local R = { rolls = {}, active = {}, pool = {}, dbg = {} }
 Loot.Roll = R
+
+--- /tw rolls debug: the last things the game told us about rolls (what arrived, whether it was readable, what we made of it).
+local function note(text)
+    local d = R.dbg
+    d[#d + 1] = format("%.1f %s", GetTime and GetTime() or 0, text)
+    if #d > 30 then table.remove(d, 1) end
+end
+R.Note = note
 
 local WIDTH, HEAD, BTN_ROW, ROW_H, MAX_ROWS, GAP = 320, 48, 34, 16, 8, 6
 local BTN = 28 -- choice icon buttons
@@ -17,13 +25,13 @@ local LOG_MAX = 50
 -- the game's own group-loot icons (referenced by path, not copied): dice, coin, disenchant, pass
 local CHOICE_ICON = { need = "Interface\\Buttons\\UI-GroupLoot-Dice-Up", greed = "Interface\\Buttons\\UI-GroupLoot-Coin-Up",
     de = "Interface\\Buttons\\UI-GroupLoot-DE-Up", pass = "Interface\\Buttons\\UI-GroupLoot-Pass-Up" }
-local PRIO = { need = 3, greed = 2, de = 1 }
+local PRIO = { need = 3, greed = 2, transmog = 2, de = 1 }
 local TYPES = { need = 1, greed = 2, de = 3, pass = 0 } -- RollOnLoot / C_LootHistory roll types
 local BY_TYPE = { [1] = "need", [2] = "greed", [3] = "de", [0] = "pass" }
-local CHOICE_COLOR = { need = "green", greed = "yellow", de = "orange", pass = "grey" }
+local CHOICE_COLOR = { need = "green", greed = "yellow", de = "orange", pass = "grey", transmog = "rested" }
 
 local function choiceLabel(c)
-    return c == "need" and L["Need"] or c == "greed" and L["Greed"] or c == "de" and L["Disenchant"] or c == "pass" and L["Pass"] or ""
+    return c == "need" and L["Need"] or c == "greed" and L["Greed"] or c == "de" and L["Disenchant"] or c == "pass" and L["Pass"] or c == "transmog" and L["Transmog"] or ""
 end
 R.ChoiceLabel = choiceLabel
 
@@ -49,7 +57,7 @@ R.Vote = vote
 function R.Rank(roll)
     local out = {}
     for name, v in pairs(roll.votes) do
-        out[#out + 1] = { name = name, choice = v.choice, score = v.score, winner = roll.winner == name }
+        out[#out + 1] = { name = name, choice = v.choice, score = v.score, winner = roll.winner == name, class = v.class }
     end
     table.sort(out, function(a, b)
         if a.winner ~= b.winner then return a.winner end
@@ -115,11 +123,15 @@ end
 --- C_LootHistory (when the client has it): copy every player's choice and score into the rolls we show.
 function R.SyncHistory(now)
     local H = C_LootHistory
-    if not (H and H.GetNumItems and H.GetItem and H.GetPlayerInfo) then return end
-    for i = 1, H.GetNumItems() do
+    if not (H and H.GetNumItems and H.GetItem and H.GetPlayerInfo) then note("C_LootHistory: not available") return end
+    local okN, n = pcall(H.GetNumItems)
+    if not okN then note("C_LootHistory.GetNumItems: " .. tostring(n):sub(1, 90)) return end
+    note(format("C_LootHistory: %s item(s)", tostring(n)))
+    for i = 1, n do
         local rollID, _, numPlayers, isDone = H.GetItem(i)
         local roll = rollID and R.rolls[rollID]
         if roll then
+            note(format("  roll %s: %s player(s)", tostring(rollID), tostring(numPlayers)))
             for p = 1, numPlayers or 0 do
                 local name, _, rollType, score, isWinner = H.GetPlayerInfo(i, p)
                 if name then
@@ -128,6 +140,71 @@ function R.SyncHistory(now)
                 end
             end
             if isDone and not roll.done then roll.done, roll.doneAt = true, now end
+        end
+    end
+end
+
+-- This client keeps its loot history per encounter (C_LootHistory.GetAllEncounterInfos / GetSortedDropsForEncounter): each drop has its
+-- rollInfos (name, class, state, roll when rolled), winner, allPassed. Enum.EncounterLootDropRollState: NeedMainSpec 0, NeedOffSpec 1,
+-- Transmog 2, Greed 3, NoRoll 4, Pass 5 (read by name below, so a renumbering does no harm).
+local function stateChoice(state)
+    local e = Enum and Enum.EncounterLootDropRollState
+    if type(e) ~= "table" then return nil end
+    if state == e.NeedMainSpec or state == e.NeedOffSpec then return "need" end
+    if state == e.Greed then return "greed" end
+    if state == e.Transmog then return "transmog" end
+    if state == e.Pass then return "pass" end
+    return nil -- NoRoll: nothing chosen yet
+end
+R.StateChoice = stateChoice
+
+--- Copy one drop's rollInfos into a roll; returns true when the drop has a result.
+function R.ApplyDrop(roll, drop, now)
+    local me = roll.myName
+    for _, ri in ipairs(drop.rollInfos or {}) do
+        local name = ri.isSelf and me or ri.playerName
+        if name then
+            local v = vote(roll, name, stateChoice(ri.state), ri.roll)
+            v.class = ri.playerClass
+        end
+    end
+    local w = drop.winner
+    if type(w) == "table" and w.playerName then
+        roll.winner = w.isSelf and me or w.playerName
+        if not roll.done then roll.done, roll.doneAt = true, now end
+        return true
+    elseif drop.allPassed then
+        if not roll.done then roll.done, roll.doneAt, roll.allPassed = true, now, true end
+        return true
+    end
+    return false
+end
+
+--- Find each live roll's drop in the history (same item, newest first, one drop per roll) and copy its rolls in.
+function R.SyncDrops(now)
+    local H = C_LootHistory
+    if not (H and H.GetAllEncounterInfos and H.GetSortedDropsForEncounter) then return end
+    local live = {}
+    for id, roll in pairs(R.rolls) do if id > 0 and not roll.sample then live[#live + 1] = roll end end
+    if #live == 0 then return end
+    local ok, encs = pcall(H.GetAllEncounterInfos)
+    if not (ok and type(encs) == "table") then return end
+    local taken = {}
+    for _, roll in ipairs(live) do if roll.dropKey then taken[roll.dropKey] = true end end
+    for i = #encs, 1, -1 do -- newest encounter last in the list: start from the end
+        local eid = encs[i].encounterID
+        local ok2, drops = pcall(H.GetSortedDropsForEncounter, eid)
+        if ok2 and type(drops) == "table" then
+            for _, drop in ipairs(drops) do
+                local key = eid .. ":" .. tostring(drop.lootListKey)
+                for _, roll in ipairs(live) do
+                    local same = roll.dropKey == key
+                    if not same and not roll.dropKey and not taken[key] and Loot.ItemID(roll.link) and Loot.ItemID(roll.link) == Loot.ItemID(drop.itemHyperlink) then
+                        roll.dropKey, taken[key], same = key, true, true
+                    end
+                    if same then R.ApplyDrop(roll, drop, now) end
+                end
+            end
         end
     end
 end
@@ -150,6 +227,109 @@ local function itemTooltip(owner, link, anchor)
     GameTooltip:SetHyperlink(link:match("|H(item:[^|]+)|h") or link)
     return true
 end
+
+----------------------------------------------------------------------
+-- End-of-roll animation: victory (gold glow, expanding ring, sparks, a banner that lands) or defeat (a dark red shade, the die shakes,
+-- cracks and greys; the banner falls in). `t` is the time since the result, in seconds.
+----------------------------------------------------------------------
+local N_SPARKS = 10
+local FX_TIME = 2.2
+
+--- "win" when I won, "lose" when I took part (not a pass) and someone else won, nil otherwise (all passed, I passed, no result).
+function R.FxKind(roll)
+    if not (roll and roll.done) or roll.allPassed or not roll.winner then return nil end
+    if roll.winner == roll.myName then return "win" end
+    local mine = roll.votes[roll.myName]
+    if mine and mine.choice and mine.choice ~= "pass" then return "lose" end
+    return nil
+end
+
+local function clamp01(x) return x < 0 and 0 or x > 1 and 1 or x end
+
+--- Pure: the values of the animation at time `t` for `kind` (all numbers; angles for sparks are fixed, distance grows).
+function R.Fx(t, kind)
+    local v = { glow = 0, glowScale = 1, ring = 0, ringScale = 0, spark = 0, sparkDist = 0, shade = 0, shake = 0, crack = 0, bannerAlpha = 0, bannerScale = 1, bannerY = 0, dieScale = 1 }
+    if kind == "win" then
+        v.glow = clamp01(t / 0.25) * (t < 0.8 and 1 or 0.55 + 0.25 * sin(t * 5)) * clamp01((FX_TIME + 2 - t) / 1.5)
+        v.glowScale = 1 + 0.12 * sin(t * 5)
+        v.ring = 1 - clamp01(t / 0.9); v.ringScale = clamp01(t / 0.9)
+        v.spark = 1 - clamp01((t - 0.2) / 1.1); v.sparkDist = clamp01(t / 1.2)
+        v.bannerAlpha = clamp01(t / 0.2); v.bannerScale = 1 + 1.2 * (1 - clamp01(t / 0.35)) ^ 2
+        v.dieScale = 1 + 0.35 * sin(clamp01(t / 0.5) * math.pi)
+    elseif kind == "lose" then
+        v.shade = 0.35 * clamp01(t / 0.4)
+        v.shake = t < 0.6 and sin(t * 70) * 4 * (1 - t / 0.6) or 0
+        v.crack = clamp01((t - 0.3) / 0.25)
+        v.bannerAlpha = clamp01(t / 0.4); v.bannerY = 16 * (1 - clamp01(t / 0.4))
+        v.dieScale = 1 - 0.12 * clamp01(t / 0.5)
+    end
+    return v
+end
+
+local function buildFx(c)
+    local fx = CreateFrame("Frame", nil, c)
+    fx:SetAllPoints(c)
+    fx:SetFrameLevel(c:GetFrameLevel() + 20)
+    fx:EnableMouse(false)
+    c.fx = fx
+    fx.shade = fx:CreateTexture(nil, "BACKGROUND"); fx.shade:SetAllPoints(); fx.shade:SetColorTexture(Theme.Color("remaining")); fx.shade:SetAlpha(0)
+    fx.glow = fx:CreateTexture(nil, "ARTWORK"); fx.glow:SetTexture(Theme.Art.glow); fx.glow:SetBlendMode("ADD")
+    fx.glow:SetVertexColor(Theme.Color("goldBright")); fx.glow:SetPoint("CENTER", c.die, "CENTER")
+    fx.ring = fx:CreateTexture(nil, "ARTWORK"); fx.ring:SetTexture(Theme.Art.bagRing); fx.ring:SetBlendMode("ADD")
+    fx.ring:SetVertexColor(Theme.Color("goldBright")); fx.ring:SetPoint("CENTER", c.die, "CENTER")
+    fx.sparks = {}
+    for i = 1, N_SPARKS do
+        local s = Theme.CreateIcon(fx, "star", 10, "goldBright")
+        s:SetPoint("CENTER", c.die, "CENTER")
+        s.angle = (i - 1) / N_SPARKS * 2 * math.pi + (i % 2) * 0.3
+        s.reach = 46 + (i % 3) * 14
+        fx.sparks[i] = s
+    end
+    fx.cracks = {}
+    for i = 1, 3 do
+        local k = fx:CreateTexture(nil, "OVERLAY"); k:SetColorTexture(0.05, 0.05, 0.07, 1)
+        k:SetSize(2, 26 - i * 4); k:SetPoint("CENTER", c.die, "CENTER", (i - 2) * 5, (i - 2) * 3)
+        if k.SetRotation then k:SetRotation((i - 2) * 0.7 + 0.4) end
+        fx.cracks[i] = k
+    end
+    fx.banner = Theme.CreateTitle(fx, 22, "goldBright")
+    fx.banner:SetPoint("TOPRIGHT", c.die, "TOPLEFT", -10, -4)
+    fx:Hide()
+    return fx
+end
+
+local function applyFx(c, roll, now)
+    local kind = R.FxKind(roll)
+    local t = roll.doneAt and now - roll.doneAt or -1
+    if not (kind and M.db.animations and t >= 0 and t < FX_TIME + 3) then
+        if c.fx and c.fx:IsShown() then
+            c.fx:Hide(); c.die:SetScale(1); c.die:ClearAllPoints(); c.die:SetPoint("TOPRIGHT", -10, -8)
+            c.die.tex:SetColorTexture(Theme.Color("goldDim"))
+        end
+        return
+    end
+    local fx = c.fx or buildFx(c)
+    local v = R.Fx(t, kind)
+    fx:Show()
+    fx.glow:SetAlpha(v.glow); fx.glow:SetSize(120 * v.glowScale, 120 * v.glowScale)
+    fx.ring:SetAlpha(v.ring); fx.ring:SetSize(34 + 110 * v.ringScale, 34 + 110 * v.ringScale)
+    for _, s in ipairs(fx.sparks) do
+        s:SetAlpha(v.spark)
+        s:ClearAllPoints()
+        s:SetPoint("CENTER", c.die, "CENTER", cos(s.angle) * s.reach * v.sparkDist, sin(s.angle) * s.reach * v.sparkDist)
+    end
+    fx.shade:SetAlpha(v.shade)
+    for _, k in ipairs(fx.cracks) do k:SetAlpha(v.crack) end
+    c.die:SetScale(v.dieScale)
+    c.die:ClearAllPoints(); c.die:SetPoint("TOPRIGHT", -10 + v.shake, -8)
+    c.die.tex:SetColorTexture(Theme.Color(kind == "win" and "gold" or "grey"))
+    fx.banner:SetText(kind == "win" and L["VICTORY"] or L["DEFEAT"])
+    fx.banner:SetTextColor(Theme.Color(kind == "win" and "goldBright" or "remaining"))
+    fx.banner:SetAlpha(v.bannerAlpha)
+    fx.banner:SetScale(v.bannerScale)
+    fx.banner:ClearAllPoints(); fx.banner:SetPoint("TOPRIGHT", c.die, "TOPLEFT", -10, -4 + v.bannerY)
+end
+R.ApplyFx = applyFx
 
 local function newCard()
     local c = table.remove(R.pool)
@@ -254,15 +434,21 @@ function R.Choose(roll, kind)
     if not roll or roll.choice then return end
     roll.choice = kind
     vote(roll, roll.myName, kind)
-    if RollOnLoot then RollOnLoot(roll.id, TYPES[kind]) end
+    if RollOnLoot and roll.id > 0 then RollOnLoot(roll.id, TYPES[kind]) end -- a demo roll (negative id) is never sent
     if roll.card and kind ~= "pass" and M.db.animations then startSpin(roll.card, GetTime()) end
 end
 
 --- A roll starts (START_LOOT_ROLL): create its card.
-function R.Start(rollID, rollTime, now)
+function R.Start(rollID, rollTime, now, demo)
     if R.rolls[rollID] then return R.rolls[rollID] end
-    local icon, name, count, quality, _, canNeed, canGreed, canDE = GetLootRollItemInfo(rollID)
-    local link = GetLootRollItemLink and GetLootRollItemLink(rollID) or name
+    local icon, name, count, quality, canNeed, canGreed, canDE, link
+    if demo then
+        icon, name, count, quality, canNeed, canGreed, canDE, link = demo.icon, demo.name, 1, demo.quality, true, true, true, demo.link
+    else
+        icon, name, count, quality, _, canNeed, canGreed, canDE = GetLootRollItemInfo(rollID)
+        link = GetLootRollItemLink and GetLootRollItemLink(rollID) or name
+        note(format("START_LOOT_ROLL id=%s time=%s item=%s", tostring(rollID), tostring(rollTime), tostring(name)))
+    end
     local roll = R.NewRoll(rollID, link, now)
     roll.icon, roll.quality, roll.count = icon, quality, count
     roll.can = { need = canNeed, greed = canGreed, de = canDE, pass = true }
@@ -334,6 +520,7 @@ local function refreshCard(roll, c, now, dt)
     end
     -- the winner pulses on the accent bar
     if roll.done and roll.winner == roll.myName then c.accent:SetAlpha(0.55 + 0.45 * sin(now * 5)) else c.accent:SetAlpha(1) end
+    applyFx(c, roll, now)
     -- voters
     local n = min(#ranked, MAX_ROWS)
     for i, r in ipairs(c.rows) do
@@ -346,9 +533,12 @@ local function refreshCard(roll, c, now, dt)
             local target = v.score or 0
             r.disp = r.disp + (target - r.disp) * min(1, dt * 9)
             local mineRow = v.name == roll.myName
-            r.name:SetText(v.name); r.choice:SetText(choiceLabel(v.choice))
+            r.name:SetText(v.name); r.choice:SetText(v.choice and choiceLabel(v.choice) or "...")
             r.score:SetText(v.score and tostring(floor(r.disp + 0.5)) or "")
-            r.name:SetTextColor(Theme.Color(v.winner and "goldBright" or mineRow and "sand" or "text"))
+            local cc = v.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v.class]
+            if v.winner then r.name:SetTextColor(Theme.Color("goldBright"))
+            elseif cc then r.name:SetTextColor(cc.r, cc.g, cc.b)
+            else r.name:SetTextColor(Theme.Color(mineRow and "sand" or "text")) end
             r.choice:SetTextColor(Theme.Color(CHOICE_COLOR[v.choice] or "muted"))
             r.score:SetTextColor(Theme.Color(v.winner and "goldBright" or "text"))
             r.star:SetShown(v.winner and true or false)
@@ -372,6 +562,7 @@ function R.Tick(dt)
     if HUD.editing and next(R.rolls) == nil then R.Sample(now) end
     if not HUD.editing and R.sampleRoll then release(R.sampleRoll); R.sampleRoll = nil end
     R.relayout = false
+    if now - (R.lastSync or 0) > 0.5 then R.lastSync = now; pcall(R.SyncDrops, now) end
     for id, roll in pairs(R.rolls) do
         local c = roll.card
         if c then
@@ -461,7 +652,100 @@ function R.ShowHistory()
     end
     f:SetShown(not f:IsShown())
 end
-CW.Modules.RegisterCommand(M, "rolls", function() R.ShowHistory() end)
+--- /tw rolls demo: a fake group roll (a made-up boss drop, other players choosing and rolling over a few seconds), to see the window.
+function R.Demo()
+    local now = GetTime()
+    R.demoN = (R.demoN or 0) + 1
+    local id = -100 - R.demoN
+    local item = 19019
+    local name, link, quality, icon
+    if GetItemInfo then name, link, quality, _, _, _, _, _, _, icon = GetItemInfo(item) end
+    link = link or "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
+    local roll = R.Start(id, 15000, now, { icon = icon or 134010, name = name or "Thunderfury", quality = quality or 4, link = link })
+    local me = roll.myName
+    local cast = { { "Tharok", "need", 87 }, { "Lyra", "greed", 42 }, { "Elwen", "need", 55 }, { "Morg", "pass" }, { "Ark", "de", 12 } }
+    for i, c in ipairs(cast) do
+        C_Timer.After(1 + i * 0.8, function() if R.rolls[id] then vote(roll, c[1], c[2]) end end)
+        C_Timer.After(6 + i * 0.4, function() if R.rolls[id] and c[3] then vote(roll, c[1], c[2], c[3]) end end)
+    end
+    -- my own roll arrives shortly after my choice; the winner is then the best need roll
+    local function finish()
+        if not R.rolls[id] or roll.done then return end
+        local mine = roll.votes[me]
+        local best, bestName = 0, nil
+        for n, v in pairs(roll.votes) do if v.choice == "need" and (v.score or 0) > best then best, bestName = v.score, n end end
+        roll.winner, roll.done, roll.doneAt = bestName, true, GetTime()
+        if not bestName then roll.allPassed = true end
+    end
+    C_Timer.After(12, function()
+        local mine = roll.votes[me]
+        if R.rolls[id] and mine and mine.choice and mine.choice ~= "pass" and not mine.score then vote(roll, me, nil, random(1, 100)) end
+        C_Timer.After(1.2, finish)
+    end)
+    return roll
+end
+
+CW.Modules.RegisterCommand(M, "rolls", function(_, arg, _, say)
+    if arg == "demo" then R.Demo() return end
+    if arg == "history" then
+        local H = C_LootHistory
+        if type(H) ~= "table" then say("C_LootHistory: " .. type(H)) return end
+        local names = {}
+        for k, v in pairs(H) do if type(v) == "function" then names[#names + 1] = k end end
+        table.sort(names)
+        say("C_LootHistory functions: " .. table.concat(names, ", "))
+        local function shape(t)
+            if type(t) ~= "table" then return type(t) end
+            local ks = {}
+            for k, v in pairs(t) do ks[#ks + 1] = tostring(k) .. "=" .. ((issecretvalue and issecretvalue(v)) and "secret" or type(v)) end
+            table.sort(ks)
+            return "{" .. table.concat(ks, ", ") .. "}"
+        end
+        local en = Enum and Enum.EncounterLootDropRollState
+        if type(en) == "table" then
+            local pairsList = {}
+            for k, v in pairs(en) do pairsList[#pairsList + 1] = tostring(k) .. "=" .. tostring(v) end
+            table.sort(pairsList)
+            say("Enum.EncounterLootDropRollState: " .. table.concat(pairsList, ", "))
+        else
+            say("Enum.EncounterLootDropRollState: " .. type(en))
+        end
+        local ok, encs = pcall(H.GetAllEncounterInfos or function() end)
+        say("GetAllEncounterInfos: " .. (ok and (type(encs) == "table" and (#encs .. " encounter(s); first " .. shape(encs[1])) or type(encs)) or ("error: " .. tostring(encs):sub(1, 90))))
+        local e1 = ok and type(encs) == "table" and encs[1]
+        local eid = type(e1) == "table" and e1.encounterID
+        if eid and H.GetSortedDropsForEncounter then
+            local ok2, drops = pcall(H.GetSortedDropsForEncounter, eid)
+            say("GetSortedDropsForEncounter: " .. (ok2 and (type(drops) == "table" and (#drops .. " drop(s); first " .. shape(drops[1])) or type(drops)) or ("error: " .. tostring(drops):sub(1, 90))))
+            local d1 = ok2 and type(drops) == "table" and drops[1]
+            if type(d1) == "table" then
+                say("  winner: " .. shape(d1.winner))
+                local ri = d1.rollInfos
+                if type(ri) == "table" then
+                    say("  rollInfos: " .. #ri .. "; first " .. shape(ri[1]))
+                    for i = 2, math.min(#ri, 4) do say("  rollInfos[" .. i .. "]: " .. shape(ri[i])) end
+                    local st = {}
+                    for i, r in ipairs(ri) do st[#st + 1] = format("%d:state=%s roll=%s self=%s win=%s", i, tostring(r.state), tostring(r.roll), tostring(r.isSelf), tostring(r.isWinner)) end
+                    say("  " .. table.concat(st, " | "))
+                end
+                local key = d1.lootListKey
+                if key and H.GetSortedInfoForDrop then
+                    local ok3, info = pcall(H.GetSortedInfoForDrop, eid, key)
+                    say("GetSortedInfoForDrop: " .. (ok3 and shape(info) or ("error: " .. tostring(info):sub(1, 90))))
+                end
+            end
+        end
+        return
+    end
+    if arg == "debug" then
+        say("history entries: " .. #(M.cdb.rollLog or {}) .. ", live rolls: " .. (function() local n = 0 for _ in pairs(R.rolls) do n = n + 1 end return n end)()
+            .. ", C_LootHistory: " .. type(C_LootHistory) .. ", RollOnLoot: " .. type(RollOnLoot))
+        for _, l in ipairs(R.dbg) do say(l) end
+        if #R.dbg == 0 then say(L["Nothing received yet: do a group roll first, then repeat the command."]) end
+        return
+    end
+    R.ShowHistory()
+end)
 
 ----------------------------------------------------------------------
 -- Events
@@ -470,15 +754,29 @@ Loot.Handle("START_LOOT_ROLL", function(self, rollID, rollTime)
     if self.db.roll then R.Start(rollID, rollTime, GetTime()) end
 end)
 Loot.Handle("CANCEL_LOOT_ROLL", function(self, rollID)
+    -- this client fires it as soon as you choose (and when the time is up): the card stays, to show the others' choices and the result
     local roll = R.rolls[rollID]
-    if roll and not roll.done then release(roll) end
+    if roll then roll.cancelled = true; note("CANCEL_LOOT_ROLL id=" .. tostring(rollID) .. " (card kept)") end
 end)
 Loot.Handle("CHAT_MSG_LOOT", function(self, msg)
+    if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then note("CHAT_MSG_LOOT: unreadable (" .. type(msg) .. ")") return end
     local p = R.ParseMessage(msg)
-    if p then R.Apply(p, GetTime()) end
+    if p then
+        local roll = R.Apply(p, GetTime())
+        note(format("chat %s %s %s -> roll %s", p.kind, tostring(p.name), tostring(p.score), roll and tostring(roll.id) or "none"))
+        note("  raw: " .. msg:gsub("|", "||"):sub(1, 150)) -- the line as the game wrote it, | doubled
+    end
 end)
 for _, ev in ipairs({ "LOOT_HISTORY_FULL_UPDATE", "LOOT_HISTORY_ROLL_CHANGED", "LOOT_HISTORY_ROLL_COMPLETE", "LOOT_HISTORY_ENTRY_UPDATE" }) do
     Loot.Handle(ev, function() R.SyncHistory(GetTime()) end)
+end
+
+-- what this client's loot history tells us (the newer encounter-based events as well as the old ones): only noted, for /tw rolls debug
+for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_ENCOUNTER", "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_CLEAR_HISTORY", "LOOT_HISTORY_AUTO_SHOW" }) do
+    Loot.Handle(ev, function(_, ...)
+        note(format("event %s (%d arg)", ev, select("#", ...)))
+        R.SyncDrops(GetTime())
+    end)
 end
 
 -- the game's own roll windows: stop its frame from listening (the usual way for roll replacements)

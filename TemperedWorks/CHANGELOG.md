@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.28.0 - Group rolls: real data, end animation
+- The roll card now reads this client's per-encounter loot history (`C_LootHistory.GetAllEncounterInfos` / `GetSortedDropsForEncounter`: `rollInfos` with name, class, state, roll; `winner`, `allPassed`) instead of the old item/player calls that no longer exist here, so the list of players, their choice, their roll and the winner fill in. Names are class-coloured, undecided players show "...", Transmog is a choice of its own.
+- `CANCEL_LOOT_ROLL` (sent as soon as you choose) no longer removes the card: it stays for the result and the hold time.
+- End-of-roll animation: victory (gold glow, ring, sparks, banner, pulsing die) or defeat (red shade, shaking and cracking die, banner falls in); none if you passed or everyone passed. Option "Dice animation" switches it off.
+- Probes and demo: `/tw rolls demo` (a made-up boss drop), `/tw rolls debug`, `/tw rolls history`.
+- Unverified in game: the history-to-roll matching by item, the look of the animation.
+
 ## 1.27.1 - Auras in instance combat, nameplate auras, mana colour, secret-safe flags
 - Auras: the target frame moves the game's own aura container (`TargetFrame:GetAuraContainer()`) under our frame; nameplates move the game's `UnitFrame.AurasFrame` onto our plate (no hook or call into the game's code: that ran under our taint). Fallbacks: `AuraContainer` of our own, then drawn icons.
 - Nameplates: buffs you can steal, debuffs mine or all, level, elite marker, absorb, cast icon, bar texture; PvP / role flags read inside pcall (secret booleans).

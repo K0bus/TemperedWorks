@@ -1082,7 +1082,24 @@ do
   R.ShowHistory()
   GetTime = function() return 1000 + 60 end; R.Tick(0.04); assert(R.rolls[7] == nil and #R.active == 0, "finished roll leaves after the hold time")
   GetTime = function() return 1000 end
-  fire(M.bus, "START_LOOT_ROLL", 8, 5000); fire(M.bus, "CANCEL_LOOT_ROLL", 8); assert(R.rolls[8] == nil)
+  fire(M.bus, "START_LOOT_ROLL", 8, 5000); fire(M.bus, "CANCEL_LOOT_ROLL", 8)
+  assert(R.rolls[8] and R.rolls[8].cancelled, "the game cancels the roll when you choose: the card stays to show the result")
+  GetTime = function() return 1000 + 40 end; R.Tick(0.04); assert(R.rolls[8] == nil, "a roll that never gets a result leaves after a while"); GetTime = function() return 1000 end
+  -- the history of this client: rollInfos fill the votes and the winner
+  local r9 = R.NewRoll(9, "|Hitem:5::|h[Cloak]|h", 1000)
+  r9.myName = "Me"
+  Enum = Enum or {}; Enum.EncounterLootDropRollState = { NeedMainSpec = 0, NeedOffSpec = 1, Transmog = 2, Greed = 3, NoRoll = 4, Pass = 5 }
+  assert(R.ApplyDrop(r9, { rollInfos = { { playerName = "Tharok", playerClass = "WARRIOR", state = 0, roll = 5, isWinner = true }, { playerName = "Me", isSelf = true, state = 3 }, { playerName = "Lyra", state = 4 } },
+    winner = { playerName = "Tharok", isSelf = false, roll = 5, state = 0 } }, 1000), "a drop with a winner is a result")
+  assert(r9.winner == "Tharok" and r9.done and r9.votes.Tharok.choice == "need" and r9.votes.Tharok.score == 5 and r9.votes.Tharok.class == "WARRIOR" and r9.votes.Me.choice == "greed" and r9.votes.Lyra.choice == nil, "votes from rollInfos")
+  -- end-of-roll animation: who gets which, and the values stay in range
+  local rw = { done = true, winner = "Me", myName = "Me", votes = { Me = { choice = "need" } } }
+  assert(R.FxKind(rw) == "win" and R.FxKind({ done = true, winner = "X", myName = "Me", votes = { Me = { choice = "greed" } } }) == "lose", "win / lose")
+  assert(R.FxKind({ done = true, winner = "X", myName = "Me", votes = { Me = { choice = "pass" } } }) == nil and R.FxKind({ done = true, allPassed = true, myName = "Me", votes = {} }) == nil, "a pass or all passed: no effect")
+  for _, kind in ipairs({ "win", "lose" }) do
+    for i = 0, 60 do local v = R.Fx(i * 0.1, kind); assert(v.glow >= 0 and v.glow <= 1.01 and v.ring >= 0 and v.spark >= 0 and v.shade >= 0 and v.bannerAlpha >= 0 and v.bannerAlpha <= 1, "fx values in range") end
+  end
+  assert(R.Fx(0, "win").bannerScale > 1.5 and R.Fx(1, "win").bannerScale < 1.05 and R.Fx(1, "lose").shade > 0.3 and R.Fx(0.2, "lose").shake ~= nil, "fx shape")
   -- a roll nobody announced (no card) is ignored
   assert(R.ParseMessage("Bob passed on: |Hitem:1::|h[X]|h").kind == "pass")
   -- history

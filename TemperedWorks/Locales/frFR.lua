@@ -1802,3 +1802,7 @@ L["A test container was placed above the screen centre for 4 seconds: tell me wh
 L["Use the game's aura frames"] = "Utiliser les cadres d'auras du jeu"
 L["The game's own aura display fills the icons, so they keep updating in combat and in instances, where addons cannot read auras. Turn off to draw them ourselves (they then freeze in an instance fight)."] = "L'affichage d'auras du jeu remplit les icônes : elles continuent à se mettre à jour en combat et en instance, où les addons ne peuvent pas lire les auras. Désactivez pour les dessiner nous-mêmes (elles se figent alors en combat d'instance)."
 L["No nameplate found: target an enemy whose nameplate is on screen, then repeat the command."] = "Aucune barre de nom trouvée : ciblez un ennemi dont la barre de nom est à l'écran, puis refaites la commande."
+L["Nothing received yet: do a group roll first, then repeat the command."] = "Rien reçu pour l'instant : faites d'abord un jet de groupe, puis refaites la commande."
+L["Transmog"] = "Transmo"
+L["VICTORY"] = "VICTOIRE !"
+L["DEFEAT"] = "DÉFAITE"
