@@ -46,7 +46,7 @@ THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hu
              "minimap", "card_frame", "card_frame_hover", "tab_glow",
              "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
              "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level",
-             "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed")
+             "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed", "die20")
 
 
 # ---------------------------------------------------------------- helpers
@@ -189,6 +189,29 @@ def make_glow(size=64):
     arr = np.zeros((size, size, 4), np.uint8)
     arr[..., 0], arr[..., 1], arr[..., 2], arr[..., 3] = 240, 200, 100, a.astype(np.uint8)
     return Image.fromarray(arr, "RGBA")
+
+
+def make_die20(size=48):
+    """A d20 seen from the front: a hexagon outline with the inner triangle and the edges joining them, lit from the top. White-grey so
+    the runtime colour tints it; the number is a text drawn over it."""
+    S = size * SS
+    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cx = cy = S / 2
+    R = S * 0.46
+    outer = [(cx + R * math.sin(math.radians(a)), cy - R * math.cos(math.radians(a))) for a in range(0, 360, 60)]
+    r = R * 0.52
+    inner = [(cx + r * math.sin(math.radians(a)), cy - r * math.cos(math.radians(a))) for a in (0, 120, 240)]
+    body = vgrad(S, S, (255, 255, 255), (150, 150, 150))
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).polygon(outer, fill=255)
+    layer.paste(body, (0, 0), mask)
+    d = ImageDraw.Draw(layer)
+    for i, (x, y) in enumerate(inner):                       # edges: each inner corner to the two nearest outer corners
+        for o in (outer[(2 * i) % 6], outer[(2 * i + 1) % 6], outer[(2 * i - 1) % 6]):
+            d.line((x, y, o[0], o[1]), fill=(60, 60, 70, 150), width=max(1, SS))
+    d.polygon(inner, outline=(40, 40, 50, 200), width=max(1, SS))
+    d.line(outer + [outer[0]], fill=(30, 30, 40, 230), width=max(2, int(1.5 * SS)))
+    return down(layer, (size, size))
 
 
 # ---------------------------------------------------------------- frames
@@ -1328,6 +1351,7 @@ def main():
     art["unit_bar"], art["unit_mask"] = make_unit_bar(), make_unit_mask()
     art["unit_ring"], art["unit_ring_elite"], art["unit_ring_rare"] = make_unit_ring("normal"), make_unit_crown("elite"), make_unit_crown("rare")
     art["unit_level"] = make_hearth_badge(22)
+    art["die20"] = make_die20()
     for kind in ("smooth", "glass", "stripe", "brushed"):
         art["bar_" + kind] = make_bar_texture(kind)
 

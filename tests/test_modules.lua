@@ -1092,6 +1092,8 @@ do
   assert(R.ApplyDrop(r9, { rollInfos = { { playerName = "Tharok", playerClass = "WARRIOR", state = 0, roll = 5, isWinner = true }, { playerName = "Me", isSelf = true, state = 3 }, { playerName = "Lyra", state = 4 } },
     winner = { playerName = "Tharok", isSelf = false, roll = 5, state = 0 } }, 1000), "a drop with a winner is a result")
   assert(r9.winner == "Tharok" and r9.done and r9.votes.Tharok.choice == "need" and r9.votes.Tharok.score == 5 and r9.votes.Tharok.class == "WARRIOR" and r9.votes.Me.choice == "greed" and r9.votes.Lyra.choice == nil, "votes from rollInfos")
+  local cols = R.Columns({ { name = "A", choice = "need" }, { name = "B", choice = "greed" }, { name = "C", choice = "transmog" }, { name = "D", choice = "pass" }, { name = "E" } })
+  assert(#cols.need == 1 and #cols.greed == 2 and #cols.pass == 1 and #cols.wait == 1, "players sorted into columns")
   -- end-of-roll animation: who gets which, and the values stay in range
   local rw = { done = true, winner = "Me", myName = "Me", votes = { Me = { choice = "need" } } }
   assert(R.FxKind(rw) == "win" and R.FxKind({ done = true, winner = "X", myName = "Me", votes = { Me = { choice = "greed" } } }) == "lose", "win / lose")
@@ -1099,7 +1101,7 @@ do
   for _, kind in ipairs({ "win", "lose" }) do
     for i = 0, 60 do local v = R.Fx(i * 0.1, kind); assert(v.glow >= 0 and v.glow <= 1.01 and v.ring >= 0 and v.spark >= 0 and v.shade >= 0 and v.bannerAlpha >= 0 and v.bannerAlpha <= 1, "fx values in range") end
   end
-  assert(R.Fx(0, "win").bannerScale > 1.5 and R.Fx(1, "win").bannerScale < 1.05 and R.Fx(1, "lose").shade > 0.3 and R.Fx(0.2, "lose").shake ~= nil, "fx shape")
+  assert(R.Fx(0, "win").bannerScale > 1.5 and R.Fx(1, "win").bannerScale < 1.05 and R.Fx(1, "lose").shade == 0 and R.Fx(0.5, "lose").glow > 0.3 and R.Fx(0.2, "lose").shake ~= nil, "fx shape")
   -- a roll nobody announced (no card) is ignored
   assert(R.ParseMessage("Bob passed on: |Hitem:1::|h[X]|h").kind == "pass")
   -- history

@@ -19,7 +19,9 @@ local function note(text)
 end
 R.Note = note
 
-local WIDTH, HEAD, BTN_ROW, ROW_H, MAX_ROWS, GAP = 320, 48, 34, 16, 8, 6
+local WIDTH, HEAD, BTN_ROW, ROW_H, MAX_ROWS, GAP = 360, 48, 34, 15, 6, 6
+local COLHEAD, DIE = 16, 40 -- height of the column titles; size of the d20
+local COLUMNS = { "need", "greed", "pass", "wait" } -- who chose what, left to right; "wait" = nothing chosen yet
 local BTN = 28 -- choice icon buttons
 local LOG_MAX = 50
 -- the game's own group-loot icons (referenced by path, not copied): dice, coin, disenchant, pass
@@ -67,6 +69,17 @@ function R.Rank(roll)
         return a.name < b.name
     end)
     return out
+end
+
+--- Pure: the ranked voters sorted into the four columns (Transmog and Disenchant go with Greed; no choice yet = "wait").
+function R.Columns(ranked)
+    local cols = { need = {}, greed = {}, pass = {}, wait = {} }
+    for _, v in ipairs(ranked) do
+        local c = v.choice
+        local key = c == "need" and "need" or (c == "greed" or c == "transmog" or c == "de") and "greed" or c == "pass" and "pass" or "wait"
+        cols[key][#cols[key] + 1] = v
+    end
+    return cols
 end
 
 -- chat lines: { GlobalString, kind, argument names in the format's order }
@@ -257,7 +270,10 @@ function R.Fx(t, kind)
         v.bannerAlpha = clamp01(t / 0.2); v.bannerScale = 1 + 1.2 * (1 - clamp01(t / 0.35)) ^ 2
         v.dieScale = 1 + 0.35 * sin(clamp01(t / 0.5) * math.pi)
     elseif kind == "lose" then
-        v.shade = 0.35 * clamp01(t / 0.4)
+        -- no shade over the card: the die and the text carry the defeat, in red like the gold of a victory
+        v.glow = 0.7 * clamp01(t / 0.3) * (t < 0.8 and 1 or 0.6 + 0.2 * sin(t * 4)) * clamp01((FX_TIME + 2 - t) / 1.5)
+        v.glowScale = 1 + 0.08 * sin(t * 4)
+        v.ring = 0.8 * (1 - clamp01(t / 0.9)); v.ringScale = clamp01(t / 0.9)
         v.shake = t < 0.6 and sin(t * 70) * 4 * (1 - t / 0.6) or 0
         v.crack = clamp01((t - 0.3) / 0.25)
         v.bannerAlpha = clamp01(t / 0.4); v.bannerY = 16 * (1 - clamp01(t / 0.4))
@@ -304,13 +320,15 @@ local function applyFx(c, roll, now)
     if not (kind and M.db.animations and t >= 0 and t < FX_TIME + 3) then
         if c.fx and c.fx:IsShown() then
             c.fx:Hide(); c.die:SetScale(1); c.die:ClearAllPoints(); c.die:SetPoint("TOPRIGHT", -10, -8)
-            c.die.tex:SetColorTexture(Theme.Color("goldDim"))
+            c.die.tex:SetVertexColor(Theme.Color("goldDim"))
         end
         return
     end
     local fx = c.fx or buildFx(c)
     local v = R.Fx(t, kind)
     fx:Show()
+    local hot = kind == "win" and "goldBright" or "remaining"
+    fx.glow:SetVertexColor(Theme.Color(hot)); fx.ring:SetVertexColor(Theme.Color(hot))
     fx.glow:SetAlpha(v.glow); fx.glow:SetSize(120 * v.glowScale, 120 * v.glowScale)
     fx.ring:SetAlpha(v.ring); fx.ring:SetSize(34 + 110 * v.ringScale, 34 + 110 * v.ringScale)
     for _, s in ipairs(fx.sparks) do
@@ -322,7 +340,7 @@ local function applyFx(c, roll, now)
     for _, k in ipairs(fx.cracks) do k:SetAlpha(v.crack) end
     c.die:SetScale(v.dieScale)
     c.die:ClearAllPoints(); c.die:SetPoint("TOPRIGHT", -10 + v.shake, -8)
-    c.die.tex:SetColorTexture(Theme.Color(kind == "win" and "gold" or "grey"))
+    c.die.tex:SetVertexColor(Theme.Color(kind == "win" and "gold" or "remaining"))
     fx.banner:SetText(kind == "win" and L["VICTORY"] or L["DEFEAT"])
     fx.banner:SetTextColor(Theme.Color(kind == "win" and "goldBright" or "remaining"))
     fx.banner:SetAlpha(v.bannerAlpha)
@@ -351,8 +369,8 @@ local function newCard()
     c.hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- the die: a square that spins and flips numbers while it rolls
     c.die = CreateFrame("Frame", nil, c)
-    c.die:SetSize(34, 34); c.die:SetPoint("TOPRIGHT", -10, -8)
-    c.die.tex = c.die:CreateTexture(nil, "BACKGROUND"); c.die.tex:SetAllPoints(); c.die.tex:SetColorTexture(Theme.Color("goldDim"))
+    c.die:SetSize(DIE, DIE); c.die:SetPoint("TOPRIGHT", -10, -8)
+    c.die.tex = c.die:CreateTexture(nil, "BACKGROUND"); c.die.tex:SetAllPoints(); c.die.tex:SetTexture(Theme.Art.die20); c.die.tex:SetVertexColor(Theme.Color("goldDim"))
     c.die.num = Theme.CreateFontString(c.die, 15, "goldBright"); c.die.num:SetPoint("CENTER"); c.die.num:SetJustifyH("CENTER")
     c.die:Hide()
     c.buttons = {}
@@ -368,16 +386,24 @@ local function newCard()
         c.buttons[k] = b
     end
     c.chosen = Theme.CreateFontString(c, 11, "muted"); c.chosen:SetPoint("TOPLEFT", 10, -HEAD - 6)
-    c.rows = {}
-    for i = 1, MAX_ROWS do
-        local r = { name = Theme.CreateFontString(c, 11, "text"), choice = Theme.CreateFontString(c, 11, "muted"), score = Theme.CreateFontString(c, 11, "text") }
-        local y = -(HEAD + BTN_ROW + (i - 1) * ROW_H)
-        r.name:SetPoint("TOPLEFT", 10, y); r.name:SetWidth(150); r.name:SetWordWrap(false)
-        r.choice:SetPoint("TOPLEFT", 165, y)
-        r.score:SetPoint("TOPRIGHT", -10, y); r.score:SetJustifyH("RIGHT")
-        r.star = Theme.CreateIcon(c, "star", 11, "goldBright"); r.star:SetPoint("TOPRIGHT", -44, y - 2); r.star:Hide()
-        r.disp, r.alpha = 0, 0
-        c.rows[i] = r
+    -- the players, in one column per choice: a title with the count, then one line per player (name, roll)
+    local colW = (WIDTH - 20) / #COLUMNS
+    c.cols = {}
+    for ci, key in ipairs(COLUMNS) do
+        local col = { key = key, cells = {} }
+        col.head = Theme.CreateFontString(c, 10, CHOICE_COLOR[key] or "muted")
+        col.head:SetPoint("TOPLEFT", 10 + (ci - 1) * colW, -(HEAD + BTN_ROW))
+        col.head:SetWidth(colW - 4); col.head:SetJustifyH("LEFT")
+        for i = 1, MAX_ROWS do
+            local cell = { name = Theme.CreateFontString(c, 11, "text"), score = Theme.CreateFontString(c, 11, "text") }
+            local y = -(HEAD + BTN_ROW + COLHEAD + (i - 1) * ROW_H)
+            cell.name:SetPoint("TOPLEFT", 10 + (ci - 1) * colW, y); cell.name:SetWidth(colW - 28); cell.name:SetWordWrap(false); cell.name:SetJustifyH("LEFT")
+            cell.score:SetPoint("TOPRIGHT", c, "TOPLEFT", 10 + ci * colW - 6, y); cell.score:SetJustifyH("RIGHT")
+            cell.star = Theme.CreateIcon(c, "star", 9, "goldBright"); cell.star:SetPoint("RIGHT", cell.score, "LEFT", -1, 0); cell.star:Hide()
+            cell.disp, cell.alpha = 0, 0
+            col.cells[i] = cell
+        end
+        c.cols[ci] = col
     end
     return c
 end
@@ -386,9 +412,9 @@ local function layout()
     local y = 0
     for _, c in ipairs(R.active) do
         c:ClearAllPoints(); c:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-        y = y + c.height + GAP
+        y = y + c.height + (M.db.rollGap or GAP)
     end
-    if frame then frame:SetHeight(max(y, 40)) end
+    if frame then frame:SetHeight(max(y, 40)); frame:SetScale((M.db.rollScale or 100) / 100) end
 end
 
 local function release(roll)
@@ -459,8 +485,9 @@ function R.Start(rollID, rollTime, now, demo)
     roll.card, c.roll = c, roll
     c.created = now
     c.spinning, c.dieFinal, c.spinUntil = false, nil, nil
-    c.die:Hide()
-    for _, r in ipairs(c.rows) do r.disp, r.alpha = 0, 0 end
+    c.die:Show(); c.die:SetSize(DIE, DIE); c.die.num:SetText("?") -- the d20 is there from the start, waiting for your choice
+    if c.die.tex.SetRotation then c.die.tex:SetRotation(0) end
+    for _, col in ipairs(c.cols) do for _, cell in ipairs(col.cells) do cell.disp, cell.alpha = 0, 0 end end
     c.icon:SetTexture(icon)
     c.accent:SetColorTexture(qualityColor(quality))
     c.name:SetText((link or "?") .. ((count or 1) > 1 and (" x" .. count) or ""))
@@ -509,11 +536,11 @@ local function refreshCard(roll, c, now, dt)
     if c.spinning then
         if c.spinUntil and now >= c.spinUntil then
             c.spinning = false
-            die.num:SetText(tostring(c.dieFinal or "")); if die.tex.SetRotation then die.tex:SetRotation(0) end; die:SetSize(34, 34)
+            die.num:SetText(tostring(c.dieFinal or "")); if die.tex.SetRotation then die.tex:SetRotation(0) end; die:SetSize(DIE, DIE)
         else
             if now - (c.lastFlip or 0) > 0.06 then c.lastFlip = now; die.num:SetText(tostring(random(1, 100))) end
             if die.tex.SetRotation then die.tex:SetRotation(((now - c.spinFrom) * 9) % (2 * math.pi)) end
-            local s = 34 + 5 * sin((now - c.spinFrom) * 14); die:SetSize(s, s)
+            local s = DIE + 5 * sin((now - c.spinFrom) * 14); die:SetSize(s, s)
         end
     elseif c.dieFinal then
         die.num:SetText(tostring(c.dieFinal)); die:Show()
@@ -521,35 +548,49 @@ local function refreshCard(roll, c, now, dt)
     -- the winner pulses on the accent bar
     if roll.done and roll.winner == roll.myName then c.accent:SetAlpha(0.55 + 0.45 * sin(now * 5)) else c.accent:SetAlpha(1) end
     applyFx(c, roll, now)
-    -- voters
-    local n = min(#ranked, MAX_ROWS)
-    for i, r in ipairs(c.rows) do
-        local v = ranked[i]
-        if i > n then
-            for _, fs in ipairs({ r.name, r.choice, r.score }) do fs:Hide() end
-            r.star:Hide(); r.alpha = 0
-        else
-            r.alpha = min(1, r.alpha + dt * 5)
-            local target = v.score or 0
-            r.disp = r.disp + (target - r.disp) * min(1, dt * 9)
-            local mineRow = v.name == roll.myName
-            r.name:SetText(v.name); r.choice:SetText(v.choice and choiceLabel(v.choice) or "...")
-            r.score:SetText(v.score and tostring(floor(r.disp + 0.5)) or "")
-            local cc = v.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v.class]
-            if v.winner then r.name:SetTextColor(Theme.Color("goldBright"))
-            elseif cc then r.name:SetTextColor(cc.r, cc.g, cc.b)
-            else r.name:SetTextColor(Theme.Color(mineRow and "sand" or "text")) end
-            r.choice:SetTextColor(Theme.Color(CHOICE_COLOR[v.choice] or "muted"))
-            r.score:SetTextColor(Theme.Color(v.winner and "goldBright" or "text"))
-            r.star:SetShown(v.winner and true or false)
-            local fade = (roll.done and not v.winner) and 0.4 or 1 -- losers recede
-            for _, fs in ipairs({ r.name, r.choice, r.score }) do fs:SetAlpha(r.alpha * fade); fs:Show() end
-            r.star:SetAlpha(r.alpha)
-            local y = -(HEAD + BTN_ROW + (i - 1) * ROW_H)
-            r.name:SetPoint("TOPLEFT", 10, y); r.choice:SetPoint("TOPLEFT", 165, y); r.score:SetPoint("TOPRIGHT", -10, y)
+    -- the players, one column per choice
+    local columns = R.Columns(ranked)
+    local style = db.rollStyle or "modern"
+    c.bg:SetAlpha(style == "minimal" and 0.35 or 0.8)
+    local maxN, colW = 0, (WIDTH - 20) / #COLUMNS
+    for ci, col in ipairs(c.cols) do
+        local list = columns[col.key]
+        local n = min(#list, MAX_ROWS)
+        maxN = max(maxN, n)
+        col.head:SetShown(#list > 0)
+        if #list > 0 then
+            local title = col.key == "wait" and "..." or choiceLabel(col.key)
+            col.head:SetText(format("%s (%d)", CW.Upper and CW.Upper(title) or title, #list))
+            col.head:SetTextColor(Theme.Color(CHOICE_COLOR[col.key] or "muted"))
+        end
+        for i, cell in ipairs(col.cells) do
+            local v = list[i]
+            if not v then
+                cell.name:Hide(); cell.score:Hide(); cell.star:Hide(); cell.alpha = 0
+            else
+                cell.alpha = min(1, cell.alpha + dt * 5)
+                cell.disp = cell.disp + ((v.score or 0) - cell.disp) * min(1, dt * 9)
+                local cc = v.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v.class]
+                cell.name:SetText(v.name)
+                if v.winner then cell.name:SetTextColor(Theme.Color("goldBright"))
+                elseif cc then cell.name:SetTextColor(cc.r, cc.g, cc.b)
+                else cell.name:SetTextColor(Theme.Color(v.name == roll.myName and "sand" or "text")) end
+                if v.score then
+                    cell.score:SetText(tostring(floor(cell.disp + 0.5)))
+                elseif v.choice and v.choice ~= "pass" and not roll.done then -- chosen but no roll yet: the numbers flicker like a die in the air
+                    if now - (cell.flip or 0) > 0.07 then cell.flip = now; cell.score:SetText(tostring(random(1, 100))) end
+                else
+                    cell.score:SetText("")
+                end
+                cell.score:SetTextColor(Theme.Color(v.winner and "goldBright" or "text"))
+                cell.star:SetShown(v.winner and true or false)
+                local fade = (roll.done and not v.winner) and 0.4 or 1 -- losers recede
+                cell.name:SetAlpha(cell.alpha * fade); cell.score:SetAlpha(cell.alpha * fade); cell.star:SetAlpha(cell.alpha)
+                cell.name:Show(); cell.score:Show()
+            end
         end
     end
-    local h = HEAD + BTN_ROW + n * ROW_H + 6
+    local h = HEAD + BTN_ROW + (maxN > 0 and (COLHEAD + maxN * ROW_H) or 0) + 8
     if h ~= c.height then c.height = h; c:SetHeight(h); R.relayout = true end
 end
 
@@ -588,7 +629,7 @@ function R.Sample(now)
     c.dieFinal = 87; c.spinning = false; c.die:Show(); c.icon:SetTexture(nil)
     c.name:SetText(roll.link); c.accent:SetColorTexture(qualityColor(4))
     c:Show(); R.active[#R.active + 1] = c
-    for _, r in ipairs(c.rows) do r.disp, r.alpha = 0, 0 end
+    for _, col in ipairs(c.cols) do for _, cell in ipairs(col.cells) do cell.disp, cell.alpha = 0, 0 end end
 end
 
 ----------------------------------------------------------------------
@@ -653,14 +694,15 @@ function R.ShowHistory()
     f:SetShown(not f:IsShown())
 end
 --- /tw rolls demo: a fake group roll (a made-up boss drop, other players choosing and rolling over a few seconds), to see the window.
-function R.Demo()
+local DEMO_ITEMS = { 19019, 17182, 22691, 19351 }
+function R.Demo(item)
     local now = GetTime()
     R.demoN = (R.demoN or 0) + 1
     local id = -100 - R.demoN
-    local item = 19019
+    item = item or 19019
     local name, link, quality, icon
     if GetItemInfo then name, link, quality, _, _, _, _, _, _, icon = GetItemInfo(item) end
-    link = link or "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
+    link = link or format("|cffa335ee|Hitem:%d::::::::60:::::|h[%s]|h|r", item, name or "Thunderfury")
     local roll = R.Start(id, 15000, now, { icon = icon or 134010, name = name or "Thunderfury", quality = quality or 4, link = link })
     local me = roll.myName
     local cast = { { "Tharok", "need", 87 }, { "Lyra", "greed", 42 }, { "Elwen", "need", 55 }, { "Morg", "pass" }, { "Ark", "de", 12 } }
@@ -687,6 +729,10 @@ end
 
 CW.Modules.RegisterCommand(M, "rolls", function(_, arg, _, say)
     if arg == "demo" then R.Demo() return end
+    if arg == "boss" then -- a boss kill: several drops at once, a moment apart
+        for i, item in ipairs(DEMO_ITEMS) do C_Timer.After((i - 1) * 1.2, function() R.Demo(item) end) end
+        return
+    end
     if arg == "history" then
         local H = C_LootHistory
         if type(H) ~= "table" then say("C_LootHistory: " .. type(H)) return end

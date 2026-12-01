@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.29.0 - Group rolls: columns, d20, style
+- The players of a roll are shown in four columns: Need, Greed (with Transmog), Pass and "..." (not chosen yet), each with a count; class-coloured names, rolls that climb to their value, the winner in gold with a star, losers faded.
+- A real **d20** (new art `die20`, an icosahedron seen from the front, tinted gold and grey by the animations) replaces the plain square; it spins while you roll and settles on your number.
+- Options: roll window style (Modern / Minimal), scale, space between cards. `/tw rolls boss` shows four drops of a made-up boss kill, a moment apart.
+- The d20 is on the card from the start ("?") and rolls once you choose; players who chose but have no roll yet show flickering numbers until their roll lands. A defeat no longer reddens the card: a red glow and ring around the die, a shaking, cracking die and a red banner.
+
 ## 1.28.1 - Cast bar text
 - Unit frames: the spell name stays no longer on screen after the cast ends: the text frame above the bar is hidden and cleared with the bar.
 
