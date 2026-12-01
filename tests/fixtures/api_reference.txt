@@ -126,6 +126,7 @@ present C_TradeSkillUI.GetRecipeInfo
 present C_TradeSkillUI.GetTradeSkillListLink
 present C_TradeSkillUI.IsRecipeTracked
 present C_TradeSkillUI.OpenRecipe
+unverified C_TradeSkillUI.OpenTradeSkill
 absent C_TradeSkillUI.SelectRecipe
 present C_TradeSkillUI.SetRecipeFavorite
 present C_TradeSkillUI.SetRecipeTracked

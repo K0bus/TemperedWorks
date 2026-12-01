@@ -130,6 +130,7 @@ CW.ApiList = {
     "C_TradeSkillUI.GetTradeSkillListLink",
     "C_TradeSkillUI.IsRecipeTracked",
     "C_TradeSkillUI.OpenRecipe",
+    "C_TradeSkillUI.OpenTradeSkill",
     "C_TradeSkillUI.SelectRecipe",
     "C_TradeSkillUI.SetRecipeFavorite",
     "C_TradeSkillUI.SetRecipeTracked",

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.0 - Advisor
+- **Advisor module** (`Modules/Advisor.lua`, off by default, on in the Leveling and Complete presets): a short list of suggestions in a movable widget (`/tw advice` prints it) and a few toasts. Each aid has its own switch.
+  - *What to craft now*: a recipe you know and can make from your bags that still gives skill-ups (most likely skill-up first, then profit); one button crafts, or opens the profession window first.
+  - *Profitable crafts*: a toast when a recipe you can make now reaches the ROI and profit you set (Auctionator); at most one every 5 minutes, a given recipe every 2 hours.
+  - *What to sell*: at a vendor, the weapons and armour that are not upgrades (needs the Gear module) up to a chosen quality, sold in one click. Grey items stay with Comfort.
+  - *Errands*: quests ready to turn in, repair (with a one-click repair at a vendor unless Comfort already does it), bags almost full, mail.
+  - *Where to level*: a zone of the Guide that fits your level when you are elsewhere, and the dungeon with the most gear upgrades for you.
+- **Advisor window** (`UI/AdvisorView.lua`, `/tw advice`, minimap menu; it opens even when the module is off and offers to turn it on): four tabs, with no cap on the list: *Suggestions* (all of them, with their buttons), *Crafts* (every recipe you can make now: skill-up chance, number possible, profit and ROI, Craft button), *Selling* (what a vendor would buy, Sell all) and *Leveling* (the zones of the Guide for your level with a Map button, the dungeons ranked by upgrades). The on-screen widget has its own switch (**Show the on-screen widget**): turned off, suggestions and notifications go on and the window shows them. `/tw advice list` prints them in the chat.
+- The decisions are plain functions of plain data (`PickCraft`, `IsProfitable`, `PickSell`, `Chores`), tested offline.
+
 ## 1.19.1 - Edit Mode layouts in presets
 - A preset can carry **one of your game Edit Mode layouts** (pick it in Settings > Presets > Game layout): its export text travels in the preset. Applying the preset adds it to the game's layouts as "TemperedWorks - <name>" (a second apply replaces it, your own layouts are never touched, the active layout is not changed) and you pick it in Edit Mode. If the client refuses (combat, API error), the text is kept: `/tw layout` shows it to import by hand.
 - `/tw selftest` gets an **Edit Mode** section (which `C_EditMode` functions exist, the layouts, the export). The API reference is now fully verified in game (453 names).

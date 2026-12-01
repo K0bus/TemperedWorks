@@ -12,11 +12,11 @@ local FRAME_W, FRAME_H = 900, 620
 local HEADER_H = 52
 local SIDE_W, SIDE_H, SIDE_GAP, SIDE_TUCK = 84, 70, 10, 8
 
--- One real window per section: "main" (hub / professions / admin), "gear", "settings".
+-- One real window per section: "main" (hub / professions / admin), "gear", "advisor", "settings".
 local frame -- the main (professions) window; Takeover and the side tabs hang on it
 local windows, views = {}, {}
-local VIEW_WIN = { hub = "main", profession = "main", admin = "main", guide = "main", gear = "gear", settings = "settings" }
-local WIN_VIEWS = { main = { "hub", "profession", "admin", "guide" }, gear = { "gear" }, settings = { "settings" } }
+local VIEW_WIN = { hub = "main", profession = "main", admin = "main", guide = "main", gear = "gear", advisor = "advisor", settings = "settings" }
+local WIN_VIEWS = { main = { "hub", "profession", "admin", "guide" }, gear = { "gear" }, advisor = { "advisor" }, settings = { "settings" } }
 local curWin -- window whose view is being shown / refreshed: SetTitle writes there
 MainFrame.currentView, MainFrame.currentKey = "hub", nil -- state of the main window
 
@@ -56,6 +56,13 @@ function MainFrame:OpenGear()
     if not CW.Modules.IsEnabled("Gear") then return end
     showView("gear")
     windows.gear.frame:Show()
+end
+
+--- The Advisor window opens even when the module is off: it then offers to turn it on.
+function MainFrame:OpenAdvisor()
+    self:Create()
+    showView("advisor")
+    windows.advisor.frame:Show()
 end
 
 function MainFrame:SetTitle(text)
@@ -262,6 +269,7 @@ function MainFrame:Create()
     local main = makeWindow("main", "TemperedWorksFrame")
     frame = main.frame
     local gearWin = makeWindow("gear", "TemperedWorksGearFrame")
+    local advisorWin = makeWindow("advisor", "TemperedWorksAdvisorFrame")
     local setWin = makeWindow("settings", "TemperedWorksSettingsFrame")
 
     -- profession tabs on the left flank: behind the window (inactive, one strata lower) / in front of it (active)
@@ -285,13 +293,16 @@ function MainFrame:Create()
     CW.Settings:Create(setWin.content)
     CW.GearView:Create(gearWin.content)
     CW.GuideView:Create(main.content)
+    CW.AdvisorView:Create(advisorWin.content)
     views.hub, views.profession, views.settings, views.admin, views.gear, views.guide = CW.HubView, CW.ProfessionView, CW.Settings, CW.AdminView, CW.GearView, CW.GuideView
+    views.advisor = CW.AdvisorView
     CW.RecipePicker:Create(frame, main.content)
 
     for _, w in pairs(windows) do restorePosition(w) end
     showView("hub")
     showView("settings")
     showView("gear")
+    showView("advisor")
     return frame
 end
 

@@ -37,6 +37,7 @@ local function openMenu(anchor)
         if root.CreateTitle then root:CreateTitle("TemperedWorks") end
         root:CreateButton(L["Professions"], hub)
         if CW.Modules.IsEnabled("Gear") then root:CreateButton(L["Gear"], function() MF:OpenGear() end) end
+        if CW.Modules.IsEnabled("Advisor") then root:CreateButton(L["Advisor"], function() MF:OpenAdvisor() end) end
         if CW.Modules.IsEnabled("Guide") then root:CreateButton(L["Leveling guide"], function() MF:OpenGuide() end) end
         root:CreateButton(L["Recipe sources"], function() MF:OpenAdmin() end)
         root:CreateButton(L["Settings"], function() MF:OpenSettings() end)

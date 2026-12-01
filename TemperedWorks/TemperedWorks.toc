@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.19.1
+## Version: 1.20.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -69,6 +69,7 @@ Modules\Guide.lua
 Modules\Meter.lua
 Modules\AuctionList.lua
 Modules\Comfort.lua
+Modules\Advisor.lua
 RouteManager.lua
 ShoppingList.lua
 UI\Tooltips.lua
@@ -88,6 +89,7 @@ UI\Settings.lua
 UI\AdminView.lua
 UI\GearView.lua
 UI\GuideView.lua
+UI\AdvisorView.lua
 UI\MainFrame.lua
 UI\Minimap.lua
 Craft\Takeover.lua

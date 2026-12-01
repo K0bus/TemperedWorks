@@ -1786,5 +1786,69 @@ do
   CW.db.presetLayout, CW.db.layoutPending = nil, nil
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
+
+-- ===== 1.20: Advisor =====
+do
+  local A = M.Get("Advisor")
+  assert(A and not A.enabled, "the Advisor is off until chosen")
+  -- craft: most likely skill-up first, then profit, then name; nothing below the chance floor or without materials
+  local cands = { { id = 1, name = "B", p = 0.5, n = 3 }, { id = 2, name = "A", p = 0.5, n = 3 }, { id = 3, name = "C", p = 0.9, n = 0 },
+    { id = 4, name = "D", p = 0.1, n = 9 }, { id = 5, name = "E", p = 0.5, n = 1, profit = 500 } }
+  assert(A.PickCraft(cands, 0.25).id == 5, "equal chance: the more profitable one")
+  cands[5].profit = nil; assert(A.PickCraft(cands, 0.25).id == 2, "then by name")
+  assert(A.PickCraft(cands, 0.95) == nil and A.PickCraft({}, 0.2) == nil, "below the floor / empty")
+  assert(A.PickCraft({ { id = 9, name = "Z", p = 0.2, n = 1 } }, 0.25) == nil)
+  -- profit
+  assert(A.IsProfitable({ n = 2, profit = 60000, roi = 40 }, 30, 50000) and not A.IsProfitable({ n = 0, profit = 60000, roi = 40 }, 30, 50000)
+    and not A.IsProfitable({ n = 2, profit = 60000, roi = 20 }, 30, 50000) and not A.IsProfitable({ n = 2, profit = 100, roi = 90 }, 30, 50000)
+    and not A.IsProfitable({ n = 2 }, 30, 50000), "profit needs the thresholds and materials in the bags")
+  -- sell: gear only, quality range, not an upgrade, worth something
+  local items = { { itemID = 10, equip = true, quality = 2, vendor = 100 }, { itemID = 11, equip = true, quality = 2, vendor = 100 },
+    { itemID = 12, equip = true, quality = 4, vendor = 900 }, { itemID = 13, equip = false, quality = 1, vendor = 50 },
+    { itemID = 14, equip = true, quality = 0, vendor = 5 }, { itemID = 15, equip = true, quality = 1, vendor = 0 } }
+  local pick, total = A.PickSell(items, { [11] = true }, 2)
+  assert(#pick == 1 and pick[1].itemID == 10 and total == 100, "upgrades, epics, non-gear, grey and worthless items stay")
+  -- errands
+  local ch = A.Chores({ durability = 20, repairBelow = 35, free = 2, bagsLow = 4, mail = true, ready = 2 })
+  assert(#ch == 4 and ch[1].id == "ready" and #A.Chores({ durability = 80, repairBelow = 35, free = 30, bagsLow = 4, ready = 0 }) == 0, "errands")
+  -- the module: gatherers read the game, the widget lists the best suggestions
+  local save = { C_Container = C_Container, C_QuestLog = C_QuestLog, GetInventoryItemDurability = GetInventoryItemDurability, HasNewMail = HasNewMail, UnitFactionGroup = UnitFactionGroup }
+  C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerNumFreeSlots = function() return 1 end }
+  C_QuestLog = { GetNumQuestLogEntries = function() return 3 end, GetInfo = function(i) return { questID = i, isHeader = i == 1 } end, IsComplete = function() return true end }
+  GetInventoryItemDurability = function() return 20, 100 end; HasNewMail = function() return true end; UnitFactionGroup = function() return "Alliance" end
+  M.SetEnabled("Advisor", true)
+  A.db.rows = 3; A:Refresh()
+  assert(A.frame and A.frame:IsShown(), "widget shows when there is something to say")
+  assert(A.list[1].id == "ready" and A.list[1].title:find("2") and A.list[2].id == "repair" and A.list[3].id == "bags" and A.list[4].id == "mail", "best first")
+  A.db.showWidget = false; A:Refresh()
+  assert(#A.list > 0 and not A.frame:IsShown(), "the on-screen widget can be switched off while the suggestions go on")
+  A.db.showWidget = true; A:Refresh()
+  A.db.chores = false; A:Refresh(); assert(#A.list == 0 and not A.frame:IsShown(), "a switched-off aid is silent")
+  A.db.chores = true; A:Refresh()
+  -- the window: every tab builds, also with the module off
+  CW.MainFrame:OpenAdvisor()
+  local AV = CW.AdvisorView
+  assert(AV.frame and CW.MainFrame:GetWindow("advisor"):IsShown(), "advisor window opens")
+  for _, tab in ipairs({ "now", "crafts", "sell", "level" }) do AV.mode = tab; AV:Refresh() end
+  A.merchant = true; AV.mode = "sell"; AV:Refresh(); A.merchant = false
+  M.SetEnabled("Advisor", false); AV:Refresh(); M.SetEnabled("Advisor", true) -- off: the window offers to turn it on, no error
+  -- craft suggestion from real recipe data, with a stubbed profession and bags
+  local rid; for id in pairs(CW.RecipeData[164]) do rid = id break end
+  local thr = CW.Recipes.Thresholds(rid)
+  local RM0, craftable0, getprof0, getcache0 = CW.RouteManager, CW.Recipes.Craftable, CW.RouteManager.GetProfessions, CW.RouteManager.GetCachedRecipes
+  CW.RouteManager.GetProfessions = function() return { { key = 164, name = "Blacksmithing", rank = thr.yellow - 1, max = 300 } } end
+  CW.RouteManager.GetCachedRecipes = function() return { { id = rid, spellID = rid, name = "Nail", learned = true }, { id = rid + 1, spellID = rid + 1, name = "Unknown", learned = false } } end
+  CW.Recipes.Craftable = function() return 3 end
+  A.db.chores = false; A.db.leveling = false; A:Refresh()
+  assert(A.list[1] and A.list[1].id == "craft:" .. rid and A.list[1].act[1] == "craft" and A.list[1].act[3] == 3 and A.list[1].act[4] == 164, "craft suggestion: " .. tostring(A.list[1] and A.list[1].id))
+  CW.Recipes.Craftable = function() return 0 end; A:Refresh(); assert(#A.list == 0, "no materials, no suggestion")
+  CW.RouteManager.GetProfessions, CW.RouteManager.GetCachedRecipes, CW.Recipes.Craftable = getprof0, getcache0, craftable0
+  A.db.chores, A.db.leveling = true, true
+  for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Advisor", "Advisor error: " .. e.msg) end
+  CW.Settings:OpenPage("mod:Advisor"); CW.Settings:Refresh()
+  assert(#errors == 0, "no error from the gatherers: " .. tostring(errors[1]))
+  for k, v in pairs(save) do _G[k] = v end
+  M.SetEnabled("Advisor", false); assert(not A.frame:IsShown())
+end
 print("modules ok")
 io.write(table.concat(printed, "\n"), "\n")

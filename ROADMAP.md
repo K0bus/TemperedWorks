@@ -44,7 +44,7 @@ aucune vérification des appels API hors du jeu. À confirmer par audit au fil d
 - Assistant de premier lancement : langue et thème, détection de conflits, preset, tour guidé du Hub, rappel des commandes.
 - **Fin du lot** : un preset exporté sur un compte s'importe à l'identique sur un autre ; l'assistant se relance par `/tw welcome`.
 
-### 1.20 — Aides à la décision
+### 1.20 — Aides à la décision (livré, à valider en jeu)
 Route de leveling (Pacing + Gear + Guide), choix de recette, alerte de rentabilité, décision de loot, rappels d'actions banales.
 Lot suivant : alts (état de chaque personnage, matériaux manquants).
 
