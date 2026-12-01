@@ -16,13 +16,14 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
         { key = "showFocus", basic = true, group = L["Frames"], type = "check", label = L["Focus frame"], hint = L["Shown while you have a focus. Drag it while the game's Edit Mode is open."] },
         { key = "showPet", group = L["Frames"], type = "check", label = L["Pet frame"], hint = L["Shown while you have a pet. Drag it while the game's Edit Mode is open."] },
         { key = "showToT", group = L["Frames"], type = "check", label = L["Target of target frame"], hint = L["A smaller frame for what your target is targeting."] },
+        { key = "showParty", basic = true, group = L["Frames"], type = "check", label = L["Party frames"], hint = L["Four smaller frames for your party members, shown while you are in a group. Drag them while the game's Edit Mode is open."] },
         { key = "showCast", basic = true, group = L["Content"], type = "check", label = L["Cast bar"], hint = L["A bar under the player, target and focus frames while they cast or channel."] },
         { key = "width", group = L["Frames"], type = "number", min = 120, max = 420, step = 10, label = L["Width"], hint = L["Width of both frames, in pixels."] },
         { key = "height", group = L["Frames"], type = "number", min = 48, max = 90, step = 2, label = L["Height"], hint = L["Height of both frames, in pixels. The portrait ring is drawn at this size: 56 is sharpest."] },
@@ -44,6 +45,7 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "hidePlayer", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's player frame"], hint = L["The game's own frame is moved out of sight (and put back when this is off)."] },
         { key = "hideFocus", group = L["Game frames"], type = "check", label = L["Hide the game's focus frame"], hint = L["Hides the game's focus frame: this module shows it instead."] },
         { key = "hidePet", group = L["Game frames"], type = "check", label = L["Hide the game's pet frame"], hint = L["Hides the game's pet frame: this module shows it instead."] },
+        { key = "hideParty", group = L["Game frames"], type = "check", label = L["Hide the game's party frames"], hint = L["Hides the game's party frames: this module shows them instead."] },
         { key = "hideTarget", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's target frame"], hint = L["Hides the game's target frame with its portrait and auras: this module shows them instead."] },
     },
 })
@@ -104,7 +106,11 @@ local UNITS = {
     targettarget = { name = "TemperedWorksUnitToT", label = L["Target of target frame"], x = 250, y = -230, scale = 0.75 },
     pet = { name = "TemperedWorksUnitPet", label = L["Pet frame"], x = -250, y = -300, scale = 0.75 },
 }
-local ORDER = { "player", "target", "focus", "targettarget", "pet" }
+local PARTY = { party1 = true, party2 = true, party3 = true, party4 = true }
+for i = 1, 4 do
+    UNITS["party" .. i] = { name = "TemperedWorksUnitParty" .. i, label = format(L["Party frame %d"], i), x = -450, y = 220 - (i - 1) * 66, scale = 0.75 }
+end
+local ORDER = { "player", "target", "focus", "targettarget", "pet", "party1", "party2", "party3", "party4" }
 local CASTERS = { player = true, target = true, focus = true }
 local CAST_H = 12
 local frames = {}
@@ -391,10 +397,10 @@ function U:Update(unit)
     if not f or not UnitExists(unit) then return end
     local b, db = f.btn, self.db
     setBar(b.health, UnitHealth(unit), UnitHealthMax(unit), function() return healthPercent(unit) end)
-    if unit == "player" and db.classColor and classColor(unit) then
+    if (unit == "player" or PARTY[unit]) and db.classColor and classColor(unit) then
         b.health:SetStatusBarColor(classColor(unit))
     else
-        b.health:SetStatusBarColor(Theme.Color(unit == "player" and "done" or U.ReactionKey(UnitReaction(unit, "player"))))
+        b.health:SetStatusBarColor(Theme.Color((unit == "player" or PARTY[unit]) and "done" or U.ReactionKey(UnitReaction(unit, "player"))))
     end
     if db.powerBar then
         setBar(b.power, UnitPower(unit), UnitPowerMax(unit))
@@ -410,7 +416,7 @@ function U:Update(unit)
     local lvl = UnitLevel(unit)
     b.level:SetText(lvl and lvl > 0 and tostring(lvl) or "??")
     local lr, lg, lb
-    if unit ~= "player" and unit ~= "pet" and db.levelColor then lr, lg, lb = U.LevelColor(lvl) end
+    if unit ~= "player" and unit ~= "pet" and not PARTY[unit] and db.levelColor then lr, lg, lb = U.LevelColor(lvl) end
     if lr then b.level:SetTextColor(lr, lg, lb) else b.level:SetTextColor(Theme.Color("sand")) end
     local mode = db.healthText
     if mode == "none" then
@@ -424,7 +430,7 @@ function U:Update(unit)
     else
         b.hp:SetText(AbbreviateNumbers(UnitHealth(unit)))
     end
-    local ringKey = unit ~= "player" and unit ~= "pet" and U.RingKey(UnitClassification(unit)) or "unitRing"
+    local ringKey = unit ~= "player" and unit ~= "pet" and not PARTY[unit] and U.RingKey(UnitClassification(unit)) or "unitRing"
     b.ring:SetTexture(Theme.Art[ringKey])
     b.ring:ClearAllPoints()
     if ringKey == "unitRing" then
@@ -577,7 +583,7 @@ local function inCombat() return InCombatLockdown and InCombatLockdown() end
 local hiddenParent
 local origParent = {} -- frame -> its parent before we moved it (kept here, never written on the game's frame)
 local hooked = {}
-local BLIZZ = { player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame", pet = "PetFrame" }
+local BLIZZ = { player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame", pet = "PetFrame", party1 = "PartyFrame", party2 = "PartyFrame", party3 = "PartyFrame", party4 = "PartyFrame" }
 local wantHidden = {} -- unit -> true while its game frame must stay out of sight
 
 local function blizzard(unit, hide)
@@ -619,7 +625,9 @@ function U:Setup()
     self.pending = nil
     local db = self.db
     local want = { player = db.showPlayer, target = db.showTarget, focus = db.showFocus, targettarget = db.showToT, pet = db.showPet }
+    for u in pairs(PARTY) do want[u] = db.showParty end
     local hide = { player = db.hidePlayer, target = db.hideTarget, focus = db.hideFocus, pet = db.hidePet }
+    for u in pairs(PARTY) do hide[u] = db.hideParty end
     for _, unit in ipairs(ORDER) do
         local f = frames[unit]
         if want[unit] then
@@ -688,6 +696,7 @@ for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELL
     "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP" }) do
     U:On(ev, function(self, _, unit) if CASTERS[unit] then self:UpdateCast(unit) end end)
 end
+U:On("GROUP_ROSTER_UPDATE", function(self) for u in pairs(PARTY) do self:Update(u) end end)
 U:On("PLAYER_UPDATE_RESTING", function(self) self:UpdateRest() end)
 U:On("UNIT_AURA", function(self, _, unit) if unit == "target" then self:UpdateAuras() end end)
 U:On("UNIT_PORTRAIT_UPDATE", onUnit)

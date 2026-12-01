@@ -101,6 +101,10 @@ end
 --- Clickable quest link ("[[level] Title]" like the game's own), or nil without an id.
 function Log.Link(e)
     if not e.id then return nil end
+    -- the game's own link first (exact colour, "[[level] Title]" label); the hand-made one only as a fallback
+    local fn = (_G.C_QuestLog and C_QuestLog.GetQuestLink) or _G.GetQuestLink
+    local ok, own = pcall(fn or error, e.id)
+    if ok and type(own) == "string" and own:find("|H", 1, true) then return own end
     return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", e.id, e.level or 0, e.title or "?")
 end
 

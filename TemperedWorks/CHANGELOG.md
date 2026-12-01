@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.23.1 - Quest links in chat
+- Shift-click on a quest in the custom tracker (and "Link in chat") now uses the game's own quest link (`C_QuestLog.GetQuestLink` / `GetQuestLink`) instead of a hand-made one without the level; the hand-made one stays as a fallback.
+- `/tw chatraw` shows the last chat line with a link, as the filter got it and as the window got it, to diagnose stripped links.
+- Includes 1.23.0 (party frames), committed together.
+
+## 1.23.0 - Unit frames: party
+- Four **party frames** (party1-4, 75 % width, class-coloured, portrait, health, power, absorb), shown by the game's unit watch while you are in a group, each movable in Edit Mode. Options "Party frames" and "Hide the game's party frames" (`PartyFrame`, only if it exists in this client). Refreshed on `GROUP_ROSTER_UPDATE`.
+- Not yet: raid frames, party auras, dispel and role icons (they need a secure group header).
+
 ## 1.22.0 - Unit frames: focus, pet, target of target, cast bar
 - New frames, same look as the player and target: **focus**, **pet** and a smaller **target of target** (75 % width), each with its own show option, movable in Edit Mode. The game's focus and pet frames are hidden with their own options (the target of target goes with the target frame).
 - **Cast bar** under the player, target and focus frames while they cast or channel, driven by the game's duration objects (`UnitCastingDuration`, `UnitChannelDuration`, `SetTimerDuration`, all inside pcall: unverified in game), with the spell name. Option "Cast bar"; aura rows slide down below it.

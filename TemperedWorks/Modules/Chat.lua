@@ -469,6 +469,7 @@ local function secret(v) return issecretvalue and issecretvalue(v) end
 local function filter(_, event, msg, author, ...)
     if not M.enabled or type(msg) ~= "string" or secret(msg) then return false end
     local db, new = M.db, msg
+    if msg:find("|H", 1, true) then C.raw = msg end -- for /tw chatraw
     local mine = type(author) == "string" and not secret(author) and UnitName and author:match("^[^-]+") == UnitName("player")
     if db.spam and PUBLIC[event] and not mine and C.IsSpam(msg, C.List(db.spamList)) then return true end
     if db.urls then new = C.Linkify(new) end
@@ -502,6 +503,7 @@ local function wrap(frame)
     wrapped[frame] = orig
     frame.AddMessage = function(self, text, r, g, b, ...)
         C.seen = (C.seen or 0) + 1
+        if type(text) == "string" and not secret(text) and text:find("|H", 1, true) then C.shown = text end
         if M.enabled and type(text) == "string" and not secret(text) then
             if M.db.abbrev then text = C.Abbrev(text) end
             record(self, text, r, g, b)
@@ -746,3 +748,11 @@ M:On("PLAYER_ENTERING_WORLD", function(self, _, initial, reloading)
     if initial or reloading then applySize(); snapToEdge(); self:Replay() end -- frames have their final place by now
 end)
 M:Every(0.05, function(self) self:Tick() end)
+
+--- /tw chatraw: the last line with a link, as the game gave it to the filter and as it reached the chat window (| written ||):
+--- shows whether a quest or item link arrives intact or already stripped.
+CW.Modules.RegisterCommand(M, "chatraw", function(_, _, _, say)
+    local function esc(t) return t and (t:gsub("|", "||")) or "none yet: send or receive a line with a link first" end
+    say("filter: " .. esc(C.raw))
+    say("window: " .. esc(C.shown))
+end)
