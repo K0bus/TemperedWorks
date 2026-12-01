@@ -1,5 +1,6 @@
 present ARMOR_TEMPLATE
 absent AbandonQuest
+unverified AbbreviateNumbers
 present AcceptGroup
 present AcceptQuest
 present AcceptResurrect
@@ -126,7 +127,7 @@ present C_TradeSkillUI.GetRecipeInfo
 present C_TradeSkillUI.GetTradeSkillListLink
 present C_TradeSkillUI.IsRecipeTracked
 present C_TradeSkillUI.OpenRecipe
-unverified C_TradeSkillUI.OpenTradeSkill
+present C_TradeSkillUI.OpenTradeSkill
 absent C_TradeSkillUI.SelectRecipe
 present C_TradeSkillUI.SetRecipeFavorite
 present C_TradeSkillUI.SetRecipeTracked
@@ -361,6 +362,8 @@ present Questie
 present QuestieLoader
 present QuickJoinToastButton
 present RAID_CLASS_COLORS
+present RegisterStateDriver
+present RegisterUnitWatch
 present ReloadUI
 absent RemoveQuestWatch
 present RepairAllItems
@@ -434,6 +437,8 @@ present UnitRace
 present UnitReaction
 present UnitXP
 present UnitXPMax
+present UnregisterStateDriver
+present UnregisterUnitWatch
 present UpdateAddOnCPUUsage
 present UpdateAddOnMemoryUsage
 absent UseContainerItem

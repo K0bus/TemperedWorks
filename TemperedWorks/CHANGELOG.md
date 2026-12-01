@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.20.1 - Unit frame probe
+- `/tw selftest` gets a **Unit frames** section, to decide how custom unit frames (1.21) can be built on this client: which Blizzard unit and cast bar frames exist and whether they are protected; whether `SecureUnitButtonTemplate` and the secure handler templates can be created, take the click attributes and a state driver; the unit APIs and the StatusBar, Cooldown and Texture methods a custom frame would use; and how health values behave outside combat.
+- **Combat sample**: once per session, 2 seconds into the first fight, TemperedWorks records whether health, power, name and aura fields are secret values, whether arithmetic, comparison, `format` and `StatusBar:SetValue` accept them, and shows the result in the selftest (`db.probeCombat`).
+
 ## 1.20.0 - Advisor
 - **Advisor module** (`Modules/Advisor.lua`, off by default, on in the Leveling and Complete presets): a short list of suggestions in a movable widget (`/tw advice` prints it) and a few toasts. Each aid has its own switch.
   - *What to craft now*: a recipe you know and can make from your bags that still gives skill-ups (most likely skill-up first, then profit); one button crafts, or opens the profession window first.

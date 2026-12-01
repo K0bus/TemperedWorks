@@ -155,6 +155,181 @@ SelfTest.Register("Edit Mode", function(add)
     end
 end)
 
+-- Probe for custom unit frames (player, target, group): which Blizzard frames exist, whether secure templates and state drivers can be
+-- created, which unit APIs and frame methods this client has, and (see CombatSample) how health and aura values behave in combat.
+-- Read-only apart from a few throw-away probe frames, made once per session and left hidden.
+local UNIT_APIS = { "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType",
+    "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs", "UnitIsTapDenied", "UnitThreatSituation", "UnitClassification",
+    "UnitInRange", "UnitPhaseReason", "UnitGroupRolesAssigned", "GetRaidTargetIndex", "SetRaidTargetIconTexture", "SetPortraitTexture",
+    "UnitGUID", "UnitIsGroupAssistant", "UnitHasIncomingResurrection", "UnitCastingInfo", "UnitChannelInfo", "UnitCastingDuration",
+    "UnitChannelDuration", "UnitAura", "RegisterUnitWatch", "UnregisterUnitWatch", "RegisterStateDriver", "UnregisterStateDriver",
+    "RegisterAttributeDriver", "issecretvalue", "issecrettable", "canaccessvalue", "C_UnitAuras.GetAuraDataByIndex", "C_UnitAuras.GetAuraDataBySlot",
+    "C_UnitAuras.GetAuraSlots", "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetAuraDataByAuraInstanceID", "C_UnitAuras.GetAuraDuration",
+    "C_CurveUtil.CreateCurve", "C_CurveUtil.CreateColorCurve", "C_CurveUtil.EvaluateColorFromBoolean", "C_DurationUtil.CreateDuration",
+    "CreateUnitHealPredictionCalculator", "C_StringUtil.TruncateWhenZero", "AbbreviateNumbers", "AbbreviateLargeNumbers", "BreakUpLargeNumbers" }
+
+local BLIZZ_FRAMES = { "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "TargetFrameToT", "PartyFrame", "CompactPartyFrame",
+    "CompactRaidFrameContainer", "CompactRaidFrameManager", "BossTargetFrameContainer", "PlayerCastingBarFrame", "TargetFrameSpellBar", "BuffFrame", "DebuffFrame" }
+
+local probeFrames = {}
+local function probeFrame(key, frameType, template)
+    if probeFrames[key] == nil then
+        local ok, fr = pcall(CreateFrame, frameType, nil, UIParent, template)
+        probeFrames[key] = ok and fr or false
+        if ok and fr then pcall(fr.Hide, fr) end
+    end
+    return probeFrames[key]
+end
+
+local function methods(add, label, fr, list)
+    local have, miss = {}, {}
+    for _, m in ipairs(list) do if type(fr[m]) == "function" then have[#have + 1] = m else miss[#miss + 1] = m end end
+    add("OK", label .. " methods: " .. table.concat(have, ", "))
+    if #miss > 0 then add("WARN", label .. " missing: " .. table.concat(miss, ", ")) end
+end
+
+--- What can be done with the player's (possibly secret) health: lines for the selftest and for the combat sample.
+local function valueProbes(unit, out)
+    local sec = _G.issecretvalue
+    local function secret(v) return sec and tostring(sec(v)) or "n/a" end
+    local function try(label, fn)
+        local ok, a = pcall(fn)
+        local text
+        if sec and sec(a) then text = "ok, the result is a secret value"
+        elseif ok then text = tostring(a)
+        else text = "error " .. tostring(a) end
+        if sec and sec(text) then text = "ok, the result is a secret value" end
+        out[#out + 1] = format("%s: %s", label, text)
+    end
+    local okH, hp = pcall(UnitHealth, unit)
+    out[#out + 1] = format("UnitHealth(%s) secret=%s", unit, okH and secret(hp) or "failed")
+    if not okH then return end
+    try("hp + 1", function() return hp + 1 end)
+    try("hp > 0", function() return hp > 0 end)
+    try("format %d", function() return format("%d", hp) end)
+    try("StatusBar:SetMinMaxValues + SetValue", function()
+        local b = CreateFrame("StatusBar"); b:SetMinMaxValues(0, UnitHealthMax(unit)); b:SetValue(hp); return "ok"
+    end)
+    try("FontString:SetText(hp)", function()
+        local fs = UIParent:CreateFontString(); fs:SetFont(STANDARD_TEXT_FONT, 12, ""); fs:SetText(hp); return "ok, shows " .. tostring(fs:GetText())
+    end)
+    try("FontString:SetFormattedText('%d', hp)", function()
+        local fs = UIParent:CreateFontString(); fs:SetFont(STANDARD_TEXT_FONT, 12, ""); fs:SetFormattedText("%d", hp); return "ok"
+    end)
+    if type(AbbreviateNumbers) == "function" then
+        try("AbbreviateNumbers(hp)", function() local r = AbbreviateNumbers(hp); return type(r) .. " secret=" .. secret(r) end)
+    end
+    if type(BreakUpLargeNumbers) == "function" then
+        try("BreakUpLargeNumbers(hp)", function() local r = BreakUpLargeNumbers(hp); return type(r) .. " secret=" .. secret(r) end)
+    end
+    if type(UnitHealthPercent) == "function" then
+        try("UnitHealthPercent(unit, false, ScaleTo100) secret", function()
+            local curve = CurveConstants and CurveConstants.ScaleTo100
+            return secret(UnitHealthPercent(unit, false, curve))
+        end)
+    end
+    try("UnitHealthMax secret", function() return secret(UnitHealthMax(unit)) end)
+    try("UnitPower secret", function() return secret(UnitPower(unit)) end)
+end
+
+-- Which identity and state fields of a unit are secret values (name, class, level, reaction, cast, threat...).
+local FIELD_APIS = { "UnitName", "UnitClass", "UnitLevel", "UnitPowerType", "UnitIsDead", "UnitReaction", "UnitIsPlayer", "UnitGUID",
+    "UnitClassification", "UnitIsTapDenied", "UnitThreatSituation", "UnitCastingInfo", "UnitChannelInfo", "UnitGetTotalAbsorbs",
+    "UnitGetIncomingHeals", "UnitIsConnected" }
+local function fieldProbes(unit, out)
+    local sec = _G.issecretvalue
+    for _, name in ipairs(FIELD_APIS) do
+        local fn = _G[name]
+        if type(fn) == "function" then
+            local ok, a = pcall(fn, unit)
+            local what = not ok and ("error " .. tostring(a)) or (a == nil and "nil (nothing)") or ("secret=" .. tostring(sec and sec(a) or false))
+            out[#out + 1] = format("%s(%s): %s", name, unit, what)
+        end
+    end
+end
+
+SelfTest.Register("Unit frames", function(add)
+    local combat = InCombatLockdown and InCombatLockdown()
+    if combat then add("WARN", "in combat: the secure-template probes are skipped") end
+    -- Blizzard's own frames (what custom ones would replace or hide)
+    local lines = {}
+    for _, n in ipairs(BLIZZ_FRAMES) do
+        local fr = _G[n]
+        if type(fr) == "table" then
+            local okP, prot = pcall(fr.IsProtected, fr)
+            lines[#lines + 1] = format("%s (protected %s)", n, okP and tostring(prot) or "?")
+        else
+            lines[#lines + 1] = n .. " (absent)"
+        end
+    end
+    add("OK", "Blizzard frames: " .. table.concat(lines, ", "))
+    -- secure templates
+    if not combat then
+        local btn = probeFrame("unit", "Button", "SecureUnitButtonTemplate")
+        if not btn then
+            add("FAIL", "SecureUnitButtonTemplate cannot be created")
+        else
+            local ok = pcall(function()
+                btn:SetAttribute("unit", "player"); btn:SetAttribute("type1", "target"); btn:SetAttribute("type2", "togglemenu")
+                btn:RegisterForClicks("AnyUp")
+            end)
+            local u, t1, t2 = btn:GetAttribute("unit"), btn:GetAttribute("type1"), btn:GetAttribute("type2")
+            add(ok and u == "player" and t1 == "target" and t2 == "togglemenu" and "OK" or "WARN",
+                format("secure unit button: attributes unit=%s type1=%s type2=%s", tostring(u), tostring(t1), tostring(t2)))
+            local okW = type(RegisterUnitWatch) == "function" and pcall(RegisterUnitWatch, btn)
+            if okW then pcall(UnregisterUnitWatch, btn) end
+            add(okW and "OK" or "WARN", "RegisterUnitWatch " .. (okW and "works" or "unavailable or failed"))
+        end
+        for _, tpl in ipairs({ "SecureHandlerStateTemplate", "SecureHandlerAttributeTemplate", "SecureHandlerClickTemplate", "SecureActionButtonTemplate" }) do
+            local kind = (tpl:find("Click") or tpl:find("Button")) and "Button" or "Frame" -- click templates are buttons
+            add(probeFrame(tpl, kind, tpl) and "OK" or "WARN", tpl .. (probeFrames[tpl] and " can be created" or " cannot be created"))
+        end
+        local st = probeFrame("SecureHandlerStateTemplate", "Frame", "SecureHandlerStateTemplate")
+        if st and type(RegisterStateDriver) == "function" then
+            local okD = pcall(RegisterStateDriver, st, "visibility", "[@target,exists] show; hide")
+            local val = okD and st:GetAttribute("state-visibility")
+            if okD and type(UnregisterStateDriver) == "function" then pcall(UnregisterStateDriver, st, "visibility") end
+            add(okD and "OK" or "WARN", format("state driver on [@target,exists]: %s (state-visibility=%s)", okD and "accepted" or "refused", tostring(val)))
+        end
+    end
+    -- frame methods custom frames would use
+    local bar = probeFrame("bar", "StatusBar")
+    if bar then
+        methods(add, "StatusBar", bar, { "SetValue", "SetMinMaxValues", "SetStatusBarTexture", "SetStatusBarColor", "SetOrientation", "SetReverseFill",
+            "SetFillStyle", "SetTimerDuration", "SetToTargetValue", "SetSmoothedValue" })
+    end
+    local cd = probeFrame("cd", "Cooldown", "CooldownFrameTemplate")
+    if cd then methods(add, "Cooldown", cd, { "SetCooldown", "SetCooldownDuration", "SetCooldownFromDurationObject", "SetReverse", "SetDrawEdge" }) end
+    local fr = probeFrame("plain", "Frame")
+    if fr then
+        local tex = fr:CreateTexture()
+        methods(add, "Frame", fr, { "SetAlphaFromBoolean", "SetAttribute", "SetClampedToScreen", "SetFrameStrata" })
+        if tex then methods(add, "Texture", tex, { "SetVertexColorFromBoolean", "SetColorTexture", "SetTexCoord", "SetAtlas" }) end
+    end
+    -- unit APIs
+    local have, miss = {}, {}
+    for _, name in ipairs(UNIT_APIS) do
+        if resolve(name) then have[#have + 1] = name else miss[#miss + 1] = name end
+    end
+    add("OK", format("%d of %d unit-frame APIs present", #have, #UNIT_APIS))
+    if #miss > 0 then add("WARN", "absent: " .. table.concat(miss, ", ")) end
+    -- how secret values behave right now (outside combat)
+    local outLines = {}
+    valueProbes("player", outLines)
+    for _, l in ipairs(outLines) do add("OK", "out of combat: " .. l) end
+    local fields = {}
+    fieldProbes("player", fields)
+    if UnitExists and UnitExists("target") then fieldProbes("target", fields) else fields[#fields + 1] = "(no target: select one before /tw selftest to sample its fields)" end
+    for _, l in ipairs(fields) do add("OK", "fields: " .. l) end
+    local c = CW.db and CW.db.probeCombat
+    if c then
+        add("OK", "combat sample (" .. (date and date("%Y-%m-%d %H:%M", c.t) or "?") .. "):")
+        for _, l in ipairs(c.lines) do add("OK", "  " .. l) end
+    else
+        add("WARN", "no combat sample yet: enter combat once (a training dummy will do), wait 2 seconds, then run /tw selftest again")
+    end
+end)
+
 SelfTest.Register("Errors", function(add)
     local list = CW.Errors.List()
     if #list == 0 then add("OK", "no error recorded this session") return end
@@ -164,6 +339,47 @@ SelfTest.Register("Errors", function(add)
     end
     if #list > 10 then add("WARN", format("%d older error(s): /tw errors", #list - 10)) end
 end)
+
+----------------------------------------------------------------------
+-- Combat sample: once per session, shortly after the first combat starts, record how unit values behave in combat
+-- (secret or plain, arithmetic allowed, aura fields). Called by Core on PLAYER_REGEN_DISABLED.
+----------------------------------------------------------------------
+function SelfTest.CombatSample()
+    if SelfTest.sampled or not (CW.db and InCombatLockdown) then return end
+    SelfTest.sampled = true
+    C_Timer.After(2, function()
+        if not InCombatLockdown() then SelfTest.sampled = false return end -- the fight was over: try again at the next one
+        local out = {}
+        local sec = _G.issecretvalue
+        local function line(fmt, ...) out[#out + 1] = format(fmt, ...) end
+        local function probe(label, fn)
+            local ok, a, b = pcall(fn)
+            local v = a == nil and b or a
+            local text = (sec and sec(v)) and "ok, the result is a secret value" or (ok and tostring(v) or ("error " .. tostring(a)))
+            line("%s: %s", label, text)
+        end
+        local function secret(v) return sec and tostring(sec(v)) or "n/a" end
+        valueProbes("player", out)
+        fieldProbes("player", out)
+        if UnitExists and UnitExists("target") then fieldProbes("target", out) end
+        if UnitExists and UnitExists("target") then
+            probe("UnitName(target) secret", function() return secret(UnitName("target")) end)
+            probe("UnitHealth(target) secret", function() return secret(UnitHealth("target")) end)
+            probe("UnitCanAttack secret", function() return secret(UnitCanAttack("player", "target")) end)
+        else
+            line("no target: target values not sampled")
+        end
+        local okA, aura = pcall(function() return C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL") end)
+        if okA and type(aura) == "table" then
+            for _, k in ipairs({ "name", "spellId", "duration", "expirationTime", "applications", "icon" }) do
+                line("aura.%s secret=%s", k, secret(aura[k]))
+            end
+        else
+            line("no buff on the player: aura fields not sampled")
+        end
+        CW.db.probeCombat = { t = time and time() or 0, lines = out }
+    end)
+end
 
 ----------------------------------------------------------------------
 -- Report
@@ -179,6 +395,7 @@ function SelfTest.Run()
         out[#out + 1] = ""
         out[#out + 1] = "-- " .. s.name .. " --"
         local ok, err = pcall(s.fn, function(status, text)
+            if _G.issecretvalue and issecretvalue(text) then text = "(secret value)" end -- a secret cannot be put in a string
             count[status] = (count[status] or 0) + 1
             out[#out + 1] = format("[%s] %s", status, text)
         end)

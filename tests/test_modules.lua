@@ -1611,6 +1611,18 @@ do
   local t2 = ST.Run()
   assert(t2:find("layout 1: Mine", 1, true) and t2:find("6 characters", 1, true) and t2:find("C_EditMode missing: SaveLayouts", 1, true), "edit mode probe lists layouts")
   C_EditMode = nil
+  assert(text:find("-- Unit frames --", 1, true) and text:find("Blizzard frames:", 1, true) and text:find("no combat sample yet", 1, true), "unit frame probe reports")
+  inCombat = true; ST.sampled = false; ST.CombatSample(); inCombat = false
+  assert(CW.db.probeCombat and #CW.db.probeCombat.lines >= 4 and ST.sampled, "combat sample recorded once")
+  local firstLines = CW.db.probeCombat.lines; ST.CombatSample(); assert(CW.db.probeCombat.lines == firstLines, "one sample per session")
+  assert(ST.Run():find("combat sample (", 1, true), "selftest shows the sample")
+  CW.db.probeCombat = nil
+  issecretvalue = function(v) return type(v) == "table" and v.secret == true end
+  ST.Register("Secret", function(add) add("OK", { secret = true }); add("OK", "plain") end)
+  assert(ST.Run():find("[OK] (secret value)", 1, true), "a secret value never reaches the report")
+  UnitHealth = function() return { secret = true } end -- own health is a secret value in game, even out of combat
+  local okRun, txt = pcall(ST.Run); assert(okRun and txt:find("UnitHealth(player) secret=true", 1, true), "probes survive secret health: " .. tostring(txt))
+  UnitHealth = function() return 1000 end; issecretvalue = nil
   ST.Register("Crash", function() error("section bug") end)
   assert(ST.Run():find("section crashed"), "a crashing section is reported, not fatal")
   ST.Show(); assert(RV.Text():find("TemperedWorks selftest", 1, true))

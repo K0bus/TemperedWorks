@@ -43,6 +43,7 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "TRADE_SKILL_SHOW", "TRADE_
 end
 
 events:SetScript("OnEvent", function(_, event, arg1)
+    if event == "PLAYER_REGEN_DISABLED" and CW.db and CW.SelfTest then CW.SelfTest.CombatSample() end -- one sample per session, for the unit-frame probe
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then return end
         TemperedWorksDB = mergeDefaults(TemperedWorksDB or {}, DEFAULTS)
