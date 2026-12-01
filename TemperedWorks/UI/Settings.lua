@@ -182,6 +182,34 @@ local function moduleOption(B, m, o)
                 m.db[o.key] = self_.value
                 if m.OnOption then m:OnOption(o.key) end
             end)
+        elseif o.type == "texture" then
+            -- a row of bar swatches (the real textures, in the module's neutral grey), the chosen one framed in gold
+            ctl = CreateFrame("Frame", nil, rw)
+            ctl:SetSize(224, 22)
+            ctl.swatches = {}
+            for i, t in ipairs(Theme.BAR_TEXTURES) do
+                local sw = Theme.CreateButton(ctl, 34, 22, "")
+                sw:SetPoint("LEFT", (i - 1) * 38, 0)
+                sw.bar = sw:CreateTexture(nil, "ARTWORK")
+                sw.bar:SetPoint("TOPLEFT", 3, -4); sw.bar:SetPoint("BOTTOMRIGHT", -3, 4)
+                sw.bar:SetTexture(Theme.BarTexture(t[1]))
+                sw.bar:SetVertexColor(Theme.Color("done"))
+                sw.id = t[1]
+                sw:SetScript("OnClick", function(self_)
+                    m.db[o.key] = self_.id
+                    ctl:SetValue(self_.id)
+                    if m.OnOption then m:OnOption(o.key) end
+                end)
+                sw:SetScript("OnEnter", function(self_)
+                    GameTooltip:SetOwner(self_, "ANCHOR_TOP"); GameTooltip:SetText(t[2]); GameTooltip:Show()
+                end)
+                sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                ctl.swatches[i] = sw
+            end
+            function ctl:SetValue(v)
+                v = v or o.default or "gloss"
+                for _, sw in ipairs(self.swatches) do Theme.SetBorderColor(sw, sw.id == v and "gold" or "border") end
+            end
         elseif o.type == "text" then
             -- free text (e.g. a comma-separated list), saved when the box loses focus or Enter is pressed
             ctl = Theme.CreateEditBox(rw, 220, 22)
@@ -230,7 +258,7 @@ local function moduleOption(B, m, o)
         ctl:SetPoint("RIGHT", 0, 0)
         moduleOptions[#moduleOptions + 1] = { mod = m, opt = o, ctl = ctl }
         return ctl
-    end, (o.type == "choice" or o.type == "text") and 220 or nil)
+    end, (o.type == "choice" or o.type == "text" or o.type == "texture") and 224 or nil)
     r.opt, r.mod = o, m
     return r
 end
@@ -1065,7 +1093,7 @@ function S:Refresh()
         local v = mo.mod.db and mo.mod.db[mo.opt.key]
         if mo.ctl.GetChecked then mo.ctl:SetChecked(v)
         elseif mo.opt.type == "choice" then mo.ctl:SetValue(v or mo.opt.choices[1][1])
-        elseif mo.opt.type == "color" or mo.opt.type == "text" then mo.ctl:SetValue(v)
+        elseif mo.opt.type == "color" or mo.opt.type == "text" or mo.opt.type == "texture" then mo.ctl:SetValue(v)
         else mo.ctl:SetValue(v or mo.opt.min) end
     end
     for key, c in pairs(controls) do

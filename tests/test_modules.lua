@@ -1967,6 +1967,10 @@ do
   C_Timer.After = after0
   assert(#errors == errs0, "no error from the unit frames: " .. tostring(errors[errs0 + 1]))
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "UnitFrames", "UnitFrames error: " .. e.msg) end
+  M.SetEnabled("RaidFrames", true); M.SetEnabled("RaidFrames", false)
+  for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "RaidFrames", "RaidFrames error: " .. e.msg) end
+  M.SetEnabled("Nameplates", true); M.SetEnabled("Nameplates", false)
+  for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Nameplates", "Nameplates error: " .. e.msg) end
   for k in pairs(stubs) do _G[k] = save[k] end
   PlayerFrame = save2
   CW.Settings:OpenPage("mod:UnitFrames"); CW.Settings:Refresh()

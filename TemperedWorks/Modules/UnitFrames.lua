@@ -16,7 +16,7 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", dimRange = true, rangeAlpha = 45, healSpell = "" },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -24,6 +24,11 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "showPet", group = L["Frames"], type = "check", label = L["Pet frame"], hint = L["Shown while you have a pet. Drag it while the game's Edit Mode is open."] },
         { key = "showToT", group = L["Frames"], type = "check", label = L["Target of target frame"], hint = L["A smaller frame for what your target is targeting."] },
         { key = "showParty", basic = true, group = L["Frames"], type = "check", label = L["Party frames"], hint = L["Four smaller frames for your party members, shown while you are in a group. Drag them while the game's Edit Mode is open."] },
+        { key = "showRole", basic = true, group = L["Content"], type = "check", label = L["Group role"], hint = L["The role of each group member (tank, healer, damage) on the top left of the portrait, on the party frames and on yours while you are grouped."] },
+        { key = "showPvp", basic = true, group = L["Content"], type = "check", label = L["PvP state"], hint = L["The game's PvP badge (Horde, Alliance or free-for-all) at the bottom of the portrait of every unit that is flagged for PvP."] },
+        { key = "dimRange", basic = true, group = L["Party range"], type = "check", label = L["Dim members out of range"], hint = L["A party member too far for your main healing spell gets a fainter frame. Without a healing spell, the game's own group range (about 40 yards) is used."] },
+        { key = "rangeAlpha", group = L["Party range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
+        { key = "healSpell", group = L["Party range"], type = "text", label = L["Healing spell"], hint = L["Name or number of the spell whose range counts. Empty: your class's main heal (Flash Heal, Healing Touch, Healing Wave, Holy Light)."] },
         { key = "showCast", basic = true, group = L["Content"], type = "check", label = L["Cast bar"], hint = L["A bar under the player, target and focus frames while they cast or channel."] },
         { key = "width", group = L["Frames"], type = "number", min = 120, max = 420, step = 10, label = L["Width"], hint = L["Width of both frames, in pixels."] },
         { key = "height", group = L["Frames"], type = "number", min = 48, max = 90, step = 2, label = L["Height"], hint = L["Height of both frames, in pixels. The portrait ring is drawn at this size: 56 is sharpest."] },
@@ -33,6 +38,7 @@ local U = CW.Modules.Register("UnitFrames", {
           choices = { { "both", L["Value and percent"] }, { "value", L["Value"] }, { "percent", L["Percent"] }, { "none", L["None"] } },
           label = L["Health text"], hint = L["What is written on the health bar."] },
         { key = "nameOnBar", basic = true, group = L["Content"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
+        { key = "barTexture", basic = true, group = L["Content"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health, power and cast bars: flat, glossy, smooth, glass, striped or brushed."] },
         { key = "powerBar", group = L["Content"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
         { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
         { key = "showLevel", group = L["Content"], type = "check", label = L["Level"], hint = L["The unit's level on the health bar."] },
@@ -132,7 +138,7 @@ local function newBar(parent, level)
     s:SetFrameLevel(level + 1)
     s:SetPoint("TOPLEFT", 2, -2)
     s:SetPoint("BOTTOMRIGHT", -2, 2)
-    s:SetStatusBarTexture(Theme.CanSlice() and Theme.Art.unitBar or Theme.WHITE)
+    s:SetStatusBarTexture(Theme.BarTexture("gloss"))
     s:SetMinMaxValues(0, 1)
     s:SetValue(0)
     s.groove = g
@@ -236,6 +242,23 @@ local function build(unit)
     b.level = Theme.CreateFontString(b.rf, 10, "sand", "OVERLAY")
     b.level:SetPoint("CENTER", b.badge, "CENTER", 0, 0)
     b.level:SetJustifyH("CENTER")
+    if unit == "player" or PARTY[unit] then
+        -- a round capsule like the level badge, with the role icon inside
+        b.roleBadge = b.rf:CreateTexture(nil, "OVERLAY", nil, 3)
+        b.roleBadge:SetTexture(Theme.Art.unitLevel)
+        b.roleBadge:SetSize(22, 22)
+        b.roleBadge:SetPoint("TOPLEFT", b.rf, "TOPLEFT", -2, 2)
+        b.roleBadge:Hide()
+        b.role = b.rf:CreateTexture(nil, "OVERLAY", nil, 5)
+        b.role:SetSize(14, 14)
+        b.role:SetPoint("CENTER", b.roleBadge, "CENTER", 0, 0)
+        b.role:Hide()
+        b.roleText = Theme.CreateFontString(b.rf, 10, "white", "OVERLAY")
+        b.roleText:SetPoint("CENTER", b.roleBadge, "CENTER", 0, 0)
+    end
+    b.pvp = b.rf:CreateTexture(nil, "OVERLAY", nil, 5)
+    b.pvp:SetSize(24, 24)
+    b.pvp:Hide()
     b.raid = b.rf:CreateTexture(nil, "OVERLAY", nil, 4)
     b.raid:SetSize(16, 16)
     b.raid:SetPoint("TOP", b.rf, "TOP", 0, 6)
@@ -286,6 +309,8 @@ function U:Layout()
     for unit, f in pairs(frames) do
         local b = f.btn
         local H = db.height
+        local tex = Theme.BarTexture(db.barTexture)
+        for _, bar in ipairs({ b.health, b.power, b.cast }) do bar:SetStatusBarTexture(tex) end
         local mirror = unit == "target" and db.mirrorTarget
         local portrait = db.portrait
         local lead = portrait and H or 0
@@ -301,6 +326,8 @@ function U:Layout()
         b.portrait:SetPoint("BOTTOMRIGHT", -inset, inset)
         b.badge:ClearAllPoints()
         b.badge:SetPoint(mirror and "BOTTOMLEFT" or "BOTTOMRIGHT", b.rf, mirror and "BOTTOMLEFT" or "BOTTOMRIGHT", mirror and -2 or 2, -2)
+        b.pvp:ClearAllPoints()
+        b.pvp:SetPoint(mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", b.rf, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", mirror and 4 or -4, -4)
         b.badge:SetShown(db.showLevel)
         b.level:SetShown(db.showLevel)
         -- plate: starts under the middle of the portrait
@@ -443,8 +470,11 @@ function U:Update(unit)
     if db.portrait then pcall(SetPortraitTexture, b.portrait, unit) end
     local away = UnitIsDead(unit) or not UnitIsConnected(unit)
     b.status:SetText(UnitIsDead(unit) and L["Dead"] or (not UnitIsConnected(unit) and L["Offline"] or ""))
-    b:SetAlpha(away and 0.55 or 1)
+    if not PARTY[unit] then b:SetAlpha(away and 0.55 or 1) end -- the party frames' alpha follows the range too (UpdateRange)
     pcall(setRaidIcon, b.raid, unit)
+    self:UpdateRole(unit)
+    self:UpdatePvp(unit)
+    if PARTY[unit] then self:UpdateRange() end
 end
 
 --- Show the cast or channel bar of a unit. The game hands out a duration object (not a secret) that drives the bar by itself; the
@@ -464,6 +494,100 @@ function U:UpdateCast(unit)
     local ok, name = pcall(channel and UnitChannelInfo or UnitCastingInfo, unit)
     pcall(f.btn.castText.SetText, f.btn.castText, ok and name or "")
     cb.groove:Show()
+end
+
+local PVP_TEX = { Horde = "Interface\\TargetingFrame\\UI-PVP-Horde", Alliance = "Interface\\TargetingFrame\\UI-PVP-Alliance",
+    FFA = "Interface\\TargetingFrame\\UI-PVP-FFA" }
+
+--- The game's PvP badge for a unit flagged for PvP (its faction's, or the free-for-all one); nothing otherwise.
+function U:UpdatePvp(unit)
+    local f = frames[unit]
+    local b = f and f.btn
+    if not b then return end
+    local kind
+    if self.db.showPvp and self.db.portrait then
+        if UnitIsPVPFreeForAll and UnitIsPVPFreeForAll(unit) then kind = "FFA"
+        elseif UnitIsPVP and UnitIsPVP(unit) then
+            local faction = UnitFactionGroup and UnitFactionGroup(unit)
+            kind = PVP_TEX[faction] and faction or nil
+        end
+    end
+    if not kind then b.pvp:Hide() return end
+    b.pvp:SetTexture(PVP_TEX[kind])
+    b.pvp:SetTexCoord(0, 0.609375, 0, 0.640625) -- the badge sits in the top left of a 64-wide sheet
+    b.pvp:Show()
+end
+
+-- main heal of each healing class (any rank: the spell's name is what the range check takes)
+local MAIN_HEAL = { PRIEST = 2061, DRUID = 5185, SHAMAN = 331, PALADIN = 635 }
+
+local function spellName(id)
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+    return GetSpellInfo and (GetSpellInfo(id)) or nil
+end
+
+--- The spell whose range decides the dimming: the option (name or number), else the class's main heal; nil when there is none.
+function U:HealSpell()
+    local t = self.db.healSpell
+    if t and t ~= "" then return tonumber(t) and spellName(tonumber(t)) or t end
+    local _, class = UnitClass("player")
+    return MAIN_HEAL[class] and spellName(MAIN_HEAL[class]) or nil
+end
+
+--- Dim the party frames of members out of range. In range means in range of the heal spell, or UnitInRange without one. The answers are
+--- only read inside pcall, so a value the game hides leaves the frame as it is.
+function U:UpdateRange()
+    local db = self.db
+    local spell = db.dimRange and self:HealSpell()
+    for unit in pairs(PARTY) do
+        local f = frames[unit]
+        if f and UnitExists(unit) then
+            local out = false
+            if db.dimRange then
+                pcall(function()
+                    local r
+                    if spell and C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
+                    elseif spell and IsSpellInRange then r = IsSpellInRange(spell, unit) end
+                    if r == nil then r = UnitInRange(unit) end
+                    out = (r == false or r == 0)
+                end)
+            end
+            local away = UnitIsDead(unit) or not UnitIsConnected(unit)
+            f.btn:SetAlpha(away and 0.55 or (out and db.rangeAlpha / 100 or 1))
+        end
+    end
+end
+
+local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
+local ROLE_SHEET_FILE = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES" -- the game's role icons: 64x64 sheet, 19 px cells
+local ROLE_SHEET = { TANK = { 0, 19 / 64, 22 / 64, 41 / 64 }, HEALER = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 }, DAMAGER = { 20 / 64, 39 / 64, 22 / 64, 41 / 64 } }
+local ROLE_LETTER = { TANK = "T", HEALER = "H", DAMAGER = "D" }
+local ROLE_COLOR = { TANK = "rested", HEALER = "done", DAMAGER = "remaining" }
+
+--- The group role icon of a frame (the game's small role atlas, a coloured letter when the atlas is missing). Roles are assigned by the
+--- group: nothing is shown alone or without a role.
+function U:UpdateRole(unit)
+    local f = frames[unit]
+    local b = f and f.btn
+    if not (b and b.role) then return end
+    local role = self.db.showRole and self.db.portrait and UnitGroupRolesAssigned and IsInGroup and IsInGroup() and UnitGroupRolesAssigned(unit)
+    if not (role and ROLE_ATLAS[role]) then b.role:Hide(); b.roleBadge:Hide(); b.roleText:SetText(""); return end
+    b.roleBadge:Show()
+    -- SetAtlas does not fail on an unknown atlas, it draws nothing: ask first, then the old role sheet, then a letter
+    local known = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(ROLE_ATLAS[role])
+    b.roleText:SetText("")
+    b.role:SetTexCoord(0, 1, 0, 1)
+    if known and pcall(b.role.SetAtlas, b.role, ROLE_ATLAS[role]) then
+        b.role:Show()
+    elseif ROLE_SHEET[role] then
+        b.role:SetTexture(ROLE_SHEET_FILE)
+        b.role:SetTexCoord(unpack(ROLE_SHEET[role]))
+        b.role:Show()
+    else
+        b.role:Hide()
+        b.roleText:SetText(ROLE_LETTER[role])
+        b.roleText:SetTextColor(Theme.Color(ROLE_COLOR[role]))
+    end
 end
 
 --- Fill one row of aura icons from the game's aura data. Fields can be secret values: they only go to widgets, inside pcall.
@@ -625,7 +749,9 @@ function U:Setup()
     self.pending = nil
     local db = self.db
     local want = { player = db.showPlayer, target = db.showTarget, focus = db.showFocus, targettarget = db.showToT, pet = db.showPet }
-    for u in pairs(PARTY) do want[u] = db.showParty end
+    local RF = CW.Modules.Get("RaidFrames") -- compact frames in a party take the place of the large party frames
+    local compactParty = RF and RF.enabled and RF.db.inParty
+    for u in pairs(PARTY) do want[u] = db.showParty and not compactParty end
     local hide = { player = db.hidePlayer, target = db.hideTarget, focus = db.hideFocus, pet = db.hidePet }
     for u in pairs(PARTY) do hide[u] = db.hideParty end
     for _, unit in ipairs(ORDER) do
@@ -696,7 +822,10 @@ for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELL
     "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP" }) do
     U:On(ev, function(self, _, unit) if CASTERS[unit] then self:UpdateCast(unit) end end)
 end
-U:On("GROUP_ROSTER_UPDATE", function(self) for u in pairs(PARTY) do self:Update(u) end end)
+U:On("GROUP_ROSTER_UPDATE", function(self) for u in pairs(PARTY) do self:Update(u) end; self:UpdateRole("player") end)
+U:On("PLAYER_ROLES_ASSIGNED", function(self) for u in pairs(PARTY) do self:UpdateRole(u) end; self:UpdateRole("player") end)
+U:Every(0.5, function(self) self:UpdateRange() end)
+U:On("PLAYER_FLAGS_CHANGED", function(self) self:UpdatePvp("player") end)
 U:On("PLAYER_UPDATE_RESTING", function(self) self:UpdateRest() end)
 U:On("UNIT_AURA", function(self, _, unit) if unit == "target" then self:UpdateAuras() end end)
 U:On("UNIT_PORTRAIT_UPDATE", onUnit)

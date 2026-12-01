@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.26.0 - Raid frames, group roles, PvP state, range
+- New module **Raid frames** (off until chosen): compact rectangles in the forge style (health bar, name, role capsule, raid marker, absorb, optional power and percent, range dimming) for raid1..raid40, and, with "Use them in a party too", for you and party1..4 in place of the large party frames. Every button is a secure unit button of a fixed unit; which set shows is decided by two visibility state drivers (`[group:raid]`, `[group:party]`), so a roster change in combat needs no addon work. **One column per raid group** (option, on): in a raid each group of five gets its own column, in group order, by giving each of 40 slots its raid member (`GetRaidRosterInfo` subgroup) and place; this and the layout only change out of combat (a roster change in a fight waits for its end). Off: roster order in columns of "frames per column". **Anchor side** left or right: frames line up against that edge of the block. The game's raid frames are moved out of sight (option).
+- Unit frames: **group role** in a round capsule like the level badge (player and party), **PvP badge** on every frame, **dimming of party members out of range** of your main heal (or the game's group range), with options.
+- **Bar texture** setting for the unit frames, raid frames and nameplates: flat, glossy, smooth, glass, striped or brushed, shown as a row of real swatches in the settings (new option type `texture`; four new 64x16 tiles in Art/, `Theme.BarTexture`).
+- Nameplates (1.25): level coloured by difficulty, elite and rare marker, absorb bar, cast icon, non-interruptible grey cast bar.
+- Unverified in game: the group conditionals of the state drivers, `CompactRaidFrameContainer` / `CompactRaidFrameManager` / `CompactPartyFrame` names, role and PvP textures, `UnitInRange`.
+
+## 1.25.0 - Nameplates
+- New module **Nameplates** (off until chosen; the Complete preset turns it on): our own health bar, name, optional health percent, cast bar, raid marker, target highlight (gold border), threat colour (yellow, orange, red) and up to five of your own debuffs with timers, over the game's nameplates of hostile and neutral units (friendly ones optional).
+- The game's plate stays in place (it carries the click and the position); its art is made invisible (alpha 0, re-asserted when the game resets it), nothing is hidden or reparented. Options: size, name, percent, cast bar, threat, debuffs, friendly plates, hide the game's art.
+- Everything read from the unit is secret-safe: health, name and threat only go to bars and texts or sit inside pcall. Unverified in game: `C_NamePlate`, `UnitThreatSituation`, the duration-object cast bar.
+
 ## 1.24.0 - Chat: richer links, tabs, search, saved layout
 - **Richer links** (option, on): item and spell links carry their icon in the label, quest links `[[level] Title]` coloured by difficulty for you (the unit frames' vanilla colours).
 - **`/tw chat tabs`** creates windows for guild, whispers and group chat with their channels (existing ones are left alone).

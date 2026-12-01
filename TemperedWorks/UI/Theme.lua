@@ -26,6 +26,7 @@ local ART_FILES = {
     cardFrame = "card_frame", cardFrameHover = "card_frame_hover",
     hudBg = "hud_bg", hudBorder = "hud_border",
     unitBar = "unit_bar", unitMask = "unit_mask", unitRing = "unit_ring", unitRingElite = "unit_ring_elite", unitRingRare = "unit_ring_rare", unitLevel = "unit_level",
+    barSmooth = "bar_smooth", barGlass = "bar_glass", barStripe = "bar_stripe", barBrushed = "bar_brushed",
     skinForgeBar = "skin_forge_bar", skinForgeUnit = "skin_forge_unit", skinForgeChat = "skin_forge_chat", skinForgeRing = "skin_forge_ring",
     sideTab = "side_tab", sideTabHover = "side_tab_hover", sideTabActive = "side_tab_active",
 }
@@ -35,6 +36,16 @@ Theme.BannerTint = {
     [186] = { 172, 152, 112 }, [197] = { 152, 104, 204 }, [202] = { 84, 152, 214 }, [333] = { 182, 94, 224 },
     [129] = { 206, 74, 74 }, [182] = { 96, 184, 74 }, [393] = { 164, 94, 74 }, [356] = { 72, 172, 204 },
 }
+
+--- Status bar textures the player can choose (unit frames, raid frames, nameplates). "flat" is a plain white fill, the others are tiles
+--- of Art/ (white-grey: the bar's own colour tints them).
+Theme.BAR_TEXTURES = { { "flat", L["Flat"] }, { "gloss", L["Glossy"] }, { "smooth", L["Smooth"] }, { "glass", L["Glass"] }, { "stripe", L["Striped"] }, { "brushed", L["Brushed"] } }
+local BAR_ART = { gloss = "unitBar", smooth = "barSmooth", glass = "barGlass", stripe = "barStripe", brushed = "barBrushed" }
+function Theme.BarTexture(id)
+    local key = BAR_ART[id]
+    if not key or not Theme.CanSlice() then return Theme.WHITE end -- flat, an unknown name, or the flat fallback
+    return Theme.Art[key] or Theme.WHITE
+end
 
 function Theme.GlyphPath(key) return Theme.BannerTint[key] and (ART_ROOT .. "Glyph\\" .. key) or nil end
 function Theme.IconPath(name) return ART_ROOT .. "Icon\\" .. name end

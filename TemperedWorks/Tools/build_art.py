@@ -45,7 +45,8 @@ THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hu
              "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
              "minimap", "card_frame", "card_frame_hover", "tab_glow",
              "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
-             "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level")
+             "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level",
+             "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed")
 
 
 # ---------------------------------------------------------------- helpers
@@ -936,6 +937,37 @@ def make_unit_bar():
     return down(layer, (64, 16))
 
 
+def make_bar_texture(kind):
+    """64x16 bar tiles the player can choose in the settings (white-grey: the runtime colour tints them). Same size as the glossy one."""
+    W, H = 64 * SS, 16 * SS
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))           # drawn on a separate layer and composited: ImageDraw replaces pixels, it does not blend
+    d = ImageDraw.Draw(ov)
+    if kind == "smooth":
+        layer = vgrad(W, H, (255, 255, 255), (214, 214, 214))
+    elif kind == "glass":
+        layer = vgrad(W, H, (255, 255, 255), (232, 232, 232))
+        d.rectangle((0, H // 2, W, H), fill=(90, 90, 90, 80))                      # darker lower half, hard split
+        d.line((0, H // 2, W, H // 2), fill=(255, 255, 255, 150), width=SS)
+        d.line((0, 1 * SS, W, 1 * SS), fill=(255, 255, 255, 120), width=SS)
+    elif kind == "stripe":
+        layer = vgrad(W, H, (255, 255, 255), (200, 200, 200))
+        step = 8 * SS
+        for x in range(-H, W + H, step):                                           # diagonal bands, 64 = 8 periods: tiles cleanly
+            d.line((x, H, x + H, 0), fill=(0, 0, 0, 46), width=3 * SS)
+    elif kind == "brushed":
+        rng = np.random.RandomState(7)
+        rows = 232 + rng.randint(-14, 15, size=H)
+        arr = np.repeat(rows[:, None], W, axis=1).astype(np.uint8)
+        layer = Image.fromarray(np.dstack([arr, arr, arr, np.full((H, W), 255, np.uint8)]), "RGBA")
+        d.line((0, 1 * SS, W, 1 * SS), fill=(255, 255, 255, 120), width=SS)
+        d.line((0, H - SS, W, H - SS), fill=(0, 0, 0, 60), width=SS)
+    else:
+        raise ValueError(kind)
+    layer = layer.convert("RGBA")
+    layer.alpha_composite(ov)
+    return down(layer, (64, 16))
+
+
 def make_unit_mask(size=64):
     """White disc with a soft edge, used as a mask so the square portrait becomes a circle."""
     S = size * SS
@@ -1296,6 +1328,8 @@ def main():
     art["unit_bar"], art["unit_mask"] = make_unit_bar(), make_unit_mask()
     art["unit_ring"], art["unit_ring_elite"], art["unit_ring_rare"] = make_unit_ring("normal"), make_unit_crown("elite"), make_unit_crown("rare")
     art["unit_level"] = make_hearth_badge(22)
+    for kind in ("smooth", "glass", "stripe", "brushed"):
+        art["bar_" + kind] = make_bar_texture(kind)
 
     steel = dict(art)
     for name in THEME_ART:
