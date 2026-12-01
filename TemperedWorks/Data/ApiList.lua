@@ -159,6 +159,7 @@ CW.ApiList = {
     "ChatTypeInfo",
     "CheckInteractDistance",
     "ClearCursor",
+    "ClickCastFrames",
     "CloseAllBags",
     "CloseLoot",
     "ColorPickerFrame",

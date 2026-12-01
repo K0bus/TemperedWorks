@@ -15,7 +15,7 @@ local U = CW.Modules.Register("UnitFrames", {
     icon = "star",
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
-        healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true },
+        healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -31,6 +31,7 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
         { key = "showLevel", group = L["Content"], type = "check", label = L["Level"], hint = L["The unit's level on the health bar."] },
         { key = "levelColor", basic = true, group = L["Content"], type = "check", label = L["Level colour by difficulty"], hint = L["The target's level is coloured like the game's own: red for much higher than you, orange, yellow for your level, green, grey for no experience. A skull-level unit is red."] },
+        { key = "showRest", basic = true, group = L["Content"], type = "check", label = L["Resting animation"], hint = L["A small animated zzz at the top left of your frame while you are resting (inn or city)."] },
         { key = "classColor", group = L["Content"], type = "check", label = L["Class colour on your frame"], hint = L["Colours your own health bar by class. The target's bar follows its reaction (hostile, neutral, friendly)."] },
         { key = "showAuras", basic = true, group = L["Auras"], type = "check", label = L["Target buffs and debuffs"], hint = L["Two rows of icons under the target frame: buffs, then debuffs, with their timers. Hover one for its tooltip."] },
         { key = "auraSize", group = L["Auras"], type = "number", min = 14, max = 32, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
@@ -121,6 +122,7 @@ local function newBar(parent, level)
 end
 
 local MAX_AURAS = 16
+local ZZZ = 22
 local RING, CROWN = 56, 80 -- art sizes (Tools/build_art.py): the ring, and the elite / rare canvas around it
 
 --- One aura icon: the spell icon in a thin frame, a cooldown spiral, a stack count and a tooltip. Created out of combat, only shown,
@@ -156,12 +158,20 @@ end
 local function build(unit)
     local def = UNITS[unit]
     local box = CW.HUD.Create("unit_" .. unit, { w = 230, h = 56, point = "CENTER", x = def.x, y = def.y, panel = false, label = def.label })
+    box:SetFrameStrata("BACKGROUND") -- the lowest strata: every other interface (windows, bags, menus) draws over the unit frames
     local b = CreateFrame("Button", def.name, box, "SecureUnitButtonTemplate,BackdropTemplate")
     b:SetAllPoints(box)
     b:SetAttribute("unit", unit)
+    -- plain clicks, and a wildcard for every modifier: the game's click bindings (spellbook > mouse shortcuts) put your spells on some clicks
+    -- (left, ALT-left...) and leave "target" and "open the menu" to the CTRL clicks by default; a modified click only finds an action
+    -- under its own prefix or under "*", so without the wildcard those two would do nothing.
     b:SetAttribute("type1", "target")
     b:SetAttribute("type2", "togglemenu")
+    b:SetAttribute("*type1", "target")
+    b:SetAttribute("*type2", "togglemenu")
     b:RegisterForClicks("AnyUp")
+    b:EnableMouse(true) -- explicit: a secure button must be the thing under the mouse
+    if _G.ClickCastFrames then _G.ClickCastFrames[b] = true end -- click-casting addons (Clique...) pick frames up from this table
     local lvl = b:GetFrameLevel()
     b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
     b.plate:SetFrameLevel(lvl + 1)
@@ -217,6 +227,16 @@ local function build(unit)
         for _, row in ipairs({ "buff", "debuff" }) do
             for i = 1, MAX_AURAS do b.auras[row][i] = newAura(b, row == "debuff", i) end
         end
+    end
+    if unit == "player" then
+        -- resting: the zzz icon is written one Z at a time, bobs a little and fades out, then starts again
+        b.zzzf = CreateFrame("Frame", nil, b)
+        b.zzzf:SetFrameLevel(lvl + 12)
+        b.zzzf:SetSize(ZZZ, ZZZ)
+        b.zzzf:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 2, -6)
+        b.zzz = Theme.CreateIcon(b.zzzf, "zzz", ZZZ, "restedText")
+        b.zzz:SetPoint("BOTTOMLEFT", b.zzzf, "BOTTOMLEFT", 0, 0)
+        b.zzzf:Hide()
     end
     local f = { unit = unit, box = box, btn = b }
     frames[unit] = f
@@ -423,9 +443,73 @@ function U:UpdateAuras()
     fillAuras("target", auras.debuff, "HARMFUL", on and db.auraCount or 0)
 end
 
+-- The zzz icon holds three Z's left to right (about 8 %, 26 %, 61 % to 28 %, 55 %, 90 % of its width): stage 1 shows the first, 2 the
+-- first two, 3 all of them, then it fades out. 2.4 s a cycle.
+local ZZZ_REVEAL = { 0.3, 0.58, 0.92 }
+
+local function animateRest(self, dt)
+    self.t = (self.t or 0) + dt
+    local phase = (self.t % 2.4) / 2.4
+    local stage = math.min(3, math.floor(phase * 4) + 1)
+    local frac = ZZZ_REVEAL[stage]
+    local z = self.icon
+    z:SetTexCoord(0, frac, 0, 1)
+    z:SetWidth(ZZZ * frac)
+    z:SetAlpha(phase > 0.75 and (1 - (phase - 0.75) / 0.25) or 1)
+    z:ClearAllPoints()
+    z:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 0, math.sin(self.t * 2.6) * 1.5)
+end
+
+--- Show the zzz while resting (and the option is on), animated only then.
+function U:UpdateRest()
+    local f = frames.player
+    if not (f and f.btn.zzzf) then return end
+    local zf = f.btn.zzzf
+    local on = self.db.showRest and IsResting and IsResting()
+    zf:SetShown(on and true or false)
+    if on then
+        zf.icon = f.btn.zzz
+        zf:SetScript("OnUpdate", animateRest)
+    else
+        zf:SetScript("OnUpdate", nil)
+    end
+end
+
+--- /tw uf: what the secure buttons look like to the game (shown, mouse, size, click attributes), then, 4 seconds later, which frames are under the
+--- mouse: hover your frame and see whether it is the secure button or something laid over it.
+function U:Diagnose(say)
+    for _, unit in ipairs(ORDER) do
+        local f = frames[unit]
+        if f then
+            local b = f.btn
+            say(format("%s: shown=%s mouse=%s size=%dx%d level=%d unit=%s type1=%s type2=%s *type1=%s *type2=%s clickcast=%s hudOverlay=%s", unit, tostring((b:IsShown())),
+                tostring((b:IsMouseEnabled())), b:GetWidth() or 0, b:GetHeight() or 0, b:GetFrameLevel() or 0, tostring((b:GetAttribute("unit"))),
+                tostring((b:GetAttribute("type1"))), tostring((b:GetAttribute("type2"))), tostring((b:GetAttribute("*type1"))), tostring((b:GetAttribute("*type2"))), tostring(_G.ClickCastFrames and _G.ClickCastFrames[b] or false),
+                tostring(f.box.overlay and f.box.overlay:IsShown() or false)))
+        end
+    end
+    if not next(frames) then say(L["The unit frames are not built (module off, or waiting for the end of the fight)."]) return end
+    say(L["Hover one of your unit frames: what is under the mouse is read in 4 seconds."])
+    C_Timer.After(4, function()
+        local names = {}
+        local foci = GetMouseFoci and GetMouseFoci() or {}
+        for _, fr in ipairs(foci) do
+            local n = fr.GetName and fr:GetName()
+            local par = fr.GetParent and fr:GetParent()
+            local strata = fr.GetFrameStrata and fr:GetFrameStrata() or "?"
+            names[#names + 1] = format("%s (%s, level %s)", n or ("anonymous frame in " .. tostring(par and par.GetName and par:GetName() or "?")), tostring(strata),
+                tostring(fr.GetFrameLevel and fr:GetFrameLevel() or "?"))
+        end
+        say(L["Under the mouse: "] .. (#names > 0 and table.concat(names, ", ") or "nothing"))
+    end)
+end
+
+CW.Modules.RegisterCommand(U, "uf", function(self, _, _, say) self:Diagnose(say) end)
+
 function U:UpdateAll()
     for _, unit in ipairs(ORDER) do self:Update(unit) end
     self:UpdateAuras()
+    self:UpdateRest()
 end
 
 ----------------------------------------------------------------------
@@ -539,6 +623,7 @@ for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     U:On(ev, onUnit)
 end
 U:On("PLAYER_TARGET_CHANGED", function(self) self:Update("target"); self:UpdateAuras(); self:Reassert() end)
+U:On("PLAYER_UPDATE_RESTING", function(self) self:UpdateRest() end)
 U:On("UNIT_AURA", function(self, _, unit) if unit == "target" then self:UpdateAuras() end end)
 U:On("UNIT_PORTRAIT_UPDATE", onUnit)
 U:On("UNIT_MODEL_CHANGED", onUnit)

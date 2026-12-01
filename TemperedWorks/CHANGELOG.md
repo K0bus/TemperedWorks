@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.1 - Unit frames: clicks, resting, stacking
+- Option **Resting animation** (on by default): the zzz icon at the top left of your frame while you are resting, written one Z at a time, bobbing a little and fading out in a 2.4 s loop (`PLAYER_UPDATE_RESTING`, no new art).
+- **Clicks with the game's mouse shortcuts**: the secure buttons now carry `*type1` = target and `*type2` = open the menu next to the plain `type1` / `type2`. The game's click bindings (spellbook > mouse shortcuts) take the plain left click for your spells and leave "target" and "open the context menu" to CTRL-left and CTRL-right; a modified click only looks under its own prefix or the `*` wildcard, so those two did nothing on our frames. They are also listed in `ClickCastFrames` for click-casting addons, and the mouse is enabled explicitly.
+- **Lowest strata**: the unit frames sit in the `BACKGROUND` strata so every other interface draws over them.
+- `/tw uf` reports each frame's state (shown, mouse, size, click attributes) and, 4 seconds later, which frames are under the mouse.
+
 ## 1.21.0 - Unit frames (player and target)
 - **Unit frames module** (`Modules/UnitFrames.lua`, off by default, on in the Complete preset): your player and target frames as secure buttons (click = target, right-click = menu; the target frame follows `RegisterUnitWatch`). Health bar, thin power and absorb bars, name, level, health text (value, percent or both), elite / rare border, raid marker, dead and offline dimming. Both are widgets of the layout registry (drag them in Edit Mode, scale and reset in Settings > Layout).
 - Built from what the unit-frame probe showed about this client: health, power, absorbs and the target's name and class are secret values, so they are only handed to bars and texts (`SetValue`, `SetText`, `SetFormattedText`, `AbbreviateNumbers`, `UnitHealthPercent`), never compared or calculated. Level, reaction, classification, dead, connected and maximum health are readable and drive the colours and borders (hostile / neutral / friendly, class colour for yourself).

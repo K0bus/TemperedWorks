@@ -156,6 +156,7 @@ present ChatFrame_RemoveMessageEventFilter
 present ChatTypeInfo
 present CheckInteractDistance
 present ClearCursor
+unverified ClickCastFrames
 present CloseAllBags
 present CloseLoot
 present ColorPickerFrame

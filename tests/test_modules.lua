@@ -1911,6 +1911,22 @@ do
   -- options in combat wait too; changing them out of combat re-lays out
   inCombat = true; U.db.width = 300; U:OnOption(); assert(U.pending); inCombat = false; fire(M.bus, "PLAYER_REGEN_ENABLED"); assert(not U.pending)
   U.db.showTarget = false; U:OnOption(); U.db.showTarget = true; U:OnOption()
+  -- clicks: the secure buttons take the mouse and are listed for click-casting addons; /tw uf reports without error
+  ClickCastFrames = {}
+  local pb = U.frames.player.btn
+  U:Setup(); assert(U.frames.player.btn == pb)
+  local out = {}; U:Diagnose(function(m) out[#out + 1] = m end)
+  assert(#out >= 3 and out[1]:find("player:", 1, true) and out[1]:find("type1=", 1, true), "diagnostic lines")
+  ClickCastFrames = nil
+  -- resting: the zzz shows and animates only while resting, and can be switched off
+  local resting = false; local saveR = IsResting; IsResting = function() return resting end
+  local zf = U.frames.player.btn.zzzf
+  U:UpdateRest(); assert(not zf:IsShown() and zf:GetScript("OnUpdate") == nil, "no zzz when not resting")
+  resting = true; fire(M.bus, "PLAYER_UPDATE_RESTING")
+  assert(zf:IsShown() and zf:GetScript("OnUpdate"), "zzz while resting")
+  local step = zf:GetScript("OnUpdate"); for _ = 1, 40 do step(zf, 0.1) end -- a full cycle and more, no error
+  U.db.showRest = false; U:UpdateRest(); assert(not zf:IsShown(), "the option switches it off")
+  U.db.showRest = true; IsResting = saveR
   -- target auras: buffs and debuffs fill the icon rows; secret fields only reach widgets
   local buffs, debuffs = 3, 1
   local save3 = C_UnitAuras
