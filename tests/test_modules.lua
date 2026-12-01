@@ -327,6 +327,12 @@ do
   local item = "|cff0070dd|Hitem:1:0|h[Sword http://x.y]|h|r"
   assert(Ch.Linkify(item) == item, "existing hyperlinks untouched")
   assert(Ch.Linkify("plain text, no link") == "plain text, no link" and Ch.Linkify("www.x") == "www.x", "no false positives")
+  local ic = function(k, id) return k == "item" and 134 or nil end
+  local col = function(lv) return "ff0000" end
+  assert(Ch.RichLinks("|cff0070dd|Hitem:19019::::|h[Thunderfury]|h|r", ic, col) == "|cff0070dd|Hitem:19019::::|h[|T134:0|t Thunderfury]|h|r", "item icon")
+  assert(Ch.RichLinks("|cffffff00|Hquest:12:30|h[Wanted]|h|r", ic, col) == "|cffff0000|Hquest:12:30|h[[30] Wanted]|h|r", "quest level and colour")
+  assert(Ch.RichLinks("|cffffff00|Hquest:12:30|h[[30] Wanted]|h|r", ic, col):find("%[%[30%] Wanted%]") and not Ch.RichLinks("|cffffff00|Hquest:12:30|h[[30] Wanted]|h|r", ic, col):find("30%] %[30"), "quest label not doubled")
+  assert(Ch.RichLinks("|Hspell:1|h[X]|h", ic, col) == "|Hspell:1|h[X]|h", "no icon, untouched")
   assert(Ch.Abbrev("|Hchannel:channel:1|h[1. General]|h Bob: hi") == "|Hchannel:channel:1|h[1]|h Bob: hi", "numbered channel")
   assert(Ch.Abbrev("|Hchannel:GUILD|h[Guild]|h x") == "|Hchannel:GUILD|h[G]|h x", "guild")
   assert(Ch.Abbrev("|Hchannel:RAID_LEADER|h[Raid Leader]|h x"):find("[RL]", 1, true), "raid leader")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.24.0 - Chat: richer links, tabs, search, saved layout
+- **Richer links** (option, on): item and spell links carry their icon in the label, quest links `[[level] Title]` coloured by difficulty for you (the unit frames' vanilla colours).
+- **`/tw chat tabs`** creates windows for guild, whispers and group chat with their channels (existing ones are left alone).
+- **Copy window search**: a box filters the lines (plain text, case-insensitive).
+- **Saved layout**: `/tw chat layout save` stores position and size of the shown chat windows in a module setting, so it travels with presets; `/tw chat layout` applies it, and it is applied at login (option). Unverified in game: `FCF_OpenNewWindow`, `ChatFrame_AddMessageGroup`, `GetChatWindowInfo`, `FCF_SavePositionAndDimensions`.
+
 ## 1.23.1 - Quest links in chat
 - Shift-click on a quest in the custom tracker (and "Link in chat") now uses the game's own quest link (`C_QuestLog.GetQuestLink` / `GetQuestLink`) instead of a hand-made one without the level; the hand-made one stays as a fallback.
 - `/tw chatraw` shows the last chat line with a link, as the filter got it and as the window got it, to diagnose stripped links.

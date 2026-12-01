@@ -58,6 +58,29 @@ function C.Linkify(msg)
     return concat(out)
 end
 
+--- Item / spell links with their icon in the label, quest links with their level and a difficulty colour. `icon(kind, id)` returns a
+--- texture id or path (or nil), `color(level)` a "rrggbb" hex (or nil); both are only asked for links that need them.
+function C.RichLinks(msg, icon, color)
+    if not msg:find("|H", 1, true) then return msg end
+    msg = gsub(msg, "|H(item):(%d+)([^|]*)|h%[([^%]|]-)%]|h", function(kind, id, rest, name)
+        if name:find("|T", 1, true) then return nil end
+        local ic = icon(kind, tonumber(id))
+        return ic and format("|H%s:%s%s|h[|T%s:0|t %s]|h", kind, id, rest, ic, name) or nil
+    end)
+    msg = gsub(msg, "|H(spell):(%d+)([^|]*)|h%[([^%]|]-)%]|h", function(kind, id, rest, name)
+        if name:find("|T", 1, true) then return nil end
+        local ic = icon(kind, tonumber(id))
+        return ic and format("|H%s:%s%s|h[|T%s:0|t %s]|h", kind, id, rest, ic, name) or nil
+    end)
+    msg = gsub(msg, "(|c%x%x%x%x%x%x%x%x)|Hquest:(%d+):(%-?%d+)([^|]*)|h%[([^%]|]-)%]|h", function(col, id, level, rest, name)
+        local lv = tonumber(level)
+        if not lv or lv < 1 or name:find("^%[?%d+%]") then return nil end
+        local hex = color(lv)
+        return format("%s|Hquest:%s:%s%s|h[[%d] %s]|h", hex and ("|cff" .. hex) or col, id, level, rest, lv, name)
+    end)
+    return msg
+end
+
 -- Short channel tags, keyed by the hyperlink's target (language independent). Numbered channels become their number.
 local TAGS = { GUILD = "G", OFFICER = "O", PARTY = "Gr", PARTY_LEADER = "GrL", RAID = "R", RAID_LEADER = "RL", RAID_WARNING = "RW",
     INSTANCE_CHAT = "I", INSTANCE_CHAT_LEADER = "IL", SAY = "S", YELL = "Y" }
@@ -138,7 +161,7 @@ local M = CW.Modules.Register("Chat", {
         stamp = "24", stampSeconds = true, urls = true, spam = true, spamList = "wts.-boost,boost.-%d+k,%d+k.- per run,paypal,cheap.-gold",
         ping = true, pingWords = "", persist = true,
         showMenuBtn = false, showScrollBtn = false, snapEdge = true, edgeX = 0, unlock = true, frameW = 0, frameH = 0, fontSize = 0,
-        bgColor = { 0, 0, 0 }, copyColors = true,
+        bgColor = { 0, 0, 0 }, copyColors = true, richLinks = true, layout = "", applyLayout = true,
         tabStyle = "text", tabSize = 0, tabColor = { 0.64, 0.58, 0.47 }, tabHover = { 0.91, 0.87, 0.78 }, tabActive = { 1, 0.69, 0 } },
     charDefaults = { history = {}, sent = {} },
     options = {
@@ -169,6 +192,8 @@ local M = CW.Modules.Register("Chat", {
           choices = { { "24", L["24 hours"] }, { "12", L["12 hours"] }, { "off", L["Off"] } } },
         { key = "stampSeconds", group = L["Text"], type = "check", label = L["Seconds in timestamps"], hint = L["Shows the seconds as well as hours and minutes."] },
         { key = "copyColors", group = L["Text"], type = "check", label = L["Colours in the copy window"], hint = L["The copy window shows the lines in the same colours as the chat (the colour codes are copied with the text)."] },
+        { key = "richLinks", basic = true, group = L["Text"], type = "check", label = L["Richer links"], hint = L["Item and spell links get their icon, quest links their level, coloured by difficulty for you."] },
+        { key = "applyLayout", group = L["Window"], type = "check", label = L["Restore the saved chat layout at login"], hint = L["Puts the chat windows back where /tw chat layout save left them: position and size. The layout travels with presets."] },
         { key = "urls", basic = true, group = L["Text"], type = "check", label = L["Clickable links"], hint = L["Web addresses become links; clicking one opens a box with the address selected, ready for Ctrl+C."] },
         { key = "spam", basic = true, group = L["Filters"], type = "check", label = L["Spam filter"], hint = L["Hides say, yell and channel messages that match one of the patterns below."] },
         { key = "spamList", group = L["Filters"], type = "text", label = L["Spam patterns"], hint = L["Comma-separated Lua patterns, matched against the lowercase message (.- means anything). A pattern cannot contain a comma."] },
@@ -466,6 +491,25 @@ end
 
 local function secret(v) return issecretvalue and issecretvalue(v) end
 
+local function linkIcon(kind, id)
+    local ok, ic
+    if kind == "item" then
+        ok, ic = pcall(function() return select(5, GetItemInfoInstant(id)) end)
+    elseif _G.C_Spell and C_Spell.GetSpellTexture then
+        ok, ic = pcall(C_Spell.GetSpellTexture, id)
+    elseif _G.GetSpellTexture then
+        ok, ic = pcall(GetSpellTexture, id)
+    end
+    return ok and ic and not secret(ic) and ic or nil
+end
+
+local function levelHex(level)
+    local U = CW.Modules.Get and CW.Modules.Get("UnitFrames")
+    local ok, r, g, b = pcall(function() return U.LevelColor(level) end)
+    if not (ok and r) then return nil end
+    return format("%02x%02x%02x", floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
+end
+
 local function filter(_, event, msg, author, ...)
     if not M.enabled or type(msg) ~= "string" or secret(msg) then return false end
     local db, new = M.db, msg
@@ -473,6 +517,7 @@ local function filter(_, event, msg, author, ...)
     local mine = type(author) == "string" and not secret(author) and UnitName and author:match("^[^-]+") == UnitName("player")
     if db.spam and PUBLIC[event] and not mine and C.IsSpam(msg, C.List(db.spamList)) then return true end
     if db.urls then new = C.Linkify(new) end
+    if db.richLinks then new = C.RichLinks(new, linkIcon, levelHex) end
     if db.ping and not mine then
         local a, b = C.FindKeyword(msg, keywords())
         if a then
@@ -496,6 +541,7 @@ local function record(frame, text, r, g, b)
     if #t > MAX_LINES then table.remove(t, 1) end
 end
 
+local wrap_all
 local function wrap(frame)
     if wrapped[frame] or frame == _G.COMBATLOG then return end
     local orig = frame.AddMessage
@@ -512,6 +558,8 @@ local function wrap(frame)
         return orig(self, text, r, g, b, ...)
     end
 end
+
+wrap_all = function() eachFrame(wrap) end
 
 --- Put back the saved lines (greyed, marked with ») straight through the original AddMessage: no stamp, not recorded again.
 function M:Replay()
@@ -604,6 +652,15 @@ function M:ShowCopy()
         copyFrame.title = Theme.CreateFontString(copyFrame, 14, "goldBright")
         copyFrame.title:SetPoint("TOPLEFT", 14, -12)
         copyFrame.title:SetText(L["Copy chat"])
+        local find = Theme.CreateEditBox(copyFrame, 160, 20)
+        find:SetPoint("TOPRIGHT", -34, -9)
+        find:SetAutoFocus(false)
+        find:SetScript("OnTextChanged", function(self2) if copyFrame.refill then copyFrame.refill(self2:GetText()) end end)
+        find:SetScript("OnEscapePressed", function(self2) self2:SetText(""); self2:ClearFocus() end)
+        copyFrame.find = find
+        local hint = Theme.CreateFontString(copyFrame, 11, "muted")
+        hint:SetPoint("RIGHT", find, "LEFT", -6, 0)
+        hint:SetText(L["Search"])
         -- same construction as the import box of the admin view (a plain ScrollFrame), scrolled with the mouse wheel
         local sf = CreateFrame("ScrollFrame", nil, copyFrame)
         sf:SetPoint("TOPLEFT", 14, -38); sf:SetPoint("BOTTOMRIGHT", -14, 14)
@@ -633,6 +690,9 @@ function M:ShowCopy()
         text = format(L["Nothing to copy (lines in the window: %d, recorded: %d, intercepted: %d, wrapped: %s)."],
             live, #(M.cdb.history[name] or {}), C.seen or 0, tostring(wrapped[f] ~= nil))
     end
+    local full = text
+    copyFrame.refill = nil
+    copyFrame.find:SetText("")
     local _, nl = text:gsub("\n", "")
     copyFrame.edit:SetText(text)
     copyFrame.stage = "colours"
@@ -642,6 +702,18 @@ function M:ShowCopy()
         copyFrame.stage = "plain"
     end
     copyFrame.edit:SetHeight(math.max(300, (nl + 2) * 15)) -- a multi-line box keeps the height it was given: without it the text is clipped away
+    copyFrame.refill = function(q) -- only the lines holding the search word (plain, case-insensitive)
+        local shown, count = full, nl
+        if q and q ~= "" then
+            local keep, lq = {}, lower(q)
+            for line in full:gmatch("[^\n]+") do
+                if lower(C.Strip(line)):find(lq, 1, true) then keep[#keep + 1] = line end
+            end
+            shown, count = concat(keep, "\n"), #keep
+        end
+        copyFrame.edit:SetText(shown)
+        copyFrame.edit:SetHeight(math.max(300, (count + 2) * 15))
+    end
     copyFrame:Show()
     copyFrame.edit:SetFocus(); copyFrame.edit:HighlightText()
     -- newest lines are at the bottom: scroll there once the box has its size (the range is only known after layout)
@@ -661,9 +733,77 @@ function M:ShowCopy()
     end
 end
 
-CW.Modules.RegisterCommand(M, "chat", function(self, arg)
+----------------------------------------------------------------------
+-- Standard tabs and the saved layout
+----------------------------------------------------------------------
+local TAB_SET = {
+    { L["Guild"], { "GUILD", "OFFICER", "GUILD_ACHIEVEMENT" } },
+    { L["Whispers"], { "WHISPER", "BN_WHISPER" } },
+    { L["Group"], { "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" } },
+}
+
+local function hasWindow(name)
+    for i = 1, maxWindows() do
+        local n = GetChatWindowInfo and GetChatWindowInfo(i)
+        if n == name then return true end
+    end
+end
+
+--- /tw chat tabs: one window each for guild, whispers and group chat (the ones that already exist are left alone).
+function M:MakeTabs(say)
+    if not (FCF_OpenNewWindow and ChatFrame_RemoveAllMessageGroups and ChatFrame_AddMessageGroup) then say(L["This client has no chat window API for this."]) return end
+    local n = 0
+    for _, def in ipairs(TAB_SET) do
+        if not hasWindow(def[1]) then
+            local ok, f = pcall(FCF_OpenNewWindow, def[1])
+            if ok and f then
+                pcall(ChatFrame_RemoveAllMessageGroups, f)
+                for _, g in ipairs(def[2]) do pcall(ChatFrame_AddMessageGroup, f, g) end
+                n = n + 1
+            end
+        end
+    end
+    wrap_all()
+    say(format(L["%d chat tab(s) created."], n))
+end
+
+--- Position and size of every shown chat window, as one string ("ChatFrame1,BOTTOMLEFT,BOTTOMLEFT,10,20,400,200;...").
+function M:SaveLayout()
+    local out = {}
+    eachFrame(function(f, i)
+        local point, rel, relPoint, x, y = f:GetPoint(1)
+        if f:IsShown() and point and (rel == UIParent or rel == nil) then
+            out[#out + 1] = format("ChatFrame%d,%s,%s,%d,%d,%d,%d", i, point, relPoint, floor((x or 0) + 0.5), floor((y or 0) + 0.5),
+                floor(f:GetWidth() + 0.5), floor(f:GetHeight() + 0.5))
+        end
+    end)
+    self.db.layout = concat(out, ";")
+    return #out
+end
+
+function M:ApplyLayout()
+    local n = 0
+    for entry in (self.db.layout or ""):gmatch("[^;]+") do
+        local name, point, relPoint, x, y, w, h = entry:match("^(ChatFrame%d+),(%a+),(%a+),(%-?%d+),(%-?%d+),(%d+),(%d+)$")
+        local f = name and _G[name]
+        if f and f:IsShown() then
+            f:ClearAllPoints()
+            f:SetPoint(point, UIParent, relPoint, tonumber(x), tonumber(y))
+            f:SetSize(tonumber(w), tonumber(h))
+            if FCF_SavePositionAndDimensions then pcall(FCF_SavePositionAndDimensions, f) end
+            n = n + 1
+        end
+    end
+    return n
+end
+
+CW.Modules.RegisterCommand(M, "chat", function(self, arg, _, say)
+    arg = arg or ""
     if arg == "debug" then self.debugCopy = true end
-    if arg == "copy" or arg == "debug" or not arg or arg == "" then self:ShowCopy() end
+    if arg == "tabs" then self:MakeTabs(say) return end
+    if arg == "layout save" then say(format(L["Chat layout saved (%d window(s))."], self:SaveLayout())) return end
+    if arg == "layout" or arg == "layout apply" then say(format(L["Chat layout applied (%d window(s))."], self:ApplyLayout())) return end
+    if arg == "copy" or arg == "debug" or arg == "" then self:ShowCopy() end
 end)
 
 ----------------------------------------------------------------------
@@ -745,7 +885,10 @@ end
 function M:OnOption() if self.enabled then self:Apply() end end
 
 M:On("PLAYER_ENTERING_WORLD", function(self, _, initial, reloading)
-    if initial or reloading then applySize(); snapToEdge(); self:Replay() end -- frames have their final place by now
+    if initial or reloading then
+        applySize(); snapToEdge(); self:Replay()
+        if self.db.applyLayout and self.db.layout ~= "" then self:ApplyLayout() end
+    end -- frames have their final place by now
 end)
 M:Every(0.05, function(self) self:Tick() end)
 
