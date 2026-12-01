@@ -44,7 +44,8 @@ THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hu
              "side_tab_active", "panel", "panel_hover", "button", "button_hover", "button_primary", "button_primary_hover",
              "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
              "minimap", "card_frame", "card_frame_hover", "tab_glow",
-             "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring")
+             "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
+             "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level")
 
 
 # ---------------------------------------------------------------- helpers
@@ -918,6 +919,127 @@ ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back
          "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag"]
 
 
+
+# ---------------------------------------------------------------- unit frames
+UNIT_RING = 56  # portrait ring: shown at 56 px (the default frame height), so shipped 1:1
+UNIT_CROWN = 80  # elite / rare art: the same ring in the middle of an 80 px canvas that leaves room for the spikes and the glow
+
+
+def make_unit_bar():
+    """64x16 glossy tile stretched across a unit frame's health / power bar; white-grey so the runtime colour tints it.
+    Lit from the top, a soft dark lower edge, a thin highlight line: no rounded ends (the groove behind it clips them)."""
+    W, H = 64 * SS, 16 * SS
+    layer = vgrad(W, H, (255, 255, 255), (150, 150, 150))
+    d = ImageDraw.Draw(layer)
+    d.line((0, 2 * SS, W, 2 * SS), fill=(255, 255, 255, 120), width=SS)          # top highlight
+    d.line((0, H - SS, W, H - SS), fill=(0, 0, 0, 70), width=SS)                  # lower shade
+    return down(layer, (64, 16))
+
+
+def make_unit_mask(size=64):
+    """White disc with a soft edge, used as a mask so the square portrait becomes a circle."""
+    S = size * SS
+    ys, xs = np.mgrid[0:S, 0:S]
+    d = np.hypot(xs - S / 2 + 0.5, ys - S / 2 + 0.5) / (S / 2)
+    a = np.clip((1.0 - d) * (S / 2) / SS * 2, 0, 1) * 255
+    img = np.dstack([np.full((S, S), 255)] * 3 + [a]).astype(np.uint8)
+    return down(Image.fromarray(img, "RGBA"), (size, size))
+
+
+UNIT_RINGS = {
+    # kind: (outer top RGB, outer bottom RGB, line RGB, rim width in 0-1 radius, studs)
+    "normal": ((196, 142, 56), (110, 76, 34), (240, 196, 96), 0.12, 0),
+    "elite": ((255, 206, 92), (170, 118, 38), (255, 232, 150), 0.16, 8),
+    "rare": ((214, 220, 232), (112, 120, 138), (244, 247, 252), 0.12, 0),
+}
+
+
+def make_unit_ring(kind, size=UNIT_RING):
+    """Round portrait frame: a lit metal rim, a dark lip and a thin bright line on its inner edge; the centre is transparent
+    (the portrait shows through, masked to the same circle). Elite has a wider gold rim with studs, rare a silver rim."""
+    top, bot, line, width, studs = UNIT_RINGS[kind]
+    S = size * SS
+    ys, xs = np.mgrid[0:S, 0:S]
+    dx, dy = xs - S / 2 + 0.5, ys - S / 2 + 0.5
+    d = np.hypot(dx, dy) / (S / 2)
+    t = np.clip(ys / S, 0, 1)[..., None]                                          # lit from the top
+    rim = ((d <= 0.99) & (d >= 1.0 - width))[..., None]
+    lip = ((d < 1.0 - width) & (d >= 1.0 - width - 0.05))[..., None]
+    inner = ((d < 1.0 - width - 0.05) & (d >= 1.0 - width - 0.075))[..., None]
+    rgb = np.array(top, float) * (1 - t) + np.array(bot, float) * t
+    img = np.zeros((S, S, 4), float)
+    img[..., :3] = np.where(rim, rgb, img[..., :3])
+    img[..., :3] = np.where(lip, np.array((22, 17, 11), float), img[..., :3])
+    img[..., :3] = np.where(inner, np.array(line, float), img[..., :3])
+    img[..., 3] = np.where(rim[..., 0] | lip[..., 0] | inner[..., 0], 255, 0)
+    # soft outer edge
+    edge = np.clip((1.0 - d) * (S / 2) / SS * 2, 0, 1)
+    img[..., 3] *= edge
+    out = Image.fromarray(img.clip(0, 255).astype(np.uint8), "RGBA")
+    if studs:
+        dr = ImageDraw.Draw(out)
+        r_mid = (1.0 - width / 2) * S / 2
+        for k in range(studs):
+            ang = math.radians(-90 + k * 360 / studs)
+            cx, cy = S / 2 + r_mid * math.cos(ang), S / 2 + r_mid * math.sin(ang)
+            sz = (2.4 if k % 2 == 0 else 1.6) * SS
+            dr.polygon([(cx, cy - sz), (cx + sz, cy), (cx, cy + sz), (cx - sz, cy)], fill=(255, 238, 170, 255), outline=(60, 38, 10, 255))
+    return down(out, (size, size))
+
+
+CROWNS = {
+    # kind: (ring kind, metal top, metal bottom, glow RGB, gem RGB, spikes: (angle from straight up in degrees, length in px beyond the ring))
+    "elite": ("elite", (255, 220, 110), (168, 112, 34), (255, 190, 60), (214, 40, 40), ((32, 16), (60, 12), (-32, 16), (-60, 12))),
+    "rare": ("rare", (232, 238, 248), (112, 120, 138), (140, 176, 255), (72, 134, 238), ((36, 12), (-36, 12))),
+}
+
+
+def make_unit_crown(kind, canvas=UNIT_CROWN):
+    """Elite / rare portrait art: the ring of the matching kind with a soft glow behind it, swept metal spikes around the top
+    and a gem set on the ring at 12 o'clock. Drawn on a canvas a little larger than the ring and shown centred on it."""
+    ring_kind, m_top, m_bot, glow, gem, spikes = CROWNS[kind]
+    S = canvas * SS
+    c = S / 2
+    r_ring = UNIT_RING / 2 * SS
+    ys, xs = np.mgrid[0:S, 0:S]
+    d = np.hypot(xs - c + 0.5, ys - c + 0.5)
+    fall = np.clip(1.0 - (d - r_ring) / (c - r_ring), 0, 1) * (d >= r_ring - 2 * SS)
+    img = np.zeros((S, S, 4), float)
+    img[..., :3] = np.array(glow, float)
+    img[..., 3] = (fall ** 1.6) * 120
+    base = Image.fromarray(img.astype(np.uint8), "RGBA")
+    # spikes: swept triangles, lit from the top, dark outline
+    spk = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    metal = vgrad(S, S, m_top, m_bot)
+    for ang, length in spikes:
+        sgn = 1 if ang > 0 else -1
+        a0 = math.radians(-90 + ang)
+        a_b1, a_b2 = a0 - sgn * math.radians(12), a0 + sgn * math.radians(12)  # inner and outer base angle (mirrored on the left side)
+        r_in = r_ring - 4 * SS
+        tip_r = r_ring + length * SS
+        tip_a = a0 + sgn * math.radians(20)                              # swept away from the centre line
+        pts = [(c + r_in * math.cos(a_b1), c + r_in * math.sin(a_b1)),
+               (c + (r_ring + length * 0.55 * SS) * math.cos(a0 + sgn * math.radians(3)), c + (r_ring + length * 0.55 * SS) * math.sin(a0 + sgn * math.radians(3))),
+               (c + tip_r * math.cos(tip_a), c + tip_r * math.sin(tip_a)),
+               (c + r_in * math.cos(a_b2), c + r_in * math.sin(a_b2))]
+        m, dr = mask_of((S, S))
+        dr.polygon(pts, fill=255)
+        spk.alpha_composite(through(m, metal))
+        ImageDraw.Draw(spk).line(pts + [pts[0]], fill=(52, 34, 10, 255), width=max(1, SS // 2))
+    base.alpha_composite(spk)
+    base = down(base, (canvas, canvas))
+    off = (canvas - UNIT_RING) // 2
+    base.alpha_composite(make_unit_ring(ring_kind), (off, off))
+    # gem on the ring at 12 o'clock
+    G = Image.new("RGBA", (canvas * SS, canvas * SS), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(G)
+    gx, gy, gs = canvas * SS / 2, (off + 1.5) * SS, 4.2 * SS
+    gd.polygon([(gx, gy - gs), (gx + gs * 0.8, gy), (gx, gy + gs), (gx - gs * 0.8, gy)], fill=gem + (255,), outline=(255, 238, 170, 255))
+    gd.line((gx - gs * 0.35, gy - gs * 0.1, gx, gy - gs * 0.65), fill=(255, 255, 255, 190), width=SS)
+    base.alpha_composite(down(G, (canvas, canvas)))
+    return base
+
+
 # ---------------------------------------------------------------- skins
 SKIN_PANELS = {
     # kind: (fill top, fill bottom, fill alpha, border top, border bottom, border width px, inner line RGB)
@@ -1102,6 +1224,39 @@ def make_preview(art, path):
     sheet.alpha_composite(nine_slice(art["skin_forge_bar"], 330, 110, 16), (RX + 280, 410))
     sheet.alpha_composite(nine_slice(art["skin_forge_unit"], 150, 56, 16), (RX + 280, 530))
     sheet.alpha_composite(nine_slice(art["skin_forge_chat"], 170, 56, 16), (RX + 440, 530))
+    # unit frames: normal, elite and a mirrored target, on a stand-in game scene
+    def unit_mock(ring, w=260, h=UNIT_RING, mirror=False, fill=(70, 196, 90), pct=0.62):
+        D = h
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        plate_x = D // 2 if not mirror else 0
+        img.alpha_composite(nine_slice(art["skin_forge_unit"], w - D // 2, h - 12, 16), (plate_x, 6))
+        bx = D + 4 if not mirror else 6
+        bw = w - D - 10
+        img.alpha_composite(nine_slice(art["bar_bg"], bw, 17, 4), (bx, 23))
+        bar = art["unit_bar"].resize((int((bw - 4) * pct), 13), Image.BILINEAR)
+        img.alpha_composite(ImageChops.multiply(bar, Image.new("RGBA", bar.size, fill + (255,))), (bx + 2, 25))
+        img.alpha_composite(nine_slice(art["bar_bg"], bw, 9, 4), (bx, 41))
+        pw = art["unit_bar"].resize((int((bw - 4) * 0.8), 5), Image.BILINEAR)
+        img.alpha_composite(ImageChops.multiply(pw, Image.new("RGBA", pw.size, (70, 110, 220, 255))), (bx + 2, 43))
+        ImageDraw.Draw(img).text((bx + 2, 9), "Name of the unit", fill=(233, 223, 200, 255))
+        px = 0 if not mirror else w - D
+        disc = Image.new("RGBA", (D, D), (0, 0, 0, 0))
+        ImageDraw.Draw(disc).ellipse((5, 5, D - 6, D - 6), fill=(96, 122, 160, 255))
+        img.alpha_composite(disc, (px, 0))
+        if ring.size[0] > D:  # elite / rare art: a larger canvas centred on the ring (it overflows the mock a little)
+            e = (ring.size[0] - D) // 2
+            big = Image.new("RGBA", (w + 2 * e, h + 2 * e), (0, 0, 0, 0))
+            big.alpha_composite(img, (e, e))
+            big.alpha_composite(ring, (px, 0))
+            return big
+        img.alpha_composite(ring, (px, 0))
+        img.alpha_composite(art["unit_level"], (px + D - 22 if not mirror else px, h - 22))
+        return img
+    sheet.alpha_composite(unit_mock(art["unit_ring"]), (RX + 360, 140))
+    sheet.alpha_composite(unit_mock(art["unit_ring_elite"], mirror=True, fill=(210, 64, 56), pct=0.35), (RX + 360 - 12, 210 - 12))
+    sheet.alpha_composite(unit_mock(art["unit_ring_rare"], mirror=True, fill=(230, 200, 50), pct=0.9), (RX + 360 - 12, 290 - 12))
+    sheet.alpha_composite(art["unit_ring_elite"], (RX + 640, 200))
+    sheet.alpha_composite(art["unit_ring_rare"], (RX + 640, 280))
     # tab glyphs (white, tinted amber)
     for i, k in enumerate(BANNERS):
         gl = make_tab_glyph(k, 64)
@@ -1138,6 +1293,9 @@ def main():
     for kind in SKIN_PANELS:
         art["skin_forge_" + kind] = make_skin_panel(kind)
     art["skin_forge_ring"] = make_skin_ring()
+    art["unit_bar"], art["unit_mask"] = make_unit_bar(), make_unit_mask()
+    art["unit_ring"], art["unit_ring_elite"], art["unit_ring_rare"] = make_unit_ring("normal"), make_unit_crown("elite"), make_unit_crown("rare")
+    art["unit_level"] = make_hearth_badge(22)
 
     steel = dict(art)
     for name in THEME_ART:

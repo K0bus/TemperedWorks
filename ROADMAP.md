@@ -48,7 +48,7 @@ aucune vérification des appels API hors du jeu. À confirmer par audit au fil d
 Route de leveling (Pacing + Gear + Guide), choix de recette, alerte de rentabilité, décision de loot, rappels d'actions banales.
 Lot suivant : alts (état de chaque personnage, matériaux manquants).
 
-### 1.21 et plus — Remplacer les gros addons
+### 1.21 et plus — Remplacer les gros addons (1.21 livré : cadres joueur et cible, à valider en jeu)
 Cadres d'unités sécurisés (`SecureUnitButtonTemplate`) : joueur + cible, validation en jeu, puis focus, familier, cible de la
 cible, groupe, raid. Puis nameplates, cooldowns/auras, barres d'action, barre de sorts. AH et carte restent en intégrations optionnelles.
 

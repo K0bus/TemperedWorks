@@ -58,6 +58,15 @@ local steps = {
             bags.pos = false
         end
     end,
+    -- 6: Unit frames: the first version shipped at 220x44 with the game's target frame left visible (the bars came out too thin and the
+    -- old frame showed through): adopt the new default size and hide it
+    function(db)
+        local u = db.mod and db.mod.UnitFrames
+        if not u then return end
+        if u.height == 44 then u.height = 56 end
+        if u.width == 220 then u.width = 230 end
+        if u.hideTarget == false then u.hideTarget = true end
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

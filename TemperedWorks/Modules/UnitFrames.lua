@@ -1,0 +1,547 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- Unit frames: your own player and target frames, secure buttons (click = target, right-click = menu) with health and power bars,
+-- name, level, health text, absorb, elite border and raid marker. Built for this client, where health, power, the target's name and
+-- class are secret values: they are only ever handed to bars and texts (SetValue, SetText, SetFormattedText), never compared or
+-- calculated. What the game lets code read (level, reaction, classification, dead, connected, maximum health) drives the logic.
+-- Secure frames cannot be created, moved, resized or re-anchored in combat: that work waits for the end of the fight.
+local Theme = CW.Theme
+local format, ipairs, pairs, pcall, type, max = string.format, ipairs, pairs, pcall, type, math.max
+
+local U = CW.Modules.Register("UnitFrames", {
+    title = L["Unit frames"],
+    desc = L["Your player and target frames: health and power bars, name, level, health text, absorb and elite border."],
+    icon = "star",
+    default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
+    defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
+        healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true },
+    options = {
+        { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
+        { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
+        { key = "width", group = L["Frames"], type = "number", min = 120, max = 420, step = 10, label = L["Width"], hint = L["Width of both frames, in pixels."] },
+        { key = "height", group = L["Frames"], type = "number", min = 48, max = 90, step = 2, label = L["Height"], hint = L["Height of both frames, in pixels. The portrait ring is drawn at this size: 56 is sharpest."] },
+        { key = "portrait", basic = true, group = L["Frames"], type = "check", label = L["Portrait"], hint = L["A round portrait with a ring: gold and studded for elites, silver for rares."] },
+        { key = "mirrorTarget", group = L["Frames"], type = "check", label = L["Portrait on the right of the target"], hint = L["The target frame is mirrored, like the game's own."] },
+        { key = "healthText", basic = true, group = L["Content"], type = "choice",
+          choices = { { "both", L["Value and percent"] }, { "value", L["Value"] }, { "percent", L["Percent"] }, { "none", L["None"] } },
+          label = L["Health text"], hint = L["What is written on the health bar."] },
+        { key = "nameOnBar", basic = true, group = L["Content"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
+        { key = "powerBar", group = L["Content"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
+        { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
+        { key = "showLevel", group = L["Content"], type = "check", label = L["Level"], hint = L["The unit's level on the health bar."] },
+        { key = "levelColor", basic = true, group = L["Content"], type = "check", label = L["Level colour by difficulty"], hint = L["The target's level is coloured like the game's own: red for much higher than you, orange, yellow for your level, green, grey for no experience. A skull-level unit is red."] },
+        { key = "classColor", group = L["Content"], type = "check", label = L["Class colour on your frame"], hint = L["Colours your own health bar by class. The target's bar follows its reaction (hostile, neutral, friendly)."] },
+        { key = "showAuras", basic = true, group = L["Auras"], type = "check", label = L["Target buffs and debuffs"], hint = L["Two rows of icons under the target frame: buffs, then debuffs, with their timers. Hover one for its tooltip."] },
+        { key = "auraSize", group = L["Auras"], type = "number", min = 14, max = 32, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
+        { key = "auraCount", group = L["Auras"], type = "number", min = 4, max = 16, step = 1, label = L["Icons per row"], hint = L["How many buffs and how many debuffs are shown at most."] },
+        { key = "hidePlayer", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's player frame"], hint = L["The game's own frame is moved out of sight (and put back when this is off)."] },
+        { key = "hideTarget", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's target frame"], hint = L["Hides the game's target frame with its portrait and auras: this module shows them instead."] },
+    },
+})
+
+----------------------------------------------------------------------
+-- Pure helpers
+----------------------------------------------------------------------
+--- Palette key of a unit's reaction (1-3 hostile, 4 neutral, 5+ friendly).
+function U.ReactionKey(reaction)
+    if type(reaction) ~= "number" then return "muted" end
+    if reaction <= 3 then return "remaining" end
+    if reaction == 4 then return "yellow" end
+    return "done"
+end
+
+--- Vanilla's relative difficulty colour of a creature of `level` for a player of `playerLevel` (r, g, b): red from 5 levels above,
+--- orange from 3, yellow within 2 below, green above the grey level, grey below it. Level -1 (skull) is red.
+function U.DifficultyColor(level, playerLevel)
+    if type(level) ~= "number" then return nil end
+    if level < 1 then return 1, 0.1, 0.1 end
+    local diff = level - playerLevel
+    if diff >= 5 then return 1, 0.1, 0.1 end
+    if diff >= 3 then return 1, 0.5, 0.25 end
+    if diff >= -2 then return 1, 1, 0 end
+    local gray
+    if playerLevel <= 5 then gray = 0
+    elseif playerLevel <= 39 then gray = playerLevel - math.floor(playerLevel / 10) - 5
+    else gray = playerLevel - math.floor(playerLevel / 5) - 1 end
+    if level > gray then return 0.25, 0.75, 0.25 end
+    return 0.5, 0.5, 0.5
+end
+
+--- The game's own colour when it has one (so it stays exactly vanilla), else the same rules.
+function U.LevelColor(level)
+    if type(level) ~= "number" then return nil end
+    if level >= 1 and GetQuestDifficultyColor then
+        local ok, c = pcall(GetQuestDifficultyColor, level)
+        if ok and type(c) == "table" and c.r then return c.r, c.g, c.b end
+    end
+    return U.DifficultyColor(level, UnitLevel("player"))
+end
+
+--- Theme.Art key of the portrait ring for a classification: gold studded for elites and bosses, silver for rares.
+function U.RingKey(classification)
+    if classification == "worldboss" or classification == "elite" or classification == "rareelite" then return "unitRingElite" end
+    if classification == "rare" then return "unitRingRare" end
+    return "unitRing"
+end
+
+----------------------------------------------------------------------
+-- Frames: a round portrait ring (RPG), a dark plate with the name above a groove-set health bar and a thin power bar. The target is
+-- mirrored (portrait on the right) like the game's own. Plate, grooves and rings come from Art/ (Tools/build_art.py).
+----------------------------------------------------------------------
+local UNITS = {
+    player = { name = "TemperedWorksUnitPlayer", label = L["Player frame"], x = -250, y = -150 },
+    target = { name = "TemperedWorksUnitTarget", label = L["Target frame"], x = 250, y = -150 },
+}
+local ORDER = { "player", "target" }
+local frames = {}
+U.frames = frames
+
+local PAD, TOP, NAME_H, POWER_H = 6, 22, 13, 8
+
+--- A health / power / absorb bar: a groove (sliced art, flat without it) holding a StatusBar with the glossy bar tile.
+local function newBar(parent, level)
+    local g = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    g:SetFrameLevel(level)
+    if Theme.CanSlice() then
+        g:SetBackdrop(nil)
+        Theme.Slice(g, Theme.Art.barBg, 4, "BACKGROUND", 1)
+    else
+        Theme.ApplyBackdrop(g, "bg", "border")
+    end
+    local s = CreateFrame("StatusBar", nil, g)
+    s:SetFrameLevel(level + 1)
+    s:SetPoint("TOPLEFT", 2, -2)
+    s:SetPoint("BOTTOMRIGHT", -2, 2)
+    s:SetStatusBarTexture(Theme.CanSlice() and Theme.Art.unitBar or Theme.WHITE)
+    s:SetMinMaxValues(0, 1)
+    s:SetValue(0)
+    s.groove = g
+    return s
+end
+
+local MAX_AURAS = 16
+local RING, CROWN = 56, 80 -- art sizes (Tools/build_art.py): the ring, and the elite / rare canvas around it
+
+--- One aura icon: the spell icon in a thin frame, a cooldown spiral, a stack count and a tooltip. Created out of combat, only shown,
+--- hidden and filled in combat.
+local function newAura(parent, debuff, index)
+    local a = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    a:SetFrameLevel(parent:GetFrameLevel() + 12)
+    a:EnableMouse(true)
+    Theme.ApplyBackdrop(a, "bg", debuff and "remaining" or "border")
+    a.tex = a:CreateTexture(nil, "ARTWORK")
+    a.tex:SetPoint("TOPLEFT", 1, -1)
+    a.tex:SetPoint("BOTTOMRIGHT", -1, 1)
+    a.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    a.cd = CreateFrame("Cooldown", nil, a, "CooldownFrameTemplate")
+    a.cd:SetAllPoints(a.tex)
+    a.cd:SetHideCountdownNumbers(true)
+    a.count = Theme.CreateFontString(a, 10, "white", "OVERLAY")
+    a.count:SetPoint("BOTTOMRIGHT", -1, 1)
+    a.count:SetJustifyH("RIGHT")
+    a.filter, a.index, a.debuff = debuff and "HARMFUL" or "HELPFUL", index, debuff
+    a:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        local fn = self.debuff and GameTooltip.SetUnitDebuffByAuraInstanceID or GameTooltip.SetUnitBuffByAuraInstanceID
+        local ok = self.auraID and fn and pcall(fn, GameTooltip, "target", self.auraID, self.filter)
+        if not ok then pcall(GameTooltip.SetUnitAura, GameTooltip, "target", self.index, self.filter) end
+        GameTooltip:Show()
+    end)
+    a:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    a:Hide()
+    return a
+end
+
+local function build(unit)
+    local def = UNITS[unit]
+    local box = CW.HUD.Create("unit_" .. unit, { w = 230, h = 56, point = "CENTER", x = def.x, y = def.y, panel = false, label = def.label })
+    local b = CreateFrame("Button", def.name, box, "SecureUnitButtonTemplate,BackdropTemplate")
+    b:SetAllPoints(box)
+    b:SetAttribute("unit", unit)
+    b:SetAttribute("type1", "target")
+    b:SetAttribute("type2", "togglemenu")
+    b:RegisterForClicks("AnyUp")
+    local lvl = b:GetFrameLevel()
+    b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    b.plate:SetFrameLevel(lvl + 1)
+    if Theme.CanSlice() then
+        b.plate:SetBackdrop(nil)
+        Theme.Slice(b.plate, Theme.Art.skinForgeUnit, 16, "BACKGROUND", 0)
+    else
+        Theme.ApplyBackdrop(b.plate, "bgRow", "border")
+    end
+    b.health = newBar(b, lvl + 2)
+    b.power = newBar(b, lvl + 2)
+    b.absorb = CreateFrame("StatusBar", nil, b.health.groove)
+    b.absorb:SetFrameLevel(lvl + 5)
+    b.absorb:SetStatusBarTexture(Theme.WHITE)
+    b.absorb:SetMinMaxValues(0, 1)
+    b.absorb:SetValue(0)
+    -- texts above the bars
+    b.texts = CreateFrame("Frame", nil, b)
+    b.texts:SetFrameLevel(lvl + 8)
+    b.texts:SetAllPoints(b)
+    b.name = Theme.CreateFontString(b.texts, 12, "text")
+    b.name:SetWordWrap(false)
+    b.hp = Theme.CreateFontString(b.texts, 11, "white")
+    b.hp:SetJustifyH("RIGHT")
+    b.status = Theme.CreateFontString(b.texts, 12, "grey")
+    -- portrait ring: round portrait, ring art over it, level badge on the ring
+    b.rf = CreateFrame("Frame", nil, b)
+    b.rf:SetFrameLevel(lvl + 10)
+    b.portrait = b.rf:CreateTexture(nil, "ARTWORK")
+    if b.rf.CreateMaskTexture then
+        local ok, mask = pcall(b.rf.CreateMaskTexture, b.rf)
+        if ok and mask then
+            mask:SetTexture(Theme.Art.unitMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(b.portrait)
+            pcall(b.portrait.AddMaskTexture, b.portrait, mask)
+        end
+    end
+    b.ring = b.rf:CreateTexture(nil, "OVERLAY", nil, 1)
+    b.ring:SetTexture(Theme.Art.unitRing)
+    b.ring:SetAllPoints(b.rf)
+    b.badge = b.rf:CreateTexture(nil, "OVERLAY", nil, 3)
+    b.badge:SetTexture(Theme.Art.unitLevel)
+    b.badge:SetSize(22, 22)
+    b.level = Theme.CreateFontString(b.rf, 10, "sand", "OVERLAY")
+    b.level:SetPoint("CENTER", b.badge, "CENTER", 0, 0)
+    b.level:SetJustifyH("CENTER")
+    b.raid = b.rf:CreateTexture(nil, "OVERLAY", nil, 4)
+    b.raid:SetSize(16, 16)
+    b.raid:SetPoint("TOP", b.rf, "TOP", 0, 6)
+    b.raid:Hide()
+    if unit == "target" then
+        b.auras = { buff = {}, debuff = {} }
+        for _, row in ipairs({ "buff", "debuff" }) do
+            for i = 1, MAX_AURAS do b.auras[row][i] = newAura(b, row == "debuff", i) end
+        end
+    end
+    local f = { unit = unit, box = box, btn = b }
+    frames[unit] = f
+    return f
+end
+
+--- Size and arrange everything from the options (not in combat: secure frames cannot be resized then).
+function U:Layout()
+    local db = self.db
+    for unit, f in pairs(frames) do
+        local b = f.btn
+        local H = db.height
+        local mirror = unit == "target" and db.mirrorTarget
+        local portrait = db.portrait
+        local lead = portrait and H or 0
+        f.box:SetSize(db.width, H)
+        -- ring, portrait and level badge
+        b.rf:SetShown(portrait)
+        b.rf:SetSize(H, H)
+        b.rf:ClearAllPoints()
+        b.rf:SetPoint(mirror and "TOPRIGHT" or "TOPLEFT", b, mirror and "TOPRIGHT" or "TOPLEFT", 0, 0)
+        local inset = math.floor(H * 0.09 + 0.5)
+        b.portrait:ClearAllPoints()
+        b.portrait:SetPoint("TOPLEFT", inset, -inset)
+        b.portrait:SetPoint("BOTTOMRIGHT", -inset, inset)
+        b.badge:ClearAllPoints()
+        b.badge:SetPoint(mirror and "BOTTOMLEFT" or "BOTTOMRIGHT", b.rf, mirror and "BOTTOMLEFT" or "BOTTOMRIGHT", mirror and -2 or 2, -2)
+        b.badge:SetShown(db.showLevel)
+        b.level:SetShown(db.showLevel)
+        -- plate: starts under the middle of the portrait
+        b.plate:ClearAllPoints()
+        if portrait then
+            b.plate:SetPoint("TOPLEFT", mirror and 0 or H / 2, -PAD)
+            b.plate:SetPoint("BOTTOMRIGHT", mirror and -H / 2 or 0, PAD)
+        else
+            b.plate:SetPoint("TOPLEFT", 0, -PAD)
+            b.plate:SetPoint("BOTTOMRIGHT", 0, PAD)
+        end
+        -- content between the portrait and the far edge
+        local left, right = mirror and PAD or (lead + 4), mirror and (lead + 4) or PAD
+        local pw = db.powerBar and POWER_H or 0
+        local onBar = db.nameOnBar
+        local top = onBar and 9 or TOP -- the bar starts where the name line starts
+        local hh = max(H - PAD - 3 - top - (pw > 0 and pw + 2 or 0), 8)
+        b.health.groove:ClearAllPoints()
+        b.health.groove:SetPoint("TOPLEFT", b, "TOPLEFT", left, -top)
+        b.health.groove:SetPoint("TOPRIGHT", b, "TOPRIGHT", -right, -top)
+        b.health.groove:SetHeight(hh)
+        b.name:ClearAllPoints()
+        if onBar then -- the name sits on the bar, the health text at its bottom right
+            b.name:SetPoint("TOPLEFT", b.health.groove, "TOPLEFT", 5, -3)
+            b.name:SetPoint("TOPRIGHT", b.health.groove, "TOPRIGHT", -5, -3)
+        else
+            b.name:SetPoint("TOPLEFT", b, "TOPLEFT", left, -9)
+            b.name:SetPoint("TOPRIGHT", b, "TOPRIGHT", -right, -9)
+        end
+        b.name:SetHeight(NAME_H)
+        b.name:SetJustifyH("LEFT")
+        b.hp:ClearAllPoints()
+        if onBar then b.hp:SetPoint("BOTTOMRIGHT", b.health.groove, "BOTTOMRIGHT", -5, 3) else b.hp:SetPoint("RIGHT", b.health.groove, "RIGHT", -5, 0) end
+        b.status:ClearAllPoints()
+        b.status:SetPoint("CENTER", b.health.groove, "CENTER", 0, 0)
+        b.absorb:ClearAllPoints()
+        b.absorb:SetPoint("BOTTOMLEFT", 2, 2)
+        b.absorb:SetPoint("BOTTOMRIGHT", -2, 2)
+        b.absorb:SetHeight(3)
+        b.absorb:SetShown(db.showAbsorb)
+        b.power.groove:ClearAllPoints()
+        b.power.groove:SetPoint("TOPLEFT", b.health.groove, "BOTTOMLEFT", 0, -2)
+        b.power.groove:SetPoint("TOPRIGHT", b.health.groove, "BOTTOMRIGHT", 0, -2)
+        b.power.groove:SetHeight(max(pw, 1))
+        b.power.groove:SetShown(pw > 0)
+        -- aura rows under the frame (target only): buffs, then debuffs
+        if b.auras then
+            local size, gap = db.auraSize, 2
+            for r, row in ipairs({ "buff", "debuff" }) do
+                for i, a in ipairs(b.auras[row]) do
+                    a:SetSize(size, size)
+                    a:ClearAllPoints()
+                    a:SetPoint("TOPLEFT", b, "BOTTOMLEFT", (mirror and PAD or lead + 4) + (i - 1) * (size + gap), -(2 + (r - 1) * (size + gap)))
+                end
+            end
+        end
+        CW.HUD.Clamp(f.box)
+    end
+end
+
+----------------------------------------------------------------------
+-- Update (values may be secret: handed to bars and texts, never compared)
+----------------------------------------------------------------------
+local function setBar(statusBar, value, maxValue, percent)
+    if pcall(statusBar.SetMinMaxValues, statusBar, 0, maxValue) and pcall(statusBar.SetValue, statusBar, value) then return end
+    -- a maximum the game keeps secret: fall back to a percentage
+    if percent then
+        pcall(statusBar.SetMinMaxValues, statusBar, 0, 100)
+        pcall(statusBar.SetValue, statusBar, percent())
+    end
+end
+
+local function setRaidIcon(tex, unit)
+    local i = GetRaidTargetIndex(unit)
+    if i then SetRaidTargetIconTexture(tex, i); tex:Show() else tex:Hide() end
+end
+
+local function healthPercent(unit) return UnitHealthPercent(unit, false, CurveConstants and CurveConstants.ScaleTo100) end
+
+local function classColor(unit)
+    local _, token = UnitClass(unit)
+    local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    if c then return c.r, c.g, c.b end
+end
+
+function U:Update(unit)
+    local f = frames[unit]
+    if not f or not UnitExists(unit) then return end
+    local b, db = f.btn, self.db
+    setBar(b.health, UnitHealth(unit), UnitHealthMax(unit), function() return healthPercent(unit) end)
+    if unit == "player" and db.classColor and classColor(unit) then
+        b.health:SetStatusBarColor(classColor(unit))
+    else
+        b.health:SetStatusBarColor(Theme.Color(unit == "player" and "done" or U.ReactionKey(UnitReaction(unit, "player"))))
+    end
+    if db.powerBar then
+        setBar(b.power, UnitPower(unit), UnitPowerMax(unit))
+        local _, token = UnitPowerType(unit)
+        local pc = token and PowerBarColor and PowerBarColor[token]
+        if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
+    end
+    if db.showAbsorb then
+        setBar(b.absorb, UnitGetTotalAbsorbs(unit), UnitHealthMax(unit))
+        b.absorb:SetStatusBarColor(Theme.Color("white"))
+    end
+    b.name:SetText((UnitName(unit)))
+    local lvl = UnitLevel(unit)
+    b.level:SetText(lvl and lvl > 0 and tostring(lvl) or "??")
+    local lr, lg, lb
+    if unit == "target" and db.levelColor then lr, lg, lb = U.LevelColor(lvl) end
+    if lr then b.level:SetTextColor(lr, lg, lb) else b.level:SetTextColor(Theme.Color("sand")) end
+    local mode = db.healthText
+    if mode == "none" then
+        b.hp:SetText("")
+    elseif mode == "percent" then
+        pcall(b.hp.SetFormattedText, b.hp, "%.0f%%", healthPercent(unit))
+    elseif mode == "both" then
+        if not pcall(b.hp.SetFormattedText, b.hp, "%s  %.0f%%", AbbreviateNumbers(UnitHealth(unit)), healthPercent(unit)) then
+            b.hp:SetText(AbbreviateNumbers(UnitHealth(unit)))
+        end
+    else
+        b.hp:SetText(AbbreviateNumbers(UnitHealth(unit)))
+    end
+    local ringKey = unit == "target" and U.RingKey(UnitClassification(unit)) or "unitRing"
+    b.ring:SetTexture(Theme.Art[ringKey])
+    b.ring:ClearAllPoints()
+    if ringKey == "unitRing" then
+        b.ring:SetAllPoints(b.rf)
+    else -- elite / rare art: a larger canvas (spikes, glow) centred on the ring
+        local size = db.height * CROWN / RING
+        b.ring:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
+        b.ring:SetSize(size, size)
+    end
+    if db.portrait then pcall(SetPortraitTexture, b.portrait, unit) end
+    local away = UnitIsDead(unit) or not UnitIsConnected(unit)
+    b.status:SetText(UnitIsDead(unit) and L["Dead"] or (not UnitIsConnected(unit) and L["Offline"] or ""))
+    b:SetAlpha(away and 0.55 or 1)
+    pcall(setRaidIcon, b.raid, unit)
+end
+
+--- Fill one row of aura icons from the game's aura data. Fields can be secret values: they only go to widgets, inside pcall.
+local function setAuraCooldown(cd, unit, data)
+    local C = C_UnitAuras
+    local dur = C.GetAuraDuration and data.auraInstanceID and C.GetAuraDuration(unit, data.auraInstanceID)
+    if dur and cd.SetCooldownFromDurationObject then cd:SetCooldownFromDurationObject(dur) return end
+    if cd.SetCooldownFromExpirationTime then cd:SetCooldownFromExpirationTime(data.expirationTime, data.duration) return end
+    cd:Clear()
+end
+
+local function fillAuras(unit, icons, filter, count)
+    for i, a in ipairs(icons) do
+        local data
+        if i <= count then
+            local ok, d = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
+            data = ok and d or nil
+        end
+        if data then
+            pcall(a.tex.SetTexture, a.tex, data.icon)
+            if not pcall(setAuraCooldown, a.cd, unit, data) then pcall(a.cd.Clear, a.cd) end
+            a.auraID = data.auraInstanceID
+            local C = C_UnitAuras
+            local ok2 = C.GetAuraApplicationDisplayCount and pcall(function() a.count:SetText(C.GetAuraApplicationDisplayCount(unit, data.auraInstanceID, 2)) end)
+            if not ok2 then a.count:SetText("") end
+            a:Show()
+        else
+            a:Hide()
+        end
+    end
+end
+
+function U:UpdateAuras()
+    local f = frames.target
+    if not (f and f.btn.auras and C_UnitAuras) then return end
+    local db, auras = self.db, f.btn.auras
+    local on = db.showAuras and UnitExists("target")
+    fillAuras("target", auras.buff, "HELPFUL", on and db.auraCount or 0)
+    fillAuras("target", auras.debuff, "HARMFUL", on and db.auraCount or 0)
+end
+
+function U:UpdateAll()
+    for _, unit in ipairs(ORDER) do self:Update(unit) end
+    self:UpdateAuras()
+end
+
+----------------------------------------------------------------------
+-- The game's own frames: moved under a hidden parent (put back when off). Only out of combat.
+----------------------------------------------------------------------
+local function inCombat() return InCombatLockdown and InCombatLockdown() end
+
+local hiddenParent
+local origParent = {} -- frame -> its parent before we moved it (kept here, never written on the game's frame)
+local hooked = {}
+local BLIZZ = { player = "PlayerFrame", target = "TargetFrame" }
+local wantHidden = {} -- unit -> true while its game frame must stay out of sight
+
+local function blizzard(unit, hide)
+    local fr = _G[BLIZZ[unit]]
+    if not fr then return end
+    wantHidden[unit] = hide and true or nil
+    if hide then
+        if not hiddenParent then hiddenParent = CreateFrame("Frame"); hiddenParent:Hide() end
+        if not origParent[fr] then origParent[fr] = fr:GetParent() end
+        fr:SetParent(hiddenParent)
+        fr:SetAlpha(0) -- belt and braces: if the game moves it back, it is at least invisible
+        if not hooked[fr] then
+            hooked[fr] = true
+            hooksecurefunc(fr, "SetAlpha", function(self, a)
+                if wantHidden[unit] and a ~= 0 and not inCombat() then self:SetAlpha(0) end
+            end)
+        end
+    elseif origParent[fr] then
+        fr:SetParent(origParent[fr])
+        fr:SetAlpha(1)
+        origParent[fr] = nil
+    end
+end
+
+--- The game sometimes puts its frames back (a target change, Edit Mode): move them away again, out of combat.
+function U:Reassert()
+    if inCombat() then return end
+    for unit in pairs(wantHidden) do
+        local fr = _G[BLIZZ[unit]]
+        if fr and hiddenParent and fr:GetParent() ~= hiddenParent then fr:SetParent(hiddenParent); fr:SetAlpha(0) end
+    end
+end
+
+----------------------------------------------------------------------
+-- Setup / teardown (never in combat)
+----------------------------------------------------------------------
+--- Build what is missing, apply the options, hide or give back the game's frames, watch the target.
+function U:Setup()
+    self.pending = nil
+    local db = self.db
+    local want = { player = db.showPlayer, target = db.showTarget }
+    for _, unit in ipairs(ORDER) do
+        local f = frames[unit]
+        if want[unit] then
+            f = f or build(unit)
+            f.box:Show()
+            if unit == "target" then RegisterUnitWatch(f.btn) end
+        elseif f then
+            if unit == "target" then UnregisterUnitWatch(f.btn) end
+            f.box:Hide()
+        end
+        blizzard(unit, want[unit] and (unit == "player" and db.hidePlayer or unit == "target" and db.hideTarget))
+    end
+    self:Layout()
+    self:UpdateAll()
+end
+
+--- Put the game's frames back and hide ours.
+function U:Teardown()
+    self.pending = nil
+    for _, unit in ipairs(ORDER) do
+        local f = frames[unit]
+        if f then
+            if unit == "target" then UnregisterUnitWatch(f.btn) end
+            f.box:Hide()
+        end
+        blizzard(unit, false)
+    end
+end
+
+local function retryTeardown()
+    if not U.enabled then
+        if inCombat() then C_Timer.After(2, retryTeardown) else U:Teardown() end
+    end
+end
+
+function U:OnEnable()
+    if inCombat() then self.pending = "setup" else self:Setup() end
+end
+
+function U:OnDisable()
+    -- hiding the container hides the secure frames at once, even in combat; giving the game's frames back waits for the fight to end
+    for _, f in pairs(frames) do f.box:Hide() end
+    if inCombat() then C_Timer.After(2, retryTeardown) else self:Teardown() end
+end
+
+function U:OnOption()
+    if inCombat() then self.pending = "setup" else self:Setup() end
+end
+
+----------------------------------------------------------------------
+-- Events
+----------------------------------------------------------------------
+local function onUnit(self, _, unit)
+    if frames[unit] then self:Update(unit) end
+end
+
+for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_ABSORB_AMOUNT_CHANGED",
+    "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED", "UNIT_FACTION", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
+    U:On(ev, onUnit)
+end
+U:On("PLAYER_TARGET_CHANGED", function(self) self:Update("target"); self:UpdateAuras(); self:Reassert() end)
+U:On("UNIT_AURA", function(self, _, unit) if unit == "target" then self:UpdateAuras() end end)
+U:On("UNIT_PORTRAIT_UPDATE", onUnit)
+U:On("UNIT_MODEL_CHANGED", onUnit)
+U:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)
+U:On("PLAYER_ENTERING_WORLD", function(self) if not inCombat() then self:Setup() end end)
+U:On("PLAYER_REGEN_ENABLED", function(self) if self.pending then self:Setup() else self:Reassert() end end) -- what waited for the end of the fight

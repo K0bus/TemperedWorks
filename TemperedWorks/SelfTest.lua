@@ -165,6 +165,7 @@ local UNIT_APIS = { "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitPow
     "UnitChannelDuration", "UnitAura", "RegisterUnitWatch", "UnregisterUnitWatch", "RegisterStateDriver", "UnregisterStateDriver",
     "RegisterAttributeDriver", "issecretvalue", "issecrettable", "canaccessvalue", "C_UnitAuras.GetAuraDataByIndex", "C_UnitAuras.GetAuraDataBySlot",
     "C_UnitAuras.GetAuraSlots", "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetAuraDataByAuraInstanceID", "C_UnitAuras.GetAuraDuration",
+    "C_UnitAuras.GetAuraApplicationDisplayCount", "C_UnitAuras.GetAuraDispelTypeColor",
     "C_CurveUtil.CreateCurve", "C_CurveUtil.CreateColorCurve", "C_CurveUtil.EvaluateColorFromBoolean", "C_DurationUtil.CreateDuration",
     "CreateUnitHealPredictionCalculator", "C_StringUtil.TruncateWhenZero", "AbbreviateNumbers", "AbbreviateLargeNumbers", "BreakUpLargeNumbers" }
 
@@ -241,7 +242,8 @@ local function fieldProbes(unit, out)
     for _, name in ipairs(FIELD_APIS) do
         local fn = _G[name]
         if type(fn) == "function" then
-            local ok, a = pcall(fn, unit)
+            local ok, a = pcall(fn, unit, unit == "target" and "player" or "player") -- UnitReaction wants a second unit
+            if not ok then ok, a = pcall(fn, unit) end
             local what = not ok and ("error " .. tostring(a)) or (a == nil and "nil (nothing)") or ("secret=" .. tostring(sec and sec(a) or false))
             out[#out + 1] = format("%s(%s): %s", name, unit, what)
         end
@@ -257,7 +259,10 @@ SelfTest.Register("Unit frames", function(add)
         local fr = _G[n]
         if type(fr) == "table" then
             local okP, prot = pcall(fr.IsProtected, fr)
-            lines[#lines + 1] = format("%s (protected %s)", n, okP and tostring(prot) or "?")
+            local okG, par = pcall(fr.GetParent, fr)
+            local okS, shown = pcall(fr.IsShown, fr)
+            lines[#lines + 1] = format("%s (protected %s, parent %s, shown %s, alpha %s)", n, okP and tostring(prot) or "?",
+                okG and tostring(par and par.GetName and par:GetName() or par) or "?", okS and tostring(shown) or "?", tostring(fr.GetAlpha and fr:GetAlpha()))
         else
             lines[#lines + 1] = n .. " (absent)"
         end
@@ -299,12 +304,15 @@ SelfTest.Register("Unit frames", function(add)
             "SetFillStyle", "SetTimerDuration", "SetToTargetValue", "SetSmoothedValue" })
     end
     local cd = probeFrame("cd", "Cooldown", "CooldownFrameTemplate")
-    if cd then methods(add, "Cooldown", cd, { "SetCooldown", "SetCooldownDuration", "SetCooldownFromDurationObject", "SetReverse", "SetDrawEdge" }) end
+    if cd then methods(add, "Cooldown", cd, { "SetCooldown", "SetCooldownDuration", "SetCooldownFromDurationObject", "SetCooldownFromExpirationTime", "SetReverse", "SetDrawEdge", "Clear" }) end
     local fr = probeFrame("plain", "Frame")
     if fr then
         local tex = fr:CreateTexture()
-        methods(add, "Frame", fr, { "SetAlphaFromBoolean", "SetAttribute", "SetClampedToScreen", "SetFrameStrata" })
-        if tex then methods(add, "Texture", tex, { "SetVertexColorFromBoolean", "SetColorTexture", "SetTexCoord", "SetAtlas" }) end
+        methods(add, "Frame", fr, { "SetAlphaFromBoolean", "SetAttribute", "SetClampedToScreen", "SetFrameStrata", "CreateMaskTexture" })
+        if tex then methods(add, "Texture", tex, { "SetVertexColorFromBoolean", "SetColorTexture", "SetTexCoord", "SetAtlas", "AddMaskTexture" }) end
+    end
+    if type(GameTooltip) == "table" then
+        methods(add, "GameTooltip", GameTooltip, { "SetUnitAura", "SetUnitBuffByAuraInstanceID", "SetUnitDebuffByAuraInstanceID", "SetUnitBuff", "SetUnitDebuff" })
     end
     -- unit APIs
     local have, miss = {}, {}

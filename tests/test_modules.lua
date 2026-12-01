@@ -1862,5 +1862,92 @@ do
   for k, v in pairs(save) do _G[k] = v end
   M.SetEnabled("Advisor", false); assert(not A.frame:IsShown())
 end
+
+-- ===== 1.21: unit frames =====
+do
+  local U = M.Get("UnitFrames")
+  assert(U and not U.enabled, "unit frames are off until chosen")
+  assert(U.ReactionKey(1) == "remaining" and U.ReactionKey(3) == "remaining" and U.ReactionKey(4) == "yellow" and U.ReactionKey(5) == "done"
+    and U.ReactionKey(nil) == "muted", "reaction colours")
+  assert(U.RingKey("elite") == "unitRingElite" and U.RingKey("worldboss") == "unitRingElite" and U.RingKey("rareelite") == "unitRingElite"
+    and U.RingKey("rare") == "unitRingRare" and U.RingKey("normal") == "unitRing" and U.RingKey(nil) == "unitRing", "portrait ring by classification")
+  for _, k in ipairs({ "unitRing", "unitRingElite", "unitRingRare", "unitBar", "unitMask", "unitLevel" }) do assert(CW.Theme.Art[k], "art key " .. k) end
+  -- vanilla difficulty colours (player level 30: grey level 22)
+  local function col(lv, pl) local r, g, b = U.DifficultyColor(lv, pl); return r .. "," .. g .. "," .. b end
+  assert(col(36, 30) == "1,0.1,0.1" and col(35, 30) == "1,0.1,0.1" and col(34, 30) == "1,0.5,0.25" and col(33, 30) == "1,0.5,0.25" and col(32, 30) == "1,1,0"
+    and col(28, 30) == "1,1,0" and col(27, 30) == "0.25,0.75,0.25" and col(23, 30) == "0.25,0.75,0.25" and col(22, 30) == "0.5,0.5,0.5", "vanilla difficulty colours")
+  assert(col(-1, 30) == "1,0.1,0.1" and col(1, 5) == "0.25,0.75,0.25" and col(4, 5) == "1,1,0" and col(2, 60) == "0.5,0.5,0.5" and col(50, 60) == "0.25,0.75,0.25", "skull, low and high players")
+  assert(U.DifficultyColor(nil, 30) == nil and U.LevelColor(nil) == nil)
+  local lvlStub = UnitLevel; UnitLevel = function(u) return u == "player" and 30 or 12 end
+  local r0 = U.LevelColor(36); assert(r0 == 1, "falls back to the rules without the game's function")
+  UnitLevel = lvlStub
+  -- stubs of the unit API (own health is a secret value in game; here plain numbers: the code only hands them to bars and texts)
+  local save = {}
+  local stubs = { UnitExists = function() return true end, UnitHealth = function() return 500 end, UnitHealthMax = function() return 1000 end,
+    UnitPower = function() return 50 end, UnitPowerMax = function() return 100 end, UnitPowerType = function() return 0, "MANA" end,
+    UnitGetTotalAbsorbs = function() return 0 end, UnitName = function() return "Someone", nil end, UnitLevel = function() return 12 end,
+    UnitClass = function() return "Mage", "MAGE" end, UnitReaction = function() return 2 end, UnitClassification = function() return "elite" end,
+    UnitIsDead = function() return false end, UnitIsConnected = function() return true end, UnitHealthPercent = function() return 50 end,
+    AbbreviateNumbers = function(v) return tostring(v) end, GetRaidTargetIndex = function() return nil end, SetRaidTargetIconTexture = function() end,
+    SetPortraitTexture = function() end, RegisterUnitWatch = function() end, UnregisterUnitWatch = function() end, CurveConstants = { ScaleTo100 = 1 }, RAID_CLASS_COLORS = { MAGE = { r = 0.4, g = 0.8, b = 0.9 } } }
+  for k, v in pairs(stubs) do save[k] = _G[k]; _G[k] = v end
+  local gameFrame = { parent = UIParent, alpha = 1, GetParent = function(self) return self.parent end, SetParent = function(self, p) self.parent = p end, SetAlpha = function(self, a) self.alpha = a end, GetAlpha = function(self) return self.alpha end }
+  local save2 = PlayerFrame; PlayerFrame = gameFrame
+  local errs0 = #errors
+  -- enabling in combat waits for the end of the fight (secure frames cannot be made then)
+  inCombat = true; M.SetEnabled("UnitFrames", true)
+  assert(next(U.frames) == nil and U.pending, "nothing built in combat")
+  inCombat = false; fire(M.bus, "PLAYER_REGEN_ENABLED")
+  assert(U.frames.player and U.frames.target and not U.pending, "built when the fight ends")
+  assert(gameFrame.parent ~= UIParent, "the game's player frame is moved out of sight")
+  -- the game puts its frame back (a target change): it is moved away again, out of combat only
+  gameFrame.parent = UIParent; fire(M.bus, "PLAYER_TARGET_CHANGED"); assert(gameFrame.parent ~= UIParent, "re-asserted after the game moved it back")
+  assert(gameFrame.alpha == 0, "and kept invisible")
+  -- events update without error, also with the other options
+  fire(M.bus, "UNIT_HEALTH", "player"); fire(M.bus, "UNIT_HEALTH", "target"); fire(M.bus, "UNIT_HEALTH", "party1"); fire(M.bus, "PLAYER_TARGET_CHANGED"); fire(M.bus, "RAID_TARGET_UPDATE")
+  for _, mode in ipairs({ "both", "value", "percent", "none" }) do U.db.healthText = mode; U:UpdateAll() end
+  U.db.healthText = "both"; U.db.powerBar = false; U.db.showAbsorb = false; U.db.showLevel = false; U.db.classColor = false; U.db.portrait = false; U.db.mirrorTarget = false; U.db.nameOnBar = true; U.db.levelColor = false; U:OnOption(); U:UpdateAll(); U.db.levelColor = true; U.db.nameOnBar = false; U.db.powerBar = true; U:OnOption(); U.db.powerBar = false
+  U.db.powerBar, U.db.showAbsorb, U.db.showLevel, U.db.classColor, U.db.portrait, U.db.mirrorTarget = true, true, true, true, true, true
+  -- options in combat wait too; changing them out of combat re-lays out
+  inCombat = true; U.db.width = 300; U:OnOption(); assert(U.pending); inCombat = false; fire(M.bus, "PLAYER_REGEN_ENABLED"); assert(not U.pending)
+  U.db.showTarget = false; U:OnOption(); U.db.showTarget = true; U:OnOption()
+  -- target auras: buffs and debuffs fill the icon rows; secret fields only reach widgets
+  local buffs, debuffs = 3, 1
+  local save3 = C_UnitAuras
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i, filter)
+      local n = filter == "HELPFUL" and buffs or debuffs
+      if i <= n then return { icon = 100 + i, auraInstanceID = i, applications = 1, duration = 10, expirationTime = 20 } end
+    end, GetAuraDuration = function() return {} end, GetAuraApplicationDisplayCount = function() return "" end }
+  local auras = U.frames.target.btn.auras
+  fire(M.bus, "UNIT_AURA", "target")
+  assert(auras.buff[3]:IsShown() and not auras.buff[4]:IsShown() and auras.debuff[1]:IsShown() and not auras.debuff[2]:IsShown(), "aura icons follow the aura data")
+  buffs = 0; fire(M.bus, "UNIT_AURA", "target"); assert(not auras.buff[1]:IsShown(), "a removed buff disappears")
+  fire(M.bus, "UNIT_AURA", "player") -- other units are ignored
+  U.db.showAuras = false; U:UpdateAuras(); assert(not auras.debuff[1]:IsShown(), "auras can be switched off")
+  U.db.showAuras = true
+  C_UnitAuras = nil; U:UpdateAuras() -- no aura API: nothing to show, no error
+  C_UnitAuras = save3
+  -- off: the game's frame comes back
+  M.SetEnabled("UnitFrames", false)
+  assert(gameFrame.parent == UIParent and gameFrame.alpha == 1, "the game's player frame is put back when the module is off")
+  -- migration 6: the first version's size and visible target frame
+  local db6 = { mod = { UnitFrames = { height = 44, width = 220, hideTarget = false } }, dbVersion = 5 }
+  assert(Mig.LATEST >= 6 and Mig.Run(db6, {}) and db6.mod.UnitFrames.height == 56 and db6.mod.UnitFrames.width == 230 and db6.mod.UnitFrames.hideTarget == true, "unit frames migrated")
+  local db6b = { mod = { UnitFrames = { height = 60, width = 300, hideTarget = true } }, dbVersion = 5 }
+  Mig.Run(db6b, {}); assert(db6b.mod.UnitFrames.height == 60 and db6b.mod.UnitFrames.width == 300, "a chosen size is kept")
+  -- off in combat: ours hide at once, the game's frame comes back after the fight (timer fires at once in this fake)
+  M.SetEnabled("UnitFrames", true)
+  local after0, queued = C_Timer.After, {}
+  C_Timer.After = function(_, fn) queued[#queued + 1] = fn end -- the real timer fires later; here it is held
+  inCombat = true; M.SetEnabled("UnitFrames", false)
+  assert(gameFrame.parent ~= UIParent and #queued >= 1, "in combat the game's frame stays hidden until the fight ends")
+  inCombat = false; queued[#queued](); assert(gameFrame.parent == UIParent, "...then it is put back")
+  C_Timer.After = after0
+  assert(#errors == errs0, "no error from the unit frames: " .. tostring(errors[errs0 + 1]))
+  for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "UnitFrames", "UnitFrames error: " .. e.msg) end
+  for k in pairs(stubs) do _G[k] = save[k] end
+  PlayerFrame = save2
+  CW.Settings:OpenPage("mod:UnitFrames"); CW.Settings:Refresh()
+end
 print("modules ok")
 io.write(table.concat(printed, "\n"), "\n")

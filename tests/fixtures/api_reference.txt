@@ -39,6 +39,7 @@ present C_Container.ShowContainerSellCursor
 present C_Container.SortBags
 present C_Container.UseContainerItem
 present C_CurveUtil
+unverified C_CurveUtil.CreateColorCurve
 present C_CurveUtil.CreateCurve
 present C_DamageMeter
 present C_DamageMeter.ResetAllCombatSessions
@@ -135,7 +136,9 @@ present C_Traits
 present C_Traits.GetConfigIDByTreeID
 present C_Traits.GetNodeInfo
 present C_UnitAuras
+unverified C_UnitAuras.GetAuraApplicationDisplayCount
 present C_UnitAuras.GetAuraDataByIndex
+present C_UnitAuras.GetAuraDuration
 present CanGuildBankRepair
 present CanMerchantRepair
 present CancelDuel
@@ -156,6 +159,7 @@ present ClearCursor
 present CloseAllBags
 present CloseLoot
 present ColorPickerFrame
+unverified CombatLogGetCurrentEventInfo
 present CompleteQuest
 present ConfirmAcceptQuest
 present ConfirmLootRoll
@@ -263,6 +267,7 @@ present GetQuestLogSpecialItemCooldown
 present GetQuestLogSpecialItemInfo
 absent GetQuestLogTitle
 present GetQuestReward
+present GetRaidTargetIndex
 present GetRealZoneText
 present GetRealmName
 present GetRepairAllCost
@@ -348,6 +353,7 @@ present PawnIsScaleVisible
 present PickupBagFromSlot
 absent PickupSpell
 present PlaySound
+unverified PowerBarColor
 present ProfessionsFrame
 present PutItemInBag
 present QuestInfoFrame
@@ -382,6 +388,8 @@ absent SetAbandonQuest
 present SetCVar
 present SetChatColorNameByClass
 present SetItemRef
+present SetPortraitTexture
+present SetRaidTargetIconTexture
 absent SetTracking
 absent ShowContainerSellCursor
 present ShowUIPanel
@@ -411,9 +419,11 @@ present UnitCastingInfo
 present UnitChannelInfo
 absent UnitCharacterPoints
 present UnitClass
+present UnitClassification
 present UnitExists
 present UnitFactionGroup
 present UnitFrameHealthBar_Update
+present UnitGetTotalAbsorbs
 present UnitHealth
 present UnitHealthMax
 present UnitHealthPercent
@@ -433,6 +443,7 @@ present UnitOnTaxi
 present UnitPower
 present UnitPowerMax
 present UnitPowerPercent
+present UnitPowerType
 present UnitRace
 present UnitReaction
 present UnitXP
