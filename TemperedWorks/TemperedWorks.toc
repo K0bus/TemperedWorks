@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.26.0
+## Version: 1.27.1
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -73,6 +73,7 @@ Modules\Advisor.lua
 Modules\UnitFrames.lua
 Modules\Nameplates.lua
 Modules\RaidFrames.lua
+Modules\Tracker.lua
 RouteManager.lua
 ShoppingList.lua
 UI\Tooltips.lua

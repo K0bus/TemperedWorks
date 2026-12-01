@@ -9,6 +9,93 @@ local L = CW.L
 local Theme = CW.Theme
 local format, ipairs, pairs, pcall, type, max = string.format, ipairs, pairs, pcall, type, math.max
 
+--- The game's own aura display (AuraContainer, patch 12.1): it shows the auras of a unit for a filter string in combat and in instances,
+--- where addon code is not allowed to read them. Our code only describes it (unit, filter, size, spacing) and gives each button its
+--- icon, cooldown and count regions; the game fills them. Returns the container, or nil and why (no such frame in this client...).
+--- o = { max, size, gap, border = {r, g, b} }. The group key is "g".
+function CW.AuraGroup(parent, unit, filter, o)
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+    if not ok or type(c) ~= "table" then return nil, tostring(c) end
+    local ok2, err = pcall(function()
+        c:SetUnit(unit)
+        c:AddAuraGroup("g", filter, {
+            maxFrameCount = o.max,
+            layout = { elementSpacing = o.gap, elementWidth = o.size, elementHeight = o.size },
+            initializeFrame = function(btn)
+                local ok3, e3 = pcall(function()
+                    local bd = btn:CreateTexture(nil, "BACKGROUND")
+                    bd:SetPoint("TOPLEFT", -1, 1); bd:SetPoint("BOTTOMRIGHT", 1, -1)
+                    bd:SetColorTexture(o.border[1], o.border[2], o.border[3], 1)
+                    local tex = btn:CreateTexture(nil, "ARTWORK")
+                    tex:SetAllPoints(btn)
+                    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                    btn:SetIcon(tex)
+                    local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
+                    cd:SetAllPoints(btn)
+                    cd:SetHideCountdownNumbers(false)
+                    btn:SetDurationCooldown(cd)
+                    local fs = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+                    fs:SetPoint("BOTTOMRIGHT", -1, 1)
+                    btn:SetApplicationCount(fs)
+                end)
+                if not ok3 then CW.AuraGroupError = tostring(e3) end -- shown by /tw uf container
+            end,
+        })
+    end)
+    if not ok2 then return nil, tostring(err) end
+    return c
+end
+
+--- Resize / refilter an AuraGroup container (every call in a pcall).
+function CW.AuraGroupSet(c, o)
+    if not c then return end
+    pcall(function()
+        if o.filter then c:SetAuraGroupFilterString("g", o.filter) end
+        c:SetAuraGroupMaxFrameCount("g", o.max)
+        c:SetAuraGroupLayout("g", { elementSpacing = o.gap, elementWidth = o.size, elementHeight = o.size })
+    end)
+end
+
+--- The auras of `unit` for `filter`, up to `count`, as a list of the game's aura data. The list call first (it is the one the game
+--- keeps working in combat), then the index loop; every call in a pcall. The fields of an entry may be secret: only hand them to widgets.
+function CW.UnitAuras(unit, filter, count)
+    local C = C_UnitAuras
+    local out = {}
+    if not (C and count and count > 0) then return out, true end
+    local readable = false -- did any call go through (even with an empty answer)? In combat on an enemy none does
+    -- in combat the game refuses the calls that hand over aura records to addon code ("cannot be accessed when secret while tainted"):
+    -- the instance numbers first, one record at a time, then the lists
+    if C.GetUnitAuraInstanceIDs and C.GetAuraDataByAuraInstanceID then
+        local ok, ids = pcall(C.GetUnitAuraInstanceIDs, unit, filter)
+        if ok and type(ids) == "table" then
+            readable = true
+            for i = 1, math.min(#ids, count) do
+                local ok2, d = pcall(C.GetAuraDataByAuraInstanceID, unit, ids[i])
+                if ok2 and d then out[#out + 1] = d end
+            end
+            if #out > 0 then return out, true end
+        end
+    end
+    if C.GetUnitAuras then
+        local ok, list = pcall(C.GetUnitAuras, unit, filter, count)
+        if ok and type(list) == "table" then
+            readable = true
+            for i = 1, math.min(#list, count) do out[i] = list[i] end
+            if #out > 0 then return out, true end
+        end
+    end
+    if C.GetAuraDataByIndex then
+        for i = 1, count do
+            local ok, d = pcall(C.GetAuraDataByIndex, unit, i, filter)
+            if not ok then break end
+            readable = true
+            if not d then break end
+            out[#out + 1] = d
+        end
+    end
+    return out, readable
+end
+
 local U = CW.Modules.Register("UnitFrames", {
     title = L["Unit frames"],
     desc = L["Your player and target frames: health and power bars, name, level, health text, absorb and elite border."],
@@ -16,7 +103,7 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", dimRange = true, rangeAlpha = 45, healSpell = "" },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, dimRange = true, rangeAlpha = 45, healSpell = "" },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -39,6 +126,7 @@ local U = CW.Modules.Register("UnitFrames", {
           label = L["Health text"], hint = L["What is written on the health bar."] },
         { key = "nameOnBar", basic = true, group = L["Content"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
         { key = "barTexture", basic = true, group = L["Content"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health, power and cast bars: flat, glossy, smooth, glass, striped or brushed."] },
+        { key = "manaColor", group = L["Content"], type = "color", label = L["Mana colour"], hint = L["Colour of the mana bar. The default is a lighter blue than the game's, easier to read on the dark groove."] },
         { key = "powerBar", group = L["Content"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
         { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
         { key = "showLevel", group = L["Content"], type = "check", label = L["Level"], hint = L["The unit's level on the health bar."] },
@@ -46,6 +134,7 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "showRest", basic = true, group = L["Content"], type = "check", label = L["Resting animation"], hint = L["A small animated zzz at the top left of your frame while you are resting (inn or city)."] },
         { key = "classColor", group = L["Content"], type = "check", label = L["Class colour on your frame"], hint = L["Colours your own health bar by class. The target's bar follows its reaction (hostile, neutral, friendly)."] },
         { key = "showAuras", basic = true, group = L["Auras"], type = "check", label = L["Target buffs and debuffs"], hint = L["Two rows of icons under the target frame: buffs, then debuffs, with their timers. Hover one for its tooltip."] },
+        { key = "nativeAuras", group = L["Auras"], type = "check", label = L["Use the game's aura frames"], hint = L["The game's own aura display fills the icons, so they keep updating in combat and in instances, where addons cannot read auras. Turn off to draw them ourselves (they then freeze in an instance fight)."] },
         { key = "auraSize", group = L["Auras"], type = "number", min = 14, max = 32, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
         { key = "auraCount", group = L["Auras"], type = "number", min = 4, max = 16, step = 1, label = L["Icons per row"], hint = L["How many buffs and how many debuffs are shown at most."] },
         { key = "hidePlayer", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's player frame"], hint = L["The game's own frame is moved out of sight (and put back when this is off)."] },
@@ -163,6 +252,8 @@ local function newAura(parent, debuff, index)
     a.cd = CreateFrame("Cooldown", nil, a, "CooldownFrameTemplate")
     a.cd:SetAllPoints(a.tex)
     a.cd:SetHideCountdownNumbers(true)
+    -- when the game will not let us read auras (combat in an instance) a timed aura that ran out must still go away on its own
+    a.cd:SetScript("OnCooldownDone", function() a:Hide() end)
     a.count = Theme.CreateFontString(a, 10, "white", "OVERLAY")
     a.count:SetPoint("BOTTOMRIGHT", -1, 1)
     a.count:SetJustifyH("RIGHT")
@@ -281,6 +372,10 @@ local function build(unit)
         for _, row in ipairs({ "buff", "debuff" }) do
             for i = 1, MAX_AURAS do b.auras[row][i] = newAura(b, row == "debuff", i) end
         end
+        local db = U.db
+        local o = function(border) return { max = db.auraCount, size = db.auraSize, gap = 2, border = border } end
+        b.buffC = CW.AuraGroup(b, "target", "HELPFUL", o({ 0.35, 0.35, 0.35 }))
+        b.debuffC = CW.AuraGroup(b, "target", "HARMFUL", o({ 0.8, 0.2, 0.2 }))
     end
     if unit == "targettarget" then -- its health does not raise events of its own: a light timer follows it
         b:SetScript("OnUpdate", function(self, dt)
@@ -382,6 +477,15 @@ function U:Layout()
         -- aura rows under the frame (target only): buffs, then debuffs
         if b.auras then
             local size, gap = db.auraSize, 2
+            local native = db.nativeAuras and b.buffC and b.debuffC
+            for r, c in ipairs({ b.buffC, b.debuffC }) do
+                pcall(function()
+                    c:ClearAllPoints()
+                    c:SetPoint("TOPLEFT", b, "BOTTOMLEFT", (mirror and PAD or lead + 4), -(2 + (db.showCast and CAST_H + 2 or 0) + (r - 1) * (size + gap)))
+                    c:SetShown(native and db.showAuras and true or false)
+                end)
+                CW.AuraGroupSet(c, { max = db.auraCount, size = size, gap = gap })
+            end
             for r, row in ipairs({ "buff", "debuff" }) do
                 for i, a in ipairs(b.auras[row]) do
                     a:SetSize(size, size)
@@ -433,7 +537,9 @@ function U:Update(unit)
         setBar(b.power, UnitPower(unit), UnitPowerMax(unit))
         local _, token = UnitPowerType(unit)
         local pc = token and PowerBarColor and PowerBarColor[token]
-        if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
+        local mc = token == "MANA" and db.manaColor
+        if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3])
+        elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
     end
     if db.showAbsorb then
         setBar(b.absorb, UnitGetTotalAbsorbs(unit), UnitHealthMax(unit))
@@ -506,11 +612,14 @@ function U:UpdatePvp(unit)
     if not b then return end
     local kind
     if self.db.showPvp and self.db.portrait then
-        if UnitIsPVPFreeForAll and UnitIsPVPFreeForAll(unit) then kind = "FFA"
-        elseif UnitIsPVP and UnitIsPVP(unit) then
-            local faction = UnitFactionGroup and UnitFactionGroup(unit)
-            kind = PVP_TEX[faction] and faction or nil
-        end
+        -- the flags can be secret booleans: tested only inside pcall, a failed read leaves the badge off
+        pcall(function()
+            if UnitIsPVPFreeForAll and UnitIsPVPFreeForAll(unit) then kind = "FFA"
+            elseif UnitIsPVP and UnitIsPVP(unit) then
+                local faction = UnitFactionGroup and UnitFactionGroup(unit)
+                kind = PVP_TEX[faction] and faction or nil
+            end
+        end)
     end
     if not kind then b.pvp:Hide() return end
     b.pvp:SetTexture(PVP_TEX[kind])
@@ -570,7 +679,11 @@ function U:UpdateRole(unit)
     local f = frames[unit]
     local b = f and f.btn
     if not (b and b.role) then return end
-    local role = self.db.showRole and self.db.portrait and UnitGroupRolesAssigned and IsInGroup and IsInGroup() and UnitGroupRolesAssigned(unit)
+    local role
+    if self.db.showRole and self.db.portrait and UnitGroupRolesAssigned and IsInGroup and IsInGroup() then
+        local ok, r = pcall(function() local v = UnitGroupRolesAssigned(unit); return ROLE_ATLAS[v] and v or nil end)
+        role = ok and r or nil
+    end
     if not (role and ROLE_ATLAS[role]) then b.role:Hide(); b.roleBadge:Hide(); b.roleText:SetText(""); return end
     b.roleBadge:Show()
     -- SetAtlas does not fail on an unknown atlas, it draws nothing: ask first, then the old role sheet, then a letter
@@ -599,13 +712,12 @@ local function setAuraCooldown(cd, unit, data)
     cd:Clear()
 end
 
-local function fillAuras(unit, icons, filter, count)
+--- `keep`: when the game will not let us read (combat, enemy), leave the icons as they are instead of emptying them.
+local function fillAuras(unit, icons, filter, count, keep)
+    local list, readable = CW.UnitAuras(unit, filter, count)
+    if keep and not readable then return end
     for i, a in ipairs(icons) do
-        local data
-        if i <= count then
-            local ok, d = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
-            data = ok and d or nil
-        end
+        local data = i <= count and list[i] or nil
         if data then
             pcall(a.tex.SetTexture, a.tex, data.icon)
             if not pcall(setAuraCooldown, a.cd, unit, data) then pcall(a.cd.Clear, a.cd) end
@@ -620,13 +732,81 @@ local function fillAuras(unit, icons, filter, count)
     end
 end
 
-function U:UpdateAuras()
+-- The game's own aura frame of its target frame (the game fills it, in combat and in instances too, where addon code cannot read auras):
+-- moved onto our target frame, put back when we stop. Looked for by name among the target frame's fields.
+local AURA_KEYS = { "AurasFrame", "AuraFrame", "auraFrame", "Auras", "BuffFrame", "AuraContainer" }
+local takenAuras, takenFrom
+
+local function findGameAuras()
+    local tf = _G.TargetFrame
+    if type(tf) ~= "table" then return nil end
+    if type(tf.GetAuraContainer) == "function" then -- this client's target frame hands its aura container out through a getter
+        local ok, o = pcall(tf.GetAuraContainer, tf)
+        if ok and type(o) == "table" and o.SetParent then return o, tf end
+    end
+    for _, k in ipairs(AURA_KEYS) do
+        local ok, o = pcall(function() return tf[k] end)
+        if ok and type(o) == "table" and o.SetParent then return o, tf end
+    end
+    -- any field of the target frame called ...aura... that is a frame
+    local found
+    pcall(function()
+        for k, v in pairs(tf) do
+            if not found and type(k) == "string" and k:lower():find("aura", 1, true) and type(v) == "table" and v.SetParent and v.GetObjectType then found = v end
+        end
+    end)
+    return found, tf
+end
+
+local function placeGameAuras()
+    local f = frames.target
+    if not (takenAuras and f) then return end
+    local db = U.db
+    local lead = db.portrait and db.height or 0
+    local mirror = db.mirrorTarget
+    pcall(function()
+        takenAuras:ClearAllPoints()
+        takenAuras:SetPoint("TOPLEFT", f.btn, "BOTTOMLEFT", (mirror and PAD or lead + 4), -(2 + (db.showCast and CAST_H + 2 or 0)))
+    end)
+end
+
+local function takeGameAuras()
+    local f = frames.target
+    if takenAuras or not f then return takenAuras ~= nil end
+    local af, tf = findGameAuras()
+    if not af then return false end
+    if not pcall(af.SetParent, af, f.box) then return false end
+    takenAuras, takenFrom = af, tf
+    placeGameAuras()
+    return true
+end
+
+local function releaseGameAuras()
+    if not takenAuras then return end
+    local af, tf = takenAuras, takenFrom
+    takenAuras, takenFrom = nil, nil
+    pcall(function() af:SetParent(tf); af:ClearAllPoints(); af:SetPoint("TOPLEFT", tf, "BOTTOMLEFT", 0, 0) end) -- no call into the game's own code (it would run under our taint)
+end
+
+function U:UpdateAuras(targetChanged)
     local f = frames.target
     if not (f and f.btn.auras and C_UnitAuras) then return end
     local db, auras = self.db, f.btn.auras
+    if db.nativeAuras and db.showAuras and takeGameAuras() then -- the game's own aura frame is on our target frame: nothing of ours
+        for _, c in ipairs({ f.btn.buffC, f.btn.debuffC }) do if c then pcall(c.SetShown, c, false) end end
+        for _, row in ipairs({ auras.buff, auras.debuff }) do for _, a in ipairs(row) do a:Hide() end end
+        placeGameAuras()
+        return
+    end
+    releaseGameAuras()
+    if db.nativeAuras and f.btn.buffC and f.btn.debuffC then -- the game fills its own icons: ours stay hidden
+        for _, row in ipairs({ auras.buff, auras.debuff }) do for _, a in ipairs(row) do a:Hide() end end
+        return
+    end
     local on = db.showAuras and UnitExists("target")
-    fillAuras("target", auras.buff, "HELPFUL", on and db.auraCount or 0)
-    fillAuras("target", auras.debuff, "HARMFUL", on and db.auraCount or 0)
+    -- a new target must not show the last one's icons; a plain aura event that cannot be read keeps what was last seen
+    fillAuras("target", auras.buff, "HELPFUL", on and db.auraCount or 0, not targetChanged and on)
+    fillAuras("target", auras.debuff, "HARMFUL", on and db.auraCount or 0, not targetChanged and on)
 end
 
 -- The zzz icon holds three Z's left to right (about 8 %, 26 %, 61 % to 28 %, 55 %, 90 % of its width): stage 1 shows the first, 2 the
@@ -690,7 +870,96 @@ function U:Diagnose(say)
     end)
 end
 
-CW.Modules.RegisterCommand(U, "uf", function(self, _, _, say) self:Diagnose(say) end)
+--- /tw uf auras: what each aura call gives for your target (counts and types only: works in combat, shows nothing secret).
+function U:DiagnoseAuras(say)
+    local C = C_UnitAuras
+    if not C then say("C_UnitAuras: n/a") return end
+    for _, filter in ipairs({ "HELPFUL", "HARMFUL", "HARMFUL|PLAYER" }) do
+        local a, b = "n/a", "n/a"
+        if C.GetUnitAuras then
+            local ok, list = pcall(C.GetUnitAuras, "target", filter, 16)
+            a = ok and (type(list) == "table" and #list or type(list)) or ("error: " .. tostring(list):sub(1, 90))
+        end
+        if C.GetAuraDataByIndex then
+            local ok, d = pcall(C.GetAuraDataByIndex, "target", 1, filter)
+            b = ok and type(d) or ("error: " .. tostring(d):sub(1, 90))
+        end
+        local c, e = "n/a", "n/a"
+        if C.GetUnitAuraInstanceIDs then
+            local ok, ids = pcall(C.GetUnitAuraInstanceIDs, "target", filter)
+            c = ok and (type(ids) == "table" and #ids or type(ids)) or ("error: " .. tostring(ids):sub(1, 90))
+            if ok and type(ids) == "table" and ids[1] and C.GetAuraDataByAuraInstanceID then
+                local ok2, d = pcall(C.GetAuraDataByAuraInstanceID, "target", ids[1])
+                e = ok2 and type(d) or ("error: " .. tostring(d):sub(1, 90))
+            end
+        end
+        say(format("%s: InstanceIDs=%s, DataByInstanceID=%s", filter, tostring(c), tostring(e)))
+        say(format("%s: GetUnitAuras=%s, GetAuraDataByIndex(1)=%s, via CW.UnitAuras=%d", filter, tostring(a), tostring(b), #CW.UnitAuras("target", filter, 16)))
+    end
+    if not UnitExists("target") then say(L["No target: select an enemy first, then repeat the command."]) end
+    say(format("in combat: %s, target exists: %s", tostring(InCombatLockdown and InCombatLockdown()), tostring(UnitExists("target"))))
+end
+
+--- /tw uf container: does this client have the game's AuraContainer / AuraButton frames (they show filtered auras without addon code
+--- reading them), and do they take a unit and a filter? Each step says what the game answered; a working container is left on screen
+--- (centre, 4 s) with a debuff group on the target, to see whether it fills in combat.
+function U:DiagnoseContainer(say)
+    local function step(name, fn)
+        local ok, a, b = pcall(fn)
+        say(format("%s: %s", name, ok and ("ok " .. tostring(a) .. (b ~= nil and (" " .. tostring(b)) or "")) or ("error: " .. tostring(a):sub(1, 110))))
+        return ok, a
+    end
+    step("Enum.UnitAuraSortRule", function() return type(Enum and Enum.UnitAuraSortRule), Enum and Enum.UnitAuraSortRule and Enum.UnitAuraSortRule.Expiration end)
+    local ok, c = step("CreateFrame(AuraContainer)", function() return type(CreateFrame("AuraContainer", nil, UIParent)) end)
+    if not ok then return end
+    local ok2, cc = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+    say("CustomAuraContainerTemplate: " .. (ok2 and type(cc) or ("error: " .. tostring(cc):sub(1, 110))))
+    if not (ok2 and type(cc) == "table") then return end
+    for _, m in ipairs({ "SetUnit", "AddAuraGroup", "SetAuraGroupSortMethod", "SetAuraGroupMaxFrameCount", "SetAuraGroupLayout", "AddAuraSlot", "SetFlowLayoutAxis", "UpdateAllAuras", "SetAuraProcessingPolicy" }) do
+        say(format("  method %s: %s", m, type(cc[m])))
+    end
+    cc:SetSize(220, 40)
+    cc:SetPoint("CENTER", UIParent, "CENTER", 0, 200)
+    step("SetUnit(target)", function() cc:SetUnit("target") return "done" end)
+    step("AddAuraGroup(debuffs)", function() cc:AddAuraGroup("tw", "HARMFUL|PLAYER", {}) return "done" end)
+    step("SetAuraGroupMaxFrameCount", function() cc:SetAuraGroupMaxFrameCount("tw", 6) return "done" end)
+    step("frames in group", function() return cc:GetAuraGroupFrameCount("tw") end)
+    step("first frame", function() local f = cc:GetAuraGroupFrame("tw", 1); return type(f), f and f.GetObjectType and f:GetObjectType() end)
+    step("UpdateAllAuras", function() cc:UpdateAllAuras() return "done" end)
+    if CW.AuraGroupError then say("initializeFrame error: " .. CW.AuraGroupError:sub(1, 160)) end
+    say(L["A test container was placed above the screen centre for 4 seconds: tell me whether icons appeared on it."])
+    C_Timer.After(4, function() cc:Hide() end)
+end
+
+CW.Modules.RegisterCommand(U, "uf", function(self, arg, _, say)
+    if arg == "auras" then self:DiagnoseAuras(say)
+    elseif arg == "container" then self:DiagnoseContainer(say)
+    elseif arg == "blizz" then self:DiagnoseBlizzard(say)
+    else self:Diagnose(say) end
+end)
+
+--- /tw uf blizz: where the game's target frame keeps its auras (field names with "aura" in them, and the ones we know).
+function U:DiagnoseBlizzard(say)
+    local tf = _G.TargetFrame
+    if type(tf) ~= "table" then say("TargetFrame: " .. type(tf)) return end
+    local names = {}
+    pcall(function()
+        for k, v in pairs(tf) do
+            if type(k) == "string" and (k:lower():find("aura", 1, true) or k:lower():find("buff", 1, true)) then
+                names[#names + 1] = k .. "=" .. (type(v) == "table" and v.GetObjectType and v:GetObjectType() or type(v))
+            end
+        end
+    end)
+    table.sort(names)
+    say("TargetFrame aura/buff fields: " .. (#names > 0 and table.concat(names, ", ") or "none"))
+    for _, k in ipairs(AURA_KEYS) do say(format("  TargetFrame.%s: %s", k, type(tf[k]))) end
+    if type(tf.GetAuraContainer) == "function" then
+        local ok, o = pcall(tf.GetAuraContainer, tf)
+        say("  TargetFrame:GetAuraContainer(): " .. (ok and (type(o) == "table" and o.GetObjectType and o:GetObjectType() or type(o)) or ("error: " .. tostring(o):sub(1, 90))))
+    end
+    local af = findGameAuras()
+    say("chosen for our frame: " .. (af and (af.GetName and af:GetName() or "anonymous frame") or "none") .. ", taken now: " .. tostring(takenAuras ~= nil))
+end
 
 function U:UpdateAll()
     for _, unit in ipairs(ORDER) do self:Update(unit) end
@@ -773,6 +1042,7 @@ end
 --- Put the game's frames back and hide ours.
 function U:Teardown()
     self.pending = nil
+    releaseGameAuras()
     for _, unit in ipairs(ORDER) do
         local f = frames[unit]
         if f then
@@ -814,7 +1084,7 @@ for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED", "UNIT_FACTION", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
     U:On(ev, onUnit)
 end
-U:On("PLAYER_TARGET_CHANGED", function(self) self:Update("target"); self:Update("targettarget"); self:UpdateCast("target"); self:UpdateAuras(); self:Reassert() end)
+U:On("PLAYER_TARGET_CHANGED", function(self) self:Update("target"); self:Update("targettarget"); self:UpdateCast("target"); self:UpdateAuras(true); self:Reassert() end)
 U:On("PLAYER_FOCUS_CHANGED", function(self) self:Update("focus"); self:UpdateCast("focus"); self:Reassert() end)
 U:On("UNIT_TARGET", function(self, _, unit) if unit == "target" then self:Update("targettarget") end end)
 U:On("UNIT_PET", function(self, _, unit) if unit == "player" then self:Update("pet") end end)
@@ -825,6 +1095,7 @@ end
 U:On("GROUP_ROSTER_UPDATE", function(self) for u in pairs(PARTY) do self:Update(u) end; self:UpdateRole("player") end)
 U:On("PLAYER_ROLES_ASSIGNED", function(self) for u in pairs(PARTY) do self:UpdateRole(u) end; self:UpdateRole("player") end)
 U:Every(0.5, function(self) self:UpdateRange() end)
+U:Every(0.5, function() if takenAuras then placeGameAuras() end end) -- the game re-anchors its pieces on its own updates
 U:On("PLAYER_FLAGS_CHANGED", function(self) self:UpdatePvp("player") end)
 U:On("PLAYER_UPDATE_RESTING", function(self) self:UpdateRest() end)
 U:On("UNIT_AURA", function(self, _, unit) if unit == "target" then self:UpdateAuras() end end)

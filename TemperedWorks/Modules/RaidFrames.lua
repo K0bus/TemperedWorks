@@ -126,7 +126,11 @@ local function classColor(unit)
 end
 
 local function updateRole(b, db)
-    local role = db.showRole and UnitGroupRolesAssigned and UnitGroupRolesAssigned(b.unit)
+    local role
+    if db.showRole and UnitGroupRolesAssigned then
+        local ok, r = pcall(function() local v = UnitGroupRolesAssigned(b.unit); return ROLE_ATLAS[v] and v or nil end)
+        role = ok and r or nil
+    end
     if not (role and ROLE_ATLAS[role]) then b.role:Hide(); b.roleBadge:Hide(); b.roleText:SetText(""); return end
     b.roleBadge:Show()
     b.roleText:SetText("")
@@ -158,7 +162,10 @@ function R:Update(unit)
         setBar(b.power, UnitPower(unit), UnitPowerMax(unit))
         local _, token = UnitPowerType(unit)
         local pc = token and PowerBarColor and PowerBarColor[token]
-        if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
+        local UF = CW.Modules.Get("UnitFrames") -- the mana colour is the unit frames' option
+        local mc = token == "MANA" and UF and UF.db and UF.db.manaColor
+        if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3])
+        elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
     end
     if db.healthText == "percent" and UnitHealthPercent then
         pcall(b.hp.SetFormattedText, b.hp, "%.0f%%", UnitHealthPercent(unit, false, CurveConstants and CurveConstants.ScaleTo100))

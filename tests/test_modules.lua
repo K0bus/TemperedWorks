@@ -1941,6 +1941,7 @@ do
       if i <= n then return { icon = 100 + i, auraInstanceID = i, applications = 1, duration = 10, expirationTime = 20 } end
     end, GetAuraDuration = function() return {} end, GetAuraApplicationDisplayCount = function() return "" end }
   local auras = U.frames.target.btn.auras
+  U.db.nativeAuras = false -- the drawn icons are tested here; with the game's aura frames on they stay hidden
   fire(M.bus, "UNIT_AURA", "target")
   assert(auras.buff[3]:IsShown() and not auras.buff[4]:IsShown() and auras.debuff[1]:IsShown() and not auras.debuff[2]:IsShown(), "aura icons follow the aura data")
   buffs = 0; fire(M.bus, "UNIT_AURA", "target"); assert(not auras.buff[1]:IsShown(), "a removed buff disappears")
@@ -1968,6 +1969,11 @@ do
   assert(#errors == errs0, "no error from the unit frames: " .. tostring(errors[errs0 + 1]))
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "UnitFrames", "UnitFrames error: " .. e.msg) end
   M.SetEnabled("RaidFrames", true); M.SetEnabled("RaidFrames", false)
+  local Tr = M.Get("Tracker")
+  local pe = Tr.Parse("Fireball, b:Fortitude, d:1943, , B: Shield ")
+  assert(#pe == 4 and pe[1].kind == "cd" and pe[1].spell == "Fireball" and pe[2].kind == "buff" and pe[3].kind == "debuff" and pe[3].spell == 1943 and pe[4].kind == "buff" and pe[4].spell == "Shield", "tracker entries parsed")
+  M.SetEnabled("Tracker", true); M.SetEnabled("Tracker", false)
+  for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Tracker", "Tracker error: " .. e.msg) end
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "RaidFrames", "RaidFrames error: " .. e.msg) end
   M.SetEnabled("Nameplates", true); M.SetEnabled("Nameplates", false)
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Nameplates", "Nameplates error: " .. e.msg) end

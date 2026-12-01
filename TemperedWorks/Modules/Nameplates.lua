@@ -13,7 +13,7 @@ local N = CW.Modules.Register("Nameplates", {
     icon = "star",
     default = false,
     defaults = { width = 120, height = 12, showName = true, showText = false, showCast = true, showAuras = true, auraSize = 16, threatColor = true,
-        showFriendly = false, hideBlizzard = true, barTexture = "flat", showLevel = true, showClass = true, showAbsorb = true, castIcon = true },
+        showFriendly = false, hideBlizzard = true, barTexture = "flat", nativeAuras = true, showDispel = true, debuffFilter = "mine", showLevel = true, showClass = true, showAbsorb = true, castIcon = true },
     options = {
         { key = "width", basic = true, group = L["Plates"], type = "number", min = 60, max = 240, step = 10, label = L["Width"], hint = L["Width of the health bar, in pixels."] },
         { key = "height", basic = true, group = L["Plates"], type = "number", min = 6, max = 30, step = 1, label = L["Height"], hint = L["Height of the health bar, in pixels."] },
@@ -27,28 +27,32 @@ local N = CW.Modules.Register("Nameplates", {
         { key = "showCast", basic = true, group = L["Plates"], type = "check", label = L["Cast bar"], hint = L["A bar under the health bar while the unit casts or channels."] },
         { key = "threatColor", basic = true, group = L["Plates"], type = "check", label = L["Threat colour"], hint = L["The bar turns yellow, orange or red as the unit gets you for target; otherwise it follows its reaction."] },
         { key = "showAuras", group = L["Auras"], type = "check", label = L["Your debuffs"], hint = L["Small icons for the debuffs you put on the unit, with their timers."] },
+        { key = "debuffFilter", group = L["Auras"], type = "choice", choices = { { "mine", L["Mine only"] }, { "all", L["All debuffs"] } }, label = L["Debuffs shown"], hint = L["Only the debuffs you put on the unit, or every debuff on it."] },
+        { key = "showDispel", basic = true, group = L["Auras"], type = "check", label = L["Dispellable buffs"], hint = L["The buffs on the unit that you can steal or purge, in gold frames at the right of the bar."] },
+        { key = "nativeAuras", group = L["Auras"], type = "check", label = L["Use the game's aura frames"], hint = L["The game's own aura display fills the icons, so they keep updating in combat and in instances, where addons cannot read auras. Turn off to draw them ourselves (they then freeze in an instance fight)."] },
         { key = "auraSize", group = L["Auras"], type = "number", min = 10, max = 28, step = 2, label = L["Icon size"], hint = L["Size of the debuff icons, in pixels."] },
         { key = "showFriendly", group = L["Plates"], type = "check", label = L["Friendly plates too"], hint = L["Skins the plates of friendly units as well; by default only hostile and neutral ones."] },
         { key = "hideBlizzard", group = L["Plates"], type = "check", label = L["Hide the game's plate art"], hint = L["Makes the game's own health bar and name invisible; our plate replaces them."] },
     },
 })
 
-local MAX_AURAS, CAST_H = 5, 10
+local MAX_AURAS, MAX_BUFFS, CAST_H = 5, 3, 10
 local frames = {}   -- nameplate frame -> our frame
 local byUnit = {}   -- unit token -> our frame
 local hideArt = setmetatable({}, { __mode = "k" }) -- game's UnitFrame -> true while it must stay invisible
 
 local function nameplate(unit) return C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(unit) end
 
-local function newAura(parent)
+local function newAura(parent, border)
     local a = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    Theme.ApplyBackdrop(a, "bg", "remaining")
+    Theme.ApplyBackdrop(a, "bg", border or "remaining")
     a.tex = a:CreateTexture(nil, "ARTWORK")
     a.tex:SetPoint("TOPLEFT", 1, -1); a.tex:SetPoint("BOTTOMRIGHT", -1, 1)
     a.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     a.cd = CreateFrame("Cooldown", nil, a, "CooldownFrameTemplate")
     a.cd:SetAllPoints(a.tex)
     a.cd:SetHideCountdownNumbers(false)
+    a.cd:SetScript("OnCooldownDone", function() a:Hide() end) -- an aura that ran out goes away even when the game hides the aura list (combat in an instance)
     a:Hide()
     return a
 end
@@ -105,6 +109,11 @@ local function build(np)
     f.castText:SetJustifyH("LEFT"); f.castText:SetWordWrap(false)
     f.auras = {}
     for i = 1, MAX_AURAS do f.auras[i] = newAura(f) end
+    f.buffs = {}
+    for i = 1, MAX_BUFFS do f.buffs[i] = newAura(f, "gold") end
+    local db = N.db
+    f.debuffC = CW.AuraGroup(f, "target", "HARMFUL|PLAYER", { max = MAX_AURAS, size = db.auraSize, gap = 2, border = { 0.8, 0.2, 0.2 } })
+    f.buffC = CW.AuraGroup(f, "target", "HELPFUL|DISPELLABLE", { max = MAX_BUFFS, size = db.auraSize, gap = 2, border = { 1, 0.82, 0.3 } })
     return f
 end
 
@@ -188,30 +197,88 @@ function N:UpdateCast(unit)
     f.cast:Show()
 end
 
-function N:UpdateAuras(unit)
+local function showAura(a, unit, data)
+    pcall(a.tex.SetTexture, a.tex, data.icon)
+    pcall(function()
+        local dur = C_UnitAuras.GetAuraDuration and C_UnitAuras.GetAuraDuration(unit, data.auraInstanceID)
+        if dur and a.cd.SetCooldownFromDurationObject then a.cd:SetCooldownFromDurationObject(dur) else a.cd:Clear() end
+    end)
+    a:Show()
+end
+
+--- Debuffs (yours, or all) above the bar; the buffs you can steal or purge to its right. The flags of an aura can be secret: they are
+--- only read inside pcall, and an aura whose flag cannot be read is not shown as dispellable.
+--- Point the game's aura containers of a plate at its unit, with the current options.
+local function nativeAuras(f, unit, db)
+    local on = db.nativeAuras and f.debuffC and f.buffC
+    for _, c in ipairs({ f.debuffC, f.buffC }) do
+        pcall(function() c:SetUnit(unit); c:SetShown(on and true or false) end)
+    end
+    if not on then return false end
+    local size = db.auraSize
+    pcall(function()
+        f.debuffC:ClearAllPoints()
+        f.debuffC:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, db.showName and 16 or 2)
+        f.buffC:ClearAllPoints()
+        f.buffC:SetPoint("LEFT", f, "RIGHT", 3, 0)
+        f.debuffC:SetShown(db.showAuras and true or false)
+        f.buffC:SetShown(db.showDispel and true or false)
+    end)
+    CW.AuraGroupSet(f.debuffC, { filter = db.debuffFilter == "all" and "HARMFUL" or "HARMFUL|PLAYER", max = MAX_AURAS, size = size, gap = 2 })
+    CW.AuraGroupSet(f.buffC, { max = MAX_BUFFS, size = size, gap = 2 })
+    return true
+end
+
+function N:UpdateAuras(unit, fresh)
     local f = byUnit[unit]
     if not f then return end
-    local size = self.db.auraSize
+    local db = self.db
+    if f.taken then -- the game's own aura frame is on this plate: nothing of ours
+        for _, c in ipairs({ f.debuffC, f.buffC }) do if c then pcall(c.SetShown, c, false) end end
+        for _, a in ipairs(f.auras) do a:Hide() end
+        for _, a in ipairs(f.buffs) do a:Hide() end
+        return
+    end
+    if nativeAuras(f, unit, db) then -- the game draws them: ours stay hidden
+        for _, a in ipairs(f.auras) do a:Hide() end
+        for _, a in ipairs(f.buffs) do a:Hide() end
+        return
+    end
+    local size = db.auraSize
+    local C = C_UnitAuras
+    local filter = db.debuffFilter == "all" and "HARMFUL" or "HARMFUL|PLAYER"
+    local debuffs, readable = {}, true
+    if db.showAuras then debuffs, readable = CW.UnitAuras(unit, filter, MAX_AURAS) end
+    if not readable and not fresh then return end -- unreadable in combat: keep the icons as they were
     for i, a in ipairs(f.auras) do
-        local data
-        if self.db.showAuras and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-            local ok, d = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL|PLAYER")
-            data = ok and d or nil
-        end
-        if data then
+        local data = debuffs[i]
+        if data and db.showAuras then
             a:SetSize(size, size)
             a:ClearAllPoints()
-            a:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (i - 1) * (size + 2), self.db.showName and 16 or 2)
-            pcall(a.tex.SetTexture, a.tex, data.icon)
-            pcall(function()
-                local dur = C_UnitAuras.GetAuraDuration and C_UnitAuras.GetAuraDuration(unit, data.auraInstanceID)
-                if dur and a.cd.SetCooldownFromDurationObject then a.cd:SetCooldownFromDurationObject(dur) else a.cd:Clear() end
-            end)
-            a:Show()
+            a:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (i - 1) * (size + 2), db.showName and 16 or 2)
+            showAura(a, unit, data)
         else
             a:Hide()
         end
     end
+    local n = 0
+    if db.showDispel then
+        local helpful, ok = CW.UnitAuras(unit, "HELPFUL", 20)
+        if not ok and not fresh then return end
+        for _, data in ipairs(helpful) do
+            local steal = false
+            pcall(function() steal = data.isStealable and true or false end)
+            if steal and n < MAX_BUFFS then
+                n = n + 1
+                local a = f.buffs[n]
+                a:SetSize(size, size)
+                a:ClearAllPoints()
+                a:SetPoint("LEFT", f, "RIGHT", 3 + (n - 1) * (size + 2), 0)
+                showAura(a, unit, data)
+            end
+        end
+    end
+    for i = n + 1, MAX_BUFFS do f.buffs[i]:Hide() end
 end
 
 function N:Update(unit)
@@ -250,6 +317,46 @@ function N:Update(unit)
     self:UpdateTarget(f, unit)
 end
 
+-- The game's own aura frame of a plate (UnitFrame.AurasFrame: buffs, debuffs, crowd control): the game fills it, in combat and in
+-- instances too, where addon code cannot read auras. We only move it onto our plate (what other nameplate addons do) and put it back.
+local aurasOwner = setmetatable({}, { __mode = "k" })   -- game's AurasFrame -> our plate while we hold it
+
+local function placeAuras(f, db)
+    local af = f.taken
+    if not af then return end
+    pcall(function()
+        af:ClearAllPoints()
+        af:SetPoint("BOTTOM", f, "TOP", 0, db.showName and 16 or 2)
+    end)
+end
+
+local function takeAuras(np, f, db)
+    local uf = np.UnitFrame
+    local af = uf and uf.AurasFrame
+    if not af then return false end
+    local ok = pcall(function()
+        af:SetParent(f)
+        aurasOwner[af] = f
+        f.taken = af
+        f.takenFrom = uf
+    end)
+    if not ok then f.taken = nil; return false end
+    placeAuras(f, db)
+    return true
+end
+
+local function releaseAuras(f)
+    local af, uf = f.taken, f.takenFrom
+    if not af then return end
+    f.taken, f.takenFrom = nil, nil
+    aurasOwner[af] = nil
+    pcall(function()
+        af:SetParent(uf) -- no call into the game's own update code from here: it would run under our taint (the game re-anchors the piece itself when the plate is reused)
+        af:ClearAllPoints()
+        af:SetPoint("TOP", uf, "BOTTOM", 0, 0)
+    end)
+end
+
 local function attach(unit)
     local np = nameplate(unit)
     if not np then return end
@@ -258,11 +365,12 @@ local function attach(unit)
     if not wanted(unit, db) then
         if uf then setArt(np, false) end
         local f = frames[np]
-        if f then f:Hide() end
+        if f then releaseAuras(f); f:Hide() end
         return
     end
     local f = frames[np] or build(np)
     frames[np] = f
+    f.np = np
     byUnit[unit] = f
     f.unit = unit
     f:SetSize(db.width, db.height)
@@ -273,19 +381,21 @@ local function attach(unit)
         if db.hideBlizzard then hookArt(uf) end
         setArt(np, db.hideBlizzard)
     end
+    releaseAuras(f)
+    if db.nativeAuras then takeAuras(np, f, db) end
     N:Update(unit)
-    N:UpdateAuras(unit)
+    N:UpdateAuras(unit, true)
     N:UpdateCast(unit)
 end
 
 local function detach(unit)
     local f = byUnit[unit]
     byUnit[unit] = nil
-    if f then f:Hide() end
+    if f then releaseAuras(f); f:Hide() end
 end
 
 function N:Refresh()
-    for _, f in pairs(frames) do f:Hide() end
+    for _, f in pairs(frames) do releaseAuras(f); f:Hide() end
     for unit in pairs(byUnit) do byUnit[unit] = nil end
     if not C_NamePlate or not C_NamePlate.GetNamePlates then return end
     for _, np in ipairs(C_NamePlate.GetNamePlates() or {}) do
@@ -298,6 +408,7 @@ function N:OnEnable() self:Refresh() end
 
 function N:OnDisable()
     for np, f in pairs(frames) do
+        releaseAuras(f)
         f:Hide()
         if np.UnitFrame then setArt(np, false) end
     end
@@ -305,6 +416,11 @@ function N:OnDisable()
 end
 
 function N:OnOption() if self.enabled then self:Refresh() end end
+
+-- the game re-anchors its aura frame on its own updates: put it back every half second (a timer, not a hook on the game's code)
+N:Every(0.5, function(self)
+    for _, f in pairs(frames) do if f.taken and f:IsShown() then placeAuras(f, self.db) end end
+end)
 
 N:On("NAME_PLATE_UNIT_ADDED", function(_, _, unit) attach(unit) end)
 N:On("NAME_PLATE_UNIT_REMOVED", function(_, _, unit) detach(unit) end)
@@ -318,3 +434,54 @@ for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELL
     "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE" }) do
     N:On(ev, function(self, _, unit) if byUnit[unit] then self:UpdateCast(unit) end end)
 end
+
+----------------------------------------------------------------------
+-- /tw plates: what the game's own nameplate is made of (to reuse its pieces the way other nameplate addons do)
+----------------------------------------------------------------------
+local function describe(o)
+    if type(o) ~= "table" then return type(o) end
+    local ok, t = pcall(function() return o.GetObjectType and o:GetObjectType() or "table" end)
+    return ok and t or "table (restricted)"
+end
+
+--- Field names of a frame table, sorted, with the type of each: shows where the aura frame, cast bar and health bar live.
+local function keys(t, limit)
+    local names = {}
+    pcall(function() for k, v in pairs(t) do if type(k) == "string" then names[#names + 1] = k .. "=" .. describe(v) end end end)
+    table.sort(names)
+    local out = {}
+    for i = 1, math.min(#names, limit) do out[i] = names[i] end
+    return table.concat(out, ", ") .. (#names > limit and (" ... +" .. (#names - limit)) or "")
+end
+
+function N:Probe(say)
+    say("C_NamePlate: " .. type(C_NamePlate) .. ", GetNamePlateForUnit: " .. type(C_NamePlate and C_NamePlate.GetNamePlateForUnit)
+        .. ", C_NamePlateManager: " .. type(C_NamePlateManager) .. ", SetNamePlateSimplified: " .. type(C_NamePlateManager and C_NamePlateManager.SetNamePlateSimplified))
+    local np, unit
+    for _, u in ipairs({ "target", "nameplate1", "nameplate2" }) do
+        local ok, p = pcall(C_NamePlate.GetNamePlateForUnit, u)
+        if ok and p then np, unit = p, u break end
+    end
+    if not np then say(L["No nameplate found: target an enemy whose nameplate is on screen, then repeat the command."]) return end
+    say(format("plate of %s: %s, UnitFrame: %s", unit, describe(np), describe(np.UnitFrame)))
+    local uf = np.UnitFrame
+    if type(uf) ~= "table" then return end
+    say("UnitFrame fields: " .. keys(uf, 45))
+    for _, name in ipairs({ "AurasFrame", "castBar", "healthBar", "HitTestFrame", "WidgetContainer", "name" }) do
+        local o = uf[name]
+        local extra = ""
+        if name == "castBar" and type(o) == "table" then
+            local ok, bt = pcall(function() return tostring(o.barType) end)
+            extra = ", barType=" .. (ok and bt or "?")
+        end
+        if name == "AurasFrame" and type(o) == "table" then
+            local ok, n = pcall(function() return o:GetNumChildren() end)
+            local ok2, par = pcall(function() return o:GetParent() == uf and "UnitFrame" or "other" end)
+            extra = format(", children=%s, parent=%s, fields: %s", ok and tostring(n) or "?", ok2 and par or "?", keys(o, 14))
+        end
+        say(format("  %s: %s%s", name, describe(o), extra))
+    end
+    say(format("  in combat: %s", tostring(InCombatLockdown and InCombatLockdown())))
+end
+
+CW.Modules.RegisterCommand(N, "plates", function(self, _, _, say) self:Probe(say) end)

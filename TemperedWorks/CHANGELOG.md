@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.27.1 - Auras in instance combat, nameplate auras, mana colour, secret-safe flags
+- Auras: the target frame moves the game's own aura container (`TargetFrame:GetAuraContainer()`) under our frame; nameplates move the game's `UnitFrame.AurasFrame` onto our plate (no hook or call into the game's code: that ran under our taint). Fallbacks: `AuraContainer` of our own, then drawn icons.
+- Nameplates: buffs you can steal, debuffs mine or all, level, elite marker, absorb, cast icon, bar texture; PvP / role flags read inside pcall (secret booleans).
+- Unit frames: mana colour option and a lighter default blue.
+- Probes: `/tw uf auras`, `/tw uf container`, `/tw uf blizz`, `/tw plates`.
+- Includes 1.27.0 (Tracker) committed together.
+
+## 1.27.0 - Tracker
+- New module **Tracker** (off until chosen): a movable row of icons for what you list in one text option: `Fireball` = spell cooldown, `b:name` = a buff on you (shown while it is up), `d:name` = your debuff on the target. Names or numbers, up to 12. Spiral and countdown come from the game's duration objects (`C_Spell.GetSpellCooldownDuration`, `C_UnitAuras.GetAuraDuration`) handed straight to the cooldown frame: nothing compared or calculated, every read in a pcall. Options: icon size, gap, vertical, anchor side left/right, stack count, dim while recharging.
+- **Auras that survive instance combat**: in this client addon code cannot read auras of other units in combat/instances ("Auras cannot be accessed when secret while tainted"). Nameplates now move the game's own `UnitFrame.AurasFrame` onto our plate (re-anchored on its `UpdateAnchors`, put back on release, like other nameplate addons) and the target frame uses the game's `AuraContainer` (`CW.AuraGroup`); option "Use the game's aura frames", off = our drawn icons (kept as the fallback, frozen in instance fights, expired ones hide by themselves). Probes: `/tw uf auras`, `/tw uf container`, `/tw plates`.
+- Unverified in game: the duration-object functions, `C_UnitAuras.GetUnitAuraBySpellID` / `GetAuraDataBySpellName`, and the dimming test (a cooldown longer than the 1.5 s global one).
+
 ## 1.26.0 - Raid frames, group roles, PvP state, range
 - New module **Raid frames** (off until chosen): compact rectangles in the forge style (health bar, name, role capsule, raid marker, absorb, optional power and percent, range dimming) for raid1..raid40, and, with "Use them in a party too", for you and party1..4 in place of the large party frames. Every button is a secure unit button of a fixed unit; which set shows is decided by two visibility state drivers (`[group:raid]`, `[group:party]`), so a roster change in combat needs no addon work. **One column per raid group** (option, on): in a raid each group of five gets its own column, in group order, by giving each of 40 slots its raid member (`GetRaidRosterInfo` subgroup) and place; this and the layout only change out of combat (a roster change in a fight waits for its end). Off: roster order in columns of "frames per column". **Anchor side** left or right: frames line up against that edge of the block. The game's raid frames are moved out of sight (option).
 - Unit frames: **group role** in a round capsule like the level badge (player and party), **PvP badge** on every frame, **dimming of party members out of range** of your main heal (or the game's group range), with options.
