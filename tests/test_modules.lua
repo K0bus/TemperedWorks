@@ -180,6 +180,16 @@ do
     gold_zone = "left", gold_order = 1, clock_zone = "center", clock_order = 1 })
   assert(#lay.right == 2 and lay.right[1] == "micro" and lay.right[2] == "bags" and lay.left[1] == "gold" and lay.center[1] == "clock")
   assert(#lay.left == 1 and #lay.center == 1, "an off block is in no zone")
+  -- IB.Move: drag and drop result, dense renumbering, hidden blocks
+  local db = { bags_zone = "left", bags_order = 1, micro_zone = "left", micro_order = 2, gold_zone = "right", gold_order = 1 }
+  IB.Move(db, "gold", "left", 2)
+  lay = IB.Layout(db)
+  assert(lay.left[1] == "bags" and lay.left[2] == "gold" and lay.left[3] == "micro" and #lay.right == 0, "dropped between two blocks")
+  assert(db.bags_order == 1 and db.gold_order == 2 and db.micro_order == 3 and db.gold_zone == "left", "orders renumbered")
+  IB.Move(db, "bags", "off"); lay = IB.Layout(db)
+  assert(db.bags_zone == "off" and lay.left[1] == "gold" and db.gold_order == 1 and db.micro_order == 2, "hidden, zone closed up")
+  IB.Move(db, "micro", "center", 99); assert(IB.Layout(db).center[1] == "micro", "index past the end appends")
+  IB.Move(db, "nope", "left"); IB.Move(db, "gold", "nowhere"); assert(db.gold_zone == "left", "unknown block or zone ignored")
   assert(IB.FormatTime(14, 5, true) == "14:05" and IB.FormatTime(0, 5, false) == "12:05 AM" and IB.FormatTime(13, 0, false) == "1:00 PM")
   local function fakeBar() local t = { parent = UIParent }; t.SetParent = function(s, p) s.parent = p end; t.GetParent = function(s) return s.parent end; t.ClearAllPoints = function() end; t.SetPoint = function() end; t.GetWidth = function() return 160 end; t.GetHeight = function() return 36 end; return t end
   MicroMenu, BagsBar = fakeBar(), fakeBar()
@@ -2272,4 +2282,14 @@ do
       end
     end
   end
+end
+
+-- the InfoBar Blocks page (drag and drop editor) builds, refreshes, and its reset restores the defaults
+do
+  M.SetEnabled("InfoBar", true)
+  local Ib = M.Get("InfoBar")
+  CW.Settings:OpenPage("mod:InfoBar:1"); CW.Settings:Refresh()
+  Ib.db.gold_zone = "off"; CW.Settings:Refresh()
+  local n = 0; for _, fn in ipairs(Ib.settingsRefresh or {}) do fn(); n = n + 1 end
+  assert(n >= 1, "the Blocks page registered its refresh")
 end

@@ -39,6 +39,22 @@ function IB.Layout(db)
     return out
 end
 
+--- Pure: put block `id` in `zone` ("left" / "center" / "right", or "off" to hide it) at `index` (1 = first, default last),
+--- then number every zone 1..n so the saved orders stay dense.
+function IB.Move(db, id, zone, index)
+    if not byId[id] or not (ZONES[zone] or zone == "off") then return end
+    local lay = IB.Layout(db)
+    for _, list in pairs(lay) do
+        for i = #list, 1, -1 do if list[i] == id then table.remove(list, i) end end
+    end
+    if ZONES[zone] then
+        local list = lay[zone]
+        table.insert(list, math.max(1, math.min(index or #list + 1, #list + 1)), id)
+    end
+    db[id .. "_zone"] = zone
+    for _, list in pairs(lay) do for i, bid in ipairs(list) do db[bid .. "_order"] = i end end
+end
+
 --- Pure: "14:05" (24 h) or "2:05 PM".
 function IB.FormatTime(h, m, is24)
     if is24 then return format("%02d:%02d", h, m) end
@@ -749,15 +765,9 @@ local options = {
     { key = "profIcons", group = L["Professions"], type = "check", label = L["Show profession icons"], hint = L["Show an icon instead of the profession name."] },
     { key = "clockServer", group = L["Clock"], type = "check", label = L["Server time"], hint = L["The clock shows the realm time instead of your local time."] },
 }
-local blockGroups = {}
-local function blockGroup(t) local g = format(L["%s (block)"], t); blockGroups[#blockGroups + 1] = g; return g end
 local events = {}
 for _, b in ipairs(blocks) do
     defaults[b.id .. "_zone"], defaults[b.id .. "_order"] = b.zone, b.order
-    options[#options + 1] = { key = b.id .. "_zone", group = blockGroup(b.title), type = "choice", choices = ZONE_CHOICES,
-        label = format(L["%s: placement"], b.title), hint = L["Left, centre or right of the bar, or hidden."] }
-    options[#options + 1] = { key = b.id .. "_order", group = blockGroup(b.title), type = "number", min = 1, max = 20,
-        label = format(L["%s: order"], b.title), hint = L["Position inside its zone, from the left (1 comes first)."] }
     for _, ev in ipairs(b.events or {}) do events[ev] = true end
 end
 -- which buttons the micro menu shows
@@ -769,7 +779,7 @@ end
 local M = CW.Modules.Register("InfoBar", {
     category = "interface",
     subpages = {
-        { title = L["Blocks"], icon = "list", groups = blockGroups, desc = L["Where each block goes (left, centre, right or hidden) and its order."] },
+        { title = L["Blocks"], icon = "list", extra = true, groups = {}, desc = L["Drag the blocks to place them on the bar: left, centre, right, or hidden."] },
         { title = L["Micro menu"], icon = "list", groups = { L["Micro menu"] }, desc = L["Which buttons of the micro menu to show."] },
     },
     title = L["Information bar"],
@@ -780,6 +790,177 @@ local M = CW.Modules.Register("InfoBar", {
     options = options,
 })
 IB.mod = M
+
+----------------------------------------------------------------------
+-- Settings > Blocks: drag the blocks between the zones of the bar
+----------------------------------------------------------------------
+local CHIP_W, CHIP_H, CHIP_GAP, LANE_PAD = 128, 26, 6, 8
+
+M.def.extra = function(B, m)
+    local db = m.db
+    local lanes, ghost, drag, update = {}, nil, nil, nil
+    local function changed() m:OnOption(); update() end
+
+    B:section(L["Place the blocks"])
+    B:row(L["Drag to arrange"], L["Drop a block in a zone to show it there, between two blocks to order it, or in Hidden to remove it from the bar."], function(rw)
+        local reset = Theme.CreateButton(rw, 150, 22, L["Default placement"])
+        reset:SetPoint("RIGHT", 0, 0)
+        reset:SetScript("OnClick", function()
+            for _, b in ipairs(blocks) do db[b.id .. "_zone"], db[b.id .. "_order"] = b.zone, b.order end
+            changed()
+        end)
+        return reset
+    end, 170)
+    local startY = B.y
+
+    ghost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    ghost:SetSize(CHIP_W, CHIP_H)
+    ghost:SetFrameStrata("TOOLTIP")
+    Theme.Surface(ghost, "bgRow", "gold")
+    ghost.text = Theme.CreateFontString(ghost, 12, "goldBright")
+    ghost.text:SetPoint("CENTER")
+    ghost:Hide()
+
+    local marker = B.frame:CreateTexture(nil, "OVERLAY")
+    marker:SetColorTexture(Theme.Color("goldBright"))
+    marker:SetSize(3, CHIP_H)
+    marker:Hide()
+
+    local function lanePoint(lane, i, per)
+        return LANE_PAD + ((i - 1) % per) * (CHIP_W + CHIP_GAP), -LANE_PAD - math.floor((i - 1) / per) * (CHIP_H + CHIP_GAP)
+    end
+    local function perRow(lane)
+        local w = lane:GetWidth() or 0
+        if w < 100 then w = 440 end
+        return math.max(1, math.floor((w - LANE_PAD * 2 + CHIP_GAP) / (CHIP_W + CHIP_GAP)))
+    end
+
+    -- where would the dragged block land: the lane under the cursor and the index among that lane's other blocks
+    local function target()
+        local x, y = GetCursorPosition()
+        for _, lane in ipairs(lanes) do
+            local l, b, w, h = lane:GetRect()
+            local s = lane:GetEffectiveScale()
+            if l and x / s >= l and x / s <= l + w and y / s >= b and y / s <= b + h then
+                local idx = 1
+                for _, chip in ipairs(lane.chips) do
+                    if chip.id ~= drag then
+                        local cl, cb, cw, ch = chip:GetRect()
+                        if cl and (y / s < cb or (y / s <= cb + ch and x / s > cl + cw / 2)) then idx = idx + 1 end
+                    end
+                end
+                return lane, idx
+            end
+        end
+    end
+
+    local function showMarker(lane, idx)
+        marker:Hide()
+        if not lane then return end
+        local others = {}
+        for _, chip in ipairs(lane.chips) do if chip.id ~= drag then others[#others + 1] = chip end end
+        local per, i = perRow(lane), math.min(idx, #others + 1)
+        marker:ClearAllPoints()
+        local x, y = lanePoint(lane, i, per)
+        -- the others are drawn in place (the dragged one is only dimmed), so the slot is between two of their positions
+        local ref = others[i] or others[#others]
+        if ref then
+            local point = others[i] and "RIGHT" or "LEFT"
+            marker:SetPoint(point, ref, others[i] and "LEFT" or "RIGHT", others[i] and -2 or 2, 0)
+        else
+            marker:SetPoint("TOPLEFT", lane, "TOPLEFT", x, y)
+        end
+        marker:Show()
+    end
+
+    local function onUpdate()
+        if not drag then return end
+        local x, y = GetCursorPosition()
+        local s = UIParent:GetEffectiveScale()
+        ghost:ClearAllPoints()
+        ghost:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / s, y / s)
+        local lane, idx = target()
+        for _, ln in ipairs(lanes) do Theme.SetBorderColor(ln, ln == lane and "gold" or "border") end
+        showMarker(lane, idx)
+    end
+
+    local function buildChip(lane)
+        local chip = Theme.CreateButton(lane, CHIP_W, CHIP_H, "")
+        chip:RegisterForDrag("LeftButton")
+        chip:SetScript("OnDragStart", function(self)
+            drag = self.id
+            ghost.text:SetText(self.text:GetText())
+            ghost:Show()
+            self:SetAlpha(0.35)
+            ghost:SetScript("OnUpdate", onUpdate)
+        end)
+        chip:SetScript("OnDragStop", function(self)
+            local lane2, idx = target()
+            drag = nil
+            ghost:Hide(); ghost:SetScript("OnUpdate", nil); marker:Hide()
+            self:SetAlpha(1)
+            for _, ln in ipairs(lanes) do Theme.SetBorderColor(ln, "border") end
+            if lane2 then IB.Move(db, self.id, lane2.zone, lane2.zone ~= "off" and idx or nil); changed() end
+        end)
+        return chip
+    end
+
+    for _, z in ipairs(ZONE_CHOICES) do
+        local lane = CreateFrame("Frame", nil, B.frame, "BackdropTemplate")
+        Theme.Surface(lane, "bg", "border")
+        lane.zone, lane.chips = z[1], {}
+        lane.title = Theme.CreateFontString(B.frame, 11, "muted")
+        lane.title:SetText(CW.Upper(z[2]))
+        lane.empty = Theme.CreateFontString(lane, 11, "muted")
+        lane.empty:SetPoint("LEFT", LANE_PAD + 4, 0)
+        lane.empty:SetText(L["Drop blocks here"])
+        lanes[#lanes + 1] = lane
+    end
+
+    function update()
+        local lay = IB.Layout(db)
+        local placed = {}
+        local y = startY - 6
+        for _, lane in ipairs(lanes) do
+            local list = {}
+            if lane.zone == "off" then
+                for _, b in ipairs(blocks) do if not ZONES[db[b.id .. "_zone"]] then list[#list + 1] = b.id end end
+            else
+                list = lay[lane.zone]
+            end
+            local per = perRow(lane)
+            for i, id in ipairs(list) do
+                local chip = lane.chips[i]
+                if not chip then chip = buildChip(lane); lane.chips[i] = chip end
+                chip.id = id
+                chip.text:SetText(byId[id].title)
+                chip:ClearAllPoints()
+                chip:SetPoint("TOPLEFT", lane, "TOPLEFT", lanePoint(lane, i, per))
+                chip:Show()
+                placed[#placed + 1] = chip
+            end
+            for i = #list + 1, #lane.chips do lane.chips[i]:Hide() end
+            lane.empty:SetShown(#list == 0)
+            local h = LANE_PAD * 2 + math.max(1, math.ceil(#list / per)) * (CHIP_H + CHIP_GAP) - CHIP_GAP
+            lane.title:ClearAllPoints()
+            lane.title:SetPoint("TOPLEFT", 24, y)
+            lane:ClearAllPoints()
+            lane:SetPoint("TOPLEFT", 24, y - 16)
+            lane:SetPoint("TOPRIGHT", -24, y - 16)
+            lane:SetHeight(h)
+            y = y - 16 - h - 10
+        end
+        B.y = y
+        B.frame.contentHeight = -y + 24
+        B.frame:SetHeight(B.frame.contentHeight)
+        local st = CW.Settings
+        if st and st.updateThumb then st.updateThumb() end
+    end
+
+    m.settingsRefresh = m.settingsRefresh or {}
+    m.settingsRefresh[#m.settingsRefresh + 1] = update
+    update()
+end
 
 ----------------------------------------------------------------------
 -- Blizzard frames hidden by the options
