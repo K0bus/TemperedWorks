@@ -241,6 +241,7 @@ do
   local pl, pr, pt, pb = Sk.Pad({ A_pad_l = 10, A_pad_t = 50 }, "A", 6); assert(pl == 10 and pr == 6 and pt == 50 and pb == 6, "padding per side")
   assert(CW.HUD.Highlight({ rf(0, 0, 36, 36) }, "Bar 1") == true, "a visible element is outlined")
   assert(CW.HUD.Highlight({ rf(0, 0, 36, 36, false) }) == false and CW.HUD.Highlight(nil) == false, "nothing visible, nothing outlined")
+  assert(CW.HUD.HighlightEach({ { frames = { rf(0, 0, 36, 36) }, label = "a" }, { frames = { rf(50, 0, 80, 36, false) } }, { frames = { rf(90, 0, 120, 36) } } }) == 2 and CW.HUD.HighlightEach({}) == 0, "one outline per visible element")
   local ap, arp = Sk.OpenAnchor("up"); assert(ap == "BOTTOM" and arp == "TOP" and select(1, Sk.OpenAnchor("right")) == "LEFT" and select(1, Sk.OpenAnchor()) == "TOP", "pop-up opening directions")
   assert(Sk.Remaining(100, 3600, 400) == 3300 and Sk.Remaining(100, 1.5, 100.5) == 0 and Sk.Remaining(0, 0, 50) == 0 and Sk.Remaining(100, 60, 500) == 0, "cooldown remaining")
   assert(Sk.Shortest({ 120, false, 45 }) == 45 and Sk.Shortest({}) == nil, "shortest cooldown")
@@ -269,6 +270,18 @@ do
   assert(V.Evaluate({ mode = "any", conds = { combat = false, target = false } }, st) and not V.Evaluate({ mode = "any", conds = { combat = false, target = true } }, st), "any")
   local r1, r2 = { enabled = false, targets = { a = true } }, { targets = { a = true, b = true } }
   assert(V.RuleFor({ r1, r2 }, "a") == r2 and V.RuleFor({ r1, r2 }, "c") == nil, "first enabled rule wins")
+  -- exclusive elements, reordering, summary line
+  local ex = { { targets = { a = true, b = true } }, { targets = { c = true } }, { enabled = false, targets = { a = true, d = true } } }
+  V.Claim(ex, 2, "a"); assert(not ex[1].targets.a and ex[2].targets.a and not ex[3].targets.a and ex[1].targets.b, "claim takes the element from the others")
+  V.Release(ex, "c"); assert(V.Owner(ex, "c") == nil and V.Owner(ex, "a") == 2 and V.Owner(ex, "d") == 3)
+  local dup = { { enabled = false, targets = { x = true, y = true } }, { targets = { x = true } }, { targets = { x = true, z = true } } }
+  V.Dedupe(dup); assert(dup[2].targets.x and not dup[3].targets.x and dup[3].targets.z and not dup[1].targets.x and dup[1].targets.y, "an enabled rule keeps what governed the element")
+  local mv = { { n = 1 }, { n = 2 }, { n = 3 } }
+  V.MoveRule(mv, 3, 1); assert(mv[1].n == 3 and mv[2].n == 1 and mv[3].n == 2, "moved to the top")
+  V.MoveRule(mv, 1, 99); assert(mv[3].n == 3, "clamped to the end"); V.MoveRule(mv, 9, 1)
+  local sm = V.Summary({ mode = "any", conds = { combat = true, target = false }, targets = { z = true, a = true, m = true, q = true } }, function(id) return id end)
+  assert(sm:find("a, m, q +1", 1, true) and sm:find(CW.L["In combat"], 1, true) and sm:find(CW.L["or"], 1, true), sm)
+  assert(V.Summary({ conds = {}, targets = {} }, tostring):find(CW.L["Always active"], 1, true))
   assert(V.Step(0, 1, 0.1, 0.5) == 0.2 and V.Step(1, 0, 1, 0.5) == 0 and V.Step(0, 1, 0.01, 0) == 1 and V.Step(0.5, 0.5, 1, 1) == 0.5)
 
   -- conditions read the game through pcall: a missing API is just false; the campfire is found by spell id
@@ -318,7 +331,9 @@ do
   function Bld:row(_, _, make) make(newFake("row")); self.y = self.y - 58 end
   Vi.db.rules = { V.NewRule("p") }; V.PRESETS[1][2](Vi.db.rules[1]); Vi.db.custom = { "CustomAddonFrame" }
   Vi.def.extra(Bld, Vi)
-  for _, fn in ipairs(Vi.settingsRefresh) do fn() end
+  for _, fn in ipairs(Vi.settingsRefresh) do fn() end -- one rule: open, its body is laid out
+  Vi.db.rules[2] = V.NewRule("second"); Vi.db.rules[2].targets.bar_bl = true
+  for _, fn in ipairs(Vi.settingsRefresh) do fn() end -- two rules: folded
   assert(Bld.frame.contentHeight, "page height computed")
   assert(#V.PRESETS == 4)
   local made = V.NewRule(); V.PRESETS[4][2](made); assert(made.conds.resting == false and made.conds.campfire == false and made.targets.bar_main)

@@ -188,48 +188,71 @@ function HUD.Get(name) return frames[name] end
 
 --- Outline the real UI element(s) a settings control talks about: a pulsing gold frame with a name tag around the bounding
 --- box of `frames` (nothing shown when none is visible). HUD.Highlight(nil) clears it. Returns whether something is shown.
-local hl
-function HUD.Highlight(frames, label)
+local outlines = {}
+local function outline(n)
+    local o = outlines[n]
+    if o then return o end
+    o = CreateFrame("Frame", nil, UIParent)
+    o:SetFrameStrata("FULLSCREEN_DIALOG")
+    o.fill = o:CreateTexture(nil, "BACKGROUND")
+    o.fill:SetAllPoints()
+    o.fill:SetColorTexture(Theme.Color("gold"))
+    o.fill:SetAlpha(0.16)
+    o.edges = {}
+    for i = 1, 4 do
+        local e = o:CreateTexture(nil, "OVERLAY")
+        e:SetColorTexture(Theme.Color("goldBright"))
+        o.edges[i] = e
+    end
+    local e = o.edges
+    e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(2)
+    e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(2)
+    e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(2)
+    e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(2)
+    o.tagBg = o:CreateTexture(nil, "ARTWORK")
+    o.tagBg:SetColorTexture(Theme.Color("bg"))
+    o.tagBg:SetAlpha(0.85)
+    o.tag = Theme.CreateFontString(o, 11, "goldBright", "OVERLAY")
+    o.tag:SetPoint("TOPLEFT", 6, -5)
+    o.tagBg:SetPoint("TOPLEFT", 2, -2)
+    o.tagBg:SetPoint("BOTTOMRIGHT", o.tag, "BOTTOMRIGHT", 4, -3)
+    o:SetScript("OnUpdate", function(self) self:SetAlpha(0.75 + 0.25 * math.sin((GetTime and GetTime() or 0) * 5)) end)
+    outlines[n] = o
+    return o
+end
+
+local function place(o, frames, label)
     local l, b, r, t
     if frames and CW.Skin then l, b, r, t = CW.Skin.Bounds(frames) end
-    if not l then
-        if hl then hl:Hide() end
-        return false
-    end
-    if not hl then
-        hl = CreateFrame("Frame", nil, UIParent)
-        hl:SetFrameStrata("FULLSCREEN_DIALOG")
-        hl.fill = hl:CreateTexture(nil, "BACKGROUND")
-        hl.fill:SetAllPoints()
-        hl.fill:SetColorTexture(Theme.Color("gold"))
-        hl.fill:SetAlpha(0.16)
-        hl.edges = {}
-        for i = 1, 4 do
-            local e = hl:CreateTexture(nil, "OVERLAY")
-            e:SetColorTexture(Theme.Color("goldBright"))
-            hl.edges[i] = e
-        end
-        local e = hl.edges
-        e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(2)
-        e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(2)
-        e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(2)
-        e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(2)
-        hl.tagBg = hl:CreateTexture(nil, "ARTWORK")
-        hl.tagBg:SetColorTexture(Theme.Color("bg"))
-        hl.tagBg:SetAlpha(0.85)
-        hl.tag = Theme.CreateFontString(hl, 11, "goldBright", "OVERLAY")
-        hl.tag:SetPoint("TOPLEFT", 6, -5)
-        hl.tagBg:SetPoint("TOPLEFT", 2, -2)
-        hl.tagBg:SetPoint("BOTTOMRIGHT", hl.tag, "BOTTOMRIGHT", 4, -3)
-        hl:SetScript("OnUpdate", function(self) self:SetAlpha(0.75 + 0.25 * math.sin((GetTime and GetTime() or 0) * 5)) end)
-    end
-    hl:ClearAllPoints()
-    hl:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l - 4, b - 4)
-    hl:SetSize(math.max(8, r - l + 8), math.max(8, t - b + 8))
-    hl.tag:SetText(label or "")
-    hl.tagBg:SetShown(label ~= nil and label ~= "")
-    hl:Show()
+    if not l then o:Hide(); return false end
+    o:ClearAllPoints()
+    o:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l - 4, b - 4)
+    o:SetSize(math.max(8, r - l + 8), math.max(8, t - b + 8))
+    o.tag:SetText(label or "")
+    o.tagBg:SetShown(label ~= nil and label ~= "")
+    o:Show()
     return true
+end
+
+local function hideFrom(n) for i = n, #outlines do outlines[i]:Hide() end end
+
+function HUD.Highlight(frames, label)
+    local shown = frames and place(outline(1), frames, label) or false
+    hideFrom(2)
+    if not shown and outlines[1] then outlines[1]:Hide() end
+    return shown
+end
+
+--- One outline per element: items = { { frames = {...}, label = "name" }, ... }. Returns how many are shown.
+function HUD.HighlightEach(items)
+    local n = 0
+    for _, it in ipairs(items or {}) do
+        if n >= 40 then break end
+        local o = outline(n + 1)
+        if place(o, it.frames, it.label) then n = n + 1 end
+    end
+    hideFrom(n + 1)
+    return n
 end
 
 --- Opacity (0-1) of a widget's background only; the border, text and bars are untouched.

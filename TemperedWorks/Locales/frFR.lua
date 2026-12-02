@@ -1980,3 +1980,16 @@ L["Each panel is one background; drag bars into it. The chat keeps its own."] = 
 L["Every bar has a panel."] = "Toutes les barres ont un fond."
 L["Drop bars here"] = "Déposez des barres ici"
 L["Drag each bar into a panel: the bars of one panel share a background. Hover a block to see it on screen."] = "Faites glisser chaque barre dans un fond : les barres d'un même fond partagent un arrière-plan. Survolez un bloc pour le voir à l'écran."
+
+-- Visibility editor
+L["Edit"] = "Modifier"
+L["and"] = "et"
+L["or"] = "ou"
+L["Always active"] = "Toujours active"
+L["No element yet"] = "Aucun élément"
+L["Active when: %s"] = "Active quand : %s"
+L["not %s"] = "pas %s"
+L["Priority: the first rule that holds an element wins. Drag to reorder."] = "Priorité : la première règle qui tient un élément l'emporte. Glissez pour réordonner."
+L["Drag elements here from the list below."] = "Glissez ici des éléments depuis la liste ci-dessous."
+L["Elements without a rule"] = "Éléments sans règle"
+L["Drag an element onto a rule. Hover one to see it on screen."] = "Glissez un élément sur une règle. Survolez-en un pour le voir à l'écran."

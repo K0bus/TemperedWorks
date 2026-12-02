@@ -114,6 +114,63 @@ function V.RuleFor(rules, targetId)
     end
 end
 
+--- An element belongs to one rule: give `id` to rules[i] and take it from every other rule.
+function V.Claim(rules, i, id)
+    for _, r in ipairs(rules) do if r.targets then r.targets[id] = nil end end
+    if rules[i] then rules[i].targets = rules[i].targets or {}; rules[i].targets[id] = true end
+end
+
+--- Leave `id` to no rule.
+function V.Release(rules, id)
+    for _, r in ipairs(rules) do if r.targets then r.targets[id] = nil end end
+end
+
+--- Index of the rule holding `id` (enabled or not), nil when none.
+function V.Owner(rules, id)
+    for i, r in ipairs(rules) do if r.targets and r.targets[id] then return i end end
+end
+
+--- Old settings could list an element in several rules: keep it in the one that governed it (enabled rules first, list order).
+function V.Dedupe(rules)
+    local seen = {}
+    for pass = 1, 2 do
+        for _, r in ipairs(rules) do
+            if (r.enabled ~= false) == (pass == 1) and r.targets then
+                for id in pairs(r.targets) do
+                    if seen[id] then r.targets[id] = nil else seen[id] = true end
+                end
+            end
+        end
+    end
+end
+
+--- Move rules[from] so it ends at position `to` of the list (1 = highest priority).
+function V.MoveRule(rules, from, to)
+    if not rules[from] then return end
+    to = math.max(1, math.min(to, #rules))
+    table.insert(rules, to, table.remove(rules, from))
+end
+
+--- One line describing a rule: its elements, then when it is active. titleOf(id) gives an element's name.
+function V.Summary(rule, titleOf)
+    local names = {}
+    for id in pairs(rule.targets or {}) do names[#names + 1] = titleOf(id) end
+    table.sort(names)
+    local els = L["No element yet"]
+    if #names > 0 then
+        els = table.concat(names, ", ", 1, math.min(3, #names))
+        if #names > 3 then els = els .. format(" +%d", #names - 3) end
+    end
+    local parts = {}
+    for _, c in ipairs(condList) do
+        local v = (rule.conds or {})[c.id]
+        if v ~= nil then parts[#parts + 1] = v and c.title or format(L["not %s"], c.title) end
+    end
+    local when = #parts == 0 and L["Always active"]
+        or format(L["Active when: %s"], table.concat(parts, rule.mode == "any" and (" " .. L["or"] .. " ") or (" " .. L["and"] .. " ")))
+    return els .. " - " .. when
+end
+
 --- One step of a fade over `fade` seconds for a full 0 -> 1 travel (0 = instant).
 function V.Step(cur, target, dt, fade)
     if not fade or fade <= 0 or abs(target - cur) < 0.001 then return target end
@@ -342,6 +399,8 @@ function M:OnDisable()
     self:ReleaseAll()
 end
 
+function M:OnInit() V.Dedupe(self.db.rules) end
+
 --- Rules or elements changed in the settings or by a command.
 function M:OnOption()
     if not self.enabled then return end
@@ -373,7 +432,7 @@ function M:AddCustom(ruleIndex, name)
     local known = false
     for _, n in ipairs(self.db.custom) do if n == name then known = true end end
     if not known then self.db.custom[#self.db.custom + 1] = name end
-    rule.targets["custom:" .. name] = true
+    V.Claim(self.db.rules, ruleIndex, "custom:" .. name)
     self:OnOption()
     return true
 end
@@ -462,14 +521,20 @@ local PRESETS = {
 }
 V.PRESETS = PRESETS
 
-local COLW, ROWH, PADX, PADS = 176, 24, 12, 24
+local COLW, ROWH, PADX = 176, 24, 12
+local BODY_Y = 62
+local CHIP_W, CHIP_H, CHIP_GAP = 168, 24, 6
 
 M.def.extra = function(B, m)
     local db = m.db
     local preset = 1
-    local cards, update = {}, nil
+    local cards, open, update = {}, {}, nil
+    local pool, tList, tById
+    local drag, filter = nil, ""
+    local ghost, marker
 
     local function changed() m:OnOption(); update() end
+    local function titleOf(id) local t = tById and tById[id]; return t and t.title or id end
 
     B:section(L["New rule"])
     B:row(L["Add a rule"], L["Pick a ready-made rule or start from an empty one; then adjust it below."], function(rw)
@@ -484,7 +549,11 @@ M.def.extra = function(B, m)
             if #db.rules >= V.MAX_RULES then return end
             local r = V.NewRule(preset > 0 and PRESETS[preset][1] or nil)
             if preset > 0 then PRESETS[preset][2](r) end
+            local held = r.targets
+            r.targets = {}
             db.rules[#db.rules + 1] = r
+            for id in pairs(held) do V.Claim(db.rules, #db.rules, id) end -- an element lives in one rule: the new one takes it
+            open[r] = true
             changed()
         end)
         return add
@@ -492,122 +561,349 @@ M.def.extra = function(B, m)
     B:section(L["Rules"])
     local startY = B.y
 
-    local function mark(b, on)
-        b.on = on
-        Theme.SetBorderColor(b, on and "gold" or "border")
-    end
+    ghost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    ghost:SetSize(CHIP_W, CHIP_H)
+    ghost:SetFrameStrata("TOOLTIP")
+    Theme.Surface(ghost, "bgRow", "gold")
+    ghost.text = Theme.CreateFontString(ghost, 12, "goldBright")
+    ghost.text:SetPoint("CENTER")
+    ghost:Hide()
+    marker = B.frame:CreateTexture(nil, "OVERLAY")
+    marker:SetColorTexture(Theme.Color("goldBright"))
+    marker:SetHeight(3)
+    marker:Hide()
+    B.frame:HookScript("OnHide", function() HUD.Highlight(nil) end)
+
+    local function mark(b, on) b.on = on; Theme.SetBorderColor(b, on and "gold" or "border") end
     local function keepMark(b) b:HookScript("OnLeave", function(s) Theme.SetBorderColor(s, s.on and "gold" or "border") end) end
+
+    local function outline(ids, label)
+        local frames = {}
+        for _, id in ipairs(ids) do
+            local t = tById and tById[id]
+            if t then for _, f in ipairs(t.frames()) do frames[#frames + 1] = f end end
+        end
+        HUD.Highlight(frames, label)
+    end
+    -- hovering a rule: every element it holds gets its own outline (not one box around all of them)
+    local function outlineEach(ids)
+        local items = {}
+        for _, id in ipairs(ids) do
+            local t = tById and tById[id]
+            if t then items[#items + 1] = { frames = t.frames(), label = t.title } end
+        end
+        HUD.HighlightEach(items)
+    end
+    local function ownedIds(rule)
+        local ids = {}
+        for _, t in ipairs(tList or {}) do if rule.targets[t.id] then ids[#ids + 1] = t.id end end
+        return ids
+    end
+
+    local function perRow(card)
+        local w = card:GetWidth() or 0
+        if w < 100 then w = 560 end
+        return math.max(1, math.floor((w - PADX * 2 + CHIP_GAP) / (CHIP_W + CHIP_GAP)))
+    end
+
+    local function cardUnder(x, y)
+        local list = {}
+        for _, c in ipairs(cards) do if c:IsShown() then list[#list + 1] = c end end
+        if pool and pool:IsShown() then list[#list + 1] = pool end
+        for _, c in ipairs(list) do
+            local l, b, w, h = c:GetRect()
+            local sc = c:GetEffectiveScale()
+            if l and x / sc >= l and x / sc <= l + w and y / sc >= b and y / sc <= b + h then return c end
+        end
+    end
+
+    -- position the dragged rule would take among the others
+    local function ruleSlot(y)
+        local idx, others = 1, {}
+        for _, c in ipairs(cards) do
+            if c:IsShown() and c.rule ~= drag.rule then
+                others[#others + 1] = c
+                local l, b, w, h = c:GetRect()
+                if l and y / c:GetEffectiveScale() < b + h / 2 then idx = idx + 1 end
+            end
+        end
+        return idx, others
+    end
+
+    local function onDragUpdate()
+        if not drag then return end
+        local x, y = GetCursorPosition()
+        local sc = UIParent:GetEffectiveScale()
+        ghost:ClearAllPoints()
+        ghost:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / sc, y / sc)
+        if drag.kind == "rule" then
+            local idx, others = ruleSlot(y)
+            marker:ClearAllPoints()
+            local ref = others[idx]
+            if ref then marker:SetPoint("BOTTOMLEFT", ref, "TOPLEFT", 0, 3); marker:SetPoint("BOTTOMRIGHT", ref, "TOPRIGHT", 0, 3)
+            elseif others[#others] then marker:SetPoint("TOPLEFT", others[#others], "BOTTOMLEFT", 0, -3); marker:SetPoint("TOPRIGHT", others[#others], "BOTTOMRIGHT", 0, -3) end
+            marker:SetShown(#others > 0)
+        else
+            local over = cardUnder(x, y)
+            for _, c in ipairs(cards) do Theme.SetBorderColor(c, c == over and "gold" or "border") end
+            if pool then Theme.SetBorderColor(pool, pool == over and "gold" or "border") end
+        end
+    end
+
+    local function startDrag(info, label)
+        drag = info
+        ghost.text:SetText(label)
+        ghost:Show()
+        ghost:SetScript("OnUpdate", onDragUpdate)
+    end
+    local function endDrag()
+        drag = nil
+        ghost:Hide(); ghost:SetScript("OnUpdate", nil); marker:Hide()
+        HUD.Highlight(nil)
+        for _, c in ipairs(cards) do Theme.SetBorderColor(c, "border") end
+        if pool then Theme.SetBorderColor(pool, "border") end
+    end
+
+    local function buildChip(parent)
+        local chip = Theme.CreateButton(parent, CHIP_W, CHIP_H, "")
+        chip.text:SetWordWrap(false)
+        chip.text:SetWidth(CHIP_W - 8)
+        chip:RegisterForDrag("LeftButton")
+        chip:HookScript("OnEnter", function(self) if not drag then outline({ self.t.id }, self.t.title) end end)
+        chip:HookScript("OnLeave", function() if not drag then HUD.Highlight(nil) end end)
+        chip:SetScript("OnDragStart", function(self) startDrag({ kind = "chip", t = self.t }, self.t.title); self:SetAlpha(0.35) end)
+        chip:SetScript("OnDragStop", function(self)
+            local t = self.t
+            local x, y = GetCursorPosition()
+            local over = cardUnder(x, y)
+            self:SetAlpha(1)
+            endDrag()
+            if not over then return end
+            if over == pool then V.Release(db.rules, t.id)
+            elseif over.rule then V.Claim(db.rules, over.index, t.id) end
+            changed()
+        end)
+        return chip
+    end
+
+    local function layoutChips(card, parent, list, x0, y0)
+        local per = perRow(card)
+        card.chips = card.chips or {}
+        for i, t in ipairs(list) do
+            local chip = card.chips[i]
+            if not chip then chip = buildChip(parent); card.chips[i] = chip end
+            chip.t = t
+            chip.text:SetText(t.title)
+            chip:ClearAllPoints()
+            chip:SetPoint("TOPLEFT", parent, "TOPLEFT", x0 + ((i - 1) % per) * (CHIP_W + CHIP_GAP), y0 - floor((i - 1) / per) * (CHIP_H + CHIP_GAP))
+            chip:Show()
+        end
+        for i = #list + 1, #card.chips do card.chips[i]:Hide() end
+        return math.max(1, math.ceil(#list / per)) * (CHIP_H + CHIP_GAP)
+    end
 
     local function buildCard(i)
         local c = CreateFrame("Frame", nil, B.frame, "BackdropTemplate")
         Theme.Surface(c, "bgRow", "border")
-        c:Hide()
-        c.name = Theme.CreateEditBox(c, 210, 22)
-        c.name:SetPoint("TOPLEFT", PADX, -10)
+        c:EnableMouse(true)
+        c.index = i
+        c:SetScript("OnEnter", function(self) if not drag and self.rule then outlineEach(ownedIds(self.rule)) end end)
+        c:SetScript("OnLeave", function() if not drag then HUD.Highlight(nil) end end)
+
+        c.badge = Theme.CreateButton(c, 28, 22, tostring(i))
+        c.badge:SetPoint("TOPLEFT", PADX, -8)
+        c.badge:RegisterForDrag("LeftButton")
+        c.badge:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L["Priority: the first rule that holds an element wins. Drag to reorder."], 1, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        c.badge:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        c.badge:SetScript("OnDragStart", function(self) startDrag({ kind = "rule", rule = c.rule }, c.rule.name); c:SetAlpha(0.4) end)
+        c.badge:SetScript("OnDragStop", function()
+            local _, y = GetCursorPosition()
+            local from, rule = c.index, c.rule
+            local idx = ruleSlot(y)
+            c:SetAlpha(1)
+            endDrag()
+            for k, r in ipairs(db.rules) do if r == rule then from = k end end
+            V.MoveRule(db.rules, from, idx)
+            changed()
+        end)
+
+        c.name = Theme.CreateEditBox(c, 190, 22)
+        c.name:SetPoint("LEFT", c.badge, "RIGHT", 8, 0)
         c.name:SetMaxLetters(40)
-        c.name:HookScript("OnEditFocusLost", function(e) local r = db.rules[i]; if r then r.name = e:GetText() end end)
-        c.on = Theme.CreateCheckbox(c, L["On"], function(v) db.rules[i].enabled = v; m:OnOption() end)
-        c.on:SetPoint("LEFT", c.name, "RIGHT", 40, 0)
-        c.mode = Theme.CreateButton(c, 150, 22, "")
-        c.mode:SetPoint("LEFT", c.on, "RIGHT", 16, 0)
-        c.mode:SetScript("OnClick", function() local r = db.rules[i]; r.mode = r.mode == "any" and "all" or "any"; changed() end)
+        c.name:HookScript("OnEditFocusLost", function(e) if c.rule then c.rule.name = e:GetText(); update() end end)
+        c.on = Theme.CreateCheckbox(c, L["On"], function(v) c.rule.enabled = v; m:OnOption() end)
+        c.on:SetPoint("LEFT", c.name, "RIGHT", 16, 0)
         c.del = Theme.CreateButton(c, 70, 22, L["Delete"])
-        c.del:SetPoint("TOPRIGHT", -PADX, -10)
-        c.del:SetScript("OnClick", function() table.remove(db.rules, i); changed() end)
+        c.del:SetPoint("TOPRIGHT", -PADX, -8)
+        c.del:SetScript("OnClick", function() table.remove(db.rules, c.index); changed() end)
+        c.fold = Theme.CreateButton(c, 70, 22, "")
+        c.fold:SetPoint("RIGHT", c.del, "LEFT", -6, 0)
+        c.fold:SetScript("OnClick", function() open[c.rule] = not c.isOpen; update() end)
+        c.dot = c:CreateTexture(nil, "ARTWORK")
+        c.dot:SetSize(8, 8)
+        c.dot:SetPoint("RIGHT", c.fold, "LEFT", -10, 0)
+        c.sum = Theme.CreateFontString(c, 11, "muted")
+        c.sum:SetPoint("TOPLEFT", PADX + 36, -38)
+        c.sum:SetPoint("RIGHT", c, "RIGHT", -PADX, 0)
+        c.sum:SetJustifyH("LEFT")
+        c.sum:SetWordWrap(false)
+
+        local body = CreateFrame("Frame", nil, c)
+        body:SetPoint("TOPLEFT", PADX, -BODY_Y)
+        body:SetPoint("TOPRIGHT", -PADX, -BODY_Y)
+        c.body = body
         local function stepper(label, x, minV, maxV, step, set)
-            local fs = Theme.CreateFontString(c, 11, "muted")
-            fs:SetPoint("TOPLEFT", PADX + x, -42)
+            local fs = Theme.CreateFontString(body, 11, "muted")
+            fs:SetPoint("TOPLEFT", x, 0)
             fs:SetText(label)
-            local s = Theme.CreateStepper(c, minV, maxV, function(n) set(db.rules[i], n); m:OnOption() end, step)
-            s:SetPoint("TOPLEFT", PADX + x, -56)
-                return s
+            local st = Theme.CreateStepper(body, minV, maxV, function(n) set(c.rule, n); m:OnOption() end, step)
+            st:SetPoint("TOPLEFT", x, -14)
+            return st
         end
         c.sActive = stepper(L["Active opacity (%)"], 0, 0, 100, 5, function(r, n) r.alpha = n end)
         c.sIdle = stepper(L["Idle opacity (%)"], 150, 0, 100, 5, function(r, n) r.idleAlpha = n end)
         c.sFade = stepper(L["Fade (tenths of s)"], 300, 0, 30, 1, function(r, n) r.fade = n end)
-        c.hover = Theme.CreateCheckbox(c, L["Reveal on hover"], function(v) db.rules[i].hover = v; m:OnOption() end)
-        c.hover:SetPoint("TOPLEFT", PADX + 480, -60)
-        c.condLabel = Theme.CreateSectionLabel(c, L["Conditions"])
-        c.condLabel:SetPoint("TOPLEFT", PADX, -92)
+        c.hover = Theme.CreateCheckbox(body, L["Reveal on hover"], function(v) c.rule.hover = v; m:OnOption() end)
+        c.hover:SetPoint("TOPLEFT", 480, -18)
+        c.condLabel = Theme.CreateSectionLabel(body, L["Conditions"])
+        c.condLabel:SetPoint("TOPLEFT", 0, -48)
+        c.mode = Theme.CreateButton(body, 150, 22, "")
+        c.mode:SetPoint("TOPRIGHT", 0, -44)
+        c.mode:SetScript("OnClick", function() c.rule.mode = c.rule.mode == "any" and "all" or "any"; changed() end)
         c.cbtn = {}
         for k, cond in ipairs(condList) do
-            local b = Theme.CreateButton(c, COLW - 6, 22, "")
-            b:SetPoint("TOPLEFT", PADX + ((k - 1) % 3) * COLW, -114 - floor((k - 1) / 3) * ROWH)
+            local b = Theme.CreateButton(body, COLW - 6, 22, "")
+            b:SetPoint("TOPLEFT", ((k - 1) % 3) * COLW, -70 - floor((k - 1) / 3) * ROWH)
             keepMark(b)
             b:SetScript("OnClick", function()
-                local r = db.rules[i]
-                local v = r.conds[cond.id]
-                if v == nil then r.conds[cond.id] = true elseif v == true then r.conds[cond.id] = false else r.conds[cond.id] = nil end
+                local v = c.rule.conds[cond.id]
+                if v == nil then c.rule.conds[cond.id] = true elseif v == true then c.rule.conds[cond.id] = false else c.rule.conds[cond.id] = nil end
                 changed()
             end)
             b.cond = cond
             c.cbtn[k] = b
         end
         c.condRows = math.ceil(#condList / 3)
-        c.tbtn = {}
-        c.tLabel = Theme.CreateSectionLabel(c, L["Elements"])
+        c.eLabel = Theme.CreateSectionLabel(body, L["Elements"])
+        c.empty = Theme.CreateFontString(body, 11, "muted")
+        c.empty:SetText(L["Drag elements here from the list below."])
         cards[i] = c
         return c
     end
 
     local function stateText(v) return v == true and L["Yes"] or v == false and L["No"] or "-" end
 
+    local function buildPool()
+        local p = CreateFrame("Frame", nil, B.frame, "BackdropTemplate")
+        Theme.Surface(p, "bg", "border")
+        p.title = Theme.CreateFontString(p, 13, "text")
+        p.title:SetPoint("TOPLEFT", PADX + 2, -13)
+        p.title:SetText(L["Elements without a rule"])
+        p.search = Theme.CreateEditBox(p, 200, 22)
+        p.search:SetPoint("TOPRIGHT", -PADX, -8)
+        p.search:HookScript("OnTextChanged", function(e, user) if user then filter = e:GetText() or ""; update() end end)
+        p.hint = Theme.CreateFontString(p, 11, "muted")
+        p.hint:SetPoint("TOPLEFT", PADX + 2, -34)
+        p.hint:SetText(L["Drag an element onto a rule. Hover one to see it on screen."])
+        p:EnableMouse(true)
+        p.chips = {}
+        pool = p
+        return p
+    end
+
     function update()
+        tList = V.Targets(db)
+        tById = {}
+        for _, t in ipairs(tList) do tById[t.id] = t end
+        local fold = (CW.Settings and CW.Settings.Fold) or string.lower
         local y = startY
-        local list = V.Targets(db)
         for i = 1, V.MAX_RULES do
-            local r = db.rules[i]
-            local c = cards[i]
+            local r, c = db.rules[i], cards[i]
             if not r then
                 if c then c:Hide() end
             else
                 c = c or buildCard(i)
-                c.name:SetText(r.name or "")
+                c.rule, c.index = r, i
+                c.badge.text:SetText(tostring(i))
+                if not c.name:HasFocus() then c.name:SetText(r.name or "") end
                 c.on:SetChecked(r.enabled ~= false)
-                c.mode.text:SetText(r.mode == "any" and L["Any condition"] or L["All conditions"])
-                c.sActive:SetValue(r.alpha); c.sIdle:SetValue(r.idleAlpha); c.sFade:SetValue(r.fade)
-                c.hover:SetChecked(r.hover)
-                for _, b in ipairs(c.cbtn) do
-                    local v = r.conds[b.cond.id]
-                    b.text:SetText(format("%s: %s", b.cond.title, stateText(v)))
-                    mark(b, v ~= nil)
-                end
-                local tTop = -114 - c.condRows * ROWH - 10
-                c.tLabel:ClearAllPoints()
-                c.tLabel:SetPoint("TOPLEFT", PADX, tTop)
-                for k, t in ipairs(list) do
-                    local b = c.tbtn[k]
-                    if not b then
-                        b = Theme.CreateButton(c, COLW - 6, 22, "")
-                        keepMark(b)
-                        c.tbtn[k] = b
+                c.sum:SetText(V.Summary(r, titleOf))
+                local isOpen = open[r]
+                if isOpen == nil then isOpen = #db.rules == 1 end -- a lone rule starts open
+                c.isOpen = isOpen
+                c.fold.text:SetText(isOpen and L["Close"] or L["Edit"])
+                c.body:SetShown(isOpen and true or false)
+                local h = BODY_Y - 2
+                if isOpen then
+                    c.sActive:SetValue(r.alpha); c.sIdle:SetValue(r.idleAlpha); c.sFade:SetValue(r.fade)
+                    c.hover:SetChecked(r.hover)
+                    c.mode.text:SetText(r.mode == "any" and L["Any condition"] or L["All conditions"])
+                    for _, b in ipairs(c.cbtn) do
+                        local v = r.conds[b.cond.id]
+                        b.text:SetText(format("%s: %s", b.cond.title, stateText(v)))
+                        mark(b, v ~= nil)
                     end
-                    b:ClearAllPoints()
-                    b:SetPoint("TOPLEFT", PADX + ((k - 1) % 3) * COLW, tTop - 22 - floor((k - 1) / 3) * ROWH)
-                    b.text:SetText(t.title)
-                    local held = r.targets[t.id]
-                    mark(b, held)
-                    local owner = held and V.RuleFor(db.rules, t.id)
-                    b:SetAlpha((held and owner ~= r) and 0.45 or 1) -- held by a rule above this one: that one wins
-                    b:SetScript("OnClick", function() r.targets[t.id] = (not r.targets[t.id]) or nil; changed() end)
-                    b:Show()
+                    local eTop = -70 - c.condRows * ROWH - 10
+                    c.eLabel:ClearAllPoints()
+                    c.eLabel:SetPoint("TOPLEFT", 0, eTop)
+                    local mine = {}
+                    for _, t in ipairs(tList) do if r.targets[t.id] then mine[#mine + 1] = t end end
+                    c.empty:ClearAllPoints()
+                    c.empty:SetPoint("TOPLEFT", 4, eTop - 28)
+                    c.empty:SetShown(#mine == 0)
+                    local used = layoutChips(c, c.body, mine, 0, eTop - 22)
+                    h = BODY_Y + (-eTop) + 22 + used + 8
+                    c.body:SetHeight(h - BODY_Y)
+                else
+                    layoutChips(c, c.body, {}, 0, 0)
                 end
-                for k = #list + 1, #c.tbtn do c.tbtn[k]:Hide() end
-                local h = -tTop + 22 + math.ceil(#list / 3) * ROWH + 12
                 c:ClearAllPoints()
-                c:SetPoint("TOPLEFT", PADS, y)
-                c:SetPoint("TOPRIGHT", -PADS, y)
+                c:SetPoint("TOPLEFT", 24, y)
+                c:SetPoint("TOPRIGHT", -24, y)
                 c:SetHeight(h)
                 c:Show()
                 y = y - h - 10
             end
         end
+        local p = pool or buildPool()
+        local free, want = {}, fold(filter)
+        for _, t in ipairs(tList) do
+            if not V.Owner(db.rules, t.id) and (want == "" or fold(t.title):find(want, 1, true)) then free[#free + 1] = t end
+        end
+        local used = layoutChips(p, p, free, PADX, -62)
+        p:ClearAllPoints()
+        p:SetPoint("TOPLEFT", 24, y - 6)
+        p:SetPoint("TOPRIGHT", -24, y - 6)
+        local ph = 62 + used + 8
+        p:SetHeight(ph)
+        p:Show()
+        y = y - 6 - ph - 10
         B.y = y
         B.frame.contentHeight = -y + 24
         B.frame:SetHeight(B.frame.contentHeight)
         local st = CW.Settings
         if st and st.updateThumb then st.updateThumb() end
     end
+
+    -- live state: a green dot while the rule is active right now (the page only ticks while it is shown)
+    local acc = 0
+    B.frame:HookScript("OnUpdate", function(_, dt)
+        acc = acc + dt
+        if acc < 0.4 then return end
+        acc = 0
+        local state = V.NewState()
+        for _, c in ipairs(cards) do
+            local r = c.rule
+            if c:IsShown() and r then
+                local on = r.enabled ~= false and V.Evaluate(r, state)
+                c.dot:SetColorTexture(Theme.Color(on and "done" or "grey"))
+            end
+        end
+    end)
 
     m.settingsRefresh = m.settingsRefresh or {}
     m.settingsRefresh[#m.settingsRefresh + 1] = update
