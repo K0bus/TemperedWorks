@@ -803,6 +803,16 @@ def draw_icon(name, S=32):
             r = 1.0 + 13.0 * t / tmax
             pts.append((16 + r * math.cos(t - math.pi / 2), 16 + r * math.sin(t - math.pi / 2)))
         pl(pts, int(2.6 * K))
+    elif name == "sun":  # disc and eight rays
+        d.ellipse((u(9), u(9), u(23), u(23)), fill=255)
+        for i in range(8):
+            a = i * math.pi / 4
+            pl([(16 + 9.5 * math.cos(a), 16 + 9.5 * math.sin(a)), (16 + 14 * math.cos(a), 16 + 14 * math.sin(a))], int(2.4 * K))
+    elif name == "moon":  # crescent: a disc with a bite taken off the upper right
+        d.ellipse((u(4), u(4), u(28), u(28)), fill=255)
+        d.ellipse((u(11), u(0), u(35), u(24)), fill=0)
+    elif name == "navarrow":  # waypoint arrow pointing up: a kite with a notch at the tail (rotated at runtime)
+        d.polygon([(u(16), u(2)), (u(27), u(29)), (u(16), u(22)), (u(5), u(29))], fill=255)
     elif name == "mm_bag":  # four tiles: the bag of addon buttons
         for x, y in ((4, 4), (17, 4), (4, 17), (17, 17)):
             d.rounded_rectangle((u(x), u(y), u(x + 11), u(y + 11)), radius=u(2.6), fill=255)
@@ -940,7 +950,7 @@ ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back
          "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "coin_gold", "coin_silver", "coin_copper",
          "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other",
          "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "micro_map",
-         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag"]
+         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "sun", "moon", "navarrow"]
 
 
 

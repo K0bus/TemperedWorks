@@ -48,10 +48,19 @@ local function createMatRow(parent)
     r.name:SetWordWrap(false)
     r.count = Theme.CreateFontString(r, 10, "text")
     r.count:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 0)
+    r.count:SetPoint("RIGHT", r.unit, "LEFT", -8, 0)
+    r.count:SetJustifyH("LEFT")
+    r.count:SetWordWrap(false)
     r:EnableMouse(true)
     r:SetScript("OnEnter", function(self)
         self:SetBackdropColor(Theme.Color("bgRowHover"))
         CW.Tooltip.Item(self, self.itemID)
+        if self.holders and #self.holders > 0 then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(L["In other characters' banks:"], 1, 0.82, 0)
+            for _, h in ipairs(self.holders) do GameTooltip:AddDoubleLine(h.name, h.count, 1, 1, 1, 1, 1, 1) end
+            GameTooltip:Show()
+        end
     end)
     r:SetScript("OnLeave", function(self) self:SetBackdropColor(Theme.Color("bgRow")); CW.Tooltip.Hide() end)
     return r
@@ -172,7 +181,14 @@ function MP.Create(parent, opts)
             r.icon.tex:SetTexture(it.icon or 134400)
             r.name:SetText(it.name)
             r.name:SetTextColor(Theme.Color(ok and "muted" or "text"))
-            r.count:SetText(format("%d / %d", it.have, it.need))
+            r.holders = not ok and CW.Bags and CW.Bags.Holders and CW.Bags.Holders(it.itemID) or nil
+            local txt = format("%d / %d", it.have, it.need)
+            if r.holders and #r.holders > 0 then
+                local parts = {}
+                for j = 1, math_min(#r.holders, 3) do parts[j] = r.holders[j].name .. " " .. r.holders[j].count end
+                txt = txt .. "  |cff8fbf8f" .. L["Bank:"] .. " " .. table.concat(parts, ", ") .. "|r"
+            end
+            r.count:SetText(txt)
             r.count:SetTextColor(Theme.Color(ok and "done" or "remaining"))
             if summary.prices then
                 r.cost:SetText(it.cost and money(it.cost) or L["no price"])

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.39.0 - TomTom arrow skin
+- New module **TomTom arrow** (`Modules/TomTomSkin.lua`, off by default, needs TomTom): TomTom's sprite-sheet arrow is hidden (alpha 0) and replaced by a TemperedWorks arrow rotated from the cell TomTom picks, with a themed panel behind the arrow and its texts. Settings: arrow size, colour (follow TomTom's red-to-green, theme gold or custom), reverse rotation, panel on/off and opacity, font, outline, sizes and colours of the title / distance / ETA, and a switch for each of the three texts. Turning the module off puts TomTom's fonts, colours and anchors back. `/tw tomtom` says whether the frame was found.
+- New art: `navarrow` icon (`Art/Icon/navarrow.tga`).
+- Unverified in game (nothing could be run here): the whole module, in particular that the arrow turns the right way (otherwise tick **Reverse the rotation**), that TomTom's texture-coordinate layout (9 x 12 cells) matches your TomTom version, and the panel / text layout. Place a waypoint with `/way 50 50`.
+
+## 1.38.0 - Gear reads our own journal
+- The **Gear** module's Dungeons tab (and the Advisor's "Where to level" dungeon pick) no longer reads the loot of Naowh Forever's Dungeon Journal or DungeonJournal: it uses TemperedWorks' own journal data (`TemperedWorks_Journal`), so no other journal addon is needed. Dungeons **and raids** are listed, by level (the Group Finder ranges of the journal), with the pieces that beat what you wear and the boss that drops them. Only weapons and armor count.
+- The "no journal" message now asks for the `TemperedWorks_Journal` folder.
+- Loot exists for 34 of the 43 instances (see 1.37.1): the others are simply absent from the Dungeons tab until captured.
+- Unverified in game: the Dungeons tab with the new source (levels, sort, the per-dungeon totals), and that the Group Finder levels are known when the tab first opens (the list is refreshed within a minute otherwise).
+
 ## 1.37.10 - Journal: no jump when an instance is picked
 - Clicking an instance used to rebuild the list and send it back to the top (then scroll it to the selection). The list now stays exactly where it is on a click, on a refresh (Questie, item info, filters) and when the "without data" box is ticked. It only goes back to the top for another tab (Dungeons / Raids) or a new search, and only scrolls to an instance when the journal is opened on it (auto-open on entering, the minimap menu...).
 

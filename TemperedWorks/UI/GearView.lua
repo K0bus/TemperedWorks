@@ -404,7 +404,7 @@ function GV:RefreshLoot(G, d)
         d.title:SetText(L["Dungeons"])
         d.worn:SetText("")
         d.head:SetText("")
-        d.none:SetText(Theme.Hex("muted") .. L["No dungeon journal addon found (DungeonJournal or Naowh Forever)."])
+        d.none:SetText(Theme.Hex("muted") .. L["No dungeon loot data: add the TemperedWorks_Journal folder next to TemperedWorks in the AddOns folder."])
         for _, r in ipairs(self.quests) do r:Hide() end
         return
     end

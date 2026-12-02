@@ -436,8 +436,10 @@ present TaxiNodeName
 present TaxiNodeOnButtonEnter
 unverified TemperedWorksJournalData
 present ToggleAllBags
+unverified ToggleCalendar
 unverified ToggleWorldMap
 present TomTom
+unverified TomTomCrazyArrow
 present TooltipDataProcessor
 present TooltipUtil
 unverified TotemFrame

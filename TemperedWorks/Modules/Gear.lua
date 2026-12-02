@@ -806,67 +806,40 @@ function G:ScanQuests()
 end
 
 ----------------------------------------------------------------------
--- Dungeon loot, read from the dungeon journal addons
+-- Dungeon loot, read from our own journal (TemperedWorks_Journal, see Modules/Journal.lua)
 ----------------------------------------------------------------------
 local LOOT_SLACK = 5 -- show pieces up to this many levels above you: what the next dungeons will bring
 
---- Dungeons with their bosses and loot, read from the dungeon journal addons you run (nothing is copied):
---- { { name, minLevel, maxLevel, bosses = { { name, items = { itemID } } } } }, by level. Empty when none is installed.
---- Sources: Naowh Forever's journal, then DungeonJournal (ForeverDungeonJournal). The client's own guide is empty in Forever.
-local function levelRange(v)
-    if type(v) == "table" then return tonumber(v[1]), tonumber(v[2] or v[1]) end
-    if type(v) == "number" then return v, v end
-    local lo, hi = tostring(v or ""):match("(%d+)%D+(%d+)")
-    if not lo then lo = tostring(v or ""):match("(%d+)"); hi = lo end
-    return tonumber(lo), tonumber(hi)
-end
-
-local function fromNaowh(out)
-    local J = _G.NaowhForever and _G.NaowhForever.Journal
-    local list = J and J.Dungeons and J.Dungeons()
-    for _, d in ipairs(list or {}) do
-        local lo, hi = levelRange(d.quests and d.quests.levels)
-        local bosses = {}
-        for _, wing in ipairs(d.wings or {}) do
-            for _, b in ipairs(wing.bosses or {}) do
-                if b.loot and #b.loot > 0 then bosses[#bosses + 1] = { name = b.name, items = b.loot } end
-            end
-        end
-        if #bosses > 0 then out[#out + 1] = { name = d.name, minLevel = lo or 0, maxLevel = hi or 0, bosses = bosses } end
-    end
-end
-
-local function fromDungeonJournal(out)
-    local FDJ = _G.ForeverDungeonJournal_NS
-    local db = FDJ and FDJ.DB
-    -- its own translations of dungeon and boss names (keys stay English)
-    local function tr(fn, name)
-        if type(fn) ~= "function" then return name end
-        local ok, v = pcall(fn, name)
-        return (ok and type(v) == "string" and v ~= "") and v or name
-    end
-    for name, d in pairs(db or {}) do
-        local lo, hi = levelRange(d.level)
-        local bosses = {}
-        for _, b in ipairs(d.bosses or {}) do
-            local items = {}
-            for _, l in ipairs(b.loot or {}) do items[#items + 1] = l[1] end
-            if #items > 0 then bosses[#bosses + 1] = { name = tr(FDJ.LocalizeBossName, b.name), items = items } end
-        end
-        if #bosses > 0 then out[#out + 1] = { name = tr(FDJ.LocalizeDungeonName, name), minLevel = lo or 0, maxLevel = hi or 0, bosses = bosses } end
-    end
-end
-
+--- Dungeons and raids with their bosses and loot, from the journal data (only worn gear counts: weapons and armor):
+--- { { name, minLevel, maxLevel, bosses = { { name, items = { itemID } } } } }, by level. Empty when the data addon is missing
+--- or nothing was captured. The levels are the journal's (Group Finder ranges), which may only be known a while after login:
+--- the list is kept for good once they are, else for a minute.
 function G.LootInstances()
-    if G.lootList then return G.lootList end
+    local now = GetTime and GetTime() or 0
+    if G.lootList and (G.lootFinal or now - (G.lootAt or 0) < 60) then return G.lootList end
+    local J = CW.Modules.Get("Journal")
+    local data = J and J.Data()
     local out = {}
-    pcall(fromNaowh, out)
-    if #out == 0 then pcall(fromDungeonJournal, out) end
+    for _, inst in ipairs(data and data.instances or {}) do
+        local bosses = {}
+        for _, b in ipairs(inst.bosses) do
+            local items = {}
+            for _, r in ipairs(b.loot or {}) do
+                if (r[3] == 2 or r[3] == 4) and r[5] > 0 then items[#items + 1] = r[1] end
+            end
+            if #items > 0 then bosses[#bosses + 1] = { name = J.Name(b), items = items } end
+        end
+        if #bosses > 0 then
+            local lo, hi = J.LevelRange(inst)
+            out[#out + 1] = { name = J.Name(inst), minLevel = lo or 0, maxLevel = hi or lo or 0, bosses = bosses }
+        end
+    end
     table.sort(out, function(a, b)
         if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
         return a.name < b.name
     end)
-    if #out > 0 then G.lootList = out end
+    G.lootAt, G.lootFinal = now, J and next(J.LFGListRanges()) ~= nil or false
+    G.lootList = #out > 0 and out or nil
     return out
 end
 

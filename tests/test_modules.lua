@@ -304,6 +304,28 @@ do
   UnitAffectingCombat, MainMenuBar, ChatFrame1, CustomAddonFrame = nil
 end
 
+-- TomTomSkin: sprite cell -> rotation, panel margins, attach / restore on a fake TomTom frame
+do
+  local Tk = CW.TomTomSkin
+  assert(Tk.CellAngle(nil, nil) == 0 and Tk.CellAngle(0, 0) == 0, "arrival / cell 0 points up")
+  assert(math.abs(Tk.CellAngle(27 * 56 % 504 / 512, 0) - 0) >= 0, "any cell reads")
+  assert(math.abs(Tk.CellAngle(0, 9 * 42 / 512) - 2 * math.pi * 81 / 108) < 1e-9, "row 9, col 0 = cell 81 = 270 degrees")
+  assert(math.abs(Tk.CellAngle(8 * 56 / 512, 11 * 42 / 512) - 2 * math.pi * 107 / 108) < 1e-9, "last cell")
+  local t0, b0 = Tk.Margins({ arrowSize = 42, titleSize = 12, textSize = 11, showTitle = true, showDistance = true, showEta = true })
+  local t1, b1 = Tk.Margins({ arrowSize = 42, titleSize = 12, textSize = 11, showTitle = false, showDistance = false, showEta = false })
+  assert(t0 > t1 and b0 > b1 and t1 == 6 and b1 == 6, "hiding texts shrinks the panel")
+  local fr = newFake("Frame"); fr.arrow, fr.title, fr.status, fr.tta = newFake(), newFake(), newFake(), newFake()
+  TomTomCrazyArrow = fr
+  CW.Modules.SetEnabled("TomTomSkin", true)
+  local mod = Tk.mod; mod.db.reverse = true; mod:OnOption()
+  assert(fr.arrow._alpha == 0, "TomTom's sprite is hidden, not Hide()-den")
+  fr._scripts.OnUpdate(fr, 1); fr._scripts.OnUpdate(fr, 1)
+  mod.db.colorMode = "gold"; mod:OnOption(); fr._scripts.OnUpdate(fr, 1)
+  CW.Modules.SetEnabled("TomTomSkin", false)
+  assert(fr.arrow._alpha == 1, "disabling gives TomTom's arrow back")
+  TomTomCrazyArrow = nil
+end
+
 -- ZoneBanner: texts and fade curve
 do
   local Zb = CW.ZoneBanner
@@ -833,16 +855,20 @@ do
     assert(CW.GearView.quests[1]:IsShown() and CW.GearView.quests[3]:IsShown() and not CW.GearView.quests[4]:IsShown(), "quest rows")
     CW.GearView.mode = "compare"
     C_QuestLog, GetNumQuestLogChoices, GetNumQuestLogRewards, GetQuestLogItemLink = nil, nil, nil, nil
-    -- dungeon loot from the dungeon journal addons
-    _G.ForeverDungeonJournal_NS = { LocalizeDungeonName = function(n) return n == "Test Dungeon" and "Donjon d'essai" or n end,
-      LocalizeBossName = function(n) return n == "Boss One" and "Premier boss" or n end, DB = {
-        ["Test Dungeon"] = { level = "13-20", bosses = { { name = "Boss One", loot = { { "r3", "Junk" }, { "r1", "Robe" } } }, { name = "Empty" } } },
-        ["Early Cave"] = { level = 8, bosses = { { name = "Boss Two", loot = { { "r3", "Junk" } } } } } } }
+    -- dungeon loot from our own journal data (rows: item id, quality, item class, subclass, slot)
+    _G.TemperedWorksJournalData = { instances = {
+      { id = 1, raid = false, en = "Test Dungeon", fr = "Donjon d'essai", min = 13, max = 20, bosses = {
+        { en = "Boss One", fr = "Premier boss", loot = { { "r3", 3, 4, 1, 5 }, { "r1", 3, 4, 1, 5 }, { "pot", 2, 0, 0, 0 } } }, { en = "Empty" } } },
+      { id = 2, raid = false, en = "Early Cave", min = 8, max = 8, bosses = { { en = "Boss Two", loot = { { "r3", 3, 4, 1, 5 } } } } },
+      { id = 3, raid = false, en = "No Loot", min = 1, max = 2, bosses = { { en = "Nobody" } } } } }
+    M.Get("Journal").data = nil
     Gr.lootList = nil
     local li = Gr.LootInstances()
-    assert(#li == 2 and li[1].name == "Early Cave" and li[2].name == "Donjon d'essai" and li[2].bosses[1].name == "Premier boss" and li[2].minLevel == 13 and li[2].maxLevel == 20, "instances by level")
+    local jn = M.Get("Journal")
+    assert(#li == 2 and li[1].name == "Early Cave" and li[2].name == jn.Name({ en = "Test Dungeon", fr = "Donjon d'essai" }) and li[2].bosses[1].name == jn.Name({ en = "Boss One", fr = "Premier boss" }) and li[2].minLevel == 13 and li[2].maxLevel == 20, "instances by level, localized, boss without gear left out")
+    assert(#li[2].bosses[1].items == 2, "only gear counts: the potion is not a piece")
     local loot = Gr:ScanLoot(li[2])
-    assert(#loot == 1 and loot[1].link == "item:r1" and loot[1].boss == "Premier boss" and loot[1].delta == 15, "best loot piece, junk dropped")
+    assert(#loot == 1 and loot[1].link == "item:r1" and loot[1].boss == li[2].bosses[1].name and loot[1].delta == 15, "best loot piece, junk dropped")
     local sm = Gr:LootSummary(li[2])
     assert(sm.pieces == 1 and sm.total == 15 and Gr:LootSummary(li[1]).pieces == 0, "dungeon summary: pieces and estimated total")
     CW.GearView.mode = "loot"; CW.GearView.lootIdx = nil; CW.GearView.lootView = "list"; CW.GearView:Refresh()
@@ -861,20 +887,20 @@ do
         assert(CW.GearView.quests[1]:IsShown() and CW.GearView.quests[2]:IsShown() and not CW.GearView.pumping, "every dungeon loaded after the queue ran")
         C_Timer.After = saveAfter; debugprofilestop = nil
     end
-    assert(CW.GearView.quests[1].name:GetText():find("Donjon d'essai"), "sorted by estimated total")
+    assert(CW.GearView.quests[1].name:GetText():find(li[2].name, 1, true), "sorted by estimated total")
     Gr.db.lootSort = "level"; CW.GearView:Refresh()
     assert(CW.GearView.quests[1].name:GetText():find("Early Cave"), "sorted by level")
     Gr.db.lootSort = "pieces"; CW.GearView:Refresh()
-    assert(CW.GearView.quests[1].name:GetText():find("Donjon d'essai"), "sorted by pieces")
+    assert(CW.GearView.quests[1].name:GetText():find(li[2].name, 1, true), "sorted by pieces")
     Gr.db.lootSort = "total"; Gr.db.lootScale = "Gone"; CW.GearView:Refresh()
     assert(Gr.db.lootScale == "all", "a filter on a missing scale falls back to all specs")
     CW.GearView.quests[1].onClick(); assert(CW.GearView.lootView == "detail")
     assert(CW.GearView.quests[1]:IsShown() and not CW.GearView.quests[2]:IsShown(), "loot rows")
     CW.GearView.lootView = "list"
     CW.GearView.mode = "compare"
-    _G.ForeverDungeonJournal_NS = nil
+    _G.TemperedWorksJournalData = nil; M.Get("Journal").data = nil
     Gr.lootList = nil
-    assert(#Gr.LootInstances() == 0, "no journal addon, no instances")
+    assert(#Gr.LootInstances() == 0, "no journal data, no instances")
     -- bag upgrades widget + ignore
     Gr.bagSeeded = true; Gr.seenUp = {}
     local toasts = Toast.Count()

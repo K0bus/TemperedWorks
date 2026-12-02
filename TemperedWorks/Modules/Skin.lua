@@ -49,8 +49,32 @@ function S.Bounds(frames)
     return L_, B_, R_, T_
 end
 
---- Frame (or texture) from a global name, "A.B.C" walking the fields; nil when absent.
+-- The day/night icon is an anonymous child of the minimap container (Blizzard_Minimap Diel.lua), found by its atlas.
+local cycleFrame, cycleTry = nil, 0
+local function findCycle()
+    if cycleFrame then return cycleFrame end
+    local now = GetTime and GetTime() or 0
+    if now < cycleTry then return nil end
+    cycleTry = now + 2 -- a miss is retried every 2 s, not every tick
+    local cl = _G.MinimapCluster
+    local box = cl and (cl.MinimapContainer or cl)
+    if not (box and box.GetChildren) then return nil end
+    for _, f in ipairs({ box:GetChildren() }) do
+        if f.GetRegions then
+            for _, r in ipairs({ f:GetRegions() }) do
+                local a = r.GetAtlas and r:GetAtlas()
+                if type(a) == "string" and (a:find("Minimap%-Frame%-Cycle") or a:find("Minimap%-NightCycle")) then
+                    cycleFrame = f
+                    return f
+                end
+            end
+        end
+    end
+end
+
+--- Frame (or texture) from a global name, "A.B.C" walking the fields; nil when absent. "@cycle" = the day/night icon.
 local function resolve(path)
+    if path == "@cycle" then return findCycle() end
     if not path:find(".", 1, true) then return _G[path] end -- plain global: no gmatch iterator (called every tick)
     local o = _G
     for part in path:gmatch("[^%.]+") do
@@ -94,6 +118,7 @@ local MAP_ZONE = { "MinimapZoneTextButton", "MinimapZoneText", "MinimapCluster.Z
 local MAP_ADDONS = { "AddonCompartmentFrame", "MinimapCluster.IndicatorFrame.AddonCompartment" }
 local MAP_TRACK = { "MiniMapTracking", "MiniMapTrackingButton", "MinimapCluster.Tracking" }
 local MAP_CALENDAR = { "GameTimeFrame", "MinimapCluster.GameTimeFrame" }
+local MAP_CYCLE = { "@cycle" } -- the day/night icon, a different frame from the calendar button
 S.BARS, S.ART_BARS, S.ART_MINIMAP, S.LETTERS = BARS, ART_BARS, ART_MINIMAP, LETTERS
 
 local function barFrames(bar)
@@ -169,7 +194,7 @@ end
 local defaults = { skin = "forge", opacity = 100, hideBarArt = true, minimap = true, ringScale = 130, chat = true,
     mapMove = false, mapX = 0, mapY = 0, addonButtons = "show", bagColumns = 5, bagX = 55, bagY = -55, bagDir = "down",
     trackMode = "show", trackX = -55, trackY = 55, trackDir = "down", mail = "show",
-    showAddons = true, showClock = true, showZone = true, showCalendar = true,
+    showAddons = true, showClock = true, showZone = true, showCalendar = true, calendarStyle = "game", calendarX = 40, calendarY = 66,
     hearth = false, hearthX = 66, hearthY = 40 }
 local GROUPS = { { "off", L["No panel"] } }
 for _, g in ipairs(LETTERS) do GROUPS[#GROUPS + 1] = { g, format(L["Panel %s"], g) } end
@@ -222,12 +247,16 @@ for _, o in ipairs({
     { key = "mail", group = L["Minimap"], type = "choice", label = L["Mail icon"], hint = L["Info bar: hide the minimap icon and turn on the Mail block in the information bar's settings."],
       choices = { { "show", L["On the minimap"] }, { "hide", L["Hidden"] }, { "infobar", L["Info bar"] } } },
     { key = "showAddons", group = L["Minimap"], type = "check", label = L["Show the Add-ons button"], hint = L["The game's own Add-ons list button next to the minimap."] },
-    { key = "hearth", basic = true, group = L["Minimap"], type = "check", label = L["Hearthstone button"], hint = L["A button next to the day/night icon that takes you home. Shamans use Astral Recall first. It shows the shortest cooldown; the tooltip details both. Shift-drag to move it."] },
+    { key = "hearth", basic = true, group = L["Minimap"], type = "check", label = L["Hearthstone button"], hint = L["A button next to the day/night icon that takes you home. Left-click: Astral Recall for shamans, otherwise the hearthstone. Right-click: hearthstone (shamans) or a menu of known teleports and portals (mages). Shift-drag to move it."] },
     { key = "hearthX", group = L["Minimap"], type = "number", min = -400, max = 400, step = 1, label = L["Hearthstone button: horizontal position"], hint = L["From the minimap's centre; positive is right."] },
     { key = "hearthY", group = L["Minimap"], type = "number", min = -400, max = 400, step = 1, label = L["Hearthstone button: vertical position"], hint = L["From the minimap's centre; positive is up."] },
     { key = "showClock", basic = true, group = L["Minimap"], type = "check", label = L["Show the clock"], hint = L["The game's clock on the minimap."] },
     { key = "showZone", group = L["Minimap"], type = "check", label = L["Show the zone name"], hint = L["The zone name above the minimap."] },
     { key = "showCalendar", group = L["Minimap"], type = "check", label = L["Show the calendar button"], hint = L["The calendar button on the minimap."] },
+    { key = "calendarStyle", group = L["Minimap"], type = "choice", label = L["Day/night icon style"], hint = L["The game's sun and moon icon, or a badge in the minimap's style. Only the badge can be shift-dragged; the game's own icon is moved with the two positions below."],
+      choices = { { "game", L["The game's"] }, { "badge", L["Badge"] }, { "gamemoved", L["The game's, moved"] }, { "hidden", L["Hidden"] } } },
+    { key = "calendarX", group = L["Minimap"], type = "number", min = -400, max = 400, step = 1, label = L["Day/night icon: horizontal position"], hint = L["From the minimap's centre; positive is right."] },
+    { key = "calendarY", group = L["Minimap"], type = "number", min = -400, max = 400, step = 1, label = L["Day/night icon: vertical position"], hint = L["From the minimap's centre; positive is up."] },
 }) do options[#options + 1] = o end
 
 local M = CW.Modules.Register("Skin", {
@@ -596,6 +625,9 @@ function M:PositionButtons()
     put(self.trackBtn, self.trackPop, db.trackX, db.trackY, db.trackDir)
     -- the hearthstone button is secure: it cannot be moved in combat
     if not (InCombatLockdown and InCombatLockdown()) then put(self.hearthBtn, nil, db.hearthX, db.hearthY) end
+    put(self.calBtn, nil, db.calendarX, db.calendarY)
+    local game = db.calendarStyle == "gamemoved" and resolve("@cycle")
+    if game then put(game, nil, db.calendarX, db.calendarY) end
 end
 
 ----------------------------------------------------------------------
@@ -728,6 +760,58 @@ local function knowsAstral()
     return (IsPlayerSpell and IsPlayerSpell(ASTRAL_RECALL)) or (IsSpellKnown and IsSpellKnown(ASTRAL_RECALL)) or false
 end
 
+local function isMage() local _, c = UnitClass("player"); return c == "MAGE" end
+
+-- Mage teleports (left column) and portals (right column); only the known ones are listed.
+local MAGE_TELEPORTS = { 3561, 3562, 3565, 32271, 3567, 3563, 3566, 32272, 33690, 35715, 49358, 49359, 53140, 88342, 88344,
+    132621, 132627, 224869, 193759, 281403, 281404, 344587 }
+local MAGE_PORTALS = { 10059, 11416, 11419, 32266, 11417, 11418, 11420, 32267, 33691, 35717, 49361, 49360, 53142, 88345,
+    88346, 132620, 132626, 224871, 281400, 281402, 344597 }
+local function knownSpell(id)
+    return (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) or false
+end
+
+--- Secure popup: spells cannot be cast from an insecure menu, so each row is a secure button. Built out of combat only.
+function M:RefreshPortalMenu()
+    local pop = self.portalPop
+    if not pop or (InCombatLockdown and InCombatLockdown()) then return end
+    local cols = { {}, {} }
+    for c, ids in ipairs({ MAGE_TELEPORTS, MAGE_PORTALS }) do
+        for _, id in ipairs(ids) do
+            if knownSpell(id) then cols[c][#cols[c] + 1] = { id = id, name = spellName(id) or tostring(id) } end
+        end
+        table.sort(cols[c], function(a, b) return a.name < b.name end)
+    end
+    pop.rows = pop.rows or {}
+    local n = 0
+    for c = 1, 2 do
+        for r, e in ipairs(cols[c]) do
+            n = n + 1
+            local row = pop.rows[n]
+            if not row then
+                row = CreateFrame("Button", nil, pop, "SecureActionButtonTemplate")
+                row:SetSize(TRACK_W, 22)
+                row:RegisterForClicks("AnyDown", "AnyUp")
+                row:SetAttribute("type", "spell")
+                row.text = Theme.CreateFontString(row, 12, "text")
+                row.text:SetPoint("LEFT", 6, 0); row.text:SetPoint("RIGHT", -4, 0)
+                row:SetScript("OnEnter", function(b) b.text:SetTextColor(Theme.Color("goldBright")) end)
+                row:SetScript("OnLeave", function(b) b.text:SetTextColor(Theme.Color("text")) end)
+                row:HookScript("OnClick", function() pop:Hide() end)
+                pop.rows[n] = row
+            end
+            row:SetAttribute("spell", e.name)
+            row.text:SetText(e.name)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", pop, "TOPLEFT", 8 + (c - 1) * TRACK_W, -8 - (r - 1) * 24)
+            row:Show()
+        end
+    end
+    for i = n + 1, #pop.rows do pop.rows[i]:Hide() end
+    pop.count = n
+    pop:SetSize(16 + 2 * TRACK_W, 16 + math.max(1, #cols[1], #cols[2]) * 24)
+end
+
 --- What the button offers: { { key, name, remaining } ... } in priority order (shamans: Astral Recall first).
 local hearthBuf = {} -- reused: UpdateHearth runs every tick (tooltips read it right away, none keeps it)
 local hearthPool = { {}, {} }
@@ -763,11 +847,23 @@ function M:ApplyHearth()
             end
             local bind = GetBindLocation and GetBindLocation()
             if bind then GameTooltip:AddLine(format(L["Home: %s"], bind), 0.8, 0.8, 0.8) end
-            GameTooltip:AddLine(L["Right-click: use the other one"], 0.6, 0.6, 0.6)
+            if isShaman() then GameTooltip:AddLine(L["Right-click: Hearthstone"], 0.6, 0.6, 0.6)
+            elseif isMage() then GameTooltip:AddLine(L["Right-click: teleports and portals"], 0.6, 0.6, 0.6) end
             GameTooltip:AddLine(L["Shift-drag to move"], 0.6, 0.6, 0.6)
             GameTooltip:Show()
         end)
         b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        local pop = CreateFrame("Frame", "TemperedWorksPortalMenu", UIParent, "BackdropTemplate")
+        pop:SetFrameStrata("FULLSCREEN_DIALOG"); pop:SetFrameLevel(100); pop:EnableMouse(true)
+        Theme.Surface(pop, "bg", "border")
+        pop:Hide()
+        autoClose(pop, b)
+        b:HookScript("OnClick", function(_, button, down)
+            if button ~= "RightButton" or not down or not isMage() then return end
+            self:RefreshPortalMenu()
+            pop:SetShown(not pop:IsShown() and (pop.count or 0) > 0)
+        end)
+        self.portalPop = pop
         self:MakeDraggable(b, "hearthX", "hearthY")
         self.hearthBtn = b
         self:PositionButtons()
@@ -781,20 +877,16 @@ function M:UpdateHearth()
     local b = self.hearthBtn
     if not (b and self.db.hearth and b:IsShown()) then return end
     local opts = hearthOptions()
-    local shortest
-    for _, o in ipairs(opts) do if o.left and (not shortest or o.left < shortest) then shortest = o.left end end
+    local shortest = opts[1] and opts[1].left
     b.time:SetText(shortest and shortest > 0 and S.FormatCooldown(shortest) or "")
     b.icon:SetVertexColor(Theme.Color(shortest ~= nil and shortest > 0 and "muted" or "goldBright"))
-    -- priority: the first option that is ready; when all wait, the first one (Astral Recall for a shaman)
-    local pick = opts[1]
-    for _, o in ipairs(opts) do if o.left <= 0 then pick = o; break end end
-    b:SetAlpha(pick and 1 or 0.35)
-    local alt
-    for _, o in ipairs(opts) do if o ~= pick then alt = o end end
+    -- left = Astral Recall (shaman) or the hearthstone; right = the hearthstone (shaman) or the portal menu (mage)
+    local pick, alt = opts[1], opts[2]
+    local menu = isMage()
+    b:SetAlpha((pick or menu) and 1 or 0.35)
     local sig = (pick and pick.kind or "") .. "/" .. (alt and alt.kind or "")
     if not (InCombatLockdown and InCombatLockdown()) and b.cwPick ~= sig then
         b.cwPick = sig
-        -- left click = the pick, right click = the other one (manual switch)
         local function set(sfx, o)
             if not o then b:SetAttribute("type" .. sfx, nil); return end
             if o.kind == "spell" then
@@ -814,6 +906,63 @@ function M:ApplyMinimapDetails()
     setFaded(MAP_CLOCK, e and not db.showClock and true or false, true)
     setFaded(MAP_ZONE, e and not db.showZone and true or false, true)
     setFaded(MAP_CALENDAR, e and not db.showCalendar and true or false, true)
+    setFaded(MAP_CYCLE, e and (db.calendarStyle == "badge" or db.calendarStyle == "hidden") and true or false, true)
+end
+
+--- The day/night icon: the game's own (optionally moved) or a badge button in the minimap's style.
+local calOrig
+function M:ApplyCalendar()
+    local db, game = self.db, resolve("@cycle")
+    local on = self.enabled and Minimap
+    local badge = on and db.calendarStyle == "badge"
+    if badge and not self.calBtn then
+        local b = badgeButton("TemperedWorksCalendarButton", nil, 30, "sun", 18, "goldBright")
+        b:RegisterForClicks("LeftButtonUp")
+        b:SetScript("OnClick", function()
+            local g = resolve("GameTimeFrame")
+            if g and g.Click then g:Click() elseif _G.ToggleCalendar then _G.ToggleCalendar() end
+        end)
+        badgeTip(b, L["Calendar"])
+        self:MakeDraggable(b, "calendarX", "calendarY")
+        self.calBtn = b
+    end
+    if self.calBtn then self.calBtn:SetShown(badge and true or false) end
+    -- the game's frame follows the settings only when asked to move; otherwise it goes back where it was
+    if game and game.SetPoint then
+        if on and db.calendarStyle == "gamemoved" then
+            if not calOrig then
+                local p, rel, rp, x, y = game:GetPoint(1)
+                if p then calOrig = { p, rel or Minimap, rp or p, x or 0, y or 0 } end
+            end
+            game:ClearAllPoints()
+            game:SetPoint("CENTER", Minimap, "CENTER", db.calendarX or 0, db.calendarY or 0)
+        elseif calOrig then
+            game:ClearAllPoints()
+            game:SetPoint(calOrig[1], calOrig[2], calOrig[3], calOrig[4], calOrig[5])
+            calOrig = nil
+        end
+    end
+    self:UpdateCalendar()
+end
+
+function M:UpdateCalendar()
+    -- the game re-anchors its icon when the minimap lays out again: put it back where the settings say
+    local db = self.db
+    if self.enabled and db.calendarStyle == "gamemoved" then
+        local g = resolve("@cycle")
+        if g then
+            local p, rel, _, x, y = g:GetPoint(1)
+            if not (p == "CENTER" and rel == Minimap and x == (db.calendarX or 0) and y == (db.calendarY or 0)) then
+                g:ClearAllPoints()
+                g:SetPoint("CENTER", Minimap, "CENTER", db.calendarX or 0, db.calendarY or 0)
+            end
+        end
+    end
+    local b = self.calBtn
+    if not (b and b:IsShown() and GetGameTime) then return end
+    local h = GetGameTime()
+    local glyph = (h >= 6 and h < 18) and "sun" or "moon"
+    if b.cwGlyph ~= glyph then b.cwGlyph = glyph; b.icon:SetTexture(Theme.IconPath(glyph)) end
 end
 
 local function step(label, fn, self)
@@ -834,6 +983,7 @@ function M:Tick()
     step("mapPosition", self.ApplyMapPosition, self)
     step("mapDetails", self.ApplyMinimapDetails, self)
     step("hearth", self.UpdateHearth, self)
+    step("calendar", self.UpdateCalendar, self)
     if self.db.addonButtons ~= "show" then step("bag", self.ApplyBag, self) end
 end
 
@@ -856,6 +1006,7 @@ function M:ApplyMinimap()
     self:ApplyBag()
     self:ApplyTracking()
     self:ApplyHearth()
+    self:ApplyCalendar()
     self:PositionButtons()
     self:ApplyMinimapDetails()
 end
@@ -902,6 +1053,19 @@ CW.Modules.RegisterCommand(M, "skin", function(self, sub, _, say)
                 b:GetAlpha(), b:GetEffectiveAlpha(), b:GetWidth() or 0, b:GetHeight() or 0, b:GetFrameLevel(), tostring(p), rel and rel.GetName and tostring(rel:GetName()) or "?",
                 x or 0, y or 0, b:GetParent() and tostring(b:GetParent():GetName()) or "nil"))
         end
+        return
+    end
+    if sub == "cal" then -- the day/night icon (debugging)
+        local db, c = self.db, resolve("@cycle")
+        say(format("style %s, show %s, enabled %s, badge %s, cycle %s a=%s", tostring(db.calendarStyle), tostring(db.showCalendar), tostring(self.enabled),
+            self.calBtn and (self.calBtn:IsShown() and "shown" or "hidden") or "none", c and "found" or "absent", c and tostring(c:GetAlpha()) or "-"))
+        if c then
+            local p, rel, rp, x, y = c:GetPoint(1)
+            say(format("cycle point %s %s %s %s,%s shown %s parent %s lvl %s", tostring(p), rel and rel.GetName and tostring(rel:GetName()) or "?", tostring(rp),
+                tostring(x), tostring(y), tostring(c:IsShown()), c:GetParent() and tostring(c:GetParent():GetName()) or "nil", tostring(c:GetFrameLevel())))
+        end
+        local ok, err = pcall(self.ApplyCalendar, self)
+        say("ApplyCalendar: " .. (ok and "ok" or tostring(err)))
         return
     end
     local function report(name, found) say(name .. ": " .. (found and "found" or "absent")) end

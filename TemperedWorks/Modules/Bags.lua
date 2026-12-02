@@ -412,6 +412,25 @@ function Bags.Find(text)
     return out
 end
 
+--- Other characters' cached banks holding `itemID`: { { name, count } } by count, biggest first (this character is already in the game's own count).
+function Bags.Holders(itemID)
+    local out, me = {}, Bags.CharKey()
+    for key, data in pairs(cacheTable()) do
+        if key ~= me then
+            local n = 0
+            for _, p in pairs(data.bank) do
+                for slot = 1, p.n or 0 do
+                    local s = p[slot]
+                    if s and Bags.ItemID(s[1]) == itemID then n = n + (s[2] or 1) end
+                end
+            end
+            if n > 0 then out[#out + 1] = { name = data.name or key, count = n } end
+        end
+    end
+    table.sort(out, function(x, y) return x.count > y.count end)
+    return out
+end
+
 ----------------------------------------------------------------------
 -- Module
 ----------------------------------------------------------------------
