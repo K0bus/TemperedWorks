@@ -80,6 +80,15 @@ C("pet", { title = L["Has a pet"], test = function() return UnitExists("pet") en
 C("casting", { title = L["Casting"], test = function() return UnitCastingInfo("player") ~= nil or (UnitChannelInfo and UnitChannelInfo("player") ~= nil) end })
 C("afk", { title = L["AFK"], test = function() return UnitIsAFK("player") end })
 
+-- Themes of the "add a condition" menu (a condition from another addon without `group` lands in Other)
+local COND_GROUP = { combat = "combat", target = "combat", targetEnemy = "combat", targetFriend = "combat", targetDead = "combat",
+    focus = "combat", casting = "combat", mounted = "move", flying = "move", swimming = "move", moving = "move", resting = "move",
+    campfire = "move", group = "place", raid = "place", instance = "place", pvp = "place", dead = "char", lowHealth = "char",
+    lowMana = "char", pet = "char", afk = "char" }
+for id, g in pairs(COND_GROUP) do conds[id].group = g end
+V.CondGroups = { { "combat", L["Combat and target"] }, { "move", L["Movement and rest"] }, { "place", L["Group and place"] },
+    { "char", L["Character"] }, { "other", L["Other"] } }
+
 --- Lazily evaluated conditions (each test runs at most once per tick; a missing API simply counts as false).
 local stateMT = { __index = function(t, k)
     local c = conds[k]
@@ -426,12 +435,18 @@ local function frameUnderMouse()
 end
 V.frameUnderMouse = frameUnderMouse
 
+--- Another addon's frame becomes an element (left without a rule until it is given one).
+function M:AddCustomFrame(name)
+    if not (name and name ~= "") then return false end
+    for _, n in ipairs(self.db.custom) do if n == name then return true end end
+    self.db.custom[#self.db.custom + 1] = name
+    self:OnOption()
+    return true
+end
+
 function M:AddCustom(ruleIndex, name)
     local rule = self.db.rules[ruleIndex]
-    if not (rule and name and name ~= "") then return false end
-    local known = false
-    for _, n in ipairs(self.db.custom) do if n == name then known = true end end
-    if not known then self.db.custom[#self.db.custom + 1] = name end
+    if not (rule and self:AddCustomFrame(name)) then return false end
     V.Claim(self.db.rules, ruleIndex, "custom:" .. name)
     self:OnOption()
     return true
@@ -509,15 +524,19 @@ end)
 local PRESETS = {
     { L["Fade the bars out of combat"], function(r)
         r.conds.combat = true; r.idleAlpha = 20
-        for _, id in ipairs({ "bar_main", "bar_bl", "bar_br", "minimap", "quests" }) do r.targets[id] = true end end },
+        for _, id in ipairs({ "bar_main", "bar_bl", "bar_br", "minimap", "quests" }) do r.targets[id] = true end end,
+      L["Bars 1 to 3, the minimap and the quest tracker fall to 20 % outside combat."] },
     { L["Bars only with a target or in combat"], function(r)
         r.mode = "any"; r.conds.combat = true; r.conds.target = true
-        for _, id in ipairs({ "bar_main", "bar_bl", "bar_br" }) do r.targets[id] = true end end },
+        for _, id in ipairs({ "bar_main", "bar_bl", "bar_br" }) do r.targets[id] = true end end,
+      L["Bars 1 to 3 show only with a target or in combat."] },
     { L["Hide the chat in combat"], function(r)
-        r.conds.combat = false; r.targets.chat = true end },
+        r.conds.combat = false; r.targets.chat = true end,
+      L["The chat disappears while you fight."] },
     { L["Hide the bars when resting or at a fire"], function(r)
         r.conds.resting = false; r.conds.campfire = false
-        for _, id in ipairs({ "bar_main", "bar_bl", "bar_br" }) do r.targets[id] = true end end },
+        for _, id in ipairs({ "bar_main", "bar_bl", "bar_br" }) do r.targets[id] = true end end,
+      L["Bars 1 to 3 hide while you rest or sit near a campfire."] },
 }
 V.PRESETS = PRESETS
 
@@ -536,28 +555,92 @@ M.def.extra = function(B, m)
     local function changed() m:OnOption(); update() end
     local function titleOf(id) local t = tById and tById[id]; return t and t.title or id end
 
+    -- a centred list of choices (presets, conditions); the click catcher behind closes it
+    local menu, catcher
+    local function closeMenu() if menu then menu:Hide(); catcher:Hide() end end
+    -- entries: { header = text } | { label, desc, on }
+    local function openMenu(entries, cols, cellW, cellH)
+        if not menu then
+            catcher = CreateFrame("Frame", nil, UIParent)
+            catcher:SetAllPoints(UIParent)
+            catcher:SetFrameStrata("DIALOG")
+            catcher:EnableMouse(true)
+            catcher:SetScript("OnMouseDown", closeMenu)
+            menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+            menu:SetFrameStrata("FULLSCREEN_DIALOG")
+            Theme.Surface(menu, "bg", "gold")
+            menu.items, menu.heads = {}, {}
+            B.frame:HookScript("OnHide", closeMenu)
+        end
+        local y, col, nb, nh = -10, 0, 0, 0
+        for _, e in ipairs(entries) do
+            if e.header then
+                if col > 0 then y, col = y - cellH - 4, 0 end
+                nh = nh + 1
+                local fs = menu.heads[nh]
+                if not fs then fs = Theme.CreateFontString(menu, 10, "muted"); menu.heads[nh] = fs end
+                fs:SetText(CW.Upper(e.header)); fs:ClearAllPoints(); fs:SetPoint("TOPLEFT", 12, y - 4); fs:Show()
+                y = y - 24
+            else
+                nb = nb + 1
+                local b = menu.items[nb]
+                if not b then
+                    b = Theme.CreateButton(menu, cellW, cellH, "")
+                    b.desc = Theme.CreateFontString(b, 10, "muted")
+                    menu.items[nb] = b
+                end
+                b:SetSize(cellW, cellH)
+                b.text:ClearAllPoints()
+                if e.desc then
+                    b.text:SetPoint("TOPLEFT", 10, -5); b.text:SetJustifyH("LEFT")
+                    b.desc:ClearAllPoints(); b.desc:SetPoint("TOPLEFT", 10, -21); b.desc:SetWidth(cellW - 20); b.desc:SetWordWrap(false)
+                    b.desc:SetText(e.desc); b.desc:Show()
+                else
+                    b.text:SetPoint("CENTER"); b.text:SetJustifyH("CENTER")
+                    b.desc:Hide()
+                end
+                b.text:SetText(e.label)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", 10 + col * (cellW + 6), y)
+                b:SetScript("OnClick", function() closeMenu(); e.on() end)
+                b:Show()
+                col = col + 1
+                if col >= cols then y, col = y - cellH - 4, 0 end
+            end
+        end
+        if col > 0 then y = y - cellH - 4 end
+        for i = nb + 1, #menu.items do menu.items[i]:Hide() end
+        for i = nh + 1, #menu.heads do menu.heads[i]:Hide() end
+        menu:SetSize(20 + cols * cellW + (cols - 1) * 6, -y + 6)
+        menu:ClearAllPoints()
+        menu:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        catcher:Show(); menu:Show()
+    end
+
+    local function addRule(idx)
+        if #db.rules >= V.MAX_RULES then return end
+        local r = V.NewRule(idx > 0 and PRESETS[idx][1] or nil)
+        if idx > 0 then PRESETS[idx][2](r) end
+        local held = r.targets
+        r.targets = {}
+        db.rules[#db.rules + 1] = r
+        for id in pairs(held) do V.Claim(db.rules, #db.rules, id) end -- an element lives in one rule: the new one takes it
+        open[r] = true
+        changed()
+    end
+
     B:section(L["New rule"])
     B:row(L["Add a rule"], L["Pick a ready-made rule or start from an empty one; then adjust it below."], function(rw)
-        local add = Theme.CreateButton(rw, 60, 22, L["Add"])
+        local add = Theme.CreateButton(rw, 200, 22, L["Add a rule"] .. "...")
         add:SetPoint("RIGHT", 0, 0)
-        local pick = Theme.CreateButton(rw, 250, 22, "")
-        pick:SetPoint("RIGHT", add, "LEFT", -6, 0)
-        local function label() pick.text:SetText(preset == 0 and L["Empty rule"] or PRESETS[preset][1]) end
-        label()
-        pick:SetScript("OnClick", function() preset = (preset + 1) % (#PRESETS + 1); label() end)
         add:SetScript("OnClick", function()
-            if #db.rules >= V.MAX_RULES then return end
-            local r = V.NewRule(preset > 0 and PRESETS[preset][1] or nil)
-            if preset > 0 then PRESETS[preset][2](r) end
-            local held = r.targets
-            r.targets = {}
-            db.rules[#db.rules + 1] = r
-            for id in pairs(held) do V.Claim(db.rules, #db.rules, id) end -- an element lives in one rule: the new one takes it
-            open[r] = true
-            changed()
+            local entries = {}
+            for i, p in ipairs(PRESETS) do entries[#entries + 1] = { label = p[1], desc = p[3], on = function() addRule(i) end } end
+            entries[#entries + 1] = { label = L["Empty rule"], desc = L["Start from nothing and set everything yourself."], on = function() addRule(0) end }
+            openMenu(entries, 1, 460, 40)
         end)
         return add
-    end, 330)
+    end, 230)
     B:section(L["Rules"])
     local startY = B.y
 
@@ -669,6 +752,10 @@ M.def.extra = function(B, m)
         chip.text:SetWordWrap(false)
         chip.text:SetWidth(CHIP_W - 8)
         chip:RegisterForDrag("LeftButton")
+        chip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        chip:SetScript("OnClick", function(self, btn) -- a frame the player added can be taken off the list
+            if btn == "RightButton" and self.t.id:find("^custom:") then HUD.Highlight(nil); m:RemoveCustom(self.t.id:sub(8)); update() end
+        end)
         chip:HookScript("OnEnter", function(self) if not drag then outline({ self.t.id }, self.t.title) end end)
         chip:HookScript("OnLeave", function() if not drag then HUD.Highlight(nil) end end)
         chip:SetScript("OnDragStart", function(self) startDrag({ kind = "chip", t = self.t }, self.t.title); self:SetAlpha(0.35) end)
@@ -736,7 +823,9 @@ M.def.extra = function(B, m)
         c.name:SetMaxLetters(40)
         c.name:HookScript("OnEditFocusLost", function(e) if c.rule then c.rule.name = e:GetText(); update() end end)
         c.on = Theme.CreateCheckbox(c, L["On"], function(v) c.rule.enabled = v; m:OnOption() end)
-        c.on:SetPoint("LEFT", c.name, "RIGHT", 16, 0)
+        c.on:SetPoint("LEFT", c.name, "RIGHT", 10, 0)
+        c.on.label:ClearAllPoints() -- the label goes right of the box, not over the name field
+        c.on.label:SetPoint("LEFT", c.on, "RIGHT", 6, 0)
         c.del = Theme.CreateButton(c, 70, 22, L["Delete"])
         c.del:SetPoint("TOPRIGHT", -PADX, -8)
         c.del:SetScript("OnClick", function() table.remove(db.rules, c.index); changed() end)
@@ -774,20 +863,29 @@ M.def.extra = function(B, m)
         c.mode = Theme.CreateButton(body, 150, 22, "")
         c.mode:SetPoint("TOPRIGHT", 0, -44)
         c.mode:SetScript("OnClick", function() c.rule.mode = c.rule.mode == "any" and "all" or "any"; changed() end)
-        c.cbtn = {}
-        for k, cond in ipairs(condList) do
-            local b = Theme.CreateButton(body, COLW - 6, 22, "")
-            b:SetPoint("TOPLEFT", ((k - 1) % 3) * COLW, -70 - floor((k - 1) / 3) * ROWH)
-            keepMark(b)
-            b:SetScript("OnClick", function()
-                local v = c.rule.conds[cond.id]
-                if v == nil then c.rule.conds[cond.id] = true elseif v == true then c.rule.conds[cond.id] = false else c.rule.conds[cond.id] = nil end
-                changed()
-            end)
-            b.cond = cond
-            c.cbtn[k] = b
-        end
-        c.condRows = math.ceil(#condList / 3)
+        c.condHint = Theme.CreateFontString(body, 10, "muted")
+        c.condHint:SetPoint("TOPLEFT", 0, -66)
+        c.condHint:SetText(L["Click a condition to flip it between must and must not; right-click removes it."])
+        c.tokens = {}
+        c.addCond = Theme.CreateButton(body, COLW - 6, 22, L["Add a condition"] .. "...")
+        c.addCond:SetScript("OnClick", function()
+            local entries = {}
+            for _, g in ipairs(V.CondGroups) do
+                local list = {}
+                for _, cond in ipairs(condList) do
+                    if (cond.group or "other") == g[1] and c.rule.conds[cond.id] == nil then
+                        list[#list + 1] = { label = cond.title, on = function() c.rule.conds[cond.id] = true; changed() end }
+                    end
+                end
+                if #list > 0 then
+                    entries[#entries + 1] = { header = g[2] }
+                    for _, e in ipairs(list) do entries[#entries + 1] = e end
+                end
+            end
+            if #entries > 0 then openMenu(entries, 3, 170, 24) end
+        end)
+        c.noCond = Theme.CreateFontString(body, 11, "muted")
+        c.noCond:SetText(L["No condition: always active."])
         c.eLabel = Theme.CreateSectionLabel(body, L["Elements"])
         c.empty = Theme.CreateFontString(body, 11, "muted")
         c.empty:SetText(L["Drag elements here from the list below."])
@@ -806,9 +904,46 @@ M.def.extra = function(B, m)
         p.search = Theme.CreateEditBox(p, 200, 22)
         p.search:SetPoint("TOPRIGHT", -PADX, -8)
         p.search:HookScript("OnTextChanged", function(e, user) if user then filter = e:GetText() or ""; update() end end)
+        p.frameLabel = Theme.CreateFontString(p, 11, "muted")
+        p.frameLabel:SetPoint("TOPLEFT", PADX + 2, -42)
+        p.frameLabel:SetText(L["Other addons' frames:"])
+        p.nameBox = Theme.CreateEditBox(p, 170, 22)
+        p.nameBox:SetPoint("TOPLEFT", PADX + 150, -37)
+        p.status = Theme.CreateFontString(p, 11, "remaining")
+        p.status:SetPoint("TOPLEFT", PADX + 2, -64)
+        p.status:SetPoint("RIGHT", p, "RIGHT", -PADX, 0)
+        p.status:SetJustifyH("LEFT")
+        p.status:SetWordWrap(false)
+        local function report(text) p.status:SetText(text or "") end
+        local function addFrame(name)
+            if not name or name == "" or name:find("^TemperedWorks") or not CW.Skin.resolve(name) then
+                report(name and name ~= "" and format(L["No frame named %s."], name) or L["No named frame found."])
+                return
+            end
+            m:AddCustomFrame(name)
+            report(format(L["%s added to the list."], name))
+            update()
+        end
+        p.addBtn = Theme.CreateButton(p, 70, 22, L["Add"])
+        p.addBtn:SetPoint("LEFT", p.nameBox, "RIGHT", 6, 0)
+        p.addBtn:SetScript("OnClick", function() addFrame((p.nameBox:GetText() or ""):gsub("%s", "")); p.nameBox:SetText("") end)
+        p.pickBtn = Theme.CreateButton(p, 190, 22, L["Pick with the mouse"])
+        p.pickBtn:SetPoint("LEFT", p.addBtn, "RIGHT", 6, 0)
+        local picking
+        local function pick(n)
+            if n > 0 then
+                p.pickBtn.text:SetText(format(L["Pointing in %d..."], n))
+                C_Timer.After(1, function() pick(n - 1) end)
+                return
+            end
+            picking = false
+            p.pickBtn.text:SetText(L["Pick with the mouse"])
+            addFrame(V.frameUnderMouse())
+        end
+        p.pickBtn:SetScript("OnClick", function() if not picking then picking = true; report(L["Point the mouse at the frame: it is picked in 3 seconds."]); pick(3) end end)
         p.hint = Theme.CreateFontString(p, 11, "muted")
-        p.hint:SetPoint("TOPLEFT", PADX + 2, -34)
-        p.hint:SetText(L["Drag an element onto a rule. Hover one to see it on screen."])
+        p.hint:SetPoint("TOPLEFT", PADX + 2, -84)
+        p.hint:SetText(L["Drag an element onto a rule. Hover one to see it on screen. Right-click a frame you added to remove it."])
         p:EnableMouse(true)
         p.chips = {}
         pool = p
@@ -842,12 +977,41 @@ M.def.extra = function(B, m)
                     c.sActive:SetValue(r.alpha); c.sIdle:SetValue(r.idleAlpha); c.sFade:SetValue(r.fade)
                     c.hover:SetChecked(r.hover)
                     c.mode.text:SetText(r.mode == "any" and L["Any condition"] or L["All conditions"])
-                    for _, b in ipairs(c.cbtn) do
-                        local v = r.conds[b.cond.id]
-                        b.text:SetText(format("%s: %s", b.cond.title, stateText(v)))
-                        mark(b, v ~= nil)
+                    local usedConds = {}
+                    for _, cond in ipairs(condList) do if r.conds[cond.id] ~= nil then usedConds[#usedConds + 1] = cond end end
+                    local function cell(k) return ((k - 1) % 3) * COLW, -88 - floor((k - 1) / 3) * ROWH end
+                    for k, cond in ipairs(usedConds) do
+                        local b = c.tokens[k]
+                        if not b then
+                            b = Theme.CreateButton(c.body, COLW - 6, 22, "")
+                            b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+                            b.dot = b:CreateTexture(nil, "OVERLAY")
+                            b.dot:SetSize(6, 6)
+                            b.dot:SetPoint("LEFT", 7, 0)
+                            b.text:ClearAllPoints(); b.text:SetPoint("LEFT", 18, 0); b.text:SetPoint("RIGHT", -4, 0)
+                            b.text:SetJustifyH("LEFT"); b.text:SetWordWrap(false)
+                            b:HookScript("OnLeave", function(self) Theme.SetBorderColor(self, self.borderKey or "border") end)
+                            b:SetScript("OnClick", function(self, btn)
+                                if btn == "RightButton" then c.rule.conds[self.cond.id] = nil
+                                else c.rule.conds[self.cond.id] = not c.rule.conds[self.cond.id] end
+                                changed()
+                            end)
+                            c.tokens[k] = b
+                        end
+                        local must = r.conds[cond.id]
+                        b.cond = cond
+                        b.text:SetText(must and cond.title or format(L["not %s"], cond.title))
+                        b.borderKey = must and "done" or "remaining"
+                        Theme.SetBorderColor(b, b.borderKey)
+                        b:ClearAllPoints(); b:SetPoint("TOPLEFT", c.body, "TOPLEFT", cell(k))
+                        b:Show()
                     end
-                    local eTop = -70 - c.condRows * ROWH - 10
+                    for k = #usedConds + 1, #c.tokens do c.tokens[k]:Hide() end
+                    c.addCond:ClearAllPoints(); c.addCond:SetPoint("TOPLEFT", c.body, "TOPLEFT", cell(#usedConds + 1))
+                    c.noCond:ClearAllPoints(); c.noCond:SetPoint("LEFT", c.addCond, "RIGHT", 10, 0)
+                    c.noCond:SetShown(#usedConds == 0)
+                    local condRows = math.ceil((#usedConds + 1) / 3)
+                    local eTop = -88 - condRows * ROWH - 10
                     c.eLabel:ClearAllPoints()
                     c.eLabel:SetPoint("TOPLEFT", 0, eTop)
                     local mine = {}
@@ -874,11 +1038,11 @@ M.def.extra = function(B, m)
         for _, t in ipairs(tList) do
             if not V.Owner(db.rules, t.id) and (want == "" or fold(t.title):find(want, 1, true)) then free[#free + 1] = t end
         end
-        local used = layoutChips(p, p, free, PADX, -62)
+        local used = layoutChips(p, p, free, PADX, -108)
         p:ClearAllPoints()
         p:SetPoint("TOPLEFT", 24, y - 6)
         p:SetPoint("TOPRIGHT", -24, y - 6)
-        local ph = 62 + used + 8
+        local ph = 108 + used + 8
         p:SetHeight(ph)
         p:Show()
         y = y - 6 - ph - 10
@@ -901,6 +1065,11 @@ M.def.extra = function(B, m)
             if c:IsShown() and r then
                 local on = r.enabled ~= false and V.Evaluate(r, state)
                 c.dot:SetColorTexture(Theme.Color(on and "done" or "grey"))
+                if c.isOpen then
+                    for _, b in ipairs(c.tokens) do
+                        if b:IsShown() and b.cond then b.dot:SetColorTexture(Theme.Color(state[b.cond.id] and "done" or "grey")) end
+                    end
+                end
             end
         end
     end)

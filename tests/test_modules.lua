@@ -336,6 +336,13 @@ do
   for _, fn in ipairs(Vi.settingsRefresh) do fn() end -- two rules: folded
   assert(Bld.frame.contentHeight, "page height computed")
   assert(#V.PRESETS == 4)
+  for _, p in ipairs(V.PRESETS) do assert(type(p[3]) == "string" and p[3] ~= "", "every ready-made rule has a description") end
+  local known = {}; for _, g in ipairs(V.CondGroups) do known[g[1]] = true end
+  for _, c in ipairs(V.Conditions) do assert(known[c.group], "condition without a menu group: " .. c.id) end
+  assert(Vi:AddCustomFrame("OtherAddonFrame") and Vi:AddCustomFrame("OtherAddonFrame") and not Vi:AddCustomFrame(""), "adding a frame by name")
+  local n = 0; for _, name in ipairs(Vi.db.custom) do if name == "OtherAddonFrame" then n = n + 1 end end
+  assert(n == 1 and V.Owner(Vi.db.rules, "custom:OtherAddonFrame") == nil, "listed once, held by no rule")
+  Vi:RemoveCustom("OtherAddonFrame")
   local made = V.NewRule(); V.PRESETS[4][2](made); assert(made.conds.resting == false and made.conds.campfire == false and made.targets.bar_main)
   UnitAffectingCombat, MainMenuBar, ChatFrame1, CustomAddonFrame = nil
 end
