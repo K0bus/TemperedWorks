@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="TEMPEREDWORKS_JOURNAL" header="TEMPEREDWORKS" category="ADDONS">
+        TemperedWorks_ToggleJournal()
+    </Binding>
+</Bindings>

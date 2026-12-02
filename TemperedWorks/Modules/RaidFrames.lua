@@ -117,6 +117,8 @@ function R:UpdateButton(b)
         if i then SetRaidTargetIconTexture(b.raid, i); b.raid:Show() else b.raid:Hide() end
     end)
     updateRole(b, db)
+    -- a thin red border while the member is in combat
+    pcall(b.SetBackdropBorderColor, b, Theme.Color((UnitAffectingCombat and UnitAffectingCombat(unit)) and "remaining" or "border"))
 end
 
 function R:Update(unit)
@@ -370,5 +372,6 @@ R:On("GROUP_ROSTER_UPDATE", function(self) if box then self:UpdateAll() end end)
 R:On("PLAYER_ROLES_ASSIGNED", function(self) self:UpdateAll() end)
 R:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)
 R:On("PLAYER_ENTERING_WORLD", function(self) if not inCombat() then self:Setup() end end)
-R:On("PLAYER_REGEN_ENABLED", function(self) if self.pending then self:Setup() end end)
+R:On("PLAYER_REGEN_DISABLED", function(self) if box then self:UpdateAll() end end)
+R:On("PLAYER_REGEN_ENABLED", function(self) if self.pending then self:Setup() end; if box then self:UpdateAll() end end)
 R:Every(0.5, function(self) if box then self:UpdateRange() end end)

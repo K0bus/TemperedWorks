@@ -527,7 +527,7 @@ local function buildMonitor()
     m.hint = Theme.CreateFontString(m, 10, "muted")
     m.hint:SetPoint("BOTTOMLEFT", 10, 8)
     local t = 0
-    m:SetScript("OnUpdate", function(_, el) t = t + el; if t >= 1 then t = 0; refreshMonitor() end end)
+    m:SetScript("OnUpdate", CW.Modules.Wrap("InfoBar monitor", function(_, el) t = t + el; if t >= 1 then t = 0; refreshMonitor() end end))
     m:SetScript("OnShow", function() prevT = nil; refreshMonitor() end)
     m:Hide()
     return m

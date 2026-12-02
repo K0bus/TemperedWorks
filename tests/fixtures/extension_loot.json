@@ -1,0 +1,36 @@
+{
+ "zones": [
+  {
+   "zone": 1581,
+   "name": "The Deadmines",
+   "items": [
+    {
+     "id": 872,
+     "q": 3,
+     "c": 2,
+     "s": 1,
+     "sl": 17,
+     "npcs": [
+      {
+       "id": 644,
+       "name": "Rhahk'Zor"
+      }
+     ]
+    },
+    {
+     "id": 5197,
+     "q": 3,
+     "c": 2,
+     "s": 4,
+     "sl": 13,
+     "npcs": [
+      {
+       "id": 645,
+       "name": "Cookie"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -61,7 +61,10 @@ CW.Comfort = M
 -- helpers
 ----------------------------------------------------------------------
 local function say(text) print("|cffd4af37TemperedWorks:|r " .. text) end
-local function money(c) return GetCoinTextureString and GetCoinTextureString(c) or tostring(c) end
+local function money(c)
+    local MP = CW.MaterialsPanel -- coin icons; loaded after this file, so resolved at call time
+    return "|cffffffff" .. (MP and MP.Money and MP.Money(c) or GetCoinTextureString and GetCoinTextureString(c) or tostring(c)) .. "|r"
+end
 local function inCombat() return UnitAffectingCombat and UnitAffectingCombat("player") end
 
 --- "A.B.C" -> _G.A.B.C or nil

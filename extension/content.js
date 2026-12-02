@@ -101,6 +101,25 @@ function parsePosition(doc) {
   return null;
 }
 
+/** Loot of a zone page (dungeon / raid): the items of its "drops" list that a creature drops, with the creatures.
+ *  { zone, name, items: [{ id, q (quality), c (item class), s (subclass), sl (inventory slot), npcs: [{ id, name }] }] }
+ *  No drop rate: the zone page does not carry one (only the boss pages do). */
+function parseZoneLoot(doc, zoneId, zoneName) {
+  const scripts = [...doc.scripts].map(s => s.textContent);
+  const items = [];
+  for (const r of listviewData(scripts, "drops")) {
+    if (typeof r.id !== "number" || !Array.isArray(r.sourcemore)) continue;
+    const npcs = [], seen = new Set();
+    for (const m of r.sourcemore) {
+      if (m.t !== 1 || typeof m.ti !== "number" || seen.has(m.ti)) continue; // t 1 = a creature
+      seen.add(m.ti);
+      npcs.push({ id: m.ti, name: m.n || ("#" + m.ti) });
+    }
+    if (npcs.length) items.push({ id: r.id, q: r.quality || 1, c: r.classs || 0, s: r.subclass || 0, sl: r.slot || 0, npcs });
+  }
+  return { zone: zoneId, name: zoneName, items };
+}
+
 // ---------------------------------------------------------------- export (same text as the addon's Export)
 const luaStr = s => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ") + '"';
 
@@ -151,11 +170,16 @@ function countEntries(store) {
   return n;
 }
 
-if (typeof module !== "undefined") module.exports = { sliceJson, listviewData, parseSources, parsePosition, exportLua, addSources, countEntries };
+/** The text for Tools/build_journal.py --loot: every captured zone, as JSON. */
+function exportLoot(store) {
+  return JSON.stringify({ zones: Object.values(store.loot || {}).sort((a, b) => a.zone - b.zone) }, null, 1) + "\n";
+}
+
+if (typeof module !== "undefined") module.exports = { sliceJson, listviewData, parseSources, parsePosition, parseZoneLoot, exportLoot, exportLua, addSources, countEntries };
 
 // ---------------------------------------------------------------- page UI (browser only)
 if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.storage) {
-  const m = location.pathname.match(/\/forever\/(spell|item|npc|object)=(\d+)/);
+  const m = location.pathname.match(/\/forever\/(spell|item|npc|object|zone)=(\d+)/);
   if (m) {
     const [, type, idStr] = m, id = Number(idStr);
     const host = document.createElement("div");
@@ -176,11 +200,20 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
     const $ = s => root.getElementById(s);
     const load = () => new Promise(r => chrome.storage.local.get("cw", v => r(v.cw || { item: {}, spell: {}, pos: {} })));
     const save = s => new Promise(r => chrome.storage.local.set({ cw: s }, r));
-    const refresh = async msg => { const s = await load(); $("msg").textContent = msg || `${countEntries(s)} source(s) en mémoire`; };
-    $("cap").textContent = type === "npc" || type === "object" ? "Capturer la position" : "Capturer cette page";
+    const refresh = async msg => { const s = await load(); $("msg").textContent = msg || (type === "zone" ? `${Object.keys(s.loot || {}).length} zone(s) en mémoire` : `${countEntries(s)} source(s) en mémoire`); };
+    $("cap").textContent = type === "npc" || type === "object" ? "Capturer la position" : type === "zone" ? "Capturer le butin" : "Capturer cette page";
+    $("copy").textContent = type === "zone" ? "Copier (JSON)" : "Copier";
     $("cap").onclick = async () => {
       const s = await load();
       s.pos = s.pos || {};
+      if (type === "zone") {
+        const zone = parseZoneLoot(document, id, document.title.replace(/\s+-\s+Zone.*$/, ""));
+        if (!zone.items.length) return refresh("Aucun butin sur cette page (donjon ou raid ?).");
+        s.loot = s.loot || {};
+        s.loot[id] = zone;
+        await save(s);
+        return refresh(`${zone.name} : ${zone.items.length} objets (${Object.keys(s.loot).length} zone(s) en mémoire)`);
+      }
       if (type === "npc" || type === "object") {
         const pos = parsePosition(document);
         if (!pos) return refresh("Aucune position trouvée sur cette page.");
@@ -194,11 +227,12 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
       refresh(found.length ? `${found.length} PNJ/objets trouvés, ${added} nouveaux` : "Aucune source sur cette page.");
     };
     $("copy").onclick = async () => {
-      const text = exportLua(await load());
+      const st = await load();
+      const text = type === "zone" ? exportLoot(st) : exportLua(st);
       try { await navigator.clipboard.writeText(text); refresh("Copié : colle-le dans /tw admin > Importer"); }
       catch (e) { refresh("Copie impossible (autorise le presse-papiers)."); }
     };
-    $("clr").onclick = async () => { await save({ item: {}, spell: {}, pos: {} }); refresh("Mémoire vidée."); };
+    $("clr").onclick = async () => { await save({ item: {}, spell: {}, pos: {}, loot: {} }); refresh("Mémoire vidée."); };
     refresh();
   }
 }

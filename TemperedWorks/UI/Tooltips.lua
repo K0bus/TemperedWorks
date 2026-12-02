@@ -103,7 +103,7 @@ local function refresh()
 end
 ticker:RegisterEvent("MODIFIER_STATE_CHANGED")
 ticker:SetScript("OnEvent", refresh)
-ticker:SetScript("OnUpdate", function(_, dt)
+ticker:SetScript("OnUpdate", CW.Modules.Wrap("Tooltips refresh", function(_, dt)
     acc = acc + dt
     if acc >= 0.2 then acc = 0; refresh() end
-end)
+end))

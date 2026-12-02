@@ -37,6 +37,18 @@ store.pos["npc:2805"] = { map: 1417, zone: "Arathi Highlands", x: 27, y: 58.8 };
 assert.strictEqual(X.countEntries(store), 4);
 const text = X.exportLua(store);
 assert.ok(text.includes("CW.RecipeSourcesSeed") && text.includes("map = 1454") && text.includes('npc = "Tricky \\"Name\\" [x]"'));
+// zone page: items dropped by creatures, with them; objects / quest rewards (no creature source) are left out
+const zoneScript = `new Listview({template: 'item', id: 'drops', name: 'x', data: [{"id":872,"name":"Rockslicer","quality":3,"classs":2,"subclass":1,"slot":17,"sourcemore":[{"dd":-1,"n":"Rhahk'Zor","t":1,"ti":644,"z":1581}]},{"id":5197,"quality":3,"classs":2,"subclass":4,"slot":13,"sourcemore":[{"n":"Cookie","t":1,"ti":645},{"n":"Cookie","t":1,"ti":645}]},{"id":1,"sourcemore":[{"n":"A chest","t":2,"ti":7}]},{"id":2}]});`;
+const zl = X.parseZoneLoot(fakeDoc([zoneScript]), 1581, "The Deadmines");
+assert.strictEqual(zl.items.length, 2);
+assert.deepStrictEqual(zl.items[0], { id: 872, q: 3, c: 2, s: 1, sl: 17, npcs: [{ id: 644, name: "Rhahk'Zor" }] });
+assert.strictEqual(zl.items[1].npcs.length, 1); // the same creature twice counts once
+assert.strictEqual(X.parseZoneLoot(fakeDoc(["nothing"]), 1, "x").items.length, 0);
+const lootJson = JSON.parse(X.exportLoot({ loot: { 1581: zl } }));
+assert.strictEqual(lootJson.zones[0].name, "The Deadmines");
+const dirLoot = path.join(__dirname, "..", "tests", "fixtures");
+fs.mkdirSync(dirLoot, { recursive: true });
+fs.writeFileSync(path.join(dirLoot, "extension_loot.json"), X.exportLoot({ loot: { 1581: zl } }));
 const dir = path.join(__dirname, "..", "tests", "fixtures");
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, "extension_export.lua"), text);

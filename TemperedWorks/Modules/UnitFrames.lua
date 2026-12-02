@@ -286,6 +286,14 @@ local function build(unit)
     b:SetAttribute("*type2", "togglemenu")
     b:RegisterForClicks("AnyUp")
     b:EnableMouse(true) -- explicit: a secure button must be the thing under the mouse
+    -- the game's unit tooltip at its default anchor, like the game's own unit frames
+    b:HookScript("OnEnter", function(self)
+        if not (GameTooltip and UnitExists(unit)) then return end
+        if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) else GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
+        pcall(GameTooltip.SetUnit, GameTooltip, unit)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     if _G.ClickCastFrames then _G.ClickCastFrames[b] = true end -- click-casting addons (Clique...) pick frames up from this table
     local lvl = b:GetFrameLevel()
     b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
@@ -346,6 +354,13 @@ local function build(unit)
         b.role:Hide()
         b.roleText = Theme.CreateFontString(b.rf, 10, "white", "OVERLAY")
         b.roleText:SetPoint("CENTER", b.roleBadge, "CENTER", 0, 0)
+        -- crossed swords of the game's state icons: this member is in combat
+        b.combat = b.rf:CreateTexture(nil, "OVERLAY", nil, 6)
+        b.combat:SetTexture("Interface\\CharacterFrame\\UI-StateIcon")
+        b.combat:SetTexCoord(0.5, 1, 0, 0.49)
+        b.combat:SetSize(18, 18)
+        b.combat:SetPoint("TOPRIGHT", b.rf, "TOPRIGHT", 2, 2)
+        b.combat:Hide()
     end
     b.pvp = b.rf:CreateTexture(nil, "OVERLAY", nil, 5)
     b.pvp:SetSize(24, 24)
@@ -378,10 +393,10 @@ local function build(unit)
         b.debuffC = CW.AuraGroup(b, "target", "HARMFUL", o({ 0.8, 0.2, 0.2 }))
     end
     if unit == "targettarget" then -- its health does not raise events of its own: a light timer follows it
-        b:SetScript("OnUpdate", function(self, dt)
+        b:SetScript("OnUpdate", CW.Modules.Wrap("UnitFrames targettarget", function(self, dt)
             self.t = (self.t or 0) + dt
             if self.t > 0.25 then self.t = 0; if UnitExists("targettarget") then U:Update("targettarget") end end
-        end)
+        end))
     end
     if unit == "player" then
         -- resting: the zzz icon is written one Z at a time, bobs a little and fades out, then starts again
@@ -579,6 +594,7 @@ function U:Update(unit)
     if not PARTY[unit] then b:SetAlpha(away and 0.55 or 1) end -- the party frames' alpha follows the range too (UpdateRange)
     pcall(setRaidIcon, b.raid, unit)
     self:UpdateRole(unit)
+    self:UpdateCombat(unit)
     self:UpdatePvp(unit)
     if PARTY[unit] then self:UpdateRange() end
 end
@@ -707,6 +723,16 @@ function U:UpdateRole(unit)
         b.roleText:SetText(ROLE_LETTER[role])
         b.roleText:SetTextColor(Theme.Color(ROLE_COLOR[role]))
     end
+end
+
+--- The in-combat icon of the player and the party members.
+function U:UpdateCombat(unit)
+    local f = frames[unit]
+    local b = f and f.btn
+    if not (b and b.combat) then return end
+    local on = false
+    if UnitAffectingCombat and UnitExists(unit) then on = UnitAffectingCombat(unit) and true or false end
+    b.combat:SetShown(on)
 end
 
 --- Fill one row of aura icons from the game's aura data. Fields can be secret values: they only go to widgets, inside pcall.
@@ -841,7 +867,7 @@ function U:UpdateRest()
     zf:SetShown(on and true or false)
     if on then
         zf.icon = f.btn.zzz
-        zf:SetScript("OnUpdate", animateRest)
+        zf:SetScript("OnUpdate", CW.Modules.Wrap("UnitFrames rest zzz", animateRest))
     else
         zf:SetScript("OnUpdate", nil)
     end
@@ -1007,6 +1033,55 @@ local function blizzard(unit, hide)
     end
 end
 
+-- The game's own totem bar (its round icons, timers, tooltips and right-click to dismiss) lives on its player frame, which we move out of
+-- sight: it is reparented under our player frame, the way other UI addons do it, and re-anchored whenever the game updates it.
+local totemHeld, totemOrig, totemHooked
+local TOTEM_SCALE = 0.85 -- the game's buttons are 37 px
+
+local totemBox -- the movable anchor (/tw hud), by default under the player frame
+
+local function placeTotems()
+    local tf = _G.TotemFrame
+    if not (totemHeld and tf and totemBox) then return end
+    pcall(function()
+        tf:SetParent(totemBox)
+        tf:SetFrameStrata("MEDIUM")
+        tf:SetScale(TOTEM_SCALE)
+        tf:ClearAllPoints()
+        tf:SetPoint("TOPLEFT", totemBox, "TOPLEFT", 0, 0)
+    end)
+end
+
+--- `want`: the player frame is ours and the game's is hidden. Safe to call again and again.
+local function syncTotems(want)
+    local tf = _G.TotemFrame
+    if type(tf) ~= "table" or not tf.SetParent then return end
+    if want and frames.player then
+        if not totemBox then
+            totemBox = CW.HUD.Create("unit_totems", { w = 150, h = 32, point = "CENTER", x = -230, y = -212, panel = false, label = L["Totems"] })
+            totemBox:SetFrameStrata("BACKGROUND")
+        end
+        totemBox:Show()
+        if not totemHeld then
+            totemOrig = { parent = tf:GetParent(), strata = tf:GetFrameStrata(), scale = tf:GetScale() }
+            totemHeld = true
+            if not totemHooked then -- hooks cannot be removed: once, and they do nothing while the bar is not ours
+                totemHooked = true
+                if tf.Update then hooksecurefunc(tf, "Update", placeTotems) end -- the game re-anchors its buttons and bar on its own updates
+                tf:HookScript("OnShow", placeTotems)
+            end
+        end
+        placeTotems()
+    elseif totemHeld then
+        totemHeld = false
+        if totemBox then totemBox:Hide() end
+        pcall(function()
+            tf:SetParent(totemOrig.parent); tf:SetFrameStrata(totemOrig.strata); tf:SetScale(totemOrig.scale)
+            tf:ClearAllPoints(); tf:SetPoint("TOP", totemOrig.parent, "BOTTOM", 99, 38)
+        end)
+    end
+end
+
 --- The game sometimes puts its frames back (a target change, Edit Mode): move them away again, out of combat.
 function U:Reassert()
     if inCombat() then return end
@@ -1042,6 +1117,7 @@ function U:Setup()
         if BLIZZ[unit] then blizzard(unit, want[unit] and hide[unit]) end
     end
     self:Layout()
+    syncTotems(want.player and hide.player)
     self:UpdateAll()
 end
 
@@ -1049,6 +1125,7 @@ end
 function U:Teardown()
     self.pending = nil
     releaseGameAuras()
+    syncTotems(false)
     for _, unit in ipairs(ORDER) do
         local f = frames[unit]
         if f then
@@ -1109,4 +1186,5 @@ U:On("UNIT_PORTRAIT_UPDATE", onUnit)
 U:On("UNIT_MODEL_CHANGED", onUnit)
 U:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)
 U:On("PLAYER_ENTERING_WORLD", function(self) if not inCombat() then self:Setup() end end)
-U:On("PLAYER_REGEN_ENABLED", function(self) if self.pending then self:Setup() else self:Reassert() end end) -- what waited for the end of the fight
+U:On("PLAYER_REGEN_DISABLED", function(self) self:UpdateCombat("player") end)
+U:On("PLAYER_REGEN_ENABLED", function(self) self:UpdateCombat("player"); if self.pending then self:Setup() else self:Reassert() end end) -- what waited for the end of the fight

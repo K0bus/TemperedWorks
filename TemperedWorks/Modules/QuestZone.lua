@@ -54,6 +54,14 @@ end
 
 --- Every quest of the log (headers are zones, not entries): { idx, key, title, level, zone, done, watched, order }.
 function Log.Entries()
+    local c = Q.logCache -- read-only for every caller; shortcut: 3 s safety expiry in case a quest changes without its event
+    if c and GetTime() - c.t < 3 then return c.list end
+    local out = Log.Build()
+    Q.logCache = { t = GetTime(), list = out }
+    return out
+end
+
+function Log.Build()
     local out, zone = {}, nil
     local ql = _G.C_QuestLog
     if GetNumQuestLogEntries and GetQuestLogTitle then
@@ -89,11 +97,13 @@ function Log.Entries()
 end
 
 function Log.Watch(e)
+    Q.logCache = nil -- the watch list changes now, its event comes later
     if AddQuestWatch then AddQuestWatch(e.idx)
     elseif _G.C_QuestLog and C_QuestLog.AddQuestWatch then C_QuestLog.AddQuestWatch(e.id) end
 end
 
 function Log.Unwatch(e)
+    Q.logCache = nil
     if RemoveQuestWatch then RemoveQuestWatch(e.idx)
     elseif _G.C_QuestLog and C_QuestLog.RemoveQuestWatch then C_QuestLog.RemoveQuestWatch(e.id) end
 end

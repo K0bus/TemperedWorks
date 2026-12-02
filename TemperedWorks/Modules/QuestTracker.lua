@@ -230,9 +230,9 @@ local function ensureAnchor()
 end
 
 --- Apply (or undo, when the module is off) every setting. Safe to call often: it only sets what the game may have reset.
-function M:Restyle()
+function M:Restyle(noList)
     local db, on = self.db, self.enabled
-    if Q.List then Q.List.Refresh() end
+    if Q.List and not noList then Q.List.Refresh() end
     root = findRoot()
     if not root then return end
     local o = orig[root]
@@ -297,10 +297,14 @@ function Q.Listen(event, fn)
     end
     table.insert(listeners[event], fn)
 end
+-- Log.Entries() is cached (it built a table per quest on every tick): dropped here first, before any other handler of the event reads it
+for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "UNIT_QUEST_LOG_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+    Q.Listen(ev, function() Q.logCache = nil end)
+end
 for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "PLAYER_ENTERING_WORLD" }) do
     Q.Listen(ev, function(self) self:Restyle() end)
 end
-M:Every(2, function(self) self:Restyle() end)
+M:Every(2, function(self) self:Restyle(true) end)
 
 CW.Modules.RegisterCommand(M, "quests", function(self, arg, _, say)
     if arg == "probe" then Q.Probe(say)

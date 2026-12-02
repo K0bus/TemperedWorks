@@ -130,7 +130,7 @@ local M = CW.Modules.Register("Loot", {
         feed = true, showItems = true, showMoney = true, showRep = true, showXP = true, showSkill = true,
         minQuality = 0, feedDuration = 8, feedLines = 8, feedUp = true,
         profit = true,
-        roll = true, hideBlizzardRoll = true, animations = true, rollHold = 8, rollStyle = "modern", rollScale = 100, rollGap = 6,
+        roll = true, hideBlizzardRoll = true, animations = true, rollHold = 8, rollStyle = "modern", rollScale = 100, rollGap = 6, rollButton = false, rollAnnounce = false, rollAutoConfirm = false, rollCompare = true,
     },
     options = {
         { key = "fastLoot", basic = true, group = L["Loot window"], type = "check", label = L["Fast loot"], hint = L["Takes everything at once without showing the loot window. Hold the auto-loot key to see the window instead."] },
@@ -152,6 +152,10 @@ local M = CW.Modules.Register("Loot", {
         { key = "rollStyle", group = L["Group rolls"], type = "choice", choices = { { "modern", L["Modern"] }, { "minimal", L["Minimal"] } }, label = L["Roll window style"], hint = L["Modern: a dark card. Minimal: a nearly transparent card that lets the game show through."] },
         { key = "rollScale", group = L["Group rolls"], type = "number", min = 60, max = 150, step = 5, label = L["Roll window scale (%)"], hint = L["Size of the roll cards."] },
         { key = "rollGap", group = L["Group rolls"], type = "number", min = 0, max = 30, step = 1, label = L["Space between cards"], hint = L["Pixels between two roll cards when several rolls are open."] },
+        { key = "rollCompare", group = L["Group rolls"], type = "check", label = L["Compare with equipped gear"], hint = L["Hovering the item of a roll also shows the pieces you wear in the same slot."] },
+        { key = "rollAutoConfirm", group = L["Group rolls"], type = "check", label = L["Confirm bind-on-pickup rolls"], hint = L["Answers the game's \"this item will bind to you\" question for you when you pick Need or Greed."] },
+        { key = "rollAnnounce", group = L["Group rolls"], type = "check", label = L["Write the winner in the chat"], hint = L["A line in your chat window (nothing is sent to the group) with the winner and the roll."] },
+        { key = "rollButton", group = L["Group rolls"], type = "check", label = L["Dice button"], hint = L["A small movable die: left-click opens the roll history, right-click the settings. Drag it while the game's Edit Mode is open."] },
         { key = "rollHold", group = L["Group rolls"], type = "number", min = 3, max = 30, step = 1, label = L["Result display time (seconds)"], hint = L["How long a finished roll stays visible."] },
     },
 })

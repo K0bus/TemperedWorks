@@ -84,7 +84,11 @@ function Area.Inside(e, ctx, margin)
         local ok, r = pcall(blob, e.id)
         if ok and r ~= nil then
             if r then
-                lastIn[e.id] = ctx and { map = ctx.map, x = ctx.x, y = ctx.y } or nil
+                local l = lastIn[e.id] -- table reused: this runs every 0.5 s per quest
+                if ctx then
+                    if not l then l = {}; lastIn[e.id] = l end
+                    l.map, l.x, l.y = ctx.map, ctx.x, ctx.y
+                else lastIn[e.id] = nil end
                 return true, "blob"
             end
             -- The blob only answers for where you stand, so the margin is measured from the last place it said yes: stepping

@@ -131,17 +131,28 @@ function D:OnDisable() if self.frame then self.frame:Hide() end end
 
 function D:BuildWidget()
     if self.frame then return end
-    local f = CW.HUD.Create("dungeon", { w = 220, h = 78, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -30, y = -300, label = L["Dungeon tracker"] })
-    f.title = Theme.CreateFontString(f, 11, "muted")
+    local f = CW.HUD.Create("dungeon", { w = 310, h = 92, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -30, y = -300, label = L["Dungeon tracker"] })
+    f.title = Theme.CreateFontString(f, 12, "text")
     f.title:SetPoint("TOPLEFT", 12, -8)
     f.title:SetPoint("RIGHT", f, "RIGHT", -12, 0)
     f.title:SetJustifyH("LEFT"); f.title:SetWordWrap(false)
-    f.xp = Theme.CreateFontString(f, 12, "goldBright")
-    f.xp:SetPoint("TOPLEFT", 12, -25)
-    f.gold = Theme.CreateFontString(f, 12, "text")
-    f.gold:SetPoint("TOPLEFT", 12, -42)
-    f.items = Theme.CreateFontString(f, 12, "text")
-    f.items:SetPoint("TOPLEFT", 12, -59)
+    -- grid: label | total | per hour; each cell has its own column so nothing overlaps
+    local function cell(row, point, x, w, color, justify)
+        local fs = Theme.CreateFontString(f, 12, color)
+        fs:SetPoint(point, f, "TOPLEFT", x, -(26 + row * 16))
+        fs:SetWidth(w); fs:SetJustifyH(justify); fs:SetWordWrap(false)
+        return fs
+    end
+    f.hdrTotal = cell(0, "TOPLEFT", 74, 108, "muted", "RIGHT"); f.hdrTotal:SetText(L["Total"])
+    f.hdrRate = cell(0, "TOPLEFT", 190, 108, "muted", "RIGHT"); f.hdrRate:SetText(L["Per hour"])
+    f.rows = {}
+    for r, name in ipairs({ L["XP"], L["Gold"], L["Items"] }) do
+        local label = cell(r, "TOPLEFT", 12, 60, "muted", "LEFT"); label:SetText(name)
+        f.rows[r] = {
+            total = cell(r, "TOPLEFT", 74, 108, r == 1 and "goldBright" or "text", "RIGHT"),
+            rate = cell(r, "TOPLEFT", 190, 108, "text", "RIGHT"),
+        }
+    end
     self.frame = f
 end
 
@@ -152,9 +163,10 @@ function D:Update()
     f:SetShown(s and true or false)
     if not s then return end
     f.title:SetText(format("%s  %s", s.name or L["Dungeon"], fmtDuration(s.duration)))
-    f.xp:SetText(format(L["%s XP (%s/h)"], fmtNum(s.xp), fmtNum(s.xpRate)))
-    f.gold:SetText(format(L["%s (%s/h)"], money(s.gold), money(s.goldRate)))
-    f.items:SetText(format(L["Items: %s (%s/h)"], money(s.items), money(s.itemsRate)))
+    local r = f.rows
+    r[1].total:SetText(fmtNum(s.xp)); r[1].rate:SetText(fmtNum(s.xpRate))
+    r[2].total:SetText(money(s.gold)); r[2].rate:SetText(money(s.goldRate))
+    r[3].total:SetText(money(s.items)); r[3].rate:SetText(money(s.itemsRate))
 end
 
 function D:ApplyOptions()

@@ -1299,6 +1299,7 @@ do
   GetQuestLogLeaderBoard = function() return "Young Wolf slain: 3/10", "monster", false end
   GetRealZoneText = function() return "Elwynn Forest" end
   MAX_WATCHABLE_QUESTS = 5
+  CW.QuestTracker.logCache = nil -- the quest log was swapped under the cache without an event
   assert(M.SetEnabled("QuestTracker", true))
   Q.mod.db.autoTrack, Q.mod.db.zonePriority, Q.mod.db.untrackOthers = true, true, false
   Q.Sync()
@@ -1999,6 +2000,224 @@ do
   for k in pairs(stubs) do _G[k] = save[k] end
   PlayerFrame = save2
   CW.Settings:OpenPage("mod:UnitFrames"); CW.Settings:Refresh()
+end
+do -- /tw mem: sample, mark, gc, report
+  local kb, shown = 1000, nil
+  local sv = { C_AddOns = C_AddOns, UpdateAddOnMemoryUsage = UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = GetAddOnMemoryUsage }
+  C_AddOns = nil; UpdateAddOnMemoryUsage = function() end
+  GetAddOnMemoryUsage = function() kb = kb + 50; return kb end
+  local rv = CW.ReportView.Show; CW.ReportView.Show = function(_, txt) shown = txt end
+  local M2 = CW.MemAudit
+  M2.Command("reset", "", function() end); M2.Command("start", "5", function() end)
+  M2.Command("mark", "opened bags", function() end); M2.Command("gc", "", function() end); M2.Command("stop", "", function() end)
+  M2.Command("", "", function() end)
+  assert(shown:find("opened bags") and shown:find("after%-gc floor") and shown:find("addon memory"), "mem report")
+  M2.Command("reset", "", function() end); M2.Command("", "", function() end)
+  assert(shown:find("No samples"), "mem empty report")
+  CW.ReportView.Show = rv
+  for k, v in pairs(sv) do _G[k] = v end
+end
+
+-- ===== Journal: instances and bosses from the load-on-demand data addon =====
+do
+  local Jn = M.Get("Journal"); assert(Jn and Jn.enabled, "Journal enabled")
+  assert(not Jn.Data() and select(2, Jn.Data()):find("TemperedWorks_Journal"), "no data addon: says how to install it")
+  local sv = { C_AddOns = C_AddOns }
+  C_AddOns = { IsAddOnLoaded = function() return false end, LoadAddOn = function() dofile((os.getenv("CW_ROOT") or ".") .. "/TemperedWorks_Journal/Data.lua") return true end }
+  local data = assert(Jn.Data(), "data addon loads on demand"); assert(Jn.Data() == data, "cached")
+  -- every instance carries bosses with unique ids; names pick the client language
+  local seen = {}
+  for _, inst in ipairs(data.instances) do
+    assert(#inst.bosses > 0 and inst.en, inst.id)
+    for _, b in ipairs(inst.bosses) do assert(not seen[b.id], "boss id twice " .. b.id); seen[b.id] = true end
+  end
+  local shadowfang
+  for _, inst in ipairs(data.instances) do if inst.id == 33 then shadowfang = inst end end
+  assert(shadowfang and Jn.Name(shadowfang) == (GetLocale() == "frFR" and "Donjon d'Ombrecroc" or "Shadowfang Keep"), "localized name")
+  -- list: one kind, lowest level first, unknown levels last; search by instance or boss name; hide the too-high ones
+  local d = Jn.Build(data, false, "", 60, false, true)
+  for i, inst in ipairs(d) do assert(not inst.raid); if i > 1 and d[i - 1].min and inst.min then assert(d[i - 1].min <= inst.min, "sorted by level") end end
+  local r = Jn.Build(data, true, "", 60, false, true); assert(#r > 0 and #r + #d == #data.instances)
+  local future = 0; for _, inst in ipairs(data.instances) do if Jn.IsFuture(inst) then future = future + 1 end end
+  assert(future >= 6 and #Jn.Build(data, true, "", 60, false) + #Jn.Build(data, false, "", 60, false) == #data.instances - future, "future content is hidden by default")
+  local hit = Jn.Build(data, false, Jn.Name(shadowfang.bosses[1]):sub(1, 5), 60, false)
+  local found; for _, inst in ipairs(hit) do if inst.id == 33 then found = true end end; assert(found, "search finds a boss")
+  assert(#Jn.Build(data, false, "zzzz nothing", 60, false) == 0)
+  for _, inst in ipairs(Jn.Build(data, false, "", 10, true)) do assert(not inst.min or inst.min <= 10, "hideHigh") end
+  assert(#Jn.Build(data, false, "", 10, true) < #d)
+  -- raid lockouts: killed / not killed by localized names, nil without a lockout
+  local molten; for _, inst in ipairs(data.instances) do if inst.id == 409 then molten = inst end end
+  GetNumSavedInstances = function() return 2 end
+  GetSavedInstanceInfo = function(i)
+    if i == 1 then return Jn.Name(molten), 1, 100, 0, true, false, 0, true, 40, "40", 2 end
+    return "Some dungeon", 2, 0, 0, false, false, 0, false, 5, "5", 1
+  end
+  GetSavedInstanceEncounterInfo = function(_, j) return Jn.Name(molten.bosses[j]), 0, j == 1 end
+  local lo = Jn.Lockouts()
+  assert(Jn.Killed(lo, molten, molten.bosses[1]) == true and Jn.Killed(lo, molten, molten.bosses[2]) == false, "killed state")
+  assert(Jn.Killed(lo, shadowfang, shadowfang.bosses[1]) == nil, "no lockout: no state")
+  -- the window opens on an instance and puts its bosses and tab in front
+  UnitLevel = function(u) assert(u == "player", "UnitLevel needs a unit"); return 25 end
+  Jn:Open(409); local V = CW.JournalView
+  assert(V:IsShown() and V.inst == molten and V.raid == true and V.selected == 409, "window opens on the raid")
+  V:Select(33); assert(V.inst == shadowfang and V.raid == false, "select switches tab")
+  V:Hide(); assert(not V:IsShown())
+  V.selected, V.inst = nil, nil; Jn.Toggle(); assert(V:IsShown() and V.inst, "opens on the first instance when none is chosen"); Jn.Toggle(); assert(not V:IsShown())
+  -- the option opens the journal when entering an instance
+  IsInInstance = function() return true end; GetInstanceInfo = function() return "x", "party", 1, "", 5, 0, false, 33 end
+  Jn.db.autoOpen = true; Jn:PLAYER_ENTERING_WORLD(); assert(V:IsShown() and V.selected == 33, "auto open"); V:Hide()
+  Jn.db.autoOpen = false; Jn:PLAYER_ENTERING_WORLD(); assert(not V:IsShown(), "auto open off")
+  -- loot: rows of the generated data (Deadmines has some), filters, class rule, item info, price, tooltip line
+  local dm; for _, inst in ipairs(data.instances) do if inst.id == 36 then dm = inst end end
+  local nol; for _, inst in ipairs(data.instances) do if inst.id == 2784 then nol = inst end end -- no loot captured for it
+  assert(Jn.HasLoot(dm) and not Jn.HasLoot(nol), "loot only where captured")
+  local all = Jn.LootList(dm)
+  assert(#all > 20, "loot rows"); for i = 2, #all do local a, b = all[i - 1], all[i]; assert(a.boss.index < b.boss.index or (a.boss == b.boss and a.q >= b.q), "bosses in order, rarest first") end
+  local weapons = Jn.LootList(dm, nil, { slot = "weapon" }); assert(#weapons > 0 and #weapons < #all)
+  for _, r in ipairs(weapons) do assert(Jn.SlotKey({ 0, 0, r.c, r.s, r.sl }) == "weapon") end
+  local leather = Jn.LootList(dm, nil, { type = "4:2" }); assert(#leather > 0); for _, r in ipairs(leather) do assert(r.c == 4 and r.s == 2) end
+  local one = dm.bosses[1].loot and dm.bosses[1] or dm.bosses[8]; local mine = Jn.LootList(dm, one); for _, r in ipairs(mine) do assert(r.boss == one) end
+  local types = Jn.LootTypes(dm); assert(types[1]:match("^4:") and types[#types]:match("^2:"), "armor types before weapons")
+  assert(Jn.SlotLabel("head") == (INVTYPE_HEAD or "Head") and Jn.SlotKey({ 0, 0, 9, 0, 0 }) == "other" and Jn.SlotKey({ 0, 0, 4, 1, 20 }) == "chest")
+  local twoHandAxe, leatherLegs, cloak, shield, clothChest = { 1, 3, 2, 1, 17 }, { 2, 3, 4, 2, 7 }, { 3, 3, 4, -6, 16 }, { 4, 3, 4, 6, 14 }, { 5, 3, 4, 1, 5 }
+  assert(Jn.ClassOK(twoHandAxe, "WARRIOR", 30) and not Jn.ClassOK(twoHandAxe, "MAGE", 30), "weapon skills")
+  assert(Jn.ClassOK(leatherLegs, "ROGUE", 30) and not Jn.ClassOK(leatherLegs, "WARRIOR", 30), "a warrior wears mail before 40")
+  assert(not Jn.ClassOK({ 2, 3, 4, 3, 7 }, "WARRIOR", 40) and Jn.ClassOK({ 2, 3, 4, 4, 7 }, "WARRIOR", 40), "and plate from 40")
+  assert(Jn.ClassOK(cloak, "MAGE", 30) and Jn.ClassOK(shield, "PALADIN", 30) and not Jn.ClassOK(shield, "MAGE", 30) and Jn.ClassOK(clothChest, "MAGE", 30) and not Jn.ClassOK(clothChest, "ROGUE", 30), "cloaks, shields, cloth")
+  assert(Jn.ClassOK({ 6, 1, 0, 0, 0 }, "MAGE", 30) and Jn.ClassOK(twoHandAxe, nil, 30), "other items and no class pass")
+  local sc = C_Item; C_Item = { GetItemInfo = function(id) return "Item" .. id end, GetItemInfoInstant = function() return 1, 2, 3, 4, 5 end }
+  local iname, iicon = Jn.ItemInfo(872); assert(iname == "Item872" and iicon == 5, "item info, icon from the instant lookup"); C_Item = sc
+  Jn.db.prices = true; assert(Jn.Price(100) == 1000 or Jn.Price(100) == nil); Jn.db.prices = false; assert(Jn.Price(100) == nil, "price option off")
+  Jn.db.prices = true
+  local src = Jn.SourcesOf(5191); assert(src and src[1].inst == dm and src[1].boss.npc == 639 and not Jn.SourcesOf(1), "where an item drops")
+  local lines = {}
+  local tip = { AddLine = function(_, t) lines[#lines + 1] = t end, Show = function() end }
+  local et = Enum.TooltipDataType; Enum.TooltipDataType = { Item = 0 }
+  Jn.TooltipPostCall(tip, { id = 5191, type = 0 }); assert(#lines == 2 and lines[2]:find(Jn.Name(dm.bosses[8]), 1, true), "tooltip line")
+  for k in pairs(lines) do lines[k] = nil end; Jn.TooltipPostCall(tip, { id = 1, type = 0 }); Jn.TooltipPostCall(tip, { id = 5191, type = 1 }); assert(#lines == 0, "no line for unknown items or other tooltips")
+  Jn.db.tooltip = false; Jn.TooltipPostCall(tip, { id = 5191, type = 0 }); assert(#lines == 0, "option off"); Jn.db.tooltip = true; Enum.TooltipDataType = et
+  -- the Loot tab: all rows, a boss click filters, the class checkbox keeps what the class can use
+  UnitLevel = function() return 30 end
+  Jn:Open(36); V.tab = "loot"; V:RefreshRight()
+  assert(#V.lootList.items == #all and V.lootList.frame:IsShown() and not V.bossList.frame:IsShown() and #V.slotOptions > 3 and #V.typeOptions > 3, "loot tab")
+  V.slot = V.slotOptions[1]; V:RefreshRight(); assert(#V.lootList.items < #all, "slot filter"); V.slot = nil
+  V.tab = "bosses"; V:RefreshRight(); local brow = V.bossList.rows[1]; brow:GetScript("OnClick")(brow)
+  assert(V.tab == "loot" and V.bossFilter == dm.bosses[1], "a boss click opens its loot"); V.bossFilter = nil
+  Jn.cdb.mine = true; V:RefreshRight(); assert(#V.lootList.items < #all and #V.lootList.items > 0, "class filter")
+  for _, r in ipairs(V.lootList.items) do assert(Jn.ClassOK({ r.id, r.q, r.c, r.s, r.sl }, "MAGE", 30)) end
+  Jn.cdb.mine = false; V:Select(2784); V.tab = "loot"; V:RefreshRight(); assert(#V.lootList.items == 0, "instance without loot data")
+  V.tab = "bosses"; V:Hide()
+  -- quests from Questie: the zone grouping plus the scan (quest 5 starts inside, quest 6 has a creature to kill in a sub-zone)
+  assert(Jn.QuestieState() == "none" and Jn.Quests(33, 25) == nil and Jn.OpenCount(33, 25) == nil, "no Questie: nothing")
+  local journey, shown = {}, {}
+  local qlvl = { [1] = 20, [2] = 20, [3] = 25, [4] = 40, [5] = 22, [6] = 22, [7] = 22 }
+  QuestieLoader = { ImportModule = function(_, n)
+    if n == "QuestieDB" then return {
+      QuestPointers = { [1] = 1, [2] = 1, [3] = 1, [4] = 1, [5] = 1, [6] = 1, [7] = 1 },
+      QueryQuestSingle = function(id, k)
+        if k == "requiredLevel" or k == "questLevel" then return qlvl[id] end
+        if k == "name" then return "Quest" .. id end
+        if k == "startedBy" then return { { id == 5 and 900 or 800 } } end
+        if k == "objectives" and id == 6 then return { { { 901, "kill" } } } end end,
+      QueryNPCSingle = function(npc, k)
+        if k == "minLevel" or k == "maxLevel" then return npc == 900 and 20 or npc == 901 and 24 or npc == 902 and 63 or nil end
+        if k == "name" then return "Bob" end
+        if k == "spawns" then return npc == 900 and { [209] = {} } or npc == 901 and { [99999] = {} } or { [1] = {} } end end,
+      IsDoable = function(id) return id ~= 2 end } end
+    if n == "ZoneDB" then return { instanceIdToAreaId = { [33] = 209, [409] = 2717 }, GetParentZoneId = function(_, z) if z == 99999 then return 209 end end } end
+    if n == "ActiveQuests" then return { GetAll = function() return { [3] = true } end } end
+    if n == "QuestieMap" then return { ShowNPC = function(_, id) shown[#shown + 1] = id end } end
+    if n == "QuestieJourney" then return journey end end }
+  Questie = { db = { char = { complete = { [1] = true } } } }
+  assert(Jn.QuestieState() == "loading", "Questie data not built yet")
+  journey.zoneMap = { [209] = { [1] = true, [2] = true, [3] = true, [4] = true } }
+  assert(Jn.QuestieState() == "ready")
+  local ql = Jn.Quests(33, 25)
+  assert(#ql == 3 and ql[1].status == "log" and ql[2].status == "high" and ql[3].status == "done", "zone quests: log, high, done; blocked quest 2 left out")
+  local scanned; Jn.index, Jn.scanning = nil, false; Jn.ScanQuests(function() scanned = true end)
+  assert(scanned and not Jn.scanning and Jn.index[33][5] and Jn.index[33][6] and not Jn.index[33][7], "scan finds quests by NPC and by creature objective")
+  ql = Jn.Quests(33, 25)
+  local by = {}; for _, q in ipairs(ql) do by[q.id] = q.status end
+  assert(#ql == 5 and by[3] == "log" and by[5] == "avail" and by[6] == "avail" and by[4] == "high" and by[1] == "done", "quests of the instance")
+  assert(ql[1].status == "log" and ql[#ql].status == "done" and ql[2].starter == "Bob", "best first, giver named")
+  assert(#Jn.FilteredQuests(33, 25, true, false) == 4 and #Jn.FilteredQuests(33, 25, true, true) == 3 and #Jn.FilteredQuests(33, 25, false, false) == 5, "filters")
+  local pd, pt = Jn.Progress(33, 25); assert(pd == 1 and pt == 5, "progress: done / total whatever the filters")
+  local oc, ot = Jn.OpenCount(33, 25); assert(oc == 4 and ot == 5, "badge counts what is left to do")
+  oc, ot = Jn.OpenCount(409, 25); assert(oc == 0 and ot == 0, "no quest: no check mark")
+  local doneBefore = Questie.db.char.complete; Questie.db.char.complete = { 1, 2, 3, 4, 5, 6 }; for i = 1, 6 do Questie.db.char.complete[i] = true end
+  Jn.counts = nil; oc, ot = Jn.OpenCount(33, 25); assert(oc == 0 and ot == 6, "all quests done (the blocked one counts once done): check mark")
+  Questie.db.char.complete = doneBefore; Jn.counts = nil
+  assert(Jn.ShowOnMap(900) and shown[1] == 900 and not Jn.ShowOnMap(nil), "show the quest giver on the map")
+  -- levels from Questie: a boss, the range of an instance without a shipped band, the label of a skull level
+  local fake = { id = 9999, raid = false, en = "Fake", bosses = { { npc = 900, en = "A", index = 1 }, { npc = 901, en = "B", index = 2 }, { npc = 902, en = "C", index = 3 }, { en = "D", index = 4 } } }
+  assert(Jn.BossLevel(fake.bosses[1]) == 20 and Jn.BossLevel(fake.bosses[4]) == nil, "boss level from Questie, none without a creature id")
+  local lo, hi = Jn.LevelRange(fake); assert(lo == 20 and hi == 60, "range of the bosses, the skull level capped at the max player level")
+  assert(select(1, Jn.LevelRange({ min = 5, max = 9, bosses = {} })) == 5, "a shipped band wins")
+  assert(Jn.LevelLabel(63) == "??" and Jn.LevelLabel(20) == "20" and Jn.LevelLabel(20, true) == "~20", "skull level, number, estimate")
+  -- instance levels: the Group Finder's group activities (C_LFGList: a real range, wings added up) win over the shipped band, then
+  -- the band, then the single level of the Group Finder dungeon (Forever gives min, max and recommended the same), then the bosses
+  local acts = { [101] = { mapID = 7777, minLevelSuggestion = 18, maxLevelSuggestion = 24 }, [102] = { mapID = 7777, minLevelSuggestion = 20, maxLevelSuggestion = 30 },
+                 [103] = { mapID = 8888, minLevelSuggestion = 0, maxLevelSuggestion = 0 } }
+  C_LFGList = { GetAvailableCategories = function() return { 2 } end, GetAvailableActivities = function() return { 101, 102, 103 } end,
+                GetActivityInfoTable = function(id) return acts[id] end }
+  local lf = { id = 7777, raid = false, min = 1, max = 5, lfg = { 7 }, bosses = {} }
+  local l1, h1 = Jn.LevelRange(lf); assert(l1 == 18 and h1 == 30, "activities of the Group Finder win, wings added up")
+  assert(Jn.LFGListRange({ id = 8888 }) == nil and Jn.LFGListRange({ id = 1234 }) == nil, "no suggestion: nothing")
+  C_LFGList = nil -- the module keeps the table once it has data
+  Jn.LFGListRanges() -- cached
+  assert(select(1, Jn.LevelRange(lf)) == 18, "kept once found")
+  GetLFGDungeonInfo = function(id) if id == 7 then return "n", 0, 0, 18, 18, 18, 18, 18 end if id == 8 then return "n", 0, 0, 15, 15, 27, 27, 27 end end
+  local single = { id = 6666, raid = false, lfg = { 7 }, bosses = {} }
+  local l2, h2 = Jn.LFGRange(single); assert(l2 == 18 and h2 == 18, "a single level from the Group Finder dungeon")
+  local l3, h3 = Jn.LFGRange({ lfg = { 7, 8 } }); assert(l3 == 18 and h3 == 27, "recommended level preferred, several ids")
+  assert(Jn.LFGRange({ lfg = { 999 } }) == nil and Jn.LFGRange({}) == nil, "unknown dungeon, no ids")
+  local l4 = Jn.LevelRange({ id = 5555, raid = false, min = 22, max = 30, lfg = { 7 }, bosses = {} }); assert(l4 == 22, "the shipped band before the single level")
+  assert(select(1, Jn.LevelRange(single)) == 18, "the single level when there is no band")
+  GetLFGDungeonInfo = nil
+  -- no Questie level (Forever's own creatures): estimated from the required level of the loot, once the item info is there
+  local reqs = { [11] = 18, [12] = 24, [13] = 30 }
+  local sc2 = C_Item; C_Item = { GetItemInfo = function(id) if reqs[id] then return "n", "l", 3, 20, reqs[id] end end }
+  local est = { en = "E", id = 8888, raid = false, bosses = { { npc = 555, en = "X", index = 1, loot = { { 11, 3, 4, 2, 7 }, { 12, 3, 2, 1, 17 } } }, { en = "Y", index = 2, loot = { { 13, 3, 4, 1, 5 }, { 99, 3, 4, 1, 3 } } } } }
+  local el, eest, efin = Jn.BossLevel(est.bosses[1]); assert(el == 24 and eest and efin, "estimate = highest required level of the gear")
+  local yl, _, yfin = Jn.BossLevel(est.bosses[2]); assert(yl == 30 and not yfin, "an unknown item keeps the estimate open")
+  local rlo, rhi = Jn.LevelRange(est); assert(rlo == 24 and rhi == 30 and not est.derived, "range not kept while open")
+  reqs[99] = 28; rlo, rhi = Jn.LevelRange(est); assert(rlo == 24 and rhi == 30 and est.derived, "range kept once everything is known")
+  C_Item = sc2
+  local lv = Jn.Build({ instances = { fake, { id = 1, raid = false, en = "Z", min = 30, max = 40, bosses = {} } } }, false, "", 50, true)
+  assert(#lv == 2 and lv[1] == fake, "derived range sorts and filters like a shipped one")
+  Jn.db.showNoData = true; Jn:Open(2784); local soonShown
+  for _, row in ipairs(V.list and V.list.rows or {}) do if row.item and row.item.id == 2784 and row.future and row.future:IsShown() then soonShown = true end end
+  assert(soonShown, "future content gets its mark"); Jn.db.showNoData = false
+  -- picking an instance must not move the list; opening the journal on an instance scrolls it into view
+  Jn:Open(36); V.list.offset = 3; V:Select(34); V:Select(129); assert(V.list.offset == 3, "no jump when an instance is picked")
+  V:Hide(); V.selected = nil; V.list.offset = 0; V:Show(329); assert(V.list.offset > 0 and V.selected == 329, "opened on an instance: scrolled to it")
+  Jn:Open(36); V.tab = "bosses"; V:RefreshRight(); assert(V.bossList.rows[1].name and V.bossList.rows[1].model, "boss rows carry a portrait")
+  V:Hide()
+  -- the Quests tab
+  Jn:Open(33); V.tab = "quests"; V:RefreshRight()
+  assert(#V.questList.items == 4 and V.questList.frame:IsShown() and not V.bossList.frame:IsShown(), "quests tab lists the filtered quests")
+  V.tab = "bosses"; V:RefreshRight(); assert(#V.bossList.items == #shadowfang.bosses)
+  V:Hide(); QuestieLoader, Questie = nil, nil; Jn.index, Jn.counts = nil, nil
+  -- admin: the JSON of the extension pasted in game is parsed, stored, merged, given back, and listed as missing
+  local pj = Jn.ParseJSON('{"a":[1,-2.5,{"b":"x\\"y\\u00e9"}],"c":true,"d":null}')
+  assert(pj.a[1] == 1 and pj.a[2] == -2.5 and pj.a[3].b == 'x"y\195\169' and pj.c == true and pj.d == nil, "JSON decoder")
+  assert(not Jn.ParseJSON("{") and not Jn.ParseJSON("[1,]") and not Jn.ParseJSON('{"a":1} x') and not Jn.ParseJSON(""), "JSON errors")
+  assert(Jn.ImportLoot("not json"):find("JSON"), "bad text is explained")
+  local grimroot = nol.bosses[1]; assert(not grimroot.loot)
+  local json = '{"zones":[{"zone":15475,"name":"Demon Fall Canyon","items":[{"id":777001,"q":3,"c":4,"s":2,"sl":7,"npcs":[{"id":99,"name":"' .. grimroot.en .. '"}]},{"id":777002,"q":2,"c":4,"s":1,"sl":5,"npcs":[{"id":98,"name":"Some trash"}]}]},{"zone":99999,"name":"Nowhere","items":[]}]}'
+  local rep = Jn.ImportLoot(json)
+  assert(rep:find("1") and grimroot.loot and #grimroot.loot == 1 and grimroot.loot[1][1] == 777001 and grimroot.npc == 99 and Jn.HasLoot(nol), "import merges by boss name: " .. rep)
+  assert(rep:find("99999") and Jn.ImportedCount() == 1, "unknown zone reported, matched one stored")
+  assert(Jn.ImportLoot(json):find("0 new") or Jn.ImportLoot(json):find("0 nouvelle"), "a second paste adds nothing")
+  local back = Jn.ParseJSON(Jn.ExportLoot()); assert(back.zones[1].zone == 15475 and back.zones[1].items[1].id == 777001 and back.zones[1].items[1].npcs[1].name == grimroot.en, "export is the extension's JSON")
+  local miss = Jn.MissingLoot(); assert(miss:find("zone=15532") and not miss:find("Demon Fall") and miss:find("Storm Cliffs") and not miss:find("Zul'Gurub"), "missing list with the pages to open")
+  Jn.ApplyImported(data); assert(#grimroot.loot == 1, "applying twice adds nothing")
+  Jn.ClearImported(); assert(Jn.ImportedCount() == 0)
+  grimroot.loot, grimroot.npc = nil, nil -- put the shipped data back for the tests that follow
+  Jn.db.admin = true; Jn:Open(36); assert(#V.adminBtns == 4 and V.adminBtns[1]:IsShown(), "admin buttons follow the option")
+  for _, b in ipairs(V.adminBtns) do b:GetScript("OnClick")() end -- Import / Export / Missing open without error
+  Jn.db.admin = false; V:Hide(); Jn:Open(36); assert(not V.adminBtns[1]:IsShown(), "hidden without the option"); V:Hide()
+  C_AddOns = sv.C_AddOns
 end
 print("modules ok")
 io.write(table.concat(printed, "\n"), "\n")

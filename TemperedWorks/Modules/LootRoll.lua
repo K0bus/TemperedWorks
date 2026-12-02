@@ -365,7 +365,12 @@ local function newCard()
     c.status = Theme.CreateFontString(c, 11, "muted"); c.status:SetPoint("TOPLEFT", 52, -28); c.status:SetWidth(WIDTH - 52 - 56)
     c.hit = CreateFrame("Button", nil, c) -- hover the icon or name for the item tooltip
     c.hit:SetPoint("TOPLEFT"); c.hit:SetSize(WIDTH - 56, HEAD)
-    c.hit:SetScript("OnEnter", function() if c.roll and itemTooltip(c.hit, c.roll.link) then GameTooltip:Show() end end)
+    c.hit:SetScript("OnEnter", function()
+        if c.roll and itemTooltip(c.hit, c.roll.link) then
+            GameTooltip:Show()
+            if M.db.rollCompare and GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end -- the worn pieces next to it
+        end
+    end)
     c.hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- the die: a square that spins and flips numbers while it rolls
     c.die = CreateFrame("Frame", nil, c)
@@ -432,6 +437,12 @@ end
 function R.Log(roll, now)
     if roll.logged or roll.sample or not roll.done then return end
     roll.logged = true
+    if M.db.rollAnnounce and roll.winner and not roll.sample then
+        local w = roll.votes[roll.winner]
+        local score = w and w.score
+        local who = roll.winner == roll.myName and L["You"] or roll.winner
+        print("|cffffd100TemperedWorks|r " .. (score and format(L["%s won %s with %d"], who, roll.link or "?", score) or format(L["%s won %s"], who, roll.link or "?")))
+    end
     local log = M.cdb.rollLog or {}
     M.cdb.rollLog = log
     local votes = {}
@@ -727,7 +738,33 @@ function R.Demo(item)
     return roll
 end
 
+--- The small die: left-click the roll history, right-click the settings; movable like every widget.
+local diceBtn
+local function applyDice()
+    if not (M.enabled and M.db.rollButton) then if diceBtn then diceBtn:Hide() end return end
+    if not diceBtn then
+        diceBtn = HUD.Create("rolldice", { w = 30, h = 30, point = "LEFT", relPoint = "LEFT", x = 40, y = 70, label = L["Roll dice button"], panel = false })
+        local b = CreateFrame("Button", nil, diceBtn)
+        b:SetAllPoints(diceBtn)
+        b.tex = b:CreateTexture(nil, "ARTWORK"); b.tex:SetAllPoints(); b.tex:SetTexture(Theme.Art.die20); b.tex:SetVertexColor(Theme.Color("gold"))
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:SetScript("OnClick", function(_, button)
+            if button == "RightButton" then CW.MainFrame:OpenSettings(); if CW.Settings and CW.Settings.OpenPage then CW.Settings:OpenPage("mod:Loot") end
+            else R.ShowHistory() end
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(L["Roll history"])
+            GameTooltip:AddLine(L["Left-click: history. Right-click: settings."], 0.8, 0.8, 0.8); GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    diceBtn:Show()
+end
+R.ApplyDice = applyDice
+
 CW.Modules.RegisterCommand(M, "rolls", function(_, arg, _, say)
+    if arg == "unlock" then HUD.SetEditing(true) return end -- the roll window is dragged while the game's Edit Mode (our widgets) is open
+    if arg == "lock" then HUD.SetEditing(false) return end
     if arg == "demo" then R.Demo() return end
     if arg == "boss" then -- a boss kill: several drops at once, a moment apart
         for i, item in ipairs(DEMO_ITEMS) do C_Timer.After((i - 1) * 1.2, function() R.Demo(item) end) end
@@ -836,10 +873,17 @@ local function applyBlizzard()
 end
 
 M:Every(0.04, function() R.Tick(0.04) end)
-Loot.Hook("enable", function() R.idleOK = false; build(); applyBlizzard() end)
-Loot.Hook("option", function() R.idleOK = false; applyBlizzard() end)
+-- the game asks "this item will bind to you" after a Need / Greed on a bind-on-pickup item
+Loot.Handle("CONFIRM_LOOT_ROLL", function(self, rollID, rollType)
+    if not (self.db.rollAutoConfirm and ConfirmLootRoll) then return end
+    pcall(ConfirmLootRoll, rollID, rollType)
+    C_Timer.After(0, function() if StaticPopup_Hide then StaticPopup_Hide("CONFIRM_LOOT_ROLL") end end)
+end)
+
+Loot.Hook("enable", function() R.idleOK = false; build(); applyBlizzard(); applyDice() end)
+Loot.Hook("option", function() R.idleOK = false; applyBlizzard(); applyDice() end)
 Loot.Hook("disable", function()
-    applyBlizzard()
+    applyBlizzard(); applyDice()
     for _, roll in pairs(R.rolls) do release(roll) end
     if frame then frame:Hide() end
 end)

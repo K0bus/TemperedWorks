@@ -49,17 +49,20 @@ end
 -- /tw prof: time spent per ticker and per event handler (ms), off by default (a flag test per call).
 M.prof, M.stats = false, {}
 local function timed(mod, label, fn, ...)
-    local t0 = debugprofilestop()
+    local t0, k0 = debugprofilestop(), collectgarbage("count")
     local ok = safe(mod, fn, ...)
-    local dt = debugprofilestop() - t0
+    local dt, dk = debugprofilestop() - t0, collectgarbage("count") - k0
     local s = M.stats[label]
-    if not s then s = { n = 0, ms = 0, max = 0 }; M.stats[label] = s end
+    if not s then s = { n = 0, ms = 0, max = 0, kb = 0 }; M.stats[label] = s end
     s.n, s.ms = s.n + 1, s.ms + dt
+    if dk > 0 then s.kb = s.kb + dk end -- allocated KB; a call that ran a GC step reads negative and is skipped
     if dt > s.max then s.max = dt end
     return ok
 end
 
 M.Time = function(label, fn, ...) return timed(nil, label, fn, ...) end
+--- Wrap an OnUpdate/callback so /tw prof sees it (one flag test when profiling is off).
+M.Wrap = function(label, fn) return function(...) if M.prof then return timed(nil, label, fn, ...) end return fn(...) end end
 
 local function ensureBus()
     if bus then return bus end

@@ -247,12 +247,23 @@ V.mod = M
 
 local applied = {} -- frame -> { orig, cur, want, fade, seen, releasing }
 
-local function over(f)
+local function over1(f)
     if f.IsMouseOver then
         local ok, v = pcall(f.IsMouseOver, f)
         if ok then return v and true or false end
     end
     return (MouseIsOver and MouseIsOver(f)) and true or false
+end
+-- the frame or any shown descendant (flyouts / dropdown buttons stick out of the bar's own bounds)
+-- shortcut: depth-limited to 3 levels, raise if a flyout is nested deeper
+local function over(f, depth)
+    if over1(f) then return true end
+    depth = depth or 0
+    if depth >= 3 or not f.GetChildren then return false end
+    for _, c in ipairs({ f:GetChildren() }) do
+        if c.IsShown and c:IsShown() and over(c, depth + 1) then return true end
+    end
+    return false
 end
 local function anyOver(frames)
     for _, f in ipairs(frames) do if over(f) then return true end end
@@ -277,7 +288,7 @@ end
 --- Decide the wanted opacity of every held frame (conditions are read once per call).
 function M:Tick()
     self.n = (self.n or 0) + 1
-    if not self.resolved or self.n % 10 == 1 then self:Resolve() end
+    if not self.resolved or self.n % 50 == 1 then self:Resolve() end
     local rules, state, editing = self.db.rules, newState(), HUD.editing
     for _, rec in pairs(applied) do rec.seen = false end
     for _, t in ipairs(self.resolved) do
@@ -321,7 +332,7 @@ end
 function M:OnEnable()
     self.n, self.resolved, self.targets = 0, nil, nil
     self.driver = self.driver or CreateFrame("Frame")
-    self.driver:SetScript("OnUpdate", function(_, dt) self:Animate(dt) end)
+    self.driver:SetScript("OnUpdate", CW.Modules.Wrap("Visibility animate", function(_, dt) self:Animate(dt) end))
     self:Tick()
 end
 

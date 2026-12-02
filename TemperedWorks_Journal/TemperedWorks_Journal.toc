@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: TemperedWorks Journal
+## Notes: Instance and boss data for the TemperedWorks journal (loaded on demand).
+## Notes-frFR: Données des instances et des boss du journal TemperedWorks (chargées à la demande).
+## Author: k0bus
+## Version: 1.0.0
+## LoadOnDemand: 1
+## Dependencies: TemperedWorks
+
+Data.lua

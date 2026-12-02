@@ -39,6 +39,7 @@ local function openMenu(anchor)
         if CW.Modules.IsEnabled("Gear") then root:CreateButton(L["Gear"], function() MF:OpenGear() end) end
         if CW.Modules.IsEnabled("Advisor") then root:CreateButton(L["Advisor"], function() MF:OpenAdvisor() end) end
         if CW.Modules.IsEnabled("Guide") then root:CreateButton(L["Leveling guide"], function() MF:OpenGuide() end) end
+        if CW.Modules.IsEnabled("Journal") then root:CreateButton(L["Journal"], function() CW.Modules.Get("Journal"):Open() end) end
         root:CreateButton(L["Recipe sources"], function() MF:OpenAdmin() end)
         root:CreateButton(L["Settings"], function() MF:OpenSettings() end)
     end)

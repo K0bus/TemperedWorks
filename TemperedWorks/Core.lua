@@ -174,11 +174,23 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             for k, v in pairs(M.stats) do rows[#rows + 1] = { k, v } end
             table.sort(rows, function(a, b) return a[2].ms > b[2].ms end)
             if #rows == 0 then say("prof: no data (/tw prof on, wait, /tw prof)") end
-            for i = 1, math.min(#rows, 12) do
+            local lines = {}
+            for i = 1, math.min(#rows, 25) do
                 local v = rows[i][2]
-                say(format("%s: %.1f ms total, %d calls, %.3f ms avg, %.2f ms max", rows[i][1], v.ms, v.n, v.ms / v.n, v.max))
+                lines[#lines + 1] = format("%s: %.1f ms total, %d calls, %.3f ms avg, %.2f ms max | %.0f KB allocated (%.2f KB/call)",
+                    rows[i][1], v.ms, v.n, v.ms / v.n, v.max, v.kb, v.kb / v.n)
             end
+            -- by memory too: the top allocators are the ones that feed the garbage collector
+            table.sort(rows, function(a, b) return a[2].kb > b[2].kb end)
+            lines[#lines + 1] = "\nTop allocators:"
+            for i = 1, math.min(#rows, 10) do
+                lines[#lines + 1] = format("%s: %.0f KB, %d calls", rows[i][1], rows[i][2].kb, rows[i][2].n)
+            end
+            if #rows > 0 then CW.ReportView.Show("TemperedWorks profile", table.concat(lines, "\n")) end
         end
+    elseif cmd == "mem" then -- memory audit over time, see MemAudit.lua
+        local sub, rest = (msg or ""):match("^mem%s*(%S*)%s*(.-)%s*$")
+        CW.MemAudit.Command(sub, rest, say)
     elseif cmd == "welcome" then
         CW.Welcome.Show()
     elseif cmd == "advice" then
@@ -208,7 +220,7 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             say(format(L["Unknown module: %s"], arg))
         end
     elseif cmd == "help" or cmd == "?" then
-        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice"])
+        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw journal"])
     elseif cmd == "replace" then
         CW.Takeover.SetReplacing(arg ~= "off")
         say(arg ~= "off" and L["Blizzard profession window replacement: on"] or L["Blizzard profession window replacement: off"])

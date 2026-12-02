@@ -21,6 +21,13 @@ Un petit panneau « TEMPEREDWORKS » apparaît en bas à droite des pages `wowhe
 
 Pour rendre les sources permanentes : **Exporter** dans `/tw admin` et coller le texte dans `TemperedWorks/Data/RecipeSources.lua`.
 
+## Butin du journal (pages de zone)
+Sur la page d'un **donjon ou d'un raid** (`wowhead.com/forever/zone=…`, ex. `zone=1581` pour les Mortemines) :
+**Capturer le butin** (liste « Butin » de la zone avec les PNJ qui lâchent chaque objet), puis, après avoir capturé
+autant de zones que voulu, **Copier (JSON)** et enregistrer le texte dans `TemperedWorks/Tools/loot/journal_loot.json`.
+`python3 -I TemperedWorks/Tools/build_journal.py --cache DIR --loot TemperedWorks/Tools/loot/journal_loot.json`
+fusionne le tout dans `TemperedWorks_Journal/Data.lua`. Les pages de zone ne donnent pas de taux de drop.
+
 ## Développement
 `node test.js` vérifie les lecteurs de page sur des fixtures et régénère `tests/fixtures/extension_export.lua`
 (importé par les tests de l'addon). Les lecteurs ont aussi été vérifiés sur de vraies pages Forever (listes

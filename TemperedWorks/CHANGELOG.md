@@ -1,5 +1,109 @@
 # Changelog
 
+## 1.37.10 - Journal: no jump when an instance is picked
+- Clicking an instance used to rebuild the list and send it back to the top (then scroll it to the selection). The list now stays exactly where it is on a click, on a refresh (Questie, item info, filters) and when the "without data" box is ticked. It only goes back to the top for another tab (Dungeons / Raids) or a new search, and only scrolls to an instance when the journal is opened on it (auto-open on entering, the minimap menu...).
+
+## 1.37.9 - Journal: mark on future content
+- An instance flagged as future content (shown with the check box **Show content without data**) gets a small star mark in its row; hovering it says the content is not covered yet or not in the game yet (no level, no loot, no Group Finder entry).
+
+## 1.37.8 - Journal: the "without data" box under the search field
+- The check box **Show content without data** was not showing at the bottom of the list. It is now a row of its own right under the search field (the text toggles it too), the list below it.
+- Unverified in game: why the bottom position did not show (not found offline); if this one is missing too, tell me.
+
+## 1.37.7 - Journal: future content hidden by default
+- The eight Forever instances nobody has any data for (Demon Fall Canyon, Tainted Scar, Storm Cliffs, Crystal Vale, Nightmare Grove, Scarlet Enclave, Karazhan Crypts, the Naxxramas dungeon) are treated as **future content**: level 60, and **hidden from the list by default**. A new check box under the list, **Show content without data**, brings them back (kept in your settings).
+- An instance leaves that state by itself as soon as it gets loot (capture it with the extension) or a Group Finder range. They are flagged `soon=true` in the data (`FUTURE` in `Tools/build_journal.py`).
+
+## 1.37.6 - Journal: the eight max-level instances without a level
+- Confirmed in game: the Group Finder's activities give the right ranges (Deadmines 17-26, Hall of Thanes 13-20, Blackmaw Hold 55-60...). Thirteen instances have none: the raids of Classic (Onyxia, Zul'Gurub, Molten Core, Blackwing Lair, both Ahn'Qiraj, Naxxramas) and Ragefire Chasm keep their shipped band, and the eight Forever instances without any level anywhere (Demon Fall Canyon, Tainted Scar, Storm Cliffs, Crystal Vale, Nightmare Grove, Scarlet Enclave, Karazhan Crypts, the Naxxramas dungeon) are set to 60 by hand (they are the max-level Season of Discovery content: an assumption, fixed in `LEVELS` of `Tools/build_journal.py` if one is wrong).
+
+## 1.37.5 - Journal: the Group Finder's level ranges (C_LFGList)
+- Your `/tw journal levels raw` showed that `GetLFGDungeonInfo` gives one single level in Forever (minimum, maximum and recommended all alike). The range the Group Finder displays comes from its **group activities**: `C_LFGList.GetAvailableActivities` and `GetActivityInfoTable` (`mapID`, `minLevelSuggestion`, `maxLevelSuggestion`), found by reading how Forever's Group Finder addon builds its list. The journal now uses that range for every instance it has an activity for (the wings of Dire Maul and Blackrock Spire added up).
+- Order: Group Finder activities, then the shipped band, then the single level of the Group Finder dungeon, then the range of the bosses' levels.
+- `/tw journal levels` now prints the Group Finder activity range. Unverified in game: that the activities cover every instance (raids, Forever's own) and carry real ranges.
+
+## 1.37.4 - Journal: Group Finder range, not a single level
+- 1.37.3 showed only one level for the instances: the Group Finder range is now taken as a real range when the client gives one (recommended levels, else the entry levels) and a single level only when that is all it has.
+- `/tw journal levels raw` also prints every value `GetLFGDungeonInfo` returns for each dungeon id, to see which fields hold the range the Group Finder shows.
+- Unverified in game: which fields Forever's Group Finder fills; the raw output tells.
+
+## 1.37.3 - Journal: instance levels from the Group Finder
+- The level range of an instance is now the one the **Group Finder** asks for (`GetLFGDungeonInfo` on the instance's dungeon ids: recommended levels when it has them, else the entry levels; Blackrock Spire and Dire Maul add up their halves / wings). It comes first, then the band shipped in the data, then the range of the bosses' levels. The dungeon ids are shipped in `Data.lua` (`lfg={...}`, from the client's LFGDungeons table, by `Tools/build_journal.py`).
+- New `/tw journal levels` prints, for every instance, the Group Finder range, the shipped band and the one shown, to check in game where a level comes from.
+- Unverified in game: that the dungeon ids of the table are the ones `GetLFGDungeonInfo` takes, and the values it returns for Forever's own dungeons.
+
+## 1.37.2 - Journal: estimated levels, Forget button
+- Forever's own creatures have **no level anywhere** (checked: neither Questie's data nor Wowhead's zone and creature pages carry one), so those bosses showed nothing. A boss without a known level now gets an **estimate from its loot**: the highest required level of its best four pieces (from the client's item info, loaded in the background; the list refreshes as it arrives), shown as **~24**. An instance without a shipped band takes the range of its bosses (estimated ones included), once every item is known.
+- Levels still come first from Questie (classic bosses) and are never estimated when known.
+- The **Forget** button is now in the admin row of the journal window (it was only inside the Export box).
+- Unverified in game: the estimates (item info arrives late, the first opening may show few levels), and that the list refreshes by itself.
+
+## 1.37.1 - Journal: loot of 34 instances
+- The loot imported in game (20 more zones: Zul'Gurub, Stratholme, Scholomance, Maraudon, Ragefire Chasm, Dire Maul, Blackwing Lair, Molten Core, both Ahn'Qiraj, Naxxramas and eight of Forever's own instances) is now part of `TemperedWorks_Journal/Data.lua` (`Tools/loot/extension_import.json`), 34 of the 43 instances in all.
+- Creatures whose Wowhead name differs from the encounter name are matched through `NAME_ALIASES` (Ras Frostwhisper, Kirtonos the Herald, Grand Crusader Dathrohan for Balnazzar, the Twin Emperors, Ashka, Mugg, Deathless Marrow), in the build script and in the in-game import.
+- Left without loot: bosses made of several creatures or not on the zone page (Molten Core's Gehennas and others, Zul'Gurub priests, the Lost Dwarves, Sunken Temple minibosses, Blackrock Depths events...). You can forget the imported loot now (it is shipped).
+
+## 1.37.0 - Journal: boss levels and portraits
+- The Bosses tab shows each boss in its own card, with more room between cards: a **round portrait** (the boss's 3D model, inside the ring of the unit frames, over a dark disc; a skull when the creature is not known) and its **level** on the right in the vanilla difficulty colour (red "??" for a skull level).
+- Levels come from **Questie**'s creature data (needs the creature id of the boss, which the loot capture provides). Instances without a shipped level band (Forever's own) now show the **range of their bosses' levels**, used for the list, the colour, the sort and "Hide instances above my level". Without Questie nothing changes.
+- Unverified in game: the 3D model in the small ring (`SetCreature` and the portrait zoom), the size of the model inside the ring, and that Questie returns the levels.
+
+## 1.36.0 - Journal: import loot in game
+- New module option **Show the loot import tools** (Settings > Journal): three buttons in the journal window. **Import** opens a box to paste the JSON copied by the browser extension (**Capturer le butin** on Wowhead zone pages, then **Copier (JSON)**); the zones are kept in your settings, merged over the shipped data at once and at every login (a creature is matched to a boss by its English name, a zone to an instance by its Wowhead id or name). **Export** gives the stored zones back as JSON to save in `Tools/loot/` and feed to `Tools/build_journal.py --loot`, which makes them part of the addon for good (then **Forget the imported loot**). **Missing** lists the instances still without loot with the Wowhead page to open for each.
+- Loot captured so far, shipped: 14 instances (Zul'Farrak, Blackrock Spire and Blackrock Depths added).
+- Unverified in game: the paste box with a large JSON, the three buttons, the report after an import.
+
+## 1.35.0 - Journal, batch 3: loot
+- The journal gets a **Loot** tab (between Bosses and Quests): every piece of loot of the instance with its icon, name in the quality colour, boss, slot or armor / weapon type and the Auctionator price. Hover for the item tooltip. A click on a boss opens its loot only (a line above the list shows the boss; click it to see all bosses again).
+- Filters: **Slot** and **Type** (click to step through what the instance holds) and **Only my class** (the armor type you wear, from level 40 for warriors, paladins, hunters and shamans, and the weapons your class can use; class restrictions written in item tooltips are not read).
+- Item tooltips get a line "Drops from <boss> (<instance>)" for items the journal knows (the first one loads the journal data; option in the module settings, like the Auctionator prices).
+- Data: the browser extension (1.1.0) reads a Wowhead Forever **zone page** (button "Capturer le butin", then "Copier (JSON)"); `Tools/build_journal.py --loot` merges it into `TemperedWorks_Journal/Data.lua` (boss creature id and loot rows). Captured so far (11): Deadmines, Shadowfang Keep, Stockade, Wailing Caverns, Razorfen Kraul and Downs, Blackfathom Deeps, Uldaman, Gnomeregan, Sunken Temple (three of its thirteen bosses) and Scarlet Monastery; the other instances show "No loot data for this instance yet" until their zone pages are captured with the extension (Wowhead answered 403 after about a dozen pages read in a row, so the rest is left to the extension at a human pace). Bosses made of several creatures (Lost Dwarves, Mechanical Menagerie, the Sunken Temple minibosses, Geilhast) have no loot yet: they need an alias (`ALIASES` in `Tools/build_journal.py`). No drop rates (zone pages do not carry them), trash drops are left out.
+- Unverified in game: the tab layout, item names loading late, the icons, the price column, the item tooltip line, the zone page capture in the extension.
+
+## 1.34.2 - Journal opens on an instance
+- The first time the journal opens with no instance chosen, it selects the first one of the list instead of an empty right pane.
+
+## 1.34.1 - Journal: quest progress bar, layout fixes
+- The Quests tab shows a progress bar and "N / M quests done" (all the instance's quests, whatever the filters).
+- The instance list shows a check mark instead of the count when every quest of an instance is done.
+- The level range of each instance is coloured by difficulty against your level (the game's own colours, from the average of its range); the count of quests left is red-ish, so it no longer looks like the green check mark.
+- The two filter checkboxes no longer overflow the pane; the instance column is wider so long French names are no longer cut.
+- Unverified in game: the bar's fill (sized from its width once laid out).
+
+## 1.34.0 - Journal, batch 2: quests from Questie
+- Fix 1.33: the journal opened with an error (`UnitLevel` needs the unit "player").
+- The right pane of the journal has two tabs, **Bosses** and **Quests**. The Quests tab lists the quests of the instance read from Questie (nothing embedded, names follow your language): in your log, available, above your level, done; level and required level, quest giver, filters **Hide completed quests** (on by default) and **Only for my level**. A click marks the quest giver on the map with Questie's own icon. The instance list shows how many quests are left to do.
+- A quest belongs to an instance when Questie groups it in that zone, or when its giver / receiver is inside, or when it asks to kill a creature inside (found by one scan of Questie's quests, spread over a few frames, the first time you pick an instance). Quests you cannot take (other faction, missing prerequisite) are left out; items dropped inside are not followed yet.
+- Without Questie the tab says so; the rest of the journal works as before.
+- Unverified in game: the Questie calls (`ZoneDB.instanceIdToAreaId`, `QuestPointers`, `QuestieMap:ShowNPC`), how many quests the scan finds, its duration, and the map marker.
+
+## 1.33.0 - Journal, batch 1: instances and bosses
+- New optional module **Journal** (`/tw journal`, `/tj`, minimap menu, key binding): a window with every dungeon and raid of the client and their bosses (Dungeons / Raids tabs, search by instance or boss, French names). Raid bosses show Killed from your saved lockouts. Options: hide instances above your level, open on the instance you enter.
+- The data is a separate load-on-demand addon, `TemperedWorks_Journal` (link it into AddOns next to `TemperedWorks`), generated by `Tools/build_journal.py` from wago.tools (43 instances, 343 bosses). Nothing is read from other journal addons.
+- Not in this batch: quests (Questie) and loot with filters, prices and the item tooltip line. The client has no journal tables, so the loot will come from the browser extension.
+- Unverified in game: the window layout, French name truncation, that saved-instance names match the French names of the data, and the `/tj` and key binding registration.
+
+## 1.32.3 - Two more small allocators
+- Visibility re-reads its frame list every 10 s instead of 2 s (settings changes and loading screens still re-read it at once). Quest area: the "last place inside" table is reused instead of rebuilt every 0.5 s.
+- After 1.32.2 the idle garbage measured about 370 KB/s (was 580-700); what is left is spread over many small sources.
+
+## 1.32.2 - Less garbage at rest
+- Measured with `/tw prof` (16 min idle): the quest tracker rebuilt the whole quest log table several times a second (about 130 KB each) and the extra bag button rescanned the bags every 0.7 s. Together about 90 % of the addon's garbage.
+- `Log.Entries()` is cached (dropped on the quest events and when the watch list is changed by us, 3 s safety expiry). The 2 s safety restyle no longer rebuilds the own quest list (its 0.25 s ticker does when something changed). The extra bag button polls every 2 s instead of 0.7 s (bag events still refresh it at once).
+- Unverified in game: that the tracker still updates as fast on quest progress, and that the extra button follows range changes well enough.
+
+## 1.32.1 - Profiler counts allocations
+- `/tw prof` now also reports the KB allocated per ticker / event / OnUpdate and ends with a "Top allocators" list, in a copyable window. The periodic OnUpdates (InfoBar monitor, Bags extra button, Visibility, Tooltips, target-of-target, zzz) are now measured too.
+
+## 1.32.0 - Memory audit
+- `/tw mem start [seconds]` samples the addon's memory on a timer (10 s by default); `/tw mem mark <text>` labels what you just did; `/tw mem gc` forces a full collection (what survives is real memory, the rest was garbage); `/tw mem stop`; `/tw mem` opens a copyable report (summary, KB/min, after-gc floor, enabled modules, sample table); `/tw mem reset`.
+- Unverified in game: `UpdateAddOnMemoryUsage` / `GetAddOnMemoryUsage` on this client (falls back to global Lua memory if missing).
+
+## 1.31.0 - Group rolls: finishing touches
+- Options: **compare with equipped gear** (hovering a roll's item also shows the pieces worn in that slot), **confirm bind-on-pickup rolls** (answers the game's confirmation, `CONFIRM_LOOT_ROLL` / `ConfirmLootRoll`), **write the winner in the chat** (local line only, nothing sent to the group), **dice button** (a small movable d20: left-click the roll history, right-click the settings).
+- `/tw rolls unlock` and `/tw rolls lock` open and close the widget Edit Mode, where the roll window is dragged.
+- Unverified in game: the confirmation event and the comparison tooltip call.
+
 ## 1.30.0 - Raid frames on secure group headers
 - The raid frames are now made by the game: `SecureGroupHeaderTemplate` headers create, fill, sort and move the frames as the roster changes, **in combat too** (the old fixed 40 buttons could only be rearranged out of combat). One header per raid group, chained side by side (an empty group leaves no column; "One column per raid group"), or one header for everybody in columns of "frames per column"; one more for a party when "Use them in a party too" is on. "Anchor side" decides which edge the columns line up against.
 - New `UI\RaidTemplate.xml` (the compact button template: click attributes, then `TemperedWorksRaid_OnLoad` draws it); the first XML of the addon.

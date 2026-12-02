@@ -14,6 +14,7 @@ for t in test_calc test_data test_diff test_price2 test_v3 test_art test_modules
   done
 done
 python3 -I check_loc.py || fail=1
+python3 -I test_build_journal.py || fail=1
 python3 -I ../TemperedWorks/Tools/gen_api_list.py --check || fail=1
 if command -v node >/dev/null; then (cd ../extension && node test.js) || fail=1; fi
 exit $fail

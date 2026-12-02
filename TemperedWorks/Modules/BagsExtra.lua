@@ -155,7 +155,7 @@ local function build()
     end
     frame:SetSize(MAXB * (SIZE + GAP) - GAP, SIZE) -- fixed: the buttons are centred on the anchor, never on a corner
     local t, driver = 0, CreateFrame("Frame") -- separate and always shown: a hidden frame gets no OnUpdate
-    driver:SetScript("OnUpdate", function(_, dt) t = t + dt; if t >= 0.7 then t = 0; if M.enabled and M.db.extraButton then Bags.RefreshExtra() end end end) -- range changes without an event
+    driver:SetScript("OnUpdate", CW.Modules.Wrap("Bags extra button", function(_, dt) t = t + dt; if t >= 2 then t = 0; if M.enabled and M.db.extraButton then Bags.RefreshExtra() end end end)) -- range changes without an event
     return frame
 end
 

@@ -424,6 +424,7 @@ local function setupEdit()
         if not eb.twHooked then
             eb.twHooked = true
             if eb.SetHistoryLines then eb:SetHistoryLines(MAX_LINES) end
+            if eb.SetAltArrowKeyMode then eb:SetAltArrowKeyMode(false) end -- Up/Down browse history without Alt
             eb:HookScript("OnTextChanged", function(self)
                 local t = self:GetText()
                 if t and t ~= "" then self.twLast = t end
