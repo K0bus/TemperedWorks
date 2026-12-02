@@ -8,6 +8,7 @@ local Theme, D = CW.Theme, CW.BuffData
 local format, pcall, ipairs, type = string.format, pcall, ipairs, type
 
 local B = CW.Modules.Register("BuffReminder", {
+    category = "combat",
     title = L["Buff reminder"],
     desc = L["Icons for your missing buffs and for the group buffs missing on your party or raid."],
     icon = "check",
@@ -238,7 +239,23 @@ local function makeIcon(f)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- remember who the click targeted: the next Render moves on to the following missing member (round robin)
+    b:SetScript("PostClick", function(self_, _, down)
+        local e = self_.entry
+        if e and e.group and not down then B.last[e.name] = e.unit; B:Dirty() end
+    end)
     return b
+end
+
+B.last = {} -- buff name -> unit last clicked
+
+--- First missing unit after the one last clicked (it is still missing if the cast failed or is pending), else the first.
+local function nextUnit(g)
+    local last = B.last[g.def.name]
+    for i, u in ipairs(g.units) do
+        if u == last then return g.units[i % #g.units + 1] end
+    end
+    return g.units[1]
 end
 
 function B:Render()
@@ -250,7 +267,7 @@ function B:Render()
     if not hide then
         for _, e in ipairs(self.selfList) do list[#list + 1] = e end
         for _, g in ipairs(self.groupList) do
-            list[#list + 1] = { name = g.def.name, icon = D.Icon(g.def), missing = g.missing, spell = g.mine and D.CastName(g.def) or nil, color = g.def.color, unit = g.units[1], text = format("%d/%d", g.total - #g.missing, g.total) }
+            list[#list + 1] = { name = g.def.name, icon = D.Icon(g.def), missing = g.missing, spell = g.mine and D.CastName(g.def) or nil, color = g.def.color, unit = nextUnit(g), group = true, text = format("%d/%d", g.total - #g.missing, g.total) }
             if g.mine then banner[#banner + 1] = format(L["BUFFS TO CAST: %d players without %s"], #g.missing, g.def.name) end
         end
     end

@@ -8,6 +8,7 @@ local Theme = CW.Theme
 local format, ipairs, pairs, pcall, type = string.format, ipairs, pairs, pcall, type
 
 local N = CW.Modules.Register("Nameplates", {
+    category = "combat",
     title = L["Nameplates"],
     desc = L["Your own health bar, name, cast bar, threat colour and debuffs on the enemy nameplates."],
     icon = "star",

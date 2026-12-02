@@ -23,6 +23,7 @@ for _, k in ipairs({ "serif", "skurri", "friz", "arial" }) do fontChoices[#fontC
 
 local A, TX, U, P = L["Appearance"], L["Text"], L["Unit tooltips"], L["Position"]
 local M = CW.Modules.Register("Tooltip", {
+    category = "interface",
     title = L["Tooltips"],
     desc = L["TemperedWorks look for the game's tooltips (same fill and amber border as the widgets), with many display options."],
     icon = "star",

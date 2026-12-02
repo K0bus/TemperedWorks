@@ -23,7 +23,7 @@ Formerly **Craftwright**: see [Migrating from Craftwright](#migrating-from-craft
 - Tooltips everywhere, with how many of an item each profession route needs.
 
 ## Modules
-Optional features register in `Modules.lua` (`CW.Modules.Register`) and each gets its own page in the Settings sidebar (switch + options grouped by `group`, icon via `icon`),
+Optional features register in `Modules.lua` (`CW.Modules.Register`) and each gets its own page in the Settings sidebar, filed under a foldable group chosen by `category` (`economy`, `world`, `combat`, `items`, `interface`; none: Other; the list is `Settings.GROUPS`) with an on/off dot (switch + options grouped by `group`, icon via `icon`),
 with its own saved settings; one shared event frame feeds the enabled modules and isolates their errors.
 `UI/HUD.lua` gives modules movable on-screen widgets (draggable while the game's Edit Mode is open, snapping to its grid and to other widgets; `/tw hud` is the manual switch) and `UI/Toast.lua` stacked
 notifications (`/tw toast` shows a sample). Saved variables are versioned (`Migrations.lua`).

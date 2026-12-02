@@ -18,6 +18,14 @@ local controls, moduleBoxes, moduleOptions = {}, {}, {}
 local pages, pageById, navButtons = {}, {}, {}
 S.controls = controls
 
+-- Sidebar groups, in display order. A module picks one with `category = <key>` in its definition (none: "other").
+S.GROUPS = {
+    { "addon", L["Addon"] }, { "economy", L["Crafting and economy"] }, { "world", L["Quests and exploration"] },
+    { "combat", L["Combat and group"] }, { "items", L["Loot and inventory"] }, { "interface", L["Interface"] }, { "other", L["Other"] },
+}
+local groupTitle = {}
+for _, g in ipairs(S.GROUPS) do groupTitle[g[1]] = g[2] end
+
 local function refreshAll()
     CW.Theme.ApplyOpacity()
     CW.Prices.Invalidate()
@@ -714,7 +722,7 @@ local function buildIndex(self)
     for _, p in ipairs(pages) do
         for _, r in ipairs(p.rows or {}) do
             if r.label and not r.label:find("^%s*$") then
-                index[#index + 1] = { page = p, row = r, hay = fold(table.concat({ r.label, r.hintText or "", r.section or "", p.title or "",
+                index[#index + 1] = { page = p, row = r, hay = fold(table.concat({ r.label, r.hintText or "", r.section or "", p.title or "", groupTitle[p.group] or "",
                     p.module and p.module.title or "" }, " ")) }
             end
         end
@@ -772,6 +780,7 @@ function S:ShowResults(text)
             b.entry = e
             b.name:SetText(e.row.label)
             local where = e.page.parent and (e.page.module.title .. " > " .. e.page.title) or e.page.title
+            if groupTitle[e.page.group] and e.page.module then where = groupTitle[e.page.group] .. " > " .. where end
             if e.row.section and e.row.section ~= where then where = where .. " > " .. e.row.section end
             b.where:SetText(where)
         end
@@ -806,13 +815,28 @@ function S:OpenPage(id)
     self:UpdateBar()
 end
 
-local navLabels = {}
+local navLabels, navHeads = {}, {}
+
+local function foldTable() CW.db.settingsFold = CW.db.settingsFold or {}; return CW.db.settingsFold end
+-- Folded unless the player opened it; only the Addon group starts open.
+local function isFolded(g) local v = foldTable()[g]; if v == nil then return g ~= "addon" end return v end
+
+--- Group header text: "+" while the group is folded, "-" while open.
+local function headText(g, open) navLabels[g]:SetText(CW.Upper((open and "- " or "+ ") .. groupTitle[g])) end
 
 local function buildNav(self, nav)
     self.nav = nav
     nav = self.navList
     for _, p in ipairs(pages) do
-        if p.group and not navLabels[p.group] then navLabels[p.group] = Theme.CreateSectionLabel(nav, p.group) end
+        local g = p.group
+        if g and not navLabels[g] then
+            navLabels[g] = Theme.CreateSectionLabel(nav, groupTitle[g])
+            local hb = CreateFrame("Button", nil, nav) -- the whole header folds / unfolds the group
+            hb:SetSize(NAV_W - 12, 20)
+            hb:SetPoint("LEFT", navLabels[g], "LEFT", -4, 0)
+            hb:SetScript("OnClick", function() local t = foldTable(); t[g] = not isFolded(g); S:LayoutNav() end)
+            navHeads[g] = hb
+        end
         local b = Theme.CreateNavButton(nav, NAV_W - 12, NAV_ITEM_H)
         b:SetItem(p.icon, p.title)
         if p.parent then b:SetIndent(16) end
@@ -830,20 +854,23 @@ function S:LayoutNav()
     local y, lastGroup = -14, nil
     local cur = pageById[self.pageId]
     local open = cur and { [cur.parent or cur.id] = true } or {}
+    local shown = {} -- a folded group stays open while it holds the current page
+    for g in pairs(navLabels) do shown[g] = not isFolded(g) or (cur and cur.group == g) or false end
     for _, p in ipairs(pages) do
         local b = navButtons[p.id]
-        if p.parent and not open[p.parent] then
+        if p.group ~= lastGroup then -- header first: a folded group still shows it
+            lastGroup = p.group
+            if p.group then
+                y = y - 8
+                navLabels[p.group]:ClearAllPoints()
+                navLabels[p.group]:SetPoint("TOPLEFT", 14, y)
+                headText(p.group, shown[p.group])
+                y = y - 22
+            end
+        end
+        if (p.parent and not open[p.parent]) or (p.group and not shown[p.group]) then
             b:Hide()
         else
-            if p.group ~= lastGroup then
-                lastGroup = p.group
-                if p.group then
-                    y = y - 8
-                    navLabels[p.group]:ClearAllPoints()
-                    navLabels[p.group]:SetPoint("TOPLEFT", 14, y)
-                    y = y - 22
-                end
-            end
             b:Show()
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", 6, y)
@@ -1041,25 +1068,28 @@ function S:Create(parent)
 
     -- page list: core pages first, then one per module
     pages, pageById, navButtons = {}, {}, {}
-    addPage({ id = "general", title = L["General"], icon = "gear", build = buildGeneral,
+    addPage({ id = "general", group = "addon", title = L["General"], icon = "gear", build = buildGeneral,
         desc = L["Crafting window, minimap button and window appearance."] })
-    addPage({ id = "prices", title = L["Prices"], icon = "coin_gold", build = buildPrices,
+    addPage({ id = "prices", group = "addon", title = L["Prices"], icon = "coin_gold", build = buildPrices,
         desc = L["Auction house cut and how profit is shown (needs Auctionator)."] })
-    addPage({ id = "routes", title = L["Routes"], icon = "pin", build = buildRoutes,
+    addPage({ id = "routes", group = "addon", title = L["Routes"], icon = "pin", build = buildRoutes,
         desc = L["How leveling routes estimate crafts, materials and costs."] })
-    addPage({ id = "presets", title = L["Presets"], icon = "star", build = buildPresets, lazy = true, resettable = false,
+    addPage({ id = "presets", group = "addon", title = L["Presets"], icon = "star", build = buildPresets, lazy = true, resettable = false,
         desc = L["Save, share and restore your whole setup: modules, settings, widget positions and theme."] })
-    addPage({ id = "layout", title = L["Layout"], icon = "list", build = buildLayout, lazy = true,
+    addPage({ id = "layout", group = "addon", title = L["Layout"], icon = "list", build = buildLayout, lazy = true,
         desc = L["Every movable widget and window: scale and reset. Drag them while the game's Edit Mode is open."] })
-    for _, m in ipairs(CW.Modules.List()) do
-        local main = { id = "mod:" .. m.name, title = m.title, icon = m.def.icon or "star", group = L["Modules"],
-            module = m, desc = m.desc, build = buildModule(m) }
-        addPage(main)
-        for i, sp in ipairs(m.def.subpages or {}) do -- a module can split its settings into sub-pages under its entry
-            addPage({ id = main.id .. ":" .. i, title = sp.title, icon = sp.icon or "list", group = L["Modules"], parent = main.id,
-                module = m, desc = sp.desc, lazy = sp.extra, build = buildModule(m, sp) })
+    for _, g in ipairs(S.GROUPS) do for _, m in ipairs(CW.Modules.List()) do
+        local cat = groupTitle[m.def.category] and m.def.category or "other"
+        if cat == g[1] and g[1] ~= "addon" then
+            local main = { id = "mod:" .. m.name, title = m.title, icon = m.def.icon or "star", group = cat,
+                module = m, desc = m.desc, build = buildModule(m) }
+            addPage(main)
+            for i, sp in ipairs(m.def.subpages or {}) do -- a module can split its settings into sub-pages under its entry
+                addPage({ id = main.id .. ":" .. i, title = sp.title, icon = sp.icon or "list", group = cat, parent = main.id,
+                    module = m, desc = sp.desc, lazy = sp.extra, build = buildModule(m, sp) })
+            end
         end
-    end
+    end end
     for _, p in ipairs(pages) do
         p.frame = CreateFrame("Frame", nil, scroll)
         p.frame:SetSize(1, 1)

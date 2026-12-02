@@ -260,6 +260,7 @@ for _, o in ipairs({
 }) do options[#options + 1] = o end
 
 local M = CW.Modules.Register("Skin", {
+    category = "interface",
     title = L["Interface skin"],
     desc = L["Backgrounds for the action bars (including stance, pet and totem bars) and chat that fit the buttons you show, and a customisable minimap."],
     icon = "star",

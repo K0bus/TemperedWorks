@@ -153,6 +153,11 @@ local FILTERED = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_CHANNEL", "CHAT_MS
     "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM" }
 
 local M = CW.Modules.Register("Chat", {
+    category = "interface",
+    subpages = {
+        { title = L["Tabs"], icon = "list", groups = { L["Tabs"], L["Buttons"] }, desc = L["Tab look, and the menu and scroll buttons."] },
+        { title = L["Text and filters"], icon = "list", groups = { L["Text"], L["Filters"] }, desc = L["Message text, links, and the spam and keyword filters."] },
+    },
     title = L["Chat"],
     desc = L["A quieter chat: hidden buttons, tabs that fade in on hover, a flat edit box, short channel names, class colours, timestamps, clickable links, spam filter, keyword alerts, and the last lines restored after a reload."],
     icon = "chat",

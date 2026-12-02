@@ -232,6 +232,7 @@ end
 -- Module
 ----------------------------------------------------------------------
 local M = CW.Modules.Register("Visibility", {
+    category = "interface",
     title = L["Visibility"],
     desc = L["Show, hide or fade interface elements depending on the situation: combat, target, focus, rest, campfire and more."],
     icon = "search",

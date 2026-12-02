@@ -53,6 +53,7 @@ function Z.ParseDiscovery(msg)
 end
 
 local M = CW.Modules.Register("ZoneBanner", {
+    category = "world",
     title = L["Zone name"],
     desc = L["Shows the name of the zone you enter or leave: the region big and white, then the place smaller in amber."],
     icon = "pin",
@@ -60,11 +61,11 @@ local M = CW.Modules.Register("ZoneBanner", {
     defaults = { font = "default", size = 36, hold = 3, subzones = true, hideBlizzard = true, discovery = true },
     options = {
         { key = "font", group = L["Appearance"], type = "choice", choices = fontChoices, label = L["Font"], hint = L["The game's fonts; the first one follows your client's language."] },
-        { key = "size", group = L["Appearance"], type = "number", min = 20, max = 72, step = 2, label = L["Region text size"], hint = L["Size of the region name; the place is drawn smaller."] },
-        { key = "hold", group = L["Behaviour"], type = "number", min = 1, max = 10, step = 1, label = L["Display time (seconds)"], hint = L["How long the name stays fully visible."] },
-        { key = "subzones", group = L["Behaviour"], type = "check", label = L["Announce places too"], hint = L["Also show the name when you move to another place of the same region (otherwise only on a new region)."] },
+        { key = "size", basic = true, group = L["Appearance"], type = "number", min = 20, max = 72, step = 2, label = L["Region text size"], hint = L["Size of the region name; the place is drawn smaller."] },
+        { key = "hold", basic = true, group = L["Behaviour"], type = "number", min = 1, max = 10, step = 1, label = L["Display time (seconds)"], hint = L["How long the name stays fully visible."] },
+        { key = "subzones", basic = true, group = L["Behaviour"], type = "check", label = L["Announce places too"], hint = L["Also show the name when you move to another place of the same region (otherwise only on a new region)."] },
         { key = "discovery", group = L["Behaviour"], type = "check", label = L["Announce discovered zones"], hint = L["A newly discovered area is shown here with the experience it gave, and the game's own yellow message is removed."] },
-        { key = "hideBlizzard", group = L["Behaviour"], type = "check", label = L["Hide the game's zone text"], hint = L["Stops the game's own zone name from appearing at the same time."] },
+        { key = "hideBlizzard", basic = true, group = L["Behaviour"], type = "check", label = L["Hide the game's zone text"], hint = L["Stops the game's own zone name from appearing at the same time."] },
     },
 })
 Z.mod = M

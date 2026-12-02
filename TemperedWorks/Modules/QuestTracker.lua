@@ -48,6 +48,7 @@ local W, T, C, I, F = L["Window"], L["Text"], L["Content"], L["Items"], L["Colou
 local Z, P, Y = L["Zone quests"], L["Progress window"], L["Tracker"]
 
 local M = CW.Modules.Register("QuestTracker", {
+    category = "world",
     title = L["Quest tracker"],
     desc = L["Customise the game's quest tracker: size, font, colours, background and position. Every detail, item buttons included, stays."],
     icon = "list",

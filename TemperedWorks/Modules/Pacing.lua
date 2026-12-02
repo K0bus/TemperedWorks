@@ -7,20 +7,21 @@ local Theme = CW.Theme
 local format, floor, max, min = string.format, math.floor, math.max, math.min
 
 local P = CW.Modules.Register("Pacing", {
+    category = "world",
     title = L["XP pacing"],
     desc = L["Time to the next level from your real XP rate, zone yield warnings and a session summary."],
     icon = "arrow",
     defaults = { showWidget = true, showBar = false, barNumbers = false, barRested = false, barQuestXP = true, barQuestZone = true, barWidth = 560, hideVanilla = false, showBackground = true, opacity = 85, window = 10, warnDrop = true },
     options = {
-        { key = "showWidget", group = L["Widget"], type = "check", label = L["Show the pacing widget"], hint = L["XP per hour and time to the next level, on screen."] },
-        { key = "showBar", group = L["XP bar"], type = "check", label = L["Show the XP bar"], hint = L["A wide experience bar with level, XP, rested XP, rate and time to level."] },
-        { key = "barNumbers", group = L["XP bar"], type = "check", label = L["XP numbers on the bar"], hint = L["Show current and needed XP on the bar; otherwise they appear on hover only."] },
+        { key = "showWidget", basic = true, group = L["Widget"], type = "check", label = L["Show the pacing widget"], hint = L["XP per hour and time to the next level, on screen."] },
+        { key = "showBar", basic = true, group = L["XP bar"], type = "check", label = L["Show the XP bar"], hint = L["A wide experience bar with level, XP, rested XP, rate and time to level."] },
+        { key = "barNumbers", basic = true, group = L["XP bar"], type = "check", label = L["XP numbers on the bar"], hint = L["Show current and needed XP on the bar; otherwise they appear on hover only."] },
         { key = "barRested", group = L["XP bar"], type = "check", label = L["Rested XP on the bar"], hint = L["Show rested XP and resting state on the bar; otherwise they appear on hover only."] },
         { key = "barQuestXP", group = L["XP bar"], type = "check", label = L["XP of completed quests"], hint = L["On the bar: the experience waiting in the quests you completed and can turn in."] },
         { key = "barQuestZone", group = L["XP bar"], type = "check", label = L["XP of completed quests in this zone"], hint = L["On the bar: the same, only for the quests of the zone you are in."] },
         { key = "barWidth", group = L["XP bar"], type = "number", min = 360, max = 900, step = 20, label = L["XP bar width"], hint = L["Width of the XP bar in pixels. Make it wider if the texts overlap."] },
         { key = "hideVanilla", group = L["XP bar"], type = "check", label = L["Hide the game's XP bar"], hint = L["Makes the game's own experience and reputation bars transparent (they keep working); pairs well with the wide XP bar above."] },
-        { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text and the bar, without panel or border."] },
+        { key = "showBackground", basic = true, group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text and the bar, without panel or border."] },
         { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget backgrounds (not the text or the bar)."] },
         { key = "window", group = L["Tracking"], type = "number", min = 2, max = 60, label = L["Averaging window (minutes)"], hint = L["XP gained over this period gives the current rate."] },
         { key = "warnDrop", group = L["Tracking"], type = "check", label = L["Warn when a zone's yield drops"], hint = L["Notification when you gain much less XP here than your average in this zone."] },

@@ -12,6 +12,7 @@ local Theme = CW.Theme
 local format, floor, max, min, ceil = string.format, math.floor, math.max, math.min, math.ceil
 
 local A = CW.Modules.Register("Advisor", {
+    category = "economy",
     title = L["Advisor"],
     desc = L["Decisions made for you: what to craft now, profitable crafts, what to sell, errands (repair, bags, mail) and where to level next."],
     icon = "star",

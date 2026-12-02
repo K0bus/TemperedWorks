@@ -11,6 +11,7 @@ local Theme = CW.Theme
 local format, ipairs, pairs, pcall, type, max, ceil, floor = string.format, ipairs, pairs, pcall, type, math.max, math.ceil, math.floor
 
 local R = CW.Modules.Register("RaidFrames", {
+    category = "combat",
     title = L["Raid frames"],
     desc = L["Compact frames for the raid (and for your party if you prefer): a health bar, name, role and range per member, in the same style as the unit frames."],
     icon = "star",

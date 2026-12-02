@@ -7,6 +7,7 @@ local Theme = CW.Theme
 local format, max = string.format, math.max
 
 local G = CW.Modules.Register("Gear", {
+    category = "items",
     title = L["Gear"],
     desc = L["Direct upgrades from your bags, quest rewards, quest log and vendors."],
     charDefaults = { ignored = {} },

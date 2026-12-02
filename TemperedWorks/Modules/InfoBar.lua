@@ -749,12 +749,14 @@ local options = {
     { key = "profIcons", group = L["Professions"], type = "check", label = L["Show profession icons"], hint = L["Show an icon instead of the profession name."] },
     { key = "clockServer", group = L["Clock"], type = "check", label = L["Server time"], hint = L["The clock shows the realm time instead of your local time."] },
 }
+local blockGroups = {}
+local function blockGroup(t) local g = format(L["%s (block)"], t); blockGroups[#blockGroups + 1] = g; return g end
 local events = {}
 for _, b in ipairs(blocks) do
     defaults[b.id .. "_zone"], defaults[b.id .. "_order"] = b.zone, b.order
-    options[#options + 1] = { key = b.id .. "_zone", group = b.title, type = "choice", choices = ZONE_CHOICES,
+    options[#options + 1] = { key = b.id .. "_zone", group = blockGroup(b.title), type = "choice", choices = ZONE_CHOICES,
         label = format(L["%s: placement"], b.title), hint = L["Left, centre or right of the bar, or hidden."] }
-    options[#options + 1] = { key = b.id .. "_order", group = b.title, type = "number", min = 1, max = 20,
+    options[#options + 1] = { key = b.id .. "_order", group = blockGroup(b.title), type = "number", min = 1, max = 20,
         label = format(L["%s: order"], b.title), hint = L["Position inside its zone, from the left (1 comes first)."] }
     for _, ev in ipairs(b.events or {}) do events[ev] = true end
 end
@@ -765,6 +767,11 @@ for _, m in ipairs(MICRO) do
 end
 
 local M = CW.Modules.Register("InfoBar", {
+    category = "interface",
+    subpages = {
+        { title = L["Blocks"], icon = "list", groups = blockGroups, desc = L["Where each block goes (left, centre, right or hidden) and its order."] },
+        { title = L["Micro menu"], icon = "list", groups = { L["Micro menu"] }, desc = L["Which buttons of the micro menu to show."] },
+    },
     title = L["Information bar"],
     desc = L["A bar at the top or bottom of the screen with bags, micro menu, money, clock and professions, in the order you choose."],
     icon = "list",

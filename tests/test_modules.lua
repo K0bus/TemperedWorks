@@ -1690,12 +1690,13 @@ do
   CW.DEFAULTS = { ahCut = 0.05, windowOpacity = 0.7, theme = "forge", replaceBlizzard = true, listProfit = true, showMinimap = true } -- Core.lua is not loaded here
   assert(S.Fold("Opacité Écran Œuvre") == "opacite ecran oeuvre", S.Fold("Opacité Écran"))
   local hits = S:Search(L["Sell junk"])
-  assert(#hits > 0 and hits[1].page.module and hits[1].page.module.name == "Comfort", "search finds a module option")
+  local found; for _, h in ipairs(hits) do if h.page.module and h.page.module.name == "Comfort" then found = true end end
+  assert(found, "search finds a module option")
   assert(#S:Search("zzzz nothing like this") == 0 and #S:Search("") == 0)
   assert(#S:Search(L["Theme"]) > 0 and S:Search(L["Theme"])[1].page.id == "general", "core pages are searchable too")
   local Co = M.Get("Comfort")
-  local function rowOf(key) for _, e in ipairs(S:Search(L[({ sellJunk = "Sell junk", weather = "Weather density" })[key]])) do if e.row.opt and e.row.opt.key == key then return e end end end
-  local junk, weather = rowOf("sellJunk"), rowOf("weather")
+  local function rowOf(key) for _, e in ipairs(S:Search(L[({ sellJunk = "Sell junk", repairGuild = "Use the guild bank to repair" })[key]])) do if e.row.opt and e.row.opt.key == key then return e end end end
+  local junk, weather = rowOf("sellJunk"), rowOf("repairGuild")
   assert(junk and weather and junk.page == weather.page and junk.page.hasBasic, "Comfort tags its key options")
   -- Simple keeps the basic options, Advanced shows everything again
   CW.db.settingsMode = "simple"; S:ApplyFilters()
@@ -2247,3 +2248,28 @@ do
 end
 print("modules ok")
 io.write(table.concat(printed, "\n"), "\n")
+
+-- every module sits in a known Settings sidebar group
+do
+  local known = {}
+  for _, g in ipairs(CW.Settings.GROUPS) do known[g[1]] = true end
+  for _, m in ipairs(CW.Modules.List()) do
+    if m.def.desc then assert(m.def.category and known[m.def.category] and m.def.category ~= "addon", "module without a valid category: " .. m.name) end
+  end
+end
+print("settings groups ok")
+
+-- every module sub-page claims at least one option group that exists
+do
+  for _, m in ipairs(CW.Modules.List()) do
+    for _, sp in ipairs(m.def.subpages or {}) do
+      if sp.groups and #sp.groups > 0 and m.def.options then
+        local have = {}
+        for _, o in ipairs(m.def.options) do have[o.group or false] = true end
+        local n = 0
+        for _, g in ipairs(sp.groups) do if have[g] then n = n + 1 end end
+        assert(n > 0 or sp.extra, "empty sub-page: " .. m.name .. " > " .. tostring(sp.title))
+      end
+    end
+  end
+end

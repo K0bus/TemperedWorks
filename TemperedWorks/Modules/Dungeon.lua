@@ -7,13 +7,14 @@ local Theme = CW.Theme
 local format, floor, max = string.format, math.floor, math.max
 
 local D = CW.Modules.Register("Dungeon", {
+    category = "world",
     title = L["Dungeon tracker"],
     desc = L["XP and gold earned in a dungeon, counted from the first combat, with hourly rates and a summary when you leave."],
     icon = "coin_gold",
     defaults = { showWidget = true, summary = true, showBackground = true, opacity = 85 },
     options = {
-        { key = "showWidget", group = L["Widget"], type = "check", label = L["Show the dungeon widget"], hint = L["XP and gold of the current run, on screen."] },
-        { key = "summary", group = L["Widget"], type = "check", label = L["Summary when leaving"], hint = L["A notification with the totals when you leave the dungeon."] },
+        { key = "showWidget", basic = true, group = L["Widget"], type = "check", label = L["Show the dungeon widget"], hint = L["XP and gold of the current run, on screen."] },
+        { key = "summary", basic = true, group = L["Widget"], type = "check", label = L["Summary when leaving"], hint = L["A notification with the totals when you leave the dungeon."] },
         { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
         { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget background (not the text)."] },
     },

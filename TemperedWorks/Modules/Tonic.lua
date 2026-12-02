@@ -11,16 +11,17 @@ local Theme = CW.Theme
 local format, floor, max, min = string.format, math.floor, math.max, math.min
 
 local T = CW.Modules.Register("Tonic", {
+    category = "items",
     title = L["Food and drink"],
     desc = L["One-click best food or drink for your health and mana, low stock and vendor alerts."],
     icon = "star",
     defaults = { showWidget = true, priority = "auto", spareBuffFood = true, showWhen = "always", needBelow = 60, dishAlert = "off", lowStock = 10, vendorAlert = true, showBackground = true, opacity = 85 },
     options = {
-        { key = "showWidget", group = L["Button"], type = "check", label = L["Show the food and drink button"], hint = L["The click button with your best food or drink and your stock."] },
-        { key = "showWhen", group = L["Button"], type = "choice", label = L["Show the button"],
+        { key = "showWidget", basic = true, group = L["Button"], type = "check", label = L["Show the food and drink button"], hint = L["The click button with your best food or drink and your stock."] },
+        { key = "showWhen", basic = true, group = L["Button"], type = "choice", label = L["Show the button"],
           hint = L["Always, or only when your health or mana is low (or a dish is ready, see below)."],
           choices = { { "always", L["Always"] }, { "needed", L["When needed"] } } },
-        { key = "needBelow", group = L["Button"], type = "number", min = 10, max = 95, step = 5, label = L["Needed below (%)"],
+        { key = "needBelow", basic = true, group = L["Button"], type = "number", min = 10, max = 95, step = 5, label = L["Needed below (%)"],
           hint = L["With \"When needed\": the button appears when health or mana falls under this percentage."] },
         { key = "dishAlert", group = L["Button"], type = "choice", label = L["Show for a dish"],
           hint = L["With \"When needed\": also appear when you carry a \"well fed\" dish and are not fed yet."],
@@ -30,7 +31,7 @@ local T = CW.Modules.Register("Tonic", {
           choices = { { "auto", L["Automatic"] }, { "food", L["Food first"] }, { "drink", L["Drink first"] } } },
         { key = "spareBuffFood", group = L["Choice of item"], type = "check", label = L["Keep \"well fed\" dishes"],
           hint = L["The button skips dishes that give a stat buff, so they are not wasted while questing. They are still used when nothing else is left."] },
-        { key = "lowStock", group = L["Alerts"], type = "number", min = 0, max = 60, step = 5, label = L["Low stock warning"], hint = L["Warn when you carry fewer than this many (0 turns it off)."] },
+        { key = "lowStock", basic = true, group = L["Alerts"], type = "number", min = 0, max = 60, step = 5, label = L["Low stock warning"], hint = L["Warn when you carry fewer than this many (0 turns it off)."] },
         { key = "vendorAlert", group = L["Alerts"], type = "check", label = L["Alert for better vendor items"], hint = L["Notification when a vendor sells food or drink better than yours that you can use."] },
         { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text and the bar, without panel or border."] },
         { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget backgrounds (not the text or the bar)."] },

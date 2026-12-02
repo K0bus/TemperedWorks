@@ -39,6 +39,7 @@ local COLOR_MODES = {
 local A, P, X = L["Arrow"], L["Panel"], L["Texts"]
 
 local M = CW.Modules.Register("TomTomSkin", {
+    category = "world",
     title = L["TomTom arrow"],
     desc = L["Restyles TomTom's arrow and its texts to match the interface. Needs the TomTom addon."],
     icon = "arrow",
@@ -51,11 +52,11 @@ local M = CW.Modules.Register("TomTomSkin", {
         showTitle = true, showDistance = true, showEta = true,
     },
     options = {
-        { key = "arrowSize", group = A, type = "number", min = 24, max = 96, step = 2, label = L["Arrow size"], hint = L["Size of the arrow in pixels."] },
-        { key = "colorMode", group = A, type = "choice", choices = COLOR_MODES, label = L["Arrow colour"], hint = L["TomTom turns its arrow from red to green as you get closer; keep that, or use a fixed colour."] },
+        { key = "arrowSize", basic = true, group = A, type = "number", min = 24, max = 96, step = 2, label = L["Arrow size"], hint = L["Size of the arrow in pixels."] },
+        { key = "colorMode", basic = true, group = A, type = "choice", choices = COLOR_MODES, label = L["Arrow colour"], hint = L["TomTom turns its arrow from red to green as you get closer; keep that, or use a fixed colour."] },
         { key = "arrowColor", group = A, type = "color", label = L["Custom arrow colour"], hint = L["Used when the arrow colour is set to custom."] },
         { key = "reverse", group = A, type = "check", label = L["Reverse the rotation"], hint = L["Turn this on if the arrow turns the wrong way."] },
-        { key = "panel", group = P, type = "check", label = L["Panel behind the arrow"], hint = L["A TemperedWorks panel behind the arrow and its texts."] },
+        { key = "panel", basic = true, group = P, type = "check", label = L["Panel behind the arrow"], hint = L["A TemperedWorks panel behind the arrow and its texts."] },
         { key = "panelOpacity", group = P, type = "number", min = 0, max = 100, step = 5, label = L["Panel opacity (%)"], hint = L["How opaque the panel is."] },
         { key = "font", group = X, type = "choice", choices = Theme.FontChoices(), label = L["Font"], hint = L["The game's fonts; the first one follows your client's language."] },
         { key = "outline", group = X, type = "check", label = L["Outline"], hint = L["Draw the texts with a thin outline."] },
@@ -63,8 +64,8 @@ local M = CW.Modules.Register("TomTomSkin", {
         { key = "textSize", group = X, type = "number", min = 8, max = 24, step = 1, label = L["Distance and ETA size"], hint = L["Size of the distance and arrival time lines."] },
         { key = "titleColor", group = X, type = "color", label = L["Title colour"], hint = L["Colour of the waypoint name."] },
         { key = "textColor", group = X, type = "color", label = L["Distance and ETA colour"], hint = L["Colour of the distance and arrival time lines."] },
-        { key = "showTitle", group = X, type = "check", label = L["Show the title"], hint = L["The waypoint name above the arrow."] },
-        { key = "showDistance", group = X, type = "check", label = L["Show the distance"], hint = L["The distance under the arrow."] },
+        { key = "showTitle", basic = true, group = X, type = "check", label = L["Show the title"], hint = L["The waypoint name above the arrow."] },
+        { key = "showDistance", basic = true, group = X, type = "check", label = L["Show the distance"], hint = L["The distance under the arrow."] },
         { key = "showEta", group = X, type = "check", label = L["Show the arrival time"], hint = L["The estimated time of arrival under the distance."] },
     },
 })

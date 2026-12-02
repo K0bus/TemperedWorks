@@ -121,6 +121,11 @@ end
 -- Module
 ----------------------------------------------------------------------
 local M = CW.Modules.Register("Loot", {
+    category = "items",
+    subpages = {
+        { title = L["Loot feed"], icon = "list", groups = { L["Loot feed"] }, desc = L["The list of what you pick up, and which gains it shows."] },
+        { title = L["Group rolls"], icon = "list", groups = { L["Group rolls"] }, desc = L["The roll window for group loot: style, dice, comparison and announcements."] },
+    },
     title = L["Loot"],
     desc = L["Fast auto-loot and a cleaner loot window, a feed of what you gain, a gold-per-minute panel and a clean group-roll window with dice."],
     icon = "coin_gold",

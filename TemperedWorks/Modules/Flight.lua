@@ -14,6 +14,7 @@ local Theme = CW.Theme
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 
 local F = CW.Modules.Register("Flight", {
+    category = "world",
     title = L["Flight timer"],
     desc = L["Flight path time left from route lengths and the speed learned on your own flights, shown as a winged mark riding a bar."],
     icon = "flight",

@@ -9,22 +9,23 @@ local format, floor, max = string.format, math.floor, math.max
 local band = bit and bit.band or function() return 0 end
 
 local P = CW.Modules.Register("Meter", {
+    category = "combat",
     title = L["Meters"],
     desc = L["Damage, healing and damage taken meters, plus a compact personal view for solo play."],
     icon = "role_melee",
     defaults = { view = "auto", count = 1, type1 = "damage", type2 = "healing", type3 = "taken", rows = 5,
         autoReset = true, showBackground = true, opacity = 85 },
     options = {
-        { key = "view", group = L["Display"], type = "choice", label = L["View"],
+        { key = "view", basic = true, group = L["Display"], type = "choice", label = L["View"],
           hint = L["Auto shows only your own numbers outside dungeons and raids, and the ranked meters inside."],
           choices = { { "auto", L["Auto (personal outside dungeons)"] }, { "bars", L["Always the ranked meters"] }, { "solo", L["Always the personal view"] } } },
-        { key = "count", group = L["Display"], type = "number", min = 1, max = 3, label = L["Number of meters"], hint = L["How many meter windows to show side by side in the ranked view."] },
+        { key = "count", basic = true, group = L["Display"], type = "number", min = 1, max = 3, label = L["Number of meters"], hint = L["How many meter windows to show side by side in the ranked view."] },
         { key = "type1", group = L["Display"], type = "choice", label = L["Meter 1"], choices = {} },
         { key = "type2", group = L["Display"], type = "choice", label = L["Meter 2"], choices = {} },
         { key = "type3", group = L["Display"], type = "choice", label = L["Meter 3"], choices = {} },
-        { key = "rows", group = L["Display"], type = "number", min = 3, max = 15, label = L["Rows per meter"], hint = L["How many players are listed."] },
+        { key = "rows", basic = true, group = L["Display"], type = "number", min = 3, max = 15, label = L["Rows per meter"], hint = L["How many players are listed."] },
         { key = "autoReset", group = L["Tracking"], type = "check", label = L["Reset at each new fight"], hint = L["Turn off to accumulate the numbers until you reset them (right-click a meter)."] },
-        { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the bars."] },
+        { key = "showBackground", basic = true, group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the bars."] },
         { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the meter backgrounds (not the bars)."] },
     },
 })

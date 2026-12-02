@@ -435,6 +435,7 @@ end
 -- Module
 ----------------------------------------------------------------------
 local M = CW.Modules.Register("Bags", {
+    category = "items",
     title = L["Bags"],
     desc = L["A bag window in three layouts (merged, per bag, by category), a button to replace your bags, and a cache of every character's bank you can browse from anywhere."],
     icon = "bag",

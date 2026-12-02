@@ -9,6 +9,7 @@ local Theme = CW.Theme
 local format, ipairs, pcall, type, tonumber, max = string.format, ipairs, pcall, type, tonumber, math.max
 
 local T = CW.Modules.Register("Tracker", {
+    category = "combat",
     title = L["Tracker"],
     desc = L["A row of icons for the cooldowns, buffs and debuffs you list: spiral and countdown, nothing to calculate."],
     icon = "star",
