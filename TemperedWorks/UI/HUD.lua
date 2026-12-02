@@ -186,6 +186,52 @@ end
 
 function HUD.Get(name) return frames[name] end
 
+--- Outline the real UI element(s) a settings control talks about: a pulsing gold frame with a name tag around the bounding
+--- box of `frames` (nothing shown when none is visible). HUD.Highlight(nil) clears it. Returns whether something is shown.
+local hl
+function HUD.Highlight(frames, label)
+    local l, b, r, t
+    if frames and CW.Skin then l, b, r, t = CW.Skin.Bounds(frames) end
+    if not l then
+        if hl then hl:Hide() end
+        return false
+    end
+    if not hl then
+        hl = CreateFrame("Frame", nil, UIParent)
+        hl:SetFrameStrata("FULLSCREEN_DIALOG")
+        hl.fill = hl:CreateTexture(nil, "BACKGROUND")
+        hl.fill:SetAllPoints()
+        hl.fill:SetColorTexture(Theme.Color("gold"))
+        hl.fill:SetAlpha(0.16)
+        hl.edges = {}
+        for i = 1, 4 do
+            local e = hl:CreateTexture(nil, "OVERLAY")
+            e:SetColorTexture(Theme.Color("goldBright"))
+            hl.edges[i] = e
+        end
+        local e = hl.edges
+        e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(2)
+        e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(2)
+        e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(2)
+        e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(2)
+        hl.tagBg = hl:CreateTexture(nil, "ARTWORK")
+        hl.tagBg:SetColorTexture(Theme.Color("bg"))
+        hl.tagBg:SetAlpha(0.85)
+        hl.tag = Theme.CreateFontString(hl, 11, "goldBright", "OVERLAY")
+        hl.tag:SetPoint("TOPLEFT", 6, -5)
+        hl.tagBg:SetPoint("TOPLEFT", 2, -2)
+        hl.tagBg:SetPoint("BOTTOMRIGHT", hl.tag, "BOTTOMRIGHT", 4, -3)
+        hl:SetScript("OnUpdate", function(self) self:SetAlpha(0.75 + 0.25 * math.sin((GetTime and GetTime() or 0) * 5)) end)
+    end
+    hl:ClearAllPoints()
+    hl:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l - 4, b - 4)
+    hl:SetSize(math.max(8, r - l + 8), math.max(8, t - b + 8))
+    hl.tag:SetText(label or "")
+    hl.tagBg:SetShown(label ~= nil and label ~= "")
+    hl:Show()
+    return true
+end
+
 --- Opacity (0-1) of a widget's background only; the border, text and bars are untouched.
 function HUD.SetOpacity(f, a)
     if not f then return end

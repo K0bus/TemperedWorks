@@ -231,7 +231,16 @@ do
   local t2 = Sk.Targets({ bar6_group = "C", totem_group = "C", main_group = "off" })
   assert(t2.barsC and #t2.barsC.frames == 2, "bar 6 and the totem bar are available panels")
   MultiBar5Button1, MultiCastActionBarFrame = nil
+  -- panels: saved list + panels still in use, add / remove / assign
+  local pdb = { main_group = "B", bl_group = "off", panels = { "A" } }
+  local pl_ = Sk.PanelList(pdb); assert(#pl_ == 2 and pl_[1] == "A" and pl_[2] == "B", "a panel in use is listed even without a saved list")
+  assert(Sk.AddPanel(pdb) == "C" and #pdb.panels == 3, "next free letter")
+  Sk.Assign(pdb, "bl", "C"); assert(pdb.bl_group == "C"); Sk.Assign(pdb, "bl", "zz"); Sk.Assign(pdb, "nope", "A"); assert(pdb.bl_group == "C", "unknown ids ignored")
+  Sk.RemovePanel(pdb, "C"); assert(pdb.bl_group == "off" and #Sk.PanelList(pdb) == 2, "removing a panel frees its bars")
+  local full = { panels = {} }; for _ = 1, 26 do assert(Sk.AddPanel(full)) end; assert(Sk.AddPanel(full) == nil, "26 panels at most")
   local pl, pr, pt, pb = Sk.Pad({ A_pad_l = 10, A_pad_t = 50 }, "A", 6); assert(pl == 10 and pr == 6 and pt == 50 and pb == 6, "padding per side")
+  assert(CW.HUD.Highlight({ rf(0, 0, 36, 36) }, "Bar 1") == true, "a visible element is outlined")
+  assert(CW.HUD.Highlight({ rf(0, 0, 36, 36, false) }) == false and CW.HUD.Highlight(nil) == false, "nothing visible, nothing outlined")
   local ap, arp = Sk.OpenAnchor("up"); assert(ap == "BOTTOM" and arp == "TOP" and select(1, Sk.OpenAnchor("right")) == "LEFT" and select(1, Sk.OpenAnchor()) == "TOP", "pop-up opening directions")
   assert(Sk.Remaining(100, 3600, 400) == 3300 and Sk.Remaining(100, 1.5, 100.5) == 0 and Sk.Remaining(0, 0, 50) == 0 and Sk.Remaining(100, 60, 500) == 0, "cooldown remaining")
   assert(Sk.Shortest({ 120, false, 45 }) == 45 and Sk.Shortest({}) == nil, "shortest cooldown")
@@ -2308,4 +2317,13 @@ do
   Ib.db.gold_zone = "off"; CW.Settings:Refresh()
   local n = 0; for _, fn in ipairs(Ib.settingsRefresh or {}) do fn(); n = n + 1 end
   assert(n >= 1, "the Blocks page registered its refresh")
+end
+
+-- the Skin Panels page (drag and drop editor) builds and refreshes
+do
+  M.SetEnabled("Skin", true)
+  CW.Settings:OpenPage("mod:Skin:1"); CW.Settings:Refresh()
+  local Sn = M.Get("Skin"); Sn.db.main_group = "off"; Sn.db.panels = { "A", "B" }; CW.Settings:Refresh()
+  assert(#Sn.settingsRefresh >= 1, "the Panels page registered its refresh")
+  M.SetEnabled("Skin", false)
 end

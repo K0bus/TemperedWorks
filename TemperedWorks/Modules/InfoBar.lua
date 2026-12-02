@@ -887,6 +887,8 @@ M.def.extra = function(B, m)
     local function buildChip(lane)
         local chip = Theme.CreateButton(lane, CHIP_W, CHIP_H, "")
         chip:RegisterForDrag("LeftButton")
+        chip:HookScript("OnEnter", function(self) HUD.Highlight(m.blocks and { m.blocks[self.id] }, byId[self.id].title) end)
+        chip:HookScript("OnLeave", function() if not drag then HUD.Highlight(nil) end end)
         chip:SetScript("OnDragStart", function(self)
             drag = self.id
             ghost.text:SetText(self.text:GetText())
@@ -898,6 +900,7 @@ M.def.extra = function(B, m)
             local lane2, idx = target()
             drag = nil
             ghost:Hide(); ghost:SetScript("OnUpdate", nil); marker:Hide()
+            HUD.Highlight(nil)
             self:SetAlpha(1)
             for _, ln in ipairs(lanes) do Theme.SetBorderColor(ln, "border") end
             if lane2 then IB.Move(db, self.id, lane2.zone, lane2.zone ~= "off" and idx or nil); changed() end
