@@ -240,11 +240,13 @@ do
 
   local art = { alpha = 1 }; art.SetAlpha = function(s, a) s.alpha = a end; art.GetAlpha = function(s) return s.alpha end
   MainMenuBarTexture0, MinimapBorder = art, { alpha = 1, SetAlpha = art.SetAlpha, GetAlpha = art.GetAlpha }
-  assert(M.SetEnabled("Skin", true)); local Sn = M.Get("Skin"); assert(Sn.enabled and Sn.ring)
-  assert(art.alpha == 0 and MinimapBorder.alpha == 0, "Blizzard bar art and minimap border faded")
+  assert(M.SetEnabled("Skin", true)); local Sn = M.Get("Skin"); assert(Sn.enabled)
+  assert(art.alpha == 0, "Blizzard bar art faded")
+  assert(M.SetEnabled("Minimap", true)); local Mm = M.Get("Minimap"); assert(Mm.enabled and Mm.ring)
+  assert(MinimapBorder.alpha == 0, "minimap border faded by the Minimap module")
   Sn.db.hideBarArt = false; Sn:OnOption(); assert(art.alpha == 1, "option off restores the bar art")
   Sn.db.hideBarArt = true; Sn:OnOption(); assert(art.alpha == 0)
-  M.SetEnabled("Skin", false); assert(art.alpha == 1 and MinimapBorder.alpha == 1, "disabling the module restores everything")
+  M.SetEnabled("Skin", false); M.SetEnabled("Minimap", false); assert(art.alpha == 1 and MinimapBorder.alpha == 1, "disabling the modules restores everything")
   ActionButton1, ActionButton2, MultiBarBottomLeftButton1, MultiBarBottomRightButton1, ChatFrame1, MainMenuBarTexture0, MinimapBorder = nil
 end
 
@@ -336,6 +338,20 @@ do
   TomTomCrazyArrow = nil
 end
 
+-- Migration 7: minimap settings leave Skin for the Minimap module, the old clock module folds in
+do
+  local db7 = { dbVersion = 6, modules = { Skin = true, MinimapClock = true }, mod = { Skin = { skin = "steel", ringScale = 140, bagX = 9 }, MinimapClock = { posY = -50, colorMode = "custom" } } }
+  assert(Mig.LATEST >= 7 and Mig.Run(db7, {}), "migration 7 runs")
+  assert(db7.mod.Minimap.ringScale == 140 and db7.mod.Minimap.bagX == 9 and db7.mod.Skin.ringScale == nil and db7.mod.Skin.skin == "steel", "minimap settings moved, skin ones kept")
+  assert(db7.modules.Minimap == true and db7.modules.MinimapClock == nil and db7.mod.Minimap.clockOn == true, "Minimap starts like Skin, clock folded in")
+  assert(db7.mod.Minimap.clockY == -50 and db7.mod.Minimap.clockColors == "custom" and db7.mod.MinimapClock == nil, "clock settings renamed")
+end
+-- MinimapClock: time formatting
+do
+  local F = CW.MinimapClock.Format
+  assert(F(14, 5, 9, true, false) == "14:05" and F(14, 5, 9, true, true) == "14:05:09", "24 h")
+  assert(F(0, 5, 0, false, false) == "12:05 AM" and F(12, 0, 0, false, false) == "12:00 PM" and F(15, 30, 0, false, false) == "3:30 PM", "12 h")
+end
 -- ZoneBanner: texts and fade curve
 do
   local Zb = CW.ZoneBanner

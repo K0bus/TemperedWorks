@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.44.0 - Minimap module, with the clock as a sub-module
+- The minimap is now a module of its own, **Minimap** (`Modules/Minimap.lua`), no longer part of Skin: ring (drawn from the Skin's current skin), moving the minimap, addon-button bag, tracking and hearthstone buttons, day/night badge, and the switches for the game's mail / add-ons / clock / zone / calendar. Skin keeps the bar and chat panels. Migration 7 moves the settings over and starts Minimap in the state Skin had. `/tw skin bag|cal` became `/tw minimap bag|cal`.
+- **Clock** (`Modules/MinimapClock.lua`) is a sub-module of Minimap (its own Clock sub-page, off by default): themed plate with time and optional date; local or realm time, 24 h / 12 h, seconds, font, size, outline, plate, theme or custom colours, free position (offsets or shift-drag). While on it replaces the game's clock. The short-lived standalone MinimapClock module is folded in by the migration.
+- Unverified in game (nothing could be run here): that everything the minimap did under Skin still does under Minimap (ring, bag, tracking, hearthstone, badge, details), the migration on a real saved profile, and the clock's layout.
+
 ## 1.39.0 - TomTom arrow skin
 - New module **TomTom arrow** (`Modules/TomTomSkin.lua`, off by default, needs TomTom): TomTom's sprite-sheet arrow is hidden (alpha 0) and replaced by a TemperedWorks arrow rotated from the cell TomTom picks, with a themed panel behind the arrow and its texts. Settings: arrow size, colour (follow TomTom's red-to-green, theme gold or custom), reverse rotation, panel on/off and opacity, font, outline, sizes and colours of the title / distance / ETA, and a switch for each of the three texts. Turning the module off puts TomTom's fonts, colours and anchors back. `/tw tomtom` says whether the frame was found.
 - New art: `navarrow` icon (`Art/Icon/navarrow.tga`).

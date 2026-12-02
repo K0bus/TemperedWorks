@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.42.0
+## Version: 1.44.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -46,6 +46,8 @@ Modules\GearScore.lua
 Modules\Gear.lua
 Modules\InfoBar.lua
 Modules\Skin.lua
+Modules\MinimapClock.lua
+Modules\Minimap.lua
 Modules\Chat.lua
 Modules\Visibility.lua
 Modules\QuestTracker.lua

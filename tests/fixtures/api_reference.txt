@@ -435,6 +435,7 @@ present TaxiNodeGetType
 present TaxiNodeName
 present TaxiNodeOnButtonEnter
 unverified TemperedWorksJournalData
+unverified TimeManagerClockButton
 present ToggleAllBags
 unverified ToggleCalendar
 unverified ToggleWorldMap

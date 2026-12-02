@@ -67,6 +67,37 @@ local steps = {
         if u.width == 220 then u.width = 230 end
         if u.hideTarget == false then u.hideTarget = true end
     end,
+    -- 7: the minimap leaves the Skin module for a module of its own (Minimap, with the clock as a sub-module): its settings move over
+    -- and it starts in the state Skin had, so nothing changes for the player. The short-lived MinimapClock module folds into it too.
+    function(db)
+        db.mod = db.mod or {}
+        db.modules = db.modules or {}
+        local sk = db.mod.Skin
+        local mm = db.mod.Minimap or {}
+        if sk then
+            for _, k in ipairs({ "minimap", "ringScale", "mapMove", "mapX", "mapY", "addonButtons", "bagColumns", "bagX", "bagY", "bagDir",
+                "trackMode", "trackX", "trackY", "trackDir", "mail", "showAddons", "showClock", "showZone", "showCalendar", "calendarStyle",
+                "calendarX", "calendarY", "hearth", "hearthX", "hearthY" }) do
+                if sk[k] ~= nil then mm[k] = sk[k]; sk[k] = nil end
+            end
+            if db.modules.Skin ~= nil and db.modules.Minimap == nil then db.modules.Minimap = db.modules.Skin end
+        end
+        local ck = db.mod.MinimapClock
+        if ck then
+            for old, new in pairs({ source = "clockSource", format = "clockFormat", seconds = "clockSeconds", showDate = "clockDate",
+                plate = "clockPlate", size = "clockSize", font = "clockFont", outline = "clockOutline", colorMode = "clockColors",
+                timeColor = "clockTimeColor", dateColor = "clockDateColor", posX = "clockX", posY = "clockY" }) do
+                if ck[old] ~= nil then mm[new] = ck[old] end
+            end
+            db.mod.MinimapClock = nil
+        end
+        if db.modules.MinimapClock ~= nil then
+            mm.clockOn = db.modules.MinimapClock and true or false
+            if mm.clockOn then db.modules.Minimap = true end
+            db.modules.MinimapClock = nil
+        end
+        if next(mm) then db.mod.Minimap = mm end
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps
