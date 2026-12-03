@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.0 - Game's dragon on unit frames
+- Unit frames: new option **Game's dragon for rare and elite** (off by default): draws the game's own gold (elite, world boss) or silver (rare) dragon from the target frame art around the portrait, instead of the addon's crown.
+- Unverified in game: the crop, size and placement of the dragon (guessed from the file layout; constants `DRAGON_UV` / `DRAGON_SCALE` in `Modules/UnitFrames.lua`), the flip on a left portrait, and that the texture files exist on this client.
+
 ## 1.48.0 - Mana text on unit frames
 - Unit frames: new options **Mana text** (never, on hover, always) and **Mana text format** (percent, value, value and percent). The text is centred on the power bar and only shown for units that use mana; "on hover" refreshes the frame when the mouse enters or leaves it.
 - Unverified in game: the readability of the text on the 8 px bar, and `UnitPowerPercent` on this client (without it the text falls back to the value).

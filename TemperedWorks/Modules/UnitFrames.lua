@@ -109,7 +109,7 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", dimRange = true, rangeAlpha = 45, healSpell = "" },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "" },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -130,6 +130,7 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "healthText", basic = true, group = L["Content"], type = "choice",
           choices = { { "both", L["Value and percent"] }, { "value", L["Value"] }, { "percent", L["Percent"] }, { "none", L["None"] } },
           label = L["Health text"], hint = L["What is written on the health bar."] },
+        { key = "vanillaDragon", group = L["Frames"], type = "check", label = L["Game's dragon for rare and elite"], hint = L["Draws the game's own gold (elite) or silver (rare) dragon around the portrait of rare and elite targets, instead of this addon's crown."] },
         { key = "nameOnBar", group = L["Content"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
         { key = "barTexture", group = L["Content"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health, power and cast bars: flat, glossy, smooth, glass, striped or brushed."] },
         { key = "manaText", group = L["Content"], type = "choice",
@@ -248,6 +249,10 @@ end
 
 local MAX_AURAS = 16
 local ZZZ = 22
+-- The game's own dragon: the target frame art (Interface\\TargetingFrame). Its dragon is on the right of the file, around the portrait.
+-- shortcut: crop and placement are guessed, not seen in game; tune DRAGON_UV / DRAGON_SCALE from a screenshot.
+local DRAGON_TEX = { unitRingElite = "Interface\\TargetingFrame\\UI-TargetingFrame-Elite", unitRingRare = "Interface\\TargetingFrame\\UI-TargetingFrame-Rare" }
+local DRAGON_UV, DRAGON_SCALE = { 0.45, 0.80, 0, 0.78125 }, 100 / 64 -- u0, u1, v0, v1 of the crop; height in portraits
 local RING, CROWN = 56, 80 -- art sizes (Tools/build_art.py): the ring, and the elite / rare canvas around it
 
 --- One aura icon: the spell icon in a thin frame, a cooldown spiral, a stack count and a tooltip. Created out of combat, only shown,
@@ -346,6 +351,8 @@ local function build(unit)
             pcall(b.portrait.AddMaskTexture, b.portrait, mask)
         end
     end
+    b.dragon = b.rf:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.dragon:Hide()
     b.ring = b.rf:CreateTexture(nil, "OVERLAY", nil, 1)
     b.ring:SetTexture(Theme.Art.unitRing)
     Theme.Tint(b.ring, "unitRing")
@@ -614,6 +621,19 @@ function U:Update(unit)
         b.hp:SetText(AbbreviateNumbers(UnitHealth(unit)))
     end
     local ringKey = unit ~= "player" and unit ~= "pet" and not PARTY[unit] and U.RingKey(UnitClassification(unit)) or "unitRing"
+    local dragon = db.vanillaDragon and DRAGON_TEX[ringKey]
+    if dragon then
+        local u0, u1 = DRAGON_UV[1], DRAGON_UV[2]
+        if not (unit == "target" and db.mirrorTarget) then u0, u1 = u1, u0 end -- art faces the right: flip it for a left portrait
+        local h = db.height * DRAGON_SCALE
+        b.dragon:SetTexture(dragon)
+        b.dragon:SetTexCoord(u0, u1, DRAGON_UV[3], DRAGON_UV[4])
+        b.dragon:ClearAllPoints()
+        b.dragon:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
+        b.dragon:SetSize(h * math.abs(u1 - u0) * 256 / (128 * (DRAGON_UV[4] - DRAGON_UV[3])), h)
+        ringKey = "unitRing" -- the plain ring stays under the dragon
+    end
+    b.dragon:SetShown(dragon and true or false)
     b.ring:SetTexture(Theme.Art[ringKey])
     b.ring:SetVertexColor(1, 1, 1) -- the silver rare crown is never tinted; undo a tint left by the previous target
     Theme.Tint(b.ring, ringKey)
