@@ -1401,6 +1401,9 @@ do
   local gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", true, false)
   assert(#gs == 2 and gs[1].zone == "Westfall" and #gs[2].quests == 2, "current zone first, all quests when not only watched")
   gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", false, true); assert(#gs == 1 and gs[1].zone == "Elwynn Forest")
+  local rg = Q.GroupByZone({ { zone = "Z", title = "a", done = true, xp = 140 }, { zone = "Z", title = "b", done = true, xp = 140 }, { zone = "Z", title = "c" } }, "Z", true, false)
+  assert(#rg[1].ready == 2 and #rg[1].quests == 1, "finished quests are split out")
+  assert(Q.ReadyXPPercent(rg[1].ready, 1000) == 28 and not Q.ReadyXPPercent(rg[1].ready, 0) and not Q.ReadyXPPercent({}, 1000))
   local open = {}
   Q.OpenZone(open, "A", true); Q.OpenZone(open, "B", true); assert(not open.A and open.B)
   Q.OpenZone(open, "C", false); assert(open.B and open.C)

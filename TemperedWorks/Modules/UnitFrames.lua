@@ -109,7 +109,7 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, dimRange = true, rangeAlpha = 45, healSpell = "" },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", dimRange = true, rangeAlpha = 45, healSpell = "" },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -132,6 +132,12 @@ local U = CW.Modules.Register("UnitFrames", {
           label = L["Health text"], hint = L["What is written on the health bar."] },
         { key = "nameOnBar", group = L["Content"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
         { key = "barTexture", group = L["Content"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health, power and cast bars: flat, glossy, smooth, glass, striped or brushed."] },
+        { key = "manaText", group = L["Content"], type = "choice",
+          choices = { { "never", L["Never"] }, { "hover", L["On hover"] }, { "always", L["Always"] } },
+          label = L["Mana text"], hint = L["When the mana is written on the power bar."] },
+        { key = "manaFormat", group = L["Content"], type = "choice",
+          choices = { { "percent", L["Percent"] }, { "value", L["Value"] }, { "both", L["Value and percent"] } },
+          label = L["Mana text format"], hint = L["What is written for the mana: a percentage, the value, or both."] },
         { key = "manaColor", group = L["Content"], type = "color", label = L["Mana colour"], hint = L["Colour of the mana bar. The default is a lighter blue than the game's, easier to read on the dark groove."] },
         { key = "powerBar", group = L["Content"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
         { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
@@ -299,7 +305,8 @@ local function build(unit)
         pcall(GameTooltip.SetUnit, GameTooltip, unit)
         GameTooltip:Show()
     end)
-    b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    b:HookScript("OnEnter", function(self) self.hover = true; U:Update(unit) end) -- mana text "on hover"
+    b:HookScript("OnLeave", function(self) self.hover = nil; U:Update(unit); if GameTooltip then GameTooltip:Hide() end end)
     if _G.ClickCastFrames then _G.ClickCastFrames[b] = true end -- click-casting addons (Clique...) pick frames up from this table
     local lvl = b:GetFrameLevel()
     b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
@@ -325,6 +332,7 @@ local function build(unit)
     b.name:SetWordWrap(false)
     b.hp = Theme.CreateFontString(b.texts, 11, "white")
     b.hp:SetJustifyH("RIGHT")
+    b.mp = Theme.CreateFontString(b.texts, 9, "white") -- mana text, centred on the power bar
     b.status = Theme.CreateFontString(b.texts, 12, "grey")
     -- portrait ring: round portrait, ring art over it, level badge on the ring
     b.rf = CreateFrame("Frame", nil, b)
@@ -480,6 +488,8 @@ function U:Layout()
         b.name:SetJustifyH("LEFT")
         b.hp:ClearAllPoints()
         if onBar then b.hp:SetPoint("BOTTOMRIGHT", b.health.groove, "BOTTOMRIGHT", -5, 3) else b.hp:SetPoint("RIGHT", b.health.groove, "RIGHT", -5, 0) end
+        b.mp:ClearAllPoints()
+        b.mp:SetPoint("CENTER", b.power.groove, "CENTER", 0, 0)
         b.status:ClearAllPoints()
         b.status:SetPoint("CENTER", b.health.groove, "CENTER", 0, 0)
         b.absorb:ClearAllPoints()
@@ -564,6 +574,22 @@ function U:Update(unit)
         local mc = token == "MANA" and db.manaColor
         if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3])
         elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
+    end
+    local mt = db.manaText
+    local showMp = db.powerBar and (mt == "always" or (mt == "hover" and b.hover))
+    if showMp then
+        local _, token = UnitPowerType(unit)
+        showMp = token == "MANA"
+    end
+    if showMp then
+        local fmt, v = db.manaFormat, AbbreviateNumbers(UnitPower(unit))
+        local pct = function() return UnitPowerPercent(unit, nil, false, CurveConstants and CurveConstants.ScaleTo100) end
+        local ok
+        if fmt == "percent" then ok = pcall(b.mp.SetFormattedText, b.mp, "%.0f%%", pct())
+        elseif fmt == "both" then ok = pcall(b.mp.SetFormattedText, b.mp, "%s  %.0f%%", v, pct()) end
+        if not ok then b.mp:SetText(v) end -- "value", or a percentage the game refuses
+    else
+        b.mp:SetText("")
     end
     if db.showAbsorb then
         setBar(b.absorb, UnitGetTotalAbsorbs(unit), UnitHealthMax(unit))

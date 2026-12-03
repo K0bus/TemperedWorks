@@ -61,6 +61,19 @@ function Log.Entries()
     return out
 end
 
+--- XP a finished quest gives (nil if unknown). Retail-style API takes the id; the older one reads the selected log entry.
+local function rewardXP(idx, id)
+    if _G.C_QuestLog and C_QuestLog.GetQuestLogRewardXP and id then return C_QuestLog.GetQuestLogRewardXP(id) end
+    if not GetQuestLogRewardXP then return nil end
+    if _G.C_QuestLog then return GetQuestLogRewardXP(id) end
+    if not (SelectQuestLogEntry and GetQuestLogSelection) then return nil end
+    local old = GetQuestLogSelection()
+    SelectQuestLogEntry(idx)
+    local xp = GetQuestLogRewardXP()
+    if old and old > 0 then SelectQuestLogEntry(old) end
+    return xp
+end
+
 function Log.Build()
     local out, zone = {}, nil
     local ql = _G.C_QuestLog
@@ -76,6 +89,7 @@ function Log.Build()
             elseif title then
                 out[#out + 1] = { idx = i, key = questID or title, id = questID or (_G.C_QuestLog and C_QuestLog.GetQuestIDForLogIndex and C_QuestLog.GetQuestIDForLogIndex(i)), title = title, level = level, zone = zone,
                     done = isComplete == 1, watched = order[i] ~= nil, order = order[i] }
+                if isComplete == 1 then out[#out].xp = rewardXP(i, out[#out].id) end
             end
         end
     elseif ql and ql.GetNumQuestLogEntries and ql.GetInfo then
@@ -90,6 +104,7 @@ function Log.Build()
             elseif info and info.questID then
                 out[#out + 1] = { idx = i, key = info.questID, id = info.questID, title = info.title, level = info.level, zone = zone,
                     done = ql.IsComplete and ql.IsComplete(info.questID) or false, watched = order[info.questID] ~= nil, order = order[info.questID] }
+                if out[#out].done then out[#out].xp = rewardXP(i, info.questID) end
             end
         end
     end

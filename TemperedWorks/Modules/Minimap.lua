@@ -491,7 +491,8 @@ function M:RefreshPortalMenu()
                 row.text:SetPoint("LEFT", 6, 0); row.text:SetPoint("RIGHT", -4, 0)
                 row:SetScript("OnEnter", function(b) b.text:SetTextColor(Theme.Color("goldBright")) end)
                 row:SetScript("OnLeave", function(b) b.text:SetTextColor(Theme.Color("text")) end)
-                row:HookScript("OnClick", function() pop:Hide() end)
+                -- hide on release only: hiding on the press would swallow the release that casts (key-up clients)
+                row:HookScript("OnClick", function(_, _, down) if not down then pop:Hide() end end)
                 pop.rows[n] = row
             end
             row:SetAttribute("spell", e.name)
@@ -518,8 +519,10 @@ local function hearthOptions()
     local list = hearthBuf
     list[1], list[2] = nil, nil
     if knowsAstral() then list[#list + 1] = hearthOption(1, "spell", spellName(ASTRAL_RECALL) or L["Astral Recall"], spellCooldown(ASTRAL_RECALL)) end
-    if (GetItemCount and GetItemCount(HEARTH_ITEM) or 0) > 0 then
-        list[#list + 1] = hearthOption(2, "item", (GetItemInfo and (GetItemInfo(HEARTH_ITEM))) or L["Hearthstone"], itemCooldown(HEARTH_ITEM))
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if (count and count(HEARTH_ITEM) or 0) > 0 then
+        list[#list + 1] = hearthOption(2, "item", (info and (info(HEARTH_ITEM))) or L["Hearthstone"], itemCooldown(HEARTH_ITEM))
     end
     return list
 end
@@ -586,7 +589,7 @@ function M:UpdateHearth()
             if o.kind == "spell" then
                 b:SetAttribute("type" .. sfx, "spell"); b:SetAttribute("spell" .. sfx, o.name)
             else
-                b:SetAttribute("type" .. sfx, "item"); b:SetAttribute("item" .. sfx, "item:" .. HEARTH_ITEM)
+                b:SetAttribute("type" .. sfx, "macro"); b:SetAttribute("macrotext" .. sfx, "/use item:" .. HEARTH_ITEM)
             end
         end
         set("1", pick); set("2", alt)

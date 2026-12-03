@@ -23,8 +23,8 @@ function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched)
     for _, e in ipairs(entries) do
         if e.watched or not onlyWatched then
             local z = e.zone or "?"
-            if not by[z] then by[z] = { zone = z, quests = {} }; groups[#groups + 1] = by[z] end
-            local q = by[z].quests
+            if not by[z] then by[z] = { zone = z, quests = {}, ready = {} }; groups[#groups + 1] = by[z] end
+            local q = e.done and by[z].ready or by[z].quests -- finished quests leave the list: only counted as "to turn in"
             q[#q + 1] = e
         end
     end
@@ -33,6 +33,14 @@ function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched)
         table.insert(groups, 1, by[zone])
     end
     return groups
+end
+
+--- "28% XP" of the player's level bar earned by turning in `ready`; nil when the XP is unknown (max level, no API data).
+function Q.ReadyXPPercent(ready, xpMax)
+    local sum = 0
+    for _, e in ipairs(ready) do sum = sum + (e.xp or 0) end
+    if sum <= 0 or not xpMax or xpMax <= 0 then return nil end
+    return math.floor(sum / xpMax * 100 + 0.5)
 end
 
 --- Open a zone section (`open` = { [zone] = true }); with `accordion` the others fold.
@@ -359,9 +367,20 @@ function List.Refresh()
         Q.SetFont(h.sign, ts); Q.SetFont(h.text, ts); Q.SetFont(h.count, os)
         h.sign:SetText(open and "-" or "+")
         h.text:SetText(g.zone)
-        h.count:SetText("(" .. #g.quests .. ")")
+        h.count:SetText("(" .. (#g.quests + #g.ready) .. ")")
         y = y - (ts + 8)
         if open then
+            if #g.ready > 0 then
+                local pct = Q.ReadyXPPercent(g.ready, UnitXPMax and UnitXPMax("player"))
+                local fs = acquire("obj", makeObj)
+                fs:ClearAllPoints()
+                fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT, y)
+                fs:SetWidth(w - 2 * PAD - INDENT)
+                Q.SetFont(fs, os)
+                fs:SetText("- " .. string.format(#g.ready == 1 and L["%d quest to turn in"] or L["%d quests to turn in"], #g.ready) .. (pct and (" " .. string.format(L["(%d%% XP)"], pct)) or ""))
+                colorText(fs, db.doneColor[1], db.doneColor[2], db.doneColor[3])
+                y = y - ((fs:GetStringHeight() or os) + 4)
+            end
             for _, e in ipairs(g.quests) do
                 local objs = Log.Objectives(e)
                 local item, icon, charges = itemOf(e)
@@ -373,7 +392,7 @@ function List.Refresh()
                 t:SetSize(textW, ts + 4)
                 Q.SetFont(t.text, ts)
                 t.text:SetWidth(textW)
-                t.text:SetText((db.showLevel and e.level and ("[" .. e.level .. "] ") or "") .. e.title .. (e.done and (" " .. L["(Complete)"]) or ""))
+                t.text:SetText((db.showLevel and e.level and ("[" .. e.level .. "] ") or "") .. e.title)
                 if db.titleColorOn then colorText(t.text, db.titleColor[1], db.titleColor[2], db.titleColor[3])
                 else colorText(t.text, Q.DifficultyColor(e.level, mine)) end
                 local top = y
