@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.0 - Mana text on unit frames
+- Unit frames: new options **Mana text** (never, on hover, always) and **Mana text format** (percent, value, value and percent). The text is centred on the power bar and only shown for units that use mana; "on hover" refreshes the frame when the mouse enters or leaves it.
+- Unverified in game: the readability of the text on the 8 px bar, and `UnitPowerPercent` on this client (without it the text falls back to the value).
+
 ## 1.47.0 - Quests to turn in
 - Own quest tracker: finished quests leave their zone section. Under the zone line, one line sums them up, e.g. "6 quests to turn in (28% XP)": the percentage is the XP they give against your current level bar (left out at max level or when the client gives no quest XP). The module reads the XP with `C_QuestLog.GetQuestLogRewardXP` when it exists, else `GetQuestLogRewardXP`.
 - Unverified in game: the layout of the new line, and which quest XP API this client has (check with `/tw selftest`); without one, the line has no percentage.
