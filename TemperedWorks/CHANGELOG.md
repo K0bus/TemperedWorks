@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.50.0 - Cooldown Manager in Skin panels
+- Skin: the game's three Cooldown Manager viewers (**Essential cooldowns**, **Utility cooldowns**, **Tracked buffs**) are now bars of the Panels page: drag each into a panel (A-Z) to give it a background that fits its icons, alone or shared with action bars.
+- Unverified in game: that these viewers exist on this client under the names `EssentialCooldownViewer`, `UtilityCooldownViewer`, `BuffIconCooldownViewer` (without them the bar simply has no box).
+
 ## 1.49.0 - Game's dragon on unit frames
 - Unit frames: new option **Game's dragon for rare and elite** (off by default): draws the game's own gold (elite, world boss) or silver (rare) dragon from the target frame art around the portrait, instead of the addon's crown.
 - Unverified in game: the crop, size and placement of the dragon (guessed from the file layout; constants `DRAGON_UV` / `DRAGON_SCALE` in `Modules/UnitFrames.lua`), the flip on a left portrait, and that the texture files exist on this client.

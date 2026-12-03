@@ -104,6 +104,10 @@ local BARS = {
     { id = "stance", prefix = "StanceButton", n = 10, title = L["Stance bar"], group = "off" },
     { id = "pet", prefix = "PetActionButton", n = 10, title = L["Pet bar"], group = "off" },
     { id = "totem", names = { "MultiCastActionBarFrame" }, title = L["Totem bar"], group = "off" },
+    -- the game's Cooldown Manager viewers (absent on clients without it: no box)
+    { id = "cdess", names = { "EssentialCooldownViewer" }, title = L["Essential cooldowns"], group = "off" },
+    { id = "cdutil", names = { "UtilityCooldownViewer" }, title = L["Utility cooldowns"], group = "off" },
+    { id = "cdbuff", names = { "BuffIconCooldownViewer" }, title = L["Tracked buffs"], group = "off" },
 }
 local LETTERS, isLetter = {}, {} -- panel ids: A..Z (at most 26 panels)
 for i = 65, 90 do local c = string.char(i); LETTERS[#LETTERS + 1] = c; isLetter[c] = true end
