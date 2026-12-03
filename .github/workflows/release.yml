@@ -1,10 +1,16 @@
 name: Release
 
-# Push a tag like v1.46.0 -> builds the zip and creates the GitHub release.
-# Then uploads the same zip to CurseForge (project 1847924) when the CF_API_KEY repository secret exists.
+# Push a tag like v1.46.0 -> builds the zip, creates the GitHub release, uploads to CurseForge
+# (project 1847924, needs the CF_API_KEY repository secret).
+# Manual run (Actions > Release > Run workflow, tag = existing tag): only retries the CurseForge upload.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to upload to CurseForge (e.g. v1.46.0)
+        required: true
 
 permissions:
   contents: write
@@ -13,45 +19,51 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
+      TAG: ${{ inputs.tag || github.ref_name }}
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
       CF_PROJECT: "1847924"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Tag must match the .toc version
         run: |
           v=$(grep -m1 '^## Version:' TemperedWorks/TemperedWorks.toc | awk '{print $3}' | tr -d '\r')
-          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "toc=$v tag=${GITHUB_REF_NAME}"; exit 1; }
+          [ "v$v" = "$TAG" ] || { echo "toc=$v tag=$TAG"; exit 1; }
 
-      - name: Build zip
+      - name: Build zip and notes
         run: |
-          zip -r "TemperedWorks-${GITHUB_REF_NAME}.zip" TemperedWorks TemperedWorks_Journal \
+          zip -r "TemperedWorks-$TAG.zip" TemperedWorks TemperedWorks_Journal \
             -x 'TemperedWorks/Tools/*' 'TemperedWorks/PUBLISHING.md' '*/__pycache__/*'
           # keep the WTF migration script the README points to
-          zip "TemperedWorks-${GITHUB_REF_NAME}.zip" TemperedWorks/Tools/migrate_wtf.sh
+          zip "TemperedWorks-$TAG.zip" TemperedWorks/Tools/migrate_wtf.sh
+          v=${TAG#v}
+          awk -v v="$v" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' TemperedWorks/CHANGELOG.md > notes.md
 
-      - name: Publish release
+      - name: Publish GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v=${GITHUB_REF_NAME#v}
-          awk -v v="$v" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' TemperedWorks/CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" "TemperedWorks-${GITHUB_REF_NAME}.zip" \
-            --title "TemperedWorks $v" --notes-file notes.md
+          gh release create "$TAG" "TemperedWorks-$TAG.zip" \
+            --title "TemperedWorks ${TAG#v}" --notes-file notes.md
 
       - name: Upload to CurseForge
         if: env.CF_API_KEY != ''
         run: |
           api=https://wow.curseforge.com/api
-          h="X-Api-Token: $CF_API_KEY"
-          # find the "Forever" game version type, take its newest version
-          types=$(curl -fsS -H "$h" "$api/game/version-types" | jq '[.[] | select(.name | test("forever"; "i")) | .id]')
-          vid=$(curl -fsS -H "$h" "$api/game/versions" | jq --argjson t "$types" '[.[] | select(.gameVersionTypeID as $x | $t | index($x))] | sort_by(.id) | last | .id')
+          get() { curl -sS --fail-with-body -H "X-Api-Token: $CF_API_KEY" "$api/$1"; }
+          get game/version-types > types.json
+          # the "Forever" game version type, newest version of it
+          t=$(jq '[.[] | select(.name | test("forever"; "i")) | .id]' types.json)
+          get game/versions > versions.json
+          vid=$(jq --argjson t "$t" '[.[] | select(.gameVersionTypeID as $x | $t | index($x))] | sort_by(.id) | last | .id' versions.json)
           if [ -z "$vid" ] || [ "$vid" = null ]; then
-            echo "No Forever game version found. Available types:"; curl -fsS -H "$h" "$api/game/version-types" | jq -c '.[]'
+            echo "No Forever game version found. Types:"; jq -c '.[]' types.json
             exit 1
           fi
-          meta=$(jq -n --argjson v "$vid" --arg n "TemperedWorks ${GITHUB_REF_NAME#v}" --rawfile c notes.md \
+          meta=$(jq -n --argjson v "$vid" --arg n "TemperedWorks ${TAG#v}" --rawfile c notes.md \
             '{displayName:$n, gameVersions:[$v], releaseType:"release", changelog:$c, changelogType:"markdown"}')
-          curl -fsS -H "$h" -F "metadata=$meta" -F "file=@TemperedWorks-${GITHUB_REF_NAME}.zip" \
+          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_KEY" -F "metadata=$meta" -F "file=@TemperedWorks-$TAG.zip" \
             "$api/projects/$CF_PROJECT/upload-file"
