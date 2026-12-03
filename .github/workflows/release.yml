@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v1.46.0 -> builds the zip and creates the GitHub release.
-# CurseForge upload is still manual (see TemperedWorks/PUBLISHING.md).
+# Then uploads the same zip to CurseForge (project 1847924) when the CF_API_KEY repository secret exists.
 on:
   push:
     tags: ["v*"]
@@ -12,6 +12,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      CF_PROJECT: "1847924"
     steps:
       - uses: actions/checkout@v4
 
@@ -35,3 +38,20 @@ jobs:
           awk -v v="$v" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' TemperedWorks/CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" "TemperedWorks-${GITHUB_REF_NAME}.zip" \
             --title "TemperedWorks $v" --notes-file notes.md
+
+      - name: Upload to CurseForge
+        if: env.CF_API_KEY != ''
+        run: |
+          api=https://wow.curseforge.com/api
+          h="X-Api-Token: $CF_API_KEY"
+          # find the "Forever" game version type, take its newest version
+          types=$(curl -fsS -H "$h" "$api/game/version-types" | jq '[.[] | select(.name | test("forever"; "i")) | .id]')
+          vid=$(curl -fsS -H "$h" "$api/game/versions" | jq --argjson t "$types" '[.[] | select(.gameVersionTypeID as $x | $t | index($x))] | sort_by(.id) | last | .id')
+          if [ -z "$vid" ] || [ "$vid" = null ]; then
+            echo "No Forever game version found. Available types:"; curl -fsS -H "$h" "$api/game/version-types" | jq -c '.[]'
+            exit 1
+          fi
+          meta=$(jq -n --argjson v "$vid" --arg n "TemperedWorks ${GITHUB_REF_NAME#v}" --rawfile c notes.md \
+            '{displayName:$n, gameVersions:[$v], releaseType:"release", changelog:$c, changelogType:"markdown"}')
+          curl -fsS -H "$h" -F "metadata=$meta" -F "file=@TemperedWorks-${GITHUB_REF_NAME}.zip" \
+            "$api/projects/$CF_PROJECT/upload-file"
