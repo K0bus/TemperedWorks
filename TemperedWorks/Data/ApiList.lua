@@ -349,6 +349,7 @@ CW.ApiList = {
     "IsUsableItem",
     "IsUsableSpell",
     "ItemHasRange",
+    "LOCALIZED_CLASS_NAMES_MALE",
     "LibStub",
     "LoadAddOn",
     "LootFrame",

@@ -64,6 +64,8 @@ local function fill(t, o)
     t.title:SetText(o.title or "")
     t.text:SetText(o.text or "")
     t.icon:SetTexture(o.icon or Theme.Art.logoSmall)
+    t.icon:SetVertexColor(1, 1, 1) -- pooled: undo a previous tint
+    if not o.icon then Theme.Tint(t.icon, "logoSmall") end
     t.left = o.duration or DEFAULT_TIME
     t.total = t.left
 end

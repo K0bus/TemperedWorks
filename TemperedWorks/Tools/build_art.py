@@ -40,6 +40,21 @@ def to_steel(img):
     return out
 
 
+# Textures that follow the accent colour: grey copies in Art/mono/, tinted with SetVertexColor at runtime (Theme.Slice / Theme.Tint).
+ACCENT_ART = ("frame", "panel", "panel_hover", "button", "button_hover", "button_primary", "button_primary_hover",
+              "side_tab", "side_tab_hover", "side_tab_active", "card_frame", "card_frame_hover", "hud_border",
+              "divider", "logo", "logo_small", "wordmark", "minimap", "tab_glow", "skin_forge_ring", "hearth_badge",
+              "skin_forge_unit", "skin_forge_bar", "skin_forge_chat", "unit_ring", "unit_ring_elite", "unit_level")
+
+
+def to_mono(img):
+    """Grey copy for runtime tinting: luminance with a gain so the Forge gold (~0.58) lands near 0.85 and highlights clamp to 1."""
+    a = np.asarray(img.convert("RGBA"), dtype=np.float32)
+    lum = (a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114) * 1.45
+    g = np.clip(lum, 0, 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([g, g, g, a[..., 3].astype(np.uint8)]), "RGBA")
+
+
 THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hud_border", "side_tab", "side_tab_hover",
              "side_tab_active", "panel", "panel_hover", "button", "button_hover", "button_primary", "button_primary_hover",
              "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
@@ -1370,6 +1385,8 @@ def main():
         save(art[name], os.path.join(out, "forge", name + ".tga"))
         steel[name] = to_steel(art[name])
         save(steel[name], os.path.join(out, "steel", name + ".tga"))
+    for name in ACCENT_ART:
+        save(to_mono(art[name]), os.path.join(out, "mono", name + ".tga"))
     for k in BANNERS:
         save(make_glyph(k), os.path.join(out, "Glyph", "%d.tga" % k))
     for k in BANNERS:

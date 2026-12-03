@@ -4,7 +4,7 @@ local L = CW.L
 
 L["NaowhForever_Professions is enabled and also covers the profession window. Disable it to let TemperedWorks replace it (or use /tw replace off)."] = "NaowhForever_Professions est activé et recouvre aussi la fenêtre de métier. Désactivez-le pour laisser TemperedWorks la remplacer (ou utilisez /tw replace off)."
 L["not ready yet."] = "pas encore prêt."
-L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw journal"] = "/tw  ouvre/ferme la fenêtre   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw journal"
+L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw accent   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw journal"] = "/tw  ouvre/ferme la fenêtre   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw accent   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw journal"
 L["Blizzard profession window replacement: on"] = "Remplacement de la fenêtre de métier Blizzard : activé"
 L["Blizzard profession window replacement: off"] = "Remplacement de la fenêtre de métier Blizzard : désactivé"
 L["Favorites"] = "Favoris"
@@ -938,6 +938,11 @@ L["Theme"] = "Thème"
 L["Colours and artwork of the whole addon. Takes effect after /reload."] = "Couleurs et illustrations de tout l'addon. Pris en compte après /reload."
 L["Theme changed: type /reload to apply it."] = "Thème modifié : tapez /reload pour l'appliquer."
 L["Theme: %s (%s). Type /reload to apply it."] = "Thème : %s (%s). Tapez /reload pour l'appliquer."
+L["Accent colour"] = "Couleur d'accent"
+L["Recolours the gold of borders, buttons and titles: the colour of a class or your own (pick Custom colour, or the square beside the list). Takes effect after /reload."] = "Recolore l'or des bordures, boutons et titres : la couleur d'une classe ou la vôtre (choisissez Couleur personnalisée, ou le carré à côté de la liste). Pris en compte après /reload."
+L["Theme colours"] = "Couleurs du thème"
+L["Custom colour"] = "Couleur personnalisée"
+L["Accent: %s (%s). Type /reload to apply it."] = "Accent : %s (%s). Tapez /reload pour l'appliquer."
 
 -- Minimap menu
 L["Left-click: settings"] = "Clic gauche : réglages"

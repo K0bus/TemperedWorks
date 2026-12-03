@@ -398,6 +398,21 @@ do
   assert(S.Import(text) == 0)                                                           -- importing twice adds nothing
   CW.db.sources = nil
 end
+-- Accent colour: palette recoloured, accent textures switch to the grey Art/mono copies, others keep the theme art
+do
+  local T = CW.Theme
+  T.SetTheme("forge", "DEATHKNIGHT")
+  assert(T.accent and T.Palette.gold[1] > T.Palette.gold[2] and T.Art.frame:find("mono", 1, true) and not T.Art.windowBg:find("mono", 1, true), "accent applies")
+  local tex = UIParent:CreateTexture(); T.Tint(tex, "divider"); T.Tint(tex, "windowBg") -- windowBg is not an accent texture: no error, no tint
+  for k, c in pairs(T.Palette) do assert(#c == 4 and type(c[4]) == "number", "palette entry " .. k .. " has 4 channels") end
+  T.SetTheme("forge", "custom", "20C0FF"); assert(T.accent and math.abs(T.accent[3] - 1) < 0.01 and T.accent[1] < 0.2, "custom colour")
+  T.SetTheme("forge", "custom", "junk"); assert(not T.accent, "bad custom colour keeps the theme")
+  T.SetTheme("forge", "")
+  assert(not T.accent and not T.Art.frame:find("mono", 1, true) and T.Palette.gold[1] > 0.7, "empty accent restores the theme")
+  T.SetTheme("forge", "NOPE"); assert(not T.accent, "unknown class keeps the theme")
+  assert(#T.AccentChoices() >= 3 and T.AccentChoices()[1][1] == "", "choices start with the theme colours")
+  T.SetTheme("forge")
+end
 CW.Theme.Preload(); assert(CW.Theme.preloaded)
 print("v3 ok")
 io.write(table.concat(printed, "\n"), "\n")

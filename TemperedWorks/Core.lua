@@ -4,7 +4,7 @@ local L = CW.L
 local DEFAULTS = {
     drawerExpanded = true, ahCut = 0.05, replaceBlizzard = true, listProfit = true,
     roiGreyBelow = 10, roiGreenFrom = 30, useSafeEstimate = false, showMinimap = true, minimapAngle = 215,
-    windowOpacity = 0.7, theme = "forge", settingsMode = "advanced", hudLockCombat = true, onboarded = false,
+    windowOpacity = 0.7, theme = "forge", accent = "", accentColor = "C88E23", settingsMode = "advanced", hudLockCombat = true, onboarded = false,
 }
 CW.DEFAULTS = DEFAULTS
 local print, C_Timer = print, C_Timer
@@ -50,7 +50,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         TemperedWorksCharDB = TemperedWorksCharDB or {}
         CW.db, CW.charDB = TemperedWorksDB, TemperedWorksCharDB
         CW.Migrations.Run(CW.db, CW.charDB)
-        CW.Theme.SetTheme(CW.db.theme) -- before any view is built (PLAYER_LOGIN)
+        CW.Theme.SetTheme(CW.db.theme, CW.db.accent, CW.db.accentColor) -- before any view is built (PLAYER_LOGIN)
         events:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_LOGIN" then
         CW.RouteManager:Init()
@@ -157,6 +157,14 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             if t.id == arg then CW.db.theme = t.id end
         end
         say(format(L["Theme: %s (%s). Type /reload to apply it."], CW.db.theme, table.concat(list, ", ")))
+    elseif cmd == "accent" then
+        local list = {}
+        if arg == "custom" and arg2:match("^%x%x%x%x%x%x$") then CW.db.accentColor = arg2:upper() end -- /tw accent custom RRGGBB
+        for _, a in ipairs(CW.Theme.AccentChoices()) do
+            list[#list + 1] = a[1] == "" and "off" or a[1]:lower()
+            if arg == list[#list] then CW.db.accent = a[1] end
+        end
+        say(format(L["Accent: %s (%s). Type /reload to apply it."], CW.db.accent == "" and "off" or CW.db.accent, table.concat(list, ", ")))
     elseif cmd == "hud" then
         say(CW.HUD.ToggleEditing() and L["Widget editing on: drag the widgets, then type /tw hud again to lock them."] or L["Widget editing off."])
     elseif cmd == "toast" then
@@ -220,7 +228,7 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             say(format(L["Unknown module: %s"], arg))
         end
     elseif cmd == "help" or cmd == "?" then
-        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw journal"])
+        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw accent   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw journal"])
     elseif cmd == "replace" then
         CW.Takeover.SetReplacing(arg ~= "off")
         say(arg ~= "off" and L["Blizzard profession window replacement: on"] or L["Blizzard profession window replacement: off"])

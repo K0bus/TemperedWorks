@@ -119,6 +119,7 @@ local function badgeButton(name, template, size, glyph, glyphSize, tint)
     b:SetFrameLevel(Minimap:GetFrameLevel() + 6)
     b.badge = b:CreateTexture(nil, "ARTWORK", nil, 0)
     b.badge:SetTexture(Theme.Art.hearthBadge)
+    Theme.Tint(b.badge, "hearthBadge")
     b.badge:SetAllPoints()
     b.icon = Theme.CreateIcon(b, glyph, glyphSize, tint, "OVERLAY") -- above the badge, whatever the creation order
     b.icon:SetPoint("CENTER")
@@ -677,7 +678,10 @@ function M:ApplyMinimap()
         self.ring = ring
     end
     if self.ring then
-        if on then self.ring.tex:SetTexture(S.Current().art.ring) end
+        if on then
+            self.ring.tex:SetTexture(S.Current().art.ring)
+            Theme.Tint(self.ring.tex, "skinForgeRing")
+        end
         self.ring:SetShown(on and true or false)
     end
     setFaded(ART_MINIMAP, on and true or false)

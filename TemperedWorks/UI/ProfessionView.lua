@@ -63,6 +63,7 @@ function PV:Create(parent)
         if tabBar.hasBanner then
             b.glow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
             b.glow:SetTexture(Theme.Art.tabGlow)
+            Theme.Tint(b.glow, "tabGlow")
             b.glow:SetAllPoints()
             b.glow:Hide()
         end

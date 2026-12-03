@@ -309,6 +309,56 @@ local function buildGeneral(S_, B)
     themeRow.onChange = function()
         for _, t in ipairs(Theme.THEMES) do if t.id == CW.db.theme then themeRow.control.text:SetText(t.title) end end
     end
+    local accentRow = B:row(L["Accent colour"], L["Recolours the gold of borders, buttons and titles: the colour of a class or your own (pick Custom colour, or the square beside the list). Takes effect after /reload."], function(rw)
+        local box = CreateFrame("Frame", nil, rw)
+        box:SetSize(232, 22)
+        box:SetPoint("RIGHT", 0, 0) -- a row control anchors itself
+        local function applied() print("|cffd4af37TemperedWorks:|r " .. L["Theme changed: type /reload to apply it."]) end
+        local function hexOf() return type(CW.db.accentColor) == "string" and CW.db.accentColor:match("^%x%x%x%x%x%x$") or "C88E23" end
+        local function rgbOf() local h = hexOf(); return tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 end
+        box.swatch = Theme.CreateButton(box, 28, 22, "")
+        box.swatch.fill = box.swatch:CreateTexture(nil, "OVERLAY")
+        box.swatch.fill:SetTexture(Theme.WHITE)
+        box.swatch.fill:SetPoint("TOPLEFT", 4, -4); box.swatch.fill:SetPoint("BOTTOMRIGHT", -4, 4)
+        box.swatch:SetPoint("RIGHT", 0, 0)
+        box.dropdown = Theme.CreateDropdown(box, 198, Theme.AccentChoices, function(v)
+            CW.db.accent = v
+            local r, g, b = Theme.ClassRGB(v) -- a class: the picker's colour becomes the class colour, so it opens from there
+            if r then CW.db.accentColor = format("%02X%02X%02X", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) end
+            box:Sync()
+            applied()
+        end)
+        box.dropdown:SetPoint("RIGHT", box.swatch, "LEFT", -6, 0)
+        function box:Sync()
+            self.swatch.fill:SetVertexColor(rgbOf())
+            self.dropdown:SetValue(CW.db.accent or "")
+        end
+        -- the game's colour picker (RGB); picking selects the custom colour
+        box.swatch:SetScript("OnClick", function()
+            if not ColorPickerFrame then return end
+            local r0, g0, b0 = rgbOf()
+            local function set(r, g, b)
+                CW.db.accentColor = format("%02X%02X%02X", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+                CW.db.accent = "custom"
+                box:Sync()
+            end
+            local function pick() set(ColorPickerFrame:GetColorRGB()) end
+            if ColorPickerFrame.SetupColorPickerAndShow then -- modern client
+                ColorPickerFrame:SetupColorPickerAndShow({ r = r0, g = g0, b = b0, swatchFunc = pick, cancelFunc = function() set(r0, g0, b0) end })
+            else -- classic API
+                ColorPickerFrame.func, ColorPickerFrame.cancelFunc = pick, function() set(r0, g0, b0) end
+                ColorPickerFrame:SetColorRGB(r0, g0, b0)
+                ColorPickerFrame:Show()
+            end
+            applied()
+        end)
+        box.swatch:SetScript("OnEnter", function(self_) GameTooltip:SetOwner(self_, "ANCHOR_TOP"); GameTooltip:SetText(L["Custom colour"]); GameTooltip:Show() end)
+        box.swatch:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        box:Sync()
+        return box
+    end, 250)
+    accentRow.key = "accent"
+    accentRow.onChange = function() accentRow.control:Sync() end
     if #CW.Modules.List() > 0 then
         B:row(L["Move the on-screen widgets"], L["Drag the widgets of the modules, then turn this off to lock them."], function(rw)
             local cb = Theme.CreateCheckbox(rw, nil, function(on) CW.HUD.SetEditing(on) end)

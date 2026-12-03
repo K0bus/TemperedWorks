@@ -194,6 +194,7 @@ local function makeWindow(id, globalName)
     if art then
         logo = header:CreateTexture(nil, "ARTWORK")
         logo:SetTexture(Theme.Art.logoSmall)
+        Theme.Tint(logo, "logoSmall")
         logo:SetSize(40, 40)
         logo:SetPoint("LEFT", left, 0)
         f.logo = logo

@@ -338,7 +338,7 @@ IB.RegisterBlock("professions", { title = L["Professions"], zone = "center", ord
                 end
                 b.pic:SetTexture(path)
                 b.pic:Show()
-                b.text:SetText(format("|cffd4af37%d/%d|r", pr.rank, pr.max))
+                b.text:SetText(format("%s%d/%d|r", Theme.Hex("gold"), pr.rank, pr.max))
                 b.text:ClearAllPoints()
                 b.text:SetPoint("LEFT", b.pic, "RIGHT", 4, 0)
                 b.pic:ClearAllPoints()
@@ -348,7 +348,7 @@ IB.RegisterBlock("professions", { title = L["Professions"], zone = "center", ord
                 if b.pic then b.pic:Hide() end
                 b.text:ClearAllPoints()
                 b.text:SetPoint("CENTER")
-                setText(b, format("%s |cffd4af37%d/%d|r", pr.name, pr.rank, pr.max), 110)
+                setText(b, format("%s %s%d/%d|r", pr.name, Theme.Hex("gold"), pr.rank, pr.max), 110)
             end
         end
         for i = #list + 1, #f.btns do f.btns[i]:Hide() end

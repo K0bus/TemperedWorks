@@ -340,9 +340,11 @@ local function build(unit)
     end
     b.ring = b.rf:CreateTexture(nil, "OVERLAY", nil, 1)
     b.ring:SetTexture(Theme.Art.unitRing)
+    Theme.Tint(b.ring, "unitRing")
     b.ring:SetAllPoints(b.rf)
     b.badge = b.rf:CreateTexture(nil, "OVERLAY", nil, 3)
     b.badge:SetTexture(Theme.Art.unitLevel)
+    Theme.Tint(b.badge, "unitLevel")
     b.badge:SetSize(22, 22)
     b.level = Theme.CreateFontString(b.rf, 10, "sand", "OVERLAY")
     b.level:SetPoint("CENTER", b.badge, "CENTER", 0, 0)
@@ -351,6 +353,7 @@ local function build(unit)
         -- a round capsule like the level badge, with the role icon inside
         b.roleBadge = b.rf:CreateTexture(nil, "OVERLAY", nil, 3)
         b.roleBadge:SetTexture(Theme.Art.unitLevel)
+        Theme.Tint(b.roleBadge, "unitLevel")
         b.roleBadge:SetSize(22, 22)
         b.roleBadge:SetPoint("TOPLEFT", b.rf, "TOPLEFT", -2, 2)
         b.roleBadge:Hide()
@@ -586,6 +589,8 @@ function U:Update(unit)
     end
     local ringKey = unit ~= "player" and unit ~= "pet" and not PARTY[unit] and U.RingKey(UnitClassification(unit)) or "unitRing"
     b.ring:SetTexture(Theme.Art[ringKey])
+    b.ring:SetVertexColor(1, 1, 1) -- the silver rare crown is never tinted; undo a tint left by the previous target
+    Theme.Tint(b.ring, ringKey)
     b.ring:ClearAllPoints()
     if ringKey == "unitRing" then
         b.ring:SetAllPoints(b.rf)

@@ -116,6 +116,7 @@ function Theme.Slice(frame, path, margin, layer, sub, inset)
     t:SetPoint("BOTTOMRIGHT", -(inset or 0), inset or 0)
     t:SetTextureSliceMargins(margin, margin, margin, margin)
     t:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+    if Theme.accent and path:find("\\mono\\", 1, true) then t:SetVertexColor(unpack(Theme.accent)) end
     return t
 end
 
@@ -177,8 +178,49 @@ Theme.THEMES = {
 }
 Theme.Palette = {}
 
+-- Accent colour (setting db.accent): "" keeps the theme's own gold, "custom" is db.accentColor (RRGGBB), otherwise a class token.
+-- The palette gold is recoloured and the textures listed here switch to grey copies (Art/mono, Tools/build_art.py ACCENT_ART)
+-- that are tinted at runtime. Everything else (bars, window fill, unit-frame art) keeps the theme's own files.
+local ACCENT_ART = { frame = true, panel = true, panelHover = true, button = true, buttonHover = true, buttonPrimary = true,
+    buttonPrimaryHover = true, sideTab = true, sideTabHover = true, sideTabActive = true, cardFrame = true, cardFrameHover = true,
+    hudBorder = true, divider = true, logo = true, logoSmall = true, minimap = true, tabGlow = true, wordmark = true, skinForgeRing = true, hearthBadge = true,
+    skinForgeUnit = true, skinForgeBar = true, skinForgeChat = true, unitRing = true, unitRingElite = true, unitLevel = true }
+local CLASS_HEX = { WARRIOR = "C69B6D", PALADIN = "F48CBA", HUNTER = "AAD372", ROGUE = "FFF468", PRIEST = "FFFFFF", DEATHKNIGHT = "C41E3A",
+    SHAMAN = "0070DD", MAGE = "3FC7EB", WARLOCK = "8788EE", MONK = "00FF98", DRUID = "FF7C0A", DEMONHUNTER = "A330C9", EVOKER = "33937F" }
+Theme.CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK", "MONK", "DRUID", "DEMONHUNTER", "EVOKER" }
+
+--- r, g, b (0-1) of a class token (the game's own colour when it has one), or nil for a class this client does not know.
+function Theme.ClassRGB(token)
+    local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    if c then return c.r, c.g, c.b end
+    local h = (not RAID_CLASS_COLORS) and CLASS_HEX[token]
+    if h then local x = hex(h); return x[1], x[2], x[3] end
+end
+
+--- Accent choices for the settings button: { value, label } with "" first.
+function Theme.AccentChoices()
+    local list = { { "", L["Theme colours"] } }
+    for _, tok in ipairs(Theme.CLASS_ORDER) do
+        local r, g, b = Theme.ClassRGB(tok)
+        if r then
+            local names = LOCALIZED_CLASS_NAMES_MALE
+            list[#list + 1] = { tok, format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, names and names[tok] or tok) }
+        end
+    end
+    local x = hex(CW.db and type(CW.db.accentColor) == "string" and CW.db.accentColor:match("^%x%x%x%x%x%x$") or "C88E23")
+    list[#list + 1] = { "custom", format("|cff%02x%02x%02x%s|r", x[1] * 255, x[2] * 255, x[3] * 255, L["Custom colour"]) }
+    return list
+end
+
+--- Tint `tex` (already set to Theme.Art[key]) with the accent colour when that texture is a grey accent copy.
+function Theme.Tint(tex, key)
+    if Theme.accent and ACCENT_ART[key] then tex:SetVertexColor(unpack(Theme.accent)) end
+end
+
+local function mix(c, o, t) return { c[1] + (o[1] - c[1]) * t, c[2] + (o[2] - c[2]) * t, c[3] + (o[3] - c[3]) * t, 1 } end
+
 --- Switch palette and art folder (unknown ids fall back to Forge). Views read both lazily, so call this before they are built.
-function Theme.SetTheme(id)
+function Theme.SetTheme(id, accent, custom)
     local t = Theme.THEMES[1]
     for _, x in ipairs(Theme.THEMES) do if x.id == id then t = x end end
     Theme.current = t.id
@@ -186,6 +228,19 @@ function Theme.SetTheme(id)
     ART = ART_ROOT .. t.dir .. "\\"
     Theme.ART = ART
     for k, f in pairs(ART_FILES) do Theme.Art[k] = ART .. f end
+
+    Theme.accent = nil
+    local r, g, b = Theme.ClassRGB(accent or "")
+    if accent == "custom" and type(custom) == "string" and custom:match("^%x%x%x%x%x%x$") then local x = hex(custom); r, g, b = x[1], x[2], x[3] end
+    if not r then return end -- unknown class: keep the theme colours
+    local A, P = { r, g, b }, Theme.Palette
+    Theme.accent = A
+    P.gold = { r, g, b, 1 }
+    P.goldBright = mix(A, { 1, 1, 1 }, 0.35)
+    P.goldDim = { r, g, b, 0.18 }
+    P.sand = mix(A, { 1, 1, 1 }, 0.7)
+    P.border = mix(A, P.bg, 0.62)
+    for k in pairs(ACCENT_ART) do Theme.Art[k] = ART_ROOT .. "mono\\" .. ART_FILES[k] end
 end
 Theme.SetTheme("forge")
 
@@ -367,6 +422,7 @@ end
 function Theme.CreateOrnament(parent)
     local t = parent:CreateTexture(nil, "ARTWORK")
     t:SetTexture(Theme.Art.divider)
+    Theme.Tint(t, "divider")
     t:SetHeight(16)
     return t
 end
@@ -675,6 +731,79 @@ function Theme.CreateCheckbox(parent, label, onChange)
 end
 
 --- "- [n] +" stepper. s:SetValue(n), s:GetValue(); onChange(n) fires on user changes.
+--- Drop-down list: a button showing the current choice, a menu of `choices()` ({ value, label } pairs) under it, a click anywhere
+--- else closes it. dd:SetValue(v) shows a choice without firing onSelect(value), which only fires on a user pick.
+function Theme.CreateDropdown(parent, width, choices, onSelect)
+    local ITEM = 22
+    local dd = Theme.CreateButton(parent, width, ITEM, "")
+    dd.text:ClearAllPoints()
+    dd.text:SetPoint("LEFT", 8, 0); dd.text:SetPoint("RIGHT", -22, 0)
+    dd.text:SetJustifyH("LEFT"); dd.text:SetWordWrap(false)
+    dd.arrow = Theme.CreateIcon(dd, "chevron_down", 10, "muted")
+    dd.arrow:SetPoint("RIGHT", -7, 0)
+    local menu, catcher, items
+    local function close() if menu then menu:Hide() end end
+    local function build()
+        catcher = CreateFrame("Button", nil, UIParent)
+        catcher:SetAllPoints(UIParent)
+        catcher:SetFrameStrata("FULLSCREEN_DIALOG"); catcher:SetFrameLevel(10)
+        catcher:SetScript("OnClick", close)
+        catcher:Hide()
+        menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        menu:SetFrameStrata("FULLSCREEN_DIALOG"); menu:SetFrameLevel(20)
+        menu:EnableMouse(true)
+        Theme.Surface(menu, "bg", "border")
+        menu:SetScript("OnShow", function() catcher:Show() end)
+        menu:SetScript("OnHide", function() catcher:Hide() end)
+        menu:Hide()
+        items = {}
+    end
+    local function open()
+        if not menu then build() end
+        local list = choices()
+        for i, c in ipairs(list) do
+            local it = items[i]
+            if not it then
+                it = CreateFrame("Button", nil, menu)
+                it:SetHeight(ITEM)
+                it.hl = it:CreateTexture(nil, "BACKGROUND"); it.hl:SetAllPoints(); it.hl:SetTexture(WHITE)
+                it.hl:SetVertexColor(Theme.Color("goldDim")); it.hl:Hide()
+                it.text = Theme.CreateFontString(it, 12, "text")
+                it.text:SetPoint("LEFT", 8, 0); it.text:SetPoint("RIGHT", -8, 0); it.text:SetWordWrap(false)
+                it:SetScript("OnEnter", function(self) self.hl:Show() end)
+                it:SetScript("OnLeave", function(self) self.hl:Hide() end)
+                it:SetScript("OnClick", function(self)
+                    close()
+                    dd:SetValue(self.value)
+                    if onSelect then onSelect(self.value) end
+                end)
+                items[i] = it
+            end
+            it.value = c[1]
+            it.text:SetText(c[2])
+            it:ClearAllPoints()
+            it:SetPoint("TOPLEFT", 4, -4 - (i - 1) * ITEM); it:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * ITEM)
+            it:Show()
+        end
+        for i = #list + 1, #items do items[i]:Hide() end
+        local h = #list * ITEM + 8
+        menu:SetSize(width, h)
+        menu:ClearAllPoints()
+        local below = (dd:GetBottom() or h) > h + 10 -- room under the button, otherwise open upwards
+        if below then menu:SetPoint("TOPLEFT", dd, "BOTTOMLEFT", 0, -2) else menu:SetPoint("BOTTOMLEFT", dd, "TOPLEFT", 0, 2) end
+        menu:Show()
+    end
+    dd:SetScript("OnClick", function() if menu and menu:IsShown() then close() else open() end end)
+    dd:HookScript("OnHide", close)
+    function dd:SetValue(v)
+        self.value = v
+        local list = choices()
+        for _, c in ipairs(list) do if c[1] == v then self.text:SetText(c[2]); return end end
+        self.text:SetText(list[1] and list[1][2] or "")
+    end
+    return dd
+end
+
 function Theme.CreateStepper(parent, minV, maxV, onChange, step)
     local s = CreateFrame("Frame", nil, parent)
     s:SetSize(88, 22)
@@ -830,6 +959,7 @@ function Theme.CreateTabBar(parent, defs, onSelect)
         if art then
             b.glow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
             b.glow:SetTexture(Theme.Art.tabGlow)
+            Theme.Tint(b.glow, "tabGlow")
             b.glow:SetAllPoints()
             b.glow:Hide()
         end
