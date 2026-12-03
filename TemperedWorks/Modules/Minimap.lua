@@ -504,6 +504,12 @@ function M:RefreshPortalMenu()
     end
     for i = n + 1, #pop.rows do pop.rows[i]:Hide() end
     pop.count = n
+    if not pop.empty then
+        pop.empty = Theme.CreateFontString(pop, 12, "muted")
+        pop.empty:SetPoint("TOPLEFT", 12, -12)
+        pop.empty:SetText(L["No teleport known"])
+    end
+    pop.empty:SetShown(n == 0)
     pop:SetSize(16 + 2 * TRACK_W, 16 + math.max(1, #cols[1], #cols[2]) * 24)
 end
 
@@ -558,7 +564,15 @@ function M:ApplyHearth()
         b:HookScript("OnClick", function(_, button, down)
             if button ~= "RightButton" or not down or not isMage() then return end
             self:RefreshPortalMenu()
-            pop:SetShown(not pop:IsShown() and (pop.count or 0) > 0)
+            -- the popup has no other anchor: without this it is shown but has no position, so invisible
+            -- opens toward the screen's centre: above a low button, below a high one, to the right of a left one
+            local bx, by = b:GetCenter()
+            local ux, uy = UIParent:GetCenter()
+            local up, right = (by or 0) < (uy or 0), (bx or 0) < (ux or 0)
+            pop:ClearAllPoints()
+            pop:SetPoint((up and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT"), b,
+                (up and "TOP" or "BOTTOM") .. (right and "LEFT" or "RIGHT"), 0, up and 4 or -4)
+            pop:SetShown(not pop:IsShown())
         end)
         self.portalPop = pop
         self:MakeDraggable(b, "hearthX", "hearthY")

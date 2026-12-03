@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.47.0 - Quests to turn in
+- Own quest tracker: finished quests leave their zone section. Under the zone line, one line sums them up, e.g. "6 quests to turn in (28% XP)": the percentage is the XP they give against your current level bar (left out at max level or when the client gives no quest XP). The module reads the XP with `C_QuestLog.GetQuestLogRewardXP` when it exists, else `GetQuestLogRewardXP`.
+- Unverified in game: the layout of the new line, and which quest XP API this client has (check with `/tw selftest`); without one, the line has no percentage.
+
+## 1.46.1 - Minimap hearthstone button fixes
+- Mage menu (right-click): it had no anchor and never showed; it now opens toward the screen's centre (above a low button, below a high one, right of a left one) and says "No teleport known" when empty. Rows close on release, so the cast is no longer swallowed on key-up clients.
+- Hearthstone: uses a `/use item:6948` macro and `C_Item.GetItemCount`/`GetItemInfo` when the game provides them.
+- Unverified in game: the hearthstone click (cause not confirmed), the menu placement and the cast from its rows.
+
 ## 1.46.0 - Accent colour
 - New setting **Accent colour** (Settings > Interface, or `/tw accent [off|<class>|custom RRGGBB]`): recolours the gold of borders, buttons, titles and ornaments with the colour of any class or your own. A drop-down lists the theme colours, the 13 classes and "Custom colour"; the square beside it opens the game's colour picker (RGB). Picking a class copies its colour into the picker. Needs `/reload`.
 - The ornamental textures (frames, panels, buttons, side tabs, cards, dividers, logo, minimap ring and badges, unit-frame plate, ring, elite crown and level badge, skin bar/chat panels) have grey copies in `Art/mono/` (`to_mono()` in `Tools/build_art.py`, 700 KB) that are tinted at runtime with `SetVertexColor`, so one set of art serves every colour. Window fill, progress bars and the silver rare crown keep the theme's own files.

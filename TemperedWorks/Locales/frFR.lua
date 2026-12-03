@@ -856,6 +856,7 @@ L["Ready"] = "Prête"
 L["Home: %s"] = "Foyer : %s"
 L["Shift-drag to move"] = "Maj + glisser pour déplacer"
 L["Right-click: Hearthstone"] = "Clic droit : pierre de foyer"
+L["No teleport known"] = "Aucune téléportation connue"
 L["Right-click: teleports and portals"] = "Clic droit : téléportations et portails"
 
 -- Loot module
