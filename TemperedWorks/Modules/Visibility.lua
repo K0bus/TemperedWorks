@@ -314,12 +314,17 @@ V.mod = M
 
 local applied = {} -- frame -> { orig, cur, want, fade, seen, releasing }
 
+-- in combat the game can return a secret boolean: testing it errors, so treat it as "not hovered"
+local function truthy(v)
+    if issecretvalue and issecretvalue(v) then return false end
+    return v and true or false
+end
 local function over1(f)
     if f.IsMouseOver then
         local ok, v = pcall(f.IsMouseOver, f)
-        if ok then return v and true or false end
+        if ok then return truthy(v) end
     end
-    return (MouseIsOver and MouseIsOver(f)) and true or false
+    return MouseIsOver ~= nil and truthy(MouseIsOver(f))
 end
 -- the frame or any shown descendant (flyouts / dropdown buttons stick out of the bar's own bounds)
 -- shortcut: depth-limited to 3 levels, raise if a flyout is nested deeper

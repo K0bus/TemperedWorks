@@ -155,6 +155,7 @@ assert(HUD.Create("test") == w and HUD.Get("test") == w)
 assert(not w.overlay._shown or true)
 HUD.SetEditing(true); assert(w.overlay:IsShown() and HUD.editing)
 w.overlay._scripts.OnDragStop(); assert(CW.db.hud.test and CW.db.hud.test.point == "CENTER", "drag position saved")
+HUD.Select(w); assert(HUD.selected == w); HUD.MoveTo(w, 100, 200); HUD.MoveBy(w, 5, 5); HUD.RefreshInspector(); HUD.Select(nil)
 HUD.Reset("test"); assert(CW.db.hud.test == nil)
 assert(HUD.ToggleEditing() == false and not w.overlay:IsShown())
 
@@ -2082,10 +2083,32 @@ do
   M.SetEnabled("Tracker", true); M.SetEnabled("Tracker", false)
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Tracker", "Tracker error: " .. e.msg) end
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "RaidFrames", "RaidFrames error: " .. e.msg) end
-  M.SetEnabled("Nameplates", true); M.SetEnabled("Nameplates", false)
+  M.SetEnabled("Nameplates", true)
+  do
+    local Np = M.Get("Nameplates")
+    local d = Np.db
+    assert(Np.Wants(d, "enemy") and not Np.Wants(d, "ally"), "default: enemies only")
+    d.colorMode = "custom"; d.customColor = { 0.1, 0.2, 0.3 }; d.threatColor = true; d.threatTarget = "bar"
+    local r = Np.BarColor(d, "MAGE", 3)
+    assert(r == 1, "threat on the bar wins over the custom colour")
+    d.threatTarget = "border"
+    assert(Np.BarColor(d, "MAGE", 3) == 0.1, "threat on the frame leaves the bar colour")
+    local key, rgb = Np.BorderColor(d, false, 3)
+    assert(key == nil and rgb[1] == 1, "threat colours the frame")
+    assert(Np.BorderColor(d, true, 3) == "goldBright", "target highlight wins")
+    d.colorMode = "class"; RAID_CLASS_COLORS = RAID_CLASS_COLORS or { MAGE = { r = 0.4, g = 0.8, b = 0.9 } }
+    assert(Np.BarColor(d, "MAGE", nil) == RAID_CLASS_COLORS.MAGE.r, "class colour")
+    assert(Np.BarColor(d, nil, nil) == nil, "no class: the game's colour")
+    d.tapped = true; assert(Np.BarColor(d, "MAGE", 3, true) == 0.6, "tapped colour wins"); assert(Np.BarColor(d, "MAGE", 3, false) ~= 0.6)
+    d.colorMode = "game"
+    Np.BuildEditor({ block = function(_, h, make) make(CreateFrame("Frame")) end }, Np) -- the simulated plate draws without error
+    for k = 1, #Np.KINDS do Np.preview.buttons[1]:GetScript("OnClick")() end
+  end
+  M.SetEnabled("Nameplates", false)
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Nameplates", "Nameplates error: " .. e.msg) end
   for k in pairs(stubs) do _G[k] = save[k] end
   PlayerFrame = save2
+  CW.Settings:OpenPage("mod:Nameplates:1"); CW.Settings:Refresh(); CW.Settings:OpenPage("mod:Nameplates:2")
   CW.Settings:OpenPage("mod:UnitFrames"); CW.Settings:Refresh()
 end
 do -- /tw mem: sample, mark, gc, report

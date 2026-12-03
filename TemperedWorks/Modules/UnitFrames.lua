@@ -252,7 +252,8 @@ local ZZZ = 22
 -- The game's own dragon: the target frame art (Interface\\TargetingFrame). Its dragon is on the right of the file, around the portrait.
 -- shortcut: crop and placement are guessed, not seen in game; tune DRAGON_UV / DRAGON_SCALE from a screenshot.
 local DRAGON_TEX = { unitRingElite = "Interface\\TargetingFrame\\UI-TargetingFrame-Elite", unitRingRare = "Interface\\TargetingFrame\\UI-TargetingFrame-Rare" }
-local DRAGON_UV, DRAGON_SCALE = { 0.45, 0.80, 0, 0.78125 }, 100 / 64 -- u0, u1, v0, v1 of the crop; height in portraits
+-- crop (u0, u1, v0, v1) of the 256x128 file, and where the 64 px portrait of the game's frame is centred in it (u, v)
+local DRAGON_UV, DRAGON_PORTRAIT = { 0.56, 1, 0, 0.78125 }, { 0.703, 0.344 }
 local RING, CROWN = 56, 80 -- art sizes (Tools/build_art.py): the ring, and the elite / rare canvas around it
 
 --- One aura icon: the spell icon in a thin frame, a cooldown spiral, a stack count and a tooltip. Created out of combat, only shown,
@@ -623,14 +624,15 @@ function U:Update(unit)
     local ringKey = unit ~= "player" and unit ~= "pet" and not PARTY[unit] and U.RingKey(UnitClassification(unit)) or "unitRing"
     local dragon = db.vanillaDragon and DRAGON_TEX[ringKey]
     if dragon then
-        local u0, u1 = DRAGON_UV[1], DRAGON_UV[2]
-        if not (unit == "target" and db.mirrorTarget) then u0, u1 = u1, u0 end -- art faces the right: flip it for a left portrait
-        local h = db.height * DRAGON_SCALE
+        local u0, u1, v0, v1 = unpack(DRAGON_UV)
+        local k = db.height / 64 -- the file is drawn for a 64 px portrait
+        local w, h, cx, cy = (u1 - u0) * 256 * k, (v1 - v0) * 128 * k, (DRAGON_PORTRAIT[1] - u0) * 256 * k, DRAGON_PORTRAIT[2] * 128 * k
+        local flip = not (unit == "target" and db.mirrorTarget) -- the art faces the right: flip it for a left portrait
         b.dragon:SetTexture(dragon)
-        b.dragon:SetTexCoord(u0, u1, DRAGON_UV[3], DRAGON_UV[4])
+        b.dragon:SetTexCoord(flip and u1 or u0, flip and u0 or u1, v0, v1)
+        b.dragon:SetSize(w, h)
         b.dragon:ClearAllPoints()
-        b.dragon:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
-        b.dragon:SetSize(h * math.abs(u1 - u0) * 256 / (128 * (DRAGON_UV[4] - DRAGON_UV[3])), h)
+        b.dragon:SetPoint(flip and "TOPRIGHT" or "TOPLEFT", b.rf, "CENTER", flip and cx or -cx, cy)
         ringKey = "unitRing" -- the plain ring stays under the dragon
     end
     b.dragon:SetShown(dragon and true or false)

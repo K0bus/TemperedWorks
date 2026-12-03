@@ -120,6 +120,8 @@ function HUD.Create(name, opts)
     f.hudName = name
     f.hudLabel = opts.label or name
     f.hudTop = opts.top
+    f.hudResize = opts.resize
+    f.hudScalable = opts.resize and true or false
     f.hudDefault = { point = opts.point or "CENTER", relPoint = opts.relPoint, x = opts.x or 0, y = opts.y or 0 }
     f:SetSize(opts.w or 160, opts.h or 40)
     f:SetFrameStrata("MEDIUM")
@@ -144,7 +146,8 @@ function HUD.Create(name, opts)
         ov:EnableMouse(true)
         ov:RegisterForDrag("LeftButton")
         ov:SetScript("OnDragStart", function() if HUD.CanMove(f) then f:StartMoving() end end)
-        ov:SetScript("OnDragStop", function() f:StopMovingOrSizing(); HUD.SnapFrame(f); savePosition(f) end)
+        ov:SetScript("OnMouseDown", function() HUD.Select(f) end)
+        ov:SetScript("OnDragStop", function() f:StopMovingOrSizing(); HUD.SnapFrame(f); savePosition(f); HUD.RefreshInspector() end)
         ov.text = Theme.CreateFontString(ov, 11, "goldBright")
         ov.text:SetPoint("CENTER")
         ov.text:SetText(opts.label or name)
@@ -299,6 +302,7 @@ function HUD.SetEditing(on)
     for _, f in pairs(frames) do
         if f.overlay then f.overlay:SetShown(HUD.editing) end
     end
+    if not HUD.editing then HUD.Select(nil) end
 end
 
 function HUD.ToggleEditing() HUD.SetEditing(not HUD.editing); return HUD.editing end
@@ -362,4 +366,116 @@ function HUD.SnapFrame(f)
     local nl, nb = HUD.Snap(l, b, f:GetWidth(), f:GetHeight(), others, UIParent:GetWidth(), UIParent:GetHeight(), gridSpacing())
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", nl, nb)
+end
+
+----------------------------------------------------------------------
+-- Inspector: click an element while editing to select it, then type its position and scale, nudge it with the arrow keys
+-- (Shift = 10 px) or reset it.
+----------------------------------------------------------------------
+--- Move a widget so its bottom-left corner sits at (x, y) screen units, and remember it.
+function HUD.MoveTo(f, x, y)
+    if not HUD.CanMove(f) then return end
+    local s = f:GetScale() or 1
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / s, y / s)
+    HUD.Clamp(f)
+    savePosition(f)
+end
+
+function HUD.MoveBy(f, dx, dy)
+    local l, b = f:GetLeft(), f:GetBottom()
+    if not (l and b) then return end
+    local s = f:GetScale() or 1
+    HUD.MoveTo(f, l * s + dx, b * s + dy)
+end
+
+local inspector
+HUD.selected = nil
+
+function HUD.RefreshInspector()
+    local i, f = inspector, HUD.selected
+    if not (i and f) then return end
+    local l, b = f:GetLeft(), f:GetBottom()
+    local s = f:GetScale() or 1
+    i.title:SetText(f.hudLabel or f.hudName)
+    if l and b then i.x:SetValue(math.floor(l * s + 0.5)); i.y:SetValue(math.floor(b * s + 0.5)) end
+    i.scale:SetValue(math.floor(s * 100 + 0.5))
+    i.scale:SetShown(f.hudScalable and true or false)
+    i.scaleLabel:SetShown(f.hudScalable and true or false)
+end
+
+local function buildInspector()
+    local i = CreateFrame("Frame", "TemperedWorksHUDInspector", UIParent, "BackdropTemplate")
+    i:SetSize(250, 176)
+    i:SetPoint("TOP", UIParent, "TOP", 0, -140)
+    i:SetFrameStrata("DIALOG")
+    i:SetMovable(true); i:SetClampedToScreen(true); i:EnableMouse(true)
+    i:RegisterForDrag("LeftButton")
+    i:SetScript("OnDragStart", i.StartMoving)
+    i:SetScript("OnDragStop", i.StopMovingOrSizing)
+    Theme.Surface(i, "bgRow", "gold")
+    i.title = Theme.CreateFontString(i, 13, "goldBright")
+    i.title:SetPoint("TOPLEFT", 12, -10)
+    i.title:SetPoint("RIGHT", -34, 0)
+    i.hint = Theme.CreateFontString(i, 10, "muted")
+    i.hint:SetPoint("TOPLEFT", i.title, "BOTTOMLEFT", 0, -3)
+    i.hint:SetText(L["Drag the element, type a position, or use the arrow keys (Shift = 10 px)."])
+    i.hint:SetPoint("RIGHT", -12, 0)
+    i.hint:SetWordWrap(true)
+    local close = Theme.CreateButton(i, 22, 22, "x")
+    close:SetPoint("TOPRIGHT", -6, -6)
+    close:SetScript("OnClick", function() HUD.Select(nil) end)
+    local function field(label, x, y, maxV, onChange)
+        local fs = Theme.CreateFontString(i, 11, "text")
+        fs:SetPoint("TOPLEFT", x, y - 4)
+        fs:SetText(label)
+        local st = Theme.CreateStepper(i, 0, maxV, onChange, 1)
+        st:SetPoint("TOPLEFT", x + 16, y)
+        return st, fs
+    end
+    local function cur(fn) local f = HUD.selected; if f then fn(f) end end
+    i.x = field("X", 12, -62, 6000, function(v) cur(function(f) HUD.MoveTo(f, v, (f:GetBottom() or 0) * (f:GetScale() or 1)); HUD.RefreshInspector() end) end)
+    i.y = field("Y", 130, -62, 4000, function(v) cur(function(f) HUD.MoveTo(f, (f:GetLeft() or 0) * (f:GetScale() or 1), v); HUD.RefreshInspector() end) end)
+    i.scale, i.scaleLabel = field(L["Scale"], 12, -92, 200, function(v) cur(function(f) HUD.SetScale(f, v / 100); if f.hudResize and f.hudResize.onChange then f.hudResize.onChange(f:GetScale()) end; HUD.RefreshInspector() end) end)
+    i.scale.min = 50
+    local function nudge(label, x, y, dx, dy)
+        local b = Theme.CreateButton(i, 26, 24, label)
+        b:SetPoint("TOPLEFT", x, y)
+        b:SetScript("OnClick", function()
+            local n = IsShiftKeyDown and IsShiftKeyDown() and 10 or 1
+            cur(function(f) HUD.MoveBy(f, dx * n, dy * n); HUD.RefreshInspector() end)
+        end)
+        return b
+    end
+    nudge("<", 140, -124, -1, 0); nudge("v", 170, -124, 0, -1); nudge("^", 200, -124, 0, 1); nudge(">", 230 - 4, -124, 1, 0)
+    local reset = Theme.CreateButton(i, 110, 24, L["Reset"])
+    reset:SetPoint("TOPLEFT", 12, -124)
+    reset:SetScript("OnClick", function() cur(function(f) HUD.Reset(f.hudName); HUD.RefreshInspector() end) end)
+    i:EnableKeyboard(true)
+    i:SetScript("OnKeyDown", function(self, key)
+        local dx, dy = 0, 0
+        if key == "LEFT" then dx = -1 elseif key == "RIGHT" then dx = 1 elseif key == "UP" then dy = 1 elseif key == "DOWN" then dy = -1 end
+        if (dx ~= 0 or dy ~= 0) and HUD.selected then
+            self:SetPropagateKeyboardInput(false)
+            local n = IsShiftKeyDown and IsShiftKeyDown() and 10 or 1
+            HUD.MoveBy(HUD.selected, dx * n, dy * n)
+            HUD.RefreshInspector()
+        else
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
+    i:Hide()
+    return i
+end
+
+--- Select a widget (nil = none): its overlay turns bright and the inspector shows it.
+function HUD.Select(f)
+    local prev = HUD.selected
+    if prev and prev.overlay then Theme.SetBorderColor(prev.overlay, "gold") end
+    HUD.selected = f
+    if not f then if inspector then inspector:Hide() end return end
+    inspector = inspector or buildInspector()
+    if f.overlay then Theme.SetBorderColor(f.overlay, "goldBright") end
+    inspector:Show()
+    HUD.RefreshInspector()
 end

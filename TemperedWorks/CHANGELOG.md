@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.54.2 - Visibility: Lua error in combat
+- Visibility: fixed a Lua error ("boolean test on a secret boolean value") raised while a rule such as "in combat" was active: the game returns the mouse-over state as a secret value in combat, which can no longer be tested. It now counts as "not hovered", so **Reveal on mouseover** does nothing during combat (it works as before outside combat).
+- Unverified in game: `issecretvalue` on this client (when missing, the old behaviour applies).
+
+## 1.54.1 - Power bar "only with a resource" fix
+- Nameplates: the maximum power is a secret value in this client (`/tw plates` shows it), so it cannot be compared to 0 and the bar was never hidden. When it cannot be read, the bar now loses its background and frame in the "only with a resource" mode: a unit with a maximum of 0 shows nothing. `/tw plates` prints a `power:` line for diagnosis.
+- Unverified in game: that a bar with a secret maximum of 0 draws no fill; the 5 px gap under the health bar stays.
+
+## 1.54.0 - Tapped monsters on nameplates
+- Nameplates: new colour for a monster **tagged by another player** outside your group (options *Tapped by another player* and *Tapped colour*, grey by default). It wins over the class, custom and threat colours; the editor has a **Tapped** button. Read with `UnitIsTapDenied`.
+- Unverified in game: `UnitIsTapDenied` on plates in this client (it may be secret), and that it beats the game's own grey.
+
+## 1.53.1 - Nameplate power bar visibility
+- Nameplates: new option **Power bar visible** (always, or only with a resource): in the second mode a unit whose maximum power is 0 gets no empty bar, and the cast bar moves up under the health bar. The editor has a **Resource** button to try both. A maximum power that cannot be read counts as a resource.
+- Unverified in game: `UnitPowerMax` on plates in this client.
+
+## 1.53.0 - Quest marker on nameplates
+- Nameplates: new option **Quest marker** (on by default): a skull (kill) or a bag (loot a quest item) left of the name when the unit is part of one of your quests. The editor's simulated plate has a **Quest** button (none, kill, loot).
+- Unverified in game: `C_QuestLog.UnitIsRelatedToActiveQuest` on this client, the kill/loot distinction (tooltip objective lines matched to the quest log objectives; without a match: attackable = kill, otherwise loot, so a mob dropping a quest item may show a skull), and that tooltip lines are readable (not secret) on a plate.
+
+## 1.52.0 - HUD editor inspector
+- While editing the layout (`/tw hud` or the game's Edit Mode), click an element to select it: a small panel shows its name and lets you type its **X / Y** position, set its **scale** (elements that can be resized), nudge it with **arrow keys or buttons** (Shift = 10 px) and **reset** it. The selected element's frame turns bright; the panel closes with the editing.
+- Unverified in game: the panel layout, keyboard capture while it is open (other keys are passed on), X/Y against the scaled widgets, and the clicks on overlays (a drag still moves the element).
+- Not done: simulated previews for other elements than nameplates.
+
+## 1.51.0 - Nameplates rewrite and simulated editor
+- Nameplates: new settings page **Editor** with a simulated plate on top that follows every option; try the unit (enemy, ally, pet, NPC), the class, the threat level, the health, target and cast. A second page **Units and auras** holds the rest.
+- New options: units shown (**enemies, allied players, pets and guardians, friendly NPCs**; the old "Friendly plates too" becomes allies + NPCs), **bar colour** (game's, class, custom + colour), threat colour on the bar or only on the frame, **health text** (percent, value, both), **power bar**, **frame** (thin, thick, none), **smooth fill**, **font**, size and outline, and **crowd control** icons with timers on a row above your debuffs (damage over time).
+- Unverified in game: the whole rewrite (nothing was run in the client); the aura filter `HARMFUL|CROWD_CONTROL` on this client; `UnitSelectionColor`, `UnitPlayerControlled` and `Enum.StatusBarInterpolation` for the smooth fill; class colour of other players (their class may be secret); the editor layout and the 1.5x simulated plate; fonts in French.
+- Known limits: the power bar shows empty for units without a resource; threat colours do not swap for tanks.
+
 ## 1.50.0 - Cooldown Manager in Skin panels
 - Skin: the game's three Cooldown Manager viewers (**Essential cooldowns**, **Utility cooldowns**, **Tracked buffs**) are now bars of the Panels page: drag each into a panel (A-Z) to give it a background that fits its icons, alone or shared with action bars.
 - Unverified in game: that these viewers exist on this client under the names `EssentialCooldownViewer`, `UtilityCooldownViewer`, `BuffIconCooldownViewer` (without them the bar simply has no box).

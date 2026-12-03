@@ -77,7 +77,7 @@ function Builder:relayout()
             o:SetShown(vis)
             if vis then
                 o:ClearAllPoints(); o:SetPoint("TOPLEFT", PAD, y); o:SetPoint("TOPRIGHT", -PAD, y)
-                y = y - ROW_H
+                y = y - (o.rowH or ROW_H)
             end
             prevShown = vis
         else -- note: follows the row before it
@@ -118,6 +118,19 @@ function Builder:row(label, hint, make, rightW)
     r.label, r.hintText, r.section = label, hint, self.sectionText
     self.y = self.y - ROW_H
     self.rows[#self.rows + 1] = r
+    self.items[#self.items + 1] = { kind = "row", obj = r }
+    return r
+end
+
+--- A free block `h` pixels tall (a preview, an editor); `make(frame)` fills it. Laid out like a row.
+function Builder:block(h, make)
+    local r = CreateFrame("Frame", nil, self.frame)
+    r:SetPoint("TOPLEFT", PAD, self.y)
+    r:SetPoint("TOPRIGHT", -PAD, self.y)
+    r:SetHeight(h)
+    r.rowH = h
+    make(r)
+    self.y = self.y - h
     self.items[#self.items + 1] = { kind = "row", obj = r }
     return r
 end
@@ -614,6 +627,7 @@ local function buildModule(m, sub)
                 return cb
             end)
         end
+        if sub and sub.extraFirst and m.def.extra then m.def.extra(B, m) end
         local first = #B.rows + 1
         local group, started
         for _, o in ipairs(m.def.options or {}) do
@@ -627,7 +641,7 @@ local function buildModule(m, sub)
                 moduleOption(B, m, o)
             end
         end
-        if sub and sub.extra and m.def.extra then m.def.extra(B, m) end
+        if sub and sub.extra and not sub.extraFirst and m.def.extra then m.def.extra(B, m) end
         page.optionRows = {}
         for i = first, #B.rows do
             local r = B.rows[i]
