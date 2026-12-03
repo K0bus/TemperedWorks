@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag like v1.46.0 -> builds the zip and creates the GitHub release.
+# CurseForge upload is still manual (see TemperedWorks/PUBLISHING.md).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag must match the .toc version
+        run: |
+          v=$(grep -m1 '^## Version:' TemperedWorks/TemperedWorks.toc | awk '{print $3}' | tr -d '\r')
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "toc=$v tag=${GITHUB_REF_NAME}"; exit 1; }
+
+      - name: Build zip
+        run: |
+          zip -r "TemperedWorks-${GITHUB_REF_NAME}.zip" TemperedWorks TemperedWorks_Journal \
+            -x 'TemperedWorks/Tools/*' 'TemperedWorks/PUBLISHING.md' '*/__pycache__/*'
+          # keep the WTF migration script the README points to
+          zip "TemperedWorks-${GITHUB_REF_NAME}.zip" TemperedWorks/Tools/migrate_wtf.sh
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' TemperedWorks/CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" "TemperedWorks-${GITHUB_REF_NAME}.zip" \
+            --title "TemperedWorks $v" --notes-file notes.md
