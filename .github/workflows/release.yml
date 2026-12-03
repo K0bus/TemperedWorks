@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0  # all tags, to find the previous release
 
       - name: Tag must match the .toc version
         run: |
@@ -39,7 +40,18 @@ jobs:
           # keep the WTF migration script the README points to
           zip "TemperedWorks-$TAG.zip" TemperedWorks/Tools/migrate_wtf.sh
           v=${TAG#v}
-          awk -v v="$v" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' TemperedWorks/CHANGELOG.md > notes.md
+          # notes = every changelog section newer than the previous tag, up to this one (traceability when versions were skipped)
+          prev=$(git tag -l 'v*' | sort -V | grep -x -B1 "$TAG" | head -1 | grep -vx "$TAG" || true)
+          prev=${prev#v}
+          sel=$(grep -oP '^## \K[0-9][0-9.]*' TemperedWorks/CHANGELOG.md | while read -r x; do
+            top() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
+            [ "$(top "$x" "$v")" = "$v" ] || continue
+            [ -z "$prev" ] && [ "$x" != "$v" ] && continue
+            [ -n "$prev" ] && { [ "$x" = "$prev" ] || [ "$(top "$prev" "$x")" != "$x" ]; } && continue
+            echo "$x"
+          done | tr '\n' ' ')
+          echo "Notes for versions: $sel"
+          awk -v list=" $sel" '/^## /{split($2,a," "); f=index(list," "a[1]" ")>0} f' TemperedWorks/CHANGELOG.md > notes.md
 
       - name: Publish GitHub release
         if: github.event_name == 'push'
