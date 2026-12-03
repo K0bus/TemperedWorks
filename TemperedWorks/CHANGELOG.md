@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.46.0 - Accent colour
+- New setting **Accent colour** (Settings > Interface, or `/tw accent [off|<class>|custom RRGGBB]`): recolours the gold of borders, buttons, titles and ornaments with the colour of any class or your own. A drop-down lists the theme colours, the 13 classes and "Custom colour"; the square beside it opens the game's colour picker (RGB). Picking a class copies its colour into the picker. Needs `/reload`.
+- The ornamental textures (frames, panels, buttons, side tabs, cards, dividers, logo, minimap ring and badges, unit-frame plate, ring, elite crown and level badge, skin bar/chat panels) have grey copies in `Art/mono/` (`to_mono()` in `Tools/build_art.py`, 700 KB) that are tinted at runtime with `SetVertexColor`, so one set of art serves every colour. Window fill, progress bars and the silver rare crown keep the theme's own files.
+- New `Theme.CreateDropdown`; InfoBar profession ranks follow the theme gold.
+- Unverified in game: the rendering of every tinted texture (dark classes such as Death Knight give a dark interface), the drop-down and colour picker, and that no gold element is left in the tinted windows.
+
+## 1.45.0 - Visibility rules: tokens, gallery, frame picker
+- Conditions are tokens (green "must", red "must not", live state dot), flipped by click, removed by right-click, added from a menu grouped by theme. "Add a rule" opens a gallery of ready-made rules. Other addons' frames are added by name or picked with the mouse.
+
+## 1.44.0 - Visibility rules as cards
+- Rule cards fold to a summary line, are reordered by dragging the priority badge, and hold draggable element chips (each element in one rule only); hovering outlines the real element.
+
+## 1.43.0 - Skin panels by drag and drop
+- Settings > Interface skin > Panels: up to 26 named panels with padding, action bars dragged into them. `HUD.Highlight` outlines the real element a setting talks about.
+
+## 1.42.0 - Information bar blocks by drag and drop
+- Settings > Information bar > Blocks: drag blocks between Left, Center, Right and Hidden.
+
+## 1.41.1 - Settings sidebar groups
+- Modules declare a `category`; the sidebar files them under foldable groups. Sub-pages for UnitFrames, Chat, Comfort, InfoBar and Loot; rebalanced Simple mode.
+
 ## 1.44.0 - Minimap module, with the clock as a sub-module
 - The minimap is now a module of its own, **Minimap** (`Modules/Minimap.lua`), no longer part of Skin: ring (drawn from the Skin's current skin), moving the minimap, addon-button bag, tracking and hearthstone buttons, day/night badge, and the switches for the game's mail / add-ons / clock / zone / calendar. Skin keeps the bar and chat panels. Migration 7 moves the settings over and starts Minimap in the state Skin had. `/tw skin bag|cal` became `/tw minimap bag|cal`.
 - **Clock** (`Modules/MinimapClock.lua`) is a sub-module of Minimap (its own Clock sub-page, off by default): themed plate with time and optional date; local or realm time, 24 h / 12 h, seconds, font, size, outline, plate, theme or custom colours, free position (offsets or shift-drag). While on it replaces the game's clock. The short-lived standalone MinimapClock module is folded in by the migration.
