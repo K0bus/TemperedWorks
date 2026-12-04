@@ -157,29 +157,56 @@ end
 ----------------------------------------------------------------------
 -- Aggregation
 ----------------------------------------------------------------------
+--- The profession's maker of an item when making it beats buying it (prices known), for the route's profession; nil otherwise.
+--- `line` = skill line of the route's recipes.
+local function makerPicker(line)
+    local SC, recs = CW.SelfCraft, CW.RecipeData and CW.RecipeData[line]
+    if not (SC and recs and SL.HasPrices()) then return nil end
+    local makers = SC.Makers(recs, CW.AutoRoute and CW.AutoRoute.COOLDOWN)
+    local ctx = { recs = recs, makers = makers, price = SL.GetBuyPrice, ignored = CW.Prices and CW.Prices.IsIgnored }
+    return function(item)
+        local mk = makers[item]
+        if not mk then return nil end
+        local sub = SC.CraftCost(mk.id, ctx)
+        local buy = SL.GetBuyPrice(item)
+        if sub.missing > 0 or (buy and sub.cost / mk.qty >= buy) then return nil end
+        return mk
+    end
+end
+
 --- Gross needs over the remaining crafts of all unfinished route steps.
---- Uses `remaining` (expected); `useSafe` plans with the RNG-buffered estimate.
---- @return gross { [itemID] = qty }, outputs { [itemID] = qty }
+--- Uses `remaining` (expected); `useSafe` plans with the RNG-buffered estimate. With prices known, materials the profession
+--- makes itself (bolts of cloth) are made when that is cheaper: what the route crafts earlier is used first, the rest is made
+--- from its own materials instead of being bought.
+--- @return gross { [itemID] = qty }, outputs { [itemID] = qty }, makes { [itemID] = { recipe, crafts, qty } }
 function SL:Gross(steps, useSafe)
-    local gross, outputs = {}, {}
+    local list, line = {}, nil
     for _, step in ipairs(steps or {}) do
         local crafts = step.status ~= "done" and (useSafe and step.safe or step.remaining) or 0
         if crafts and crafts > 0 then
-            for itemID, qty in pairs(SL.GetRecipeReagents(step.recipeID)) do
-                gross[itemID] = (gross[itemID] or 0) + qty * crafts
-            end
-            local outID, outQty = SL.GetRecipeOutput(step.recipeID)
-            if outID then outputs[outID] = (outputs[outID] or 0) + (outQty or 1) * crafts end
+            list[#list + 1] = { recipe = step.recipeID, crafts = crafts }
+            if not line then local d = CW.Recipes and CW.Recipes.Data(step.recipeID); line = d and d.line end
         end
     end
-    return gross, outputs
+    local maker = line and makerPicker(line)
+    local env = {
+        reagents = function(id)
+            local out = {}
+            for itemID, qty in pairs(SL.GetRecipeReagents(id)) do out[#out + 1] = { itemID = itemID, qty = qty } end
+            table_sort(out, function(a, b) return a.itemID < b.itemID end)
+            return out
+        end,
+        output = SL.GetRecipeOutput,
+        maker = maker or function() return nil end,
+    }
+    return CW.SelfCraft.Allocate(list, env)
 end
 
 --- Price a gross-needs table.
 --- @return list, summary
 ---   list[i] = { itemID, name, icon, have, need, unit, cost, buy }
 ---   summary = { prices, cost, buy, resale, net, unpricedMats, unpricedOutputs }
-function SL:PriceList(gross, outputs)
+function SL:PriceList(gross, outputs, makes)
     local hasPrices = SL.HasPrices()
     local summary = { prices = hasPrices, cost = 0, buy = 0, resale = 0, net = 0, unpricedMats = 0, unpricedOutputs = 0 }
     local list = {}
@@ -207,6 +234,13 @@ function SL:PriceList(gross, outputs)
         summary.net = summary.cost - summary.resale
     end
 
+    -- materials the profession makes itself: listed (nothing to buy), their own materials are in the list above
+    for itemID, m in pairs(makes or {}) do
+        local name, icon = itemDisplay(itemID)
+        list[#list + 1] = { itemID = itemID, name = name or ("item:" .. itemID), icon = icon, have = getCount(itemID), need = m.crafts * m.qty,
+                            make = { recipe = m.recipe, crafts = m.crafts } }
+    end
+
     -- Missing items first, then alphabetical.
     table_sort(list, function(a, b)
         local am, bm = a.have < a.need, b.have < b.need
@@ -219,8 +253,8 @@ end
 --- Route materials: gross needs of the steps, priced.
 function SL:Compute(steps, useSafe)
     SL.needsCache = nil -- routes may have changed: rebuild cross-profession needs on next tooltip
-    local gross, outputs = SL:Gross(steps, useSafe)
-    return SL:PriceList(gross, outputs)
+    local gross, outputs, makes = SL:Gross(steps, useSafe)
+    return SL:PriceList(gross, outputs, makes)
 end
 
 ----------------------------------------------------------------------

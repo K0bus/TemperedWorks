@@ -113,4 +113,29 @@ assert(g[7].i == 10 and g[7].q == 20 and g[7].b == nil, "cloth for those bolts: 
 assert(g[5].i == 11 and g[5].q == 5, "thread for the first five bags")
 assert(PG.Describe(make, { recipe = function() return "Bolt" end, item = function() return "Cloth bolt" end }) == "Make 10 x Cloth bolt (Bolt)")
 assert(PG.StepDone(make, { count = function() return 10 end, skill = function() return 0 end, knows = function() return false end }, 1))
+-- Allocate: what the route crafts earlier covers later needs; the rest is made (not bought) when that is cheaper
+local arecs = {
+  [1] = { { itemID = 10, qty = 2 } },                          -- bolt = 2 cloth
+  [2] = { { itemID = 100, qty = 2 }, { itemID = 11, qty = 1 } }, -- bag = 2 bolts + thread
+}
+local aenv = { reagents = function(id) return arecs[id] end,
+               output = function(id) if id == 1 then return 100, 1 end if id == 2 then return 200, 1 end end,
+               maker = function(item) if item == 100 then return { id = 1, qty = 1 } end end }
+local route = { { recipe = 1, crafts = 10 }, { recipe = 2, crafts = 5 }, { recipe = 2, crafts = 5 } }
+local gr, outs, mks = SC.Allocate(route, aenv)
+assert(gr[10] == 40 and gr[11] == 10 and gr[100] == nil, "cloth for the 10 bolts levelled on and the 10 made later; no bolt bought: " .. tostring(gr[10]))
+assert(mks[100].recipe == 1 and mks[100].crafts == 10, "the 10 bolts missing for the last bags are made")
+assert(outs[100] == nil and outs[200] == 10, "outputs: the bags; the bolts were all used by the route")
+aenv.maker = function() return nil end                          -- bolts cheaper to buy: the old behaviour, minus what the route made
+gr, outs, mks = SC.Allocate(route, aenv)
+assert(gr[100] == 10 and gr[10] == 20 and next(mks) == nil, "bought: 10 bolts (the other 10 came from the route's own crafts)")
+aenv.maker = function(item) if item == 100 then return { id = 1, qty = 1 } end end
+gr, outs, mks = SC.Allocate({ { recipe = 2, crafts = 3 } }, aenv)
+assert(gr[10] == 12 and gr[11] == 3 and mks[100].crafts == 6, "a route that never crafts bolts still makes the ones it needs")
+-- resale: the bolts the route goes on to use are not "for sale"; only what is left over is
+aenv.maker = function() return nil end
+gr, outs = SC.Allocate({ { recipe = 1, crafts = 10 }, { recipe = 2, crafts = 3 } }, aenv)   -- 10 bolts, 6 used by the bags, 4 left; 3 bags
+assert(outs[100] == 4 and outs[200] == 3, "resale counts the 4 bolts left, not the 6 used: " .. tostring(outs[100]))
+gr, outs = SC.Allocate({ { recipe = 1, crafts = 10 }, { recipe = 2, crafts = 5 } }, aenv)   -- exactly used up
+assert(outs[100] == nil and outs[200] == 5, "no resale for bolts that are all used")
 print("profguide ok")

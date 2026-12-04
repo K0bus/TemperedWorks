@@ -2481,3 +2481,49 @@ do
   CW.RecipeData, CW.Recipes.Thresholds, CW.Prices.Craft, CW.ShoppingList.GetBuyPrice, CW.ShoppingList.HasPrices = keep.RD, keep.Th, keep.Pc, keep.Bp, keep.Hp
   CW.Sources.TrainerInfo, CW.RouteManager.GetCachedRecipes, CW.Prices.IsIgnored = keep.Ti, keep.Gc, keep.Ig
 end
+
+-- ===== Route materials list: bolts the profession makes are made, not bought =====
+do
+  local SL = CW.ShoppingList
+  local keep = { RD = CW.RecipeData, Rd = CW.Recipes.Data, Rr = SL.GetRecipeReagents, Ro = SL.GetRecipeOutput, Bp = SL.GetBuyPrice, Hp = SL.HasPrices, Ig = CW.Prices.IsIgnored }
+  CW.RecipeData = { [999] = {
+    [1] = { low = 1, high = 40, r = { { 10, 2 } }, out = 100, qty = 1 },
+    [2] = { low = 1, high = 40, r = { { 100, 2 }, { 11, 1 } }, out = 200 },
+  } }
+  CW.Recipes.Data = function(id) local d = CW.RecipeData[999][id]; if d then d.line = 999 end; return d end
+  SL.GetRecipeReagents = function(id) local o = {}; for _, r in ipairs(CW.RecipeData[999][id].r) do o[r[1]] = r[2] end; return o end
+  SL.GetRecipeOutput = function(id) local d = CW.RecipeData[999][id]; return d.out, d.qty or 1 end
+  CW.Prices.IsIgnored = function() return false end
+  local prices = { [10] = 100, [100] = 500, [11] = 50 }
+  SL.GetBuyPrice = function(item) return prices[item] end
+  SL.HasPrices = function() return true end
+  local oldC = C_Item
+  C_Item = { GetItemCount = function() return 0 end, GetItemInfo = function(id) return "Item" .. id end, GetItemInfoInstant = function() return 1, 2, 3, 4, 5 end }
+  local steps = { { recipeID = 2, status = "active", remaining = 10 } }
+  local gross, outputs, makes = SL:Gross(steps)
+  assert(gross[10] == 40 and gross[11] == 10 and gross[100] == nil and makes[100].crafts == 20, "bolts cost 500 to buy, 200 to make: made")
+  local list = SL:PriceList(gross, outputs, makes)
+  local made
+  for _, e in ipairs(list) do if e.itemID == 100 then made = e end end
+  assert(made and made.make and made.make.crafts == 20 and made.need == 20 and made.cost == nil, "listed as to make, nothing to buy")
+  prices[100] = 150                                                         -- cheap to buy: bought as before
+  gross, outputs, makes = SL:Gross(steps)
+  assert(gross[100] == 20 and next(makes) == nil, "bought when cheaper than making")
+  -- a route that levels on bolts (recipe 1) then uses them (recipe 2): the bolts used are not counted as resale
+  local both = { { recipeID = 1, status = "active", remaining = 10 }, { recipeID = 2, status = "active", remaining = 3 } }
+  prices[100] = 500
+  local _, o2 = SL:Gross(both)
+  assert(o2[100] == 4 and o2[200] == 3, "resale: 4 bolts left (10 made, 6 used), 3 bags: " .. tostring(o2[100]))
+  C_Item = oldC
+  CW.RecipeData, CW.Recipes.Data, SL.GetRecipeReagents, SL.GetRecipeOutput, SL.GetBuyPrice, SL.HasPrices, CW.Prices.IsIgnored = keep.RD, keep.Rd, keep.Rr, keep.Ro, keep.Bp, keep.Hp, keep.Ig
+end
+
+-- ===== Shopping plan: what one entry makes and another uses is neither bought nor resold =====
+do
+  CW.charDB.plan = { { recipeID = 1, crafts = 10, outputID = 100, outputQty = 1, reagents = { { itemID = 10, qty = 2 } } },
+                     { recipeID = 2, crafts = 3, outputID = 200, outputQty = 1, reagents = { { itemID = 100, qty = 2 }, { itemID = 11, qty = 1 } } } }
+  local g, o = CW.Plan.Gross()
+  assert(g[100] == nil and g[10] == 20 and g[11] == 3, "the bolts the plan makes are not bought")
+  assert(o[100] == 4 and o[200] == 3, "resale: 4 bolts left (10 made, 6 used), the 3 bags: " .. tostring(o[100]))
+  CW.charDB.plan = {}
+end

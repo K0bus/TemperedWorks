@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.70.1 - Materials list makes what is cheaper to make; resale never counts what you use
+- **Route materials list**: it still listed every bolt of cloth as "to buy" even when the route levels on bolts or making them is cheaper. It now follows the route in order: what an earlier step crafts covers later needs first, and a material still missing is **made** (listed as "To make: N", with its cloth added to the materials) when making it costs less than buying it (auction / vendor price). Needs Auctionator for the comparison.
+- **Resale value**: the products a route (or the shopping plan) goes on to use as materials are no longer counted as sold; only what is left over is. Auto route no longer credits the resale of such a product either (it credits the purchase it saves instead).
+- Unverified in game: the materials list on a tailoring route (check the "To make" lines and the net cost).
+
+
 ## 1.70.0 - Routes and guides use materials the profession makes itself
 - A profession can craft what another of its recipes needs (a tailor makes its own bolts of cloth). **Auto route** now counts each such material at the cheaper of buying and making it (up to two levels: a material made from a material), so a recipe that uses bolts costs what the cloth costs when that is less than the bolts on the auction house.
 - A recipe whose product is such a material is treated as levelling you for (at most) free: its cost is lowered by the value of what it makes, never below zero. Not applied when "Deduct the resale value" is ticked (that already credits what is made).

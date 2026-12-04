@@ -7,7 +7,7 @@ local prices = { [100] = 1000, [101] = 5000, [912] = 40000 }
 Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(c, id) return prices[id] end, GetVendorPriceByItemID = function() return nil end } } }
 local CW = { db = {} }
 local ld = function(f) assert(loadfile((os.getenv("CW_ROOT") or ".") .. "/TemperedWorks/" .. f))("TemperedWorks", CW) end
-ld("ShoppingList.lua")
+ld("ShoppingList.lua"); ld("Craft/SelfCraft.lua")
 local steps = { { status = "active", recipeID = 12, remaining = 10, safe = 12 }, { status = "done", recipeID = 12, remaining = 0 } }
 local list, sum = CW.ShoppingList:Compute(steps)
 assert(sum.prices and sum.cost == 20*1000 + 10*5000, sum.cost)       -- 20x item100 + 10x item101

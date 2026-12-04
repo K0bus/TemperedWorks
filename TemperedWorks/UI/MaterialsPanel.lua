@@ -182,7 +182,7 @@ function MP.Create(parent, opts)
             r.name:SetText(it.name)
             r.name:SetTextColor(Theme.Color(ok and "muted" or "text"))
             r.holders = not ok and CW.Bags and CW.Bags.Holders and CW.Bags.Holders(it.itemID) or nil
-            local txt = format("%d / %d", it.have, it.need)
+            local txt = it.make and format(L["To make: %d (have %d)"], it.need, it.have) or format("%d / %d", it.have, it.need)
             if r.holders and #r.holders > 0 then
                 local parts = {}
                 for j = 1, math_min(#r.holders, 3) do parts[j] = r.holders[j].name .. " " .. r.holders[j].count end
@@ -190,7 +190,9 @@ function MP.Create(parent, opts)
             end
             r.count:SetText(txt)
             r.count:SetTextColor(Theme.Color(ok and "done" or "remaining"))
-            if summary.prices then
+            if it.make then
+                r.cost:SetText(L["crafted"]); r.cost:SetTextColor(Theme.Color("muted")); r.unit:SetText("")
+            elseif summary.prices then
                 r.cost:SetText(it.cost and money(it.cost) or L["no price"])
                 r.cost:SetTextColor(Theme.Color(it.cost and "text" or "muted"))
                 r.unit:SetText(it.unit and (money(it.unit) .. " ea") or "")

@@ -2232,3 +2232,5 @@ L["No route for this profession and no prices to build one: create a route first
 L["The route has nothing left to do."] = "La route n'a plus rien à faire."
 L["Make %d x %s (%s)"] = "Fabriquer %d x %s (%s)"
 L["Guide"] = "Guide"
+L["To make: %d (have %d)"] = "À fabriquer : %d (en stock %d)"
+L["crafted"] = "fabriqué"

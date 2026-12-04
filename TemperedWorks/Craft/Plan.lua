@@ -64,12 +64,22 @@ end
 function Plan.Remove(i) if store()[i] then table.remove(store(), i); changed() end end
 function Plan.Clear() CW.charDB.plan = {}; changed() end
 
---- Gross reagent needs { [itemID] = qty } and expected outputs { [itemID] = qty } of the whole plan.
+--- Gross reagent needs { [itemID] = qty } and expected outputs { [itemID] = qty } of the whole plan. What one entry makes and
+--- another uses (bolts for bags) is netted: it is neither bought nor counted as resale.
 function Plan.Gross()
     local gross, outputs = {}, {}
     for _, e in ipairs(store()) do
         for _, r in ipairs(e.reagents or {}) do gross[r.itemID] = (gross[r.itemID] or 0) + r.qty * e.crafts end
         if e.outputID then outputs[e.outputID] = (outputs[e.outputID] or 0) + (e.outputQty or 1) * e.crafts end
+    end
+    for item, made in pairs(outputs) do
+        local used = math.min(made, gross[item] or 0)
+        if used > 0 then
+            outputs[item] = made - used
+            gross[item] = gross[item] - used
+            if outputs[item] <= 0 then outputs[item] = nil end
+            if gross[item] <= 0 then gross[item] = nil end
+        end
     end
     return gross, outputs
 end
