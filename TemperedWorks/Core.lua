@@ -238,6 +238,13 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             f = EnumerateFrames(f)
         end
         say(n == 0 and "no visible frame captures the keyboard" or format("%d frame(s) listed", n))
+        local act = GetBindingAction and GetBindingAction("ESCAPE", true)
+        say("Escape is bound to: " .. tostring(act))
+        local win = _G.TemperedWorksFrame
+        if win and win.IsProtected then
+            local ok, prot, explicit = pcall(win.IsProtected, win)
+            say(format("TemperedWorksFrame protected: %s (explicit: %s)", ok and tostring(prot) or "?", ok and tostring(explicit) or "?"))
+        end
     elseif cmd == "errors" then
         CW.Errors.Show()
     elseif cmd == "selftest" then

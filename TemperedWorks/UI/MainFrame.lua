@@ -182,27 +182,20 @@ local function keyboardFocus()
 end
 
 local function installKeyRelease(f, id)
-    -- `/tw keys` showed TemperedWorksFrame as the one addon frame capturing the keyboard AND keeping every key (the game ignores
-    -- SetPropagateKeyboardInput(true) on this client): movement and bindings did nothing while the window was open. So the window
-    -- does not capture the keyboard at all. Escape closes it through an override binding on a hidden button, set while it is shown
-    -- (what the profession window needs; the binding is protected in combat: cleared as soon as the fight ends).
+    -- `/tw keys` showed TemperedWorksFrame capturing the keyboard AND keeping every key (the window is implicitly protected, so the game
+    -- ignores SetPropagateKeyboardInput on it): movement and bindings did nothing while it was open. So the window captures no
+    -- keyboard at all. Escape is left to the game: with a profession open, Blizzard's own (invisible) profession window is the panel
+    -- Escape closes, and Takeover closes ours with it; for our other windows, the game menu opening while one is shown means Escape
+    -- was meant for it (an override binding on Escape was tried: it took, but its click did nothing).
     f:EnableKeyboard(false)
     f:SetScript("OnKeyDown", nil)
-    if SetOverrideBindingClick and ClearOverrideBindings then
-        local closer = CreateFrame("Button", nil, UIParent)
-        local name = "TemperedWorksEscape_" .. id
-        _G[name] = closer
-        closer:SetScript("OnClick", function() if f:IsShown() then f:Hide() end end)
-        local stale -- the binding could not be cleared in combat
-        local function inCombat() return InCombatLockdown and InCombatLockdown() end
-        local function bind() if not inCombat() then SetOverrideBindingClick(f, true, "ESCAPE", name); stale = nil end end
-        local function unbind() if inCombat() then stale = true else ClearOverrideBindings(f); stale = nil end end
-        f:HookScript("OnShow", bind)
-        f:HookScript("OnHide", unbind)
-        local ev = CreateFrame("Frame")
-        ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-        ev:SetScript("OnEvent", function()
-            if stale and not f:IsShown() then unbind() elseif f:IsShown() then bind() end
+    if GameMenuFrame and GameMenuFrame.HookScript then
+        GameMenuFrame:HookScript("OnShow", function()
+            if not f:IsShown() then return end
+            f:Hide()
+            C_Timer.After(0, function()
+                if GameMenuFrame:IsShown() and not (InCombatLockdown and InCombatLockdown()) then GameMenuFrame:Hide() end
+            end)
         end)
     end
     -- opening: an edit box of ours, or of the hidden Blizzard profession window, must not start with the keyboard

@@ -59,9 +59,9 @@ Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(c, id) return 
 GetCoinTextureString = function(c) return tostring(c) .. "c" end
 ProfessionsFrame = newFake("PF")
 
-testBindCalls = {} -- Escape override bindings of the profession window (see the end of this file)
-SetOverrideBindingClick = function(_, _, key, btn) testBindCalls[#testBindCalls + 1] = { "set", key, btn } end
-ClearOverrideBindings = function() testBindCalls[#testBindCalls + 1] = { "clear" } end
+GameMenuFrame = { h = {}, shown = false, HookScript = function(self, n, fn) self.h[n] = self.h[n] or {}; table.insert(self.h[n], fn) end, IsShown = function(self) return self.shown end,
+                  Hide = function(self) self.shown = false end }
+SetOverrideBindingClick = function() error("the window must not bind Escape") end
 
 local CW = {}
 local base = (os.getenv("CW_ROOT") or ".") .. "/TemperedWorks/"
@@ -2556,20 +2556,21 @@ do
   GetCurrentKeyBoardFocus = function() return other end
   mf:GetScript("OnHide")(mf); assert(cleared == 2, "an edit box that is not the window's (chat...) keeps its focus")
   GetCurrentKeyBoardFocus = old
-  -- the window captures no keyboard: Escape is an override binding on a hidden button while it is shown
-  local calls = testBindCalls
-  local n0 = #calls
-  mf:GetScript("OnShow")(mf)
-  assert(#calls == n0 + 1 and calls[#calls][1] == "set" and calls[#calls][2] == "ESCAPE", "Escape is bound while the window is shown")
-  local closer = _G["TemperedWorksEscape_main"]
-  assert(closer, "the hidden button Escape clicks")
-  mf:Show(); closer:GetScript("OnClick")(closer); assert(not mf:IsShown(), "Escape (the button) closes the window")
-  mf:GetScript("OnHide")(mf)
-  assert(calls[#calls][1] == "clear", "the binding is released when the window hides")
+  -- the window captures no keyboard (so nothing it sees is swallowed) and binds nothing: Escape is the game's
+  assert(not mf:IsKeyboardEnabled(), "no keyboard capture")
+  -- fallback: the game menu opening while the window is shown closes the window, and the menu
+  mf:Show(); GameMenuFrame.shown = true
+  for _, fn in ipairs(GameMenuFrame.h.OnShow) do fn() end
+  assert(not mf:IsShown() and not GameMenuFrame.shown, "Escape that reached the game menu closes the window instead")
+  GameMenuFrame.shown = true; for _, fn in ipairs(GameMenuFrame.h.OnShow) do fn() end
+  assert(GameMenuFrame.shown, "with no window open the game menu stays")
+  GameMenuFrame.shown = false
+  -- in combat the menu is left alone (hiding it is not allowed there)
   local oldCombat = InCombatLockdown
   InCombatLockdown = function() return true end
-  local n1 = #calls
-  mf:GetScript("OnShow")(mf); mf:GetScript("OnHide")(mf)
-  assert(#calls == n1, "in combat the protected binding calls are skipped")
+  mf:Show(); GameMenuFrame.shown = true
+  for _, fn in ipairs(GameMenuFrame.h.OnShow) do fn() end
+  assert(not mf:IsShown() and GameMenuFrame.shown, "in combat the window closes, the menu is not touched")
+  GameMenuFrame.shown = false
   InCombatLockdown = oldCombat
 end

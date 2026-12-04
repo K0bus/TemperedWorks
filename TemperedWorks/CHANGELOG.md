@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.71.4 - Escape closes the profession window again
+- Fix: since 1.71.3 Escape no longer closed the window. `/tw keys` showed the override binding on Escape was in place but its click did nothing, and it also kept Escape from the game. The binding is gone: the window captures no keyboard and binds nothing, so **Escape is the game's again**. With a profession open, Escape closes Blizzard's own (invisible) profession window and ours follows; for our other windows, the game menu opening while one is shown now closes that window and the menu (not in combat, where hiding the menu is forbidden).
+- `/tw keys` also prints what Escape is bound to and whether the window is protected (it is: implicitly, which is why the game ignored "pass the keys on").
+- Unverified in game: Escape closing the profession window and the other windows; the game menu must not flash.
+
 ## 1.71.3 - Profession window: the keyboard goes back to the game
 - Fix: with the window open, movement and key bindings did nothing. `/tw keys` showed the window as capturing the keyboard and keeping every key (the game ignores "pass the keys on" on this client). The window no longer captures the keyboard at all: **Escape** closes it through an override binding on a hidden button, set while the window is shown (it is protected in combat: released as soon as the fight ends).
 - An edit box left focused (the recipe search, a skill box, the hidden Blizzard profession window's own search) is released when the window opens or closes, and a click anywhere else in the window ends the typing.
