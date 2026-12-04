@@ -149,7 +149,7 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
         CW.MainFrame:OpenAdmin()
         CW.MainFrame:GetFrame():Show()
     elseif cmd == "sources" then
-        CW.Sources.Report(say)
+        CW.Sources.Report(say, tonumber(arg))
     elseif cmd == "owner" then
         CW.OwnerPanel.Report(say)
     elseif cmd == "spells" then

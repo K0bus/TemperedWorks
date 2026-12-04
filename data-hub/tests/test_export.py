@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as d:
         for n in range(11): ins(3, "drop", npc=1000 + n)                                            # random-drop table: skipped
     a, st = export.build(db); b, _ = export.build(db)
     assert a == b, "deterministic"
-    assert 'kind = "vendor", npc = "Vend \\"or\\"", zone = "Duskwood", confirmed = true, origin = "wowhead_ext"' in a, a
+    assert 'kind = "vendor", npc = "Vend \\"or\\"", id = 7, zone = "Duskwood", confirmed = true, origin = "wowhead_ext"' in a, a
     assert 'cost = 500' not in a and '"A Quest"' in a and "Boss" not in a
     assert 'kind = "drop", npc = "Small Package"' in a
     assert st["no_name"] >= 1 and st["skipped_random_drops"] == 11 and st["entries"] == 3, st

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.66.2 - Shipped sources carry the NPC id
+- Entries in `Data/RecipeSources.lua` now carry the NPC id: Questie places them by id and shows the name in the client's language, and an NPC is no longer listed twice (English shipped name + Questie's localized one).
+- Unverified in game: the merged list and the positions on a few recipes.
+
+## 1.66.1 - Sources diagnostic
+- `/tw sources <recipe spell id>` also reports whether the shipped seed is loaded and what the addon finds for that recipe (debugging).
+
 ## 1.66.0 - Recipe sources from the Data Hub
 - `Data/RecipeSources.lua` is now filled (about 4,900 entries: vendors, drops, quests, containers) from the Data Hub: Questie Forever data and pages read from Wowhead. Entries carry `confirmed` and `origin` (the addon does not show them yet).
 - Recipes with a very long random-drop list get none of those drops (Questie is still read live when installed).

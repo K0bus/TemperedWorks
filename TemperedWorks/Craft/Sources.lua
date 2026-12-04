@@ -214,7 +214,7 @@ function S.QuestieNpcRaw(db, id)
     if type(v) ~= "table" or type(v[1]) ~= "string" then return nil end
     local side = playerSide()
     if side and (v[4] == "A" or v[4] == "H") and v[4] ~= side then return nil end -- the other faction's NPC
-    local e = { npc = v[1] }
+    local e = { npc = v[1], id = id }
     local spawns, home = v[2], v[3]
     local area = type(spawns) == "table" and (type(spawns[home]) == "table" and home or next(spawns)) or home
     if area then
@@ -346,7 +346,14 @@ end
 local byName = {}
 local function locate(e)
     if e.x or not e.npc or e.kind == "quest" then return e end
-    local hit = byName[e.npc]
+    local hit
+    if e.id then -- shipped entries carry the NPC id: exact, and in the client's language
+        local db = questie()
+        hit = db and questieNpc(db, e.id) or nil
+        if hit and not hit.x then hit = nil end
+    end
+    local byId = hit ~= nil
+    if not hit then hit = byName[e.npc] end
     if hit == nil then
         hit = false
         local db = questie()
@@ -363,6 +370,7 @@ local function locate(e)
     local copy = {} -- never edit the saved entry
     for k, v in pairs(e) do copy[k] = v end
     copy.map, copy.x, copy.y, copy.zone = hit.map, hit.x, hit.y, hit.zone
+    if byId then copy.npc = hit.npc end
     return copy
 end
 
@@ -485,7 +493,7 @@ local function trainerEntries(spellID)
         local npc = CW.TrainerData.npcs[id]
         local e = qdb and questieNpc(qdb, id)
         if e then
-            located[#located + 1] = { kind = "trainer", npc = e.npc, zone = e.zone, map = e.map, x = e.x, y = e.y, cost = info and info.fee, questie = true }
+            located[#located + 1] = { kind = "trainer", npc = e.npc, id = e.id, zone = e.zone, map = e.map, x = e.x, y = e.y, cost = info and info.fee, questie = true }
         elseif not qdb and npc then
             rest[#rest + 1] = { kind = "trainer", npc = npc[1], cost = info and info.fee }
         end
@@ -510,11 +518,12 @@ function S.For(spellID)
     if db then add(db.spell[spellID]) end
     local function merge(new) -- same NPC already listed (seen in game): keep it, add what it lacks
         for _, e in ipairs(out) do
-            if e.kind == new.kind and e.npc == new.npc then
+            if e.kind == new.kind and (e.npc == new.npc or (e.id and e.id == new.id)) then -- same NPC, even if the shipped name is in another language
                 if not e.x and new.x then
                     local copy = {}
                     for k, v in pairs(e) do copy[k] = v end
                     copy.map, copy.x, copy.y, copy.zone = new.map, new.x, new.y, new.zone
+                    if e.id and e.id == new.id then copy.npc = new.npc end -- the client's own language
                     for i, o in ipairs(out) do if o == e then out[i] = copy end end -- never edit the saved entry
                 end
                 return
@@ -706,7 +715,20 @@ function S.SetWaypoint(e)
 end
 
 --- /tw sources: what is remembered, and which APIs the client offers (to verify them in-game).
-function S.Report(say)
+function S.Report(say, spellID)
+    local seed = CW.RecipeSourcesSeed
+    local function count(t) local c = 0; for _ in pairs(t or {}) do c = c + 1 end; return c end
+    say(format("shipped seed (Data/RecipeSources.lua): %s, %d item keys, %d spell keys", seed and "loaded" or "NOT LOADED",
+        count(seed and seed.item), count(seed and seed.spell)))
+    if spellID then -- /tw sources <recipe spell id>: what the addon finds for one recipe
+        local d = CW.Recipes.Data(spellID)
+        local ri = d and d.ri or {}
+        say(format("recipe %d: static data %s, recipe items: %s", spellID, d and "yes" or "NO", #ri > 0 and table.concat(ri, ",") or "none"))
+        for _, i in ipairs(ri) do say(format("  seed.item[%d]: %d entries", i, seed and seed.item and seed.item[i] and #seed.item[i] or 0)) end
+        local found = S.For(spellID)
+        say(format("  Sources.For -> %d entries", #found))
+        for _, e in ipairs(found) do say("   " .. S.Line(e)) end
+    end
     local db = store()
     local n = 0
     for bucket, t in pairs(db and { item = db.item, spell = db.spell } or {}) do

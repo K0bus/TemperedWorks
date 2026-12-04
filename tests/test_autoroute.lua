@@ -121,6 +121,17 @@ assert(nobody and not nobody.x, "unknown NPC stays as it is")
 assert(CW.db.sources.spell[100][1].x == nil, "the saved entry is not edited")
 print("by-name ok")
 
+-- A shipped entry carries the NPC id: placed by id, shown in the client's language, and not listed twice next to Questie's own
+S.Setup = S.Setup
+CW.db.sources.spell[100] = nil
+CW.RecipeSourcesSeed = { spell = { [100] = { { kind = "trainer", npc = "Vendor Bob (English)", id = 1, origin = "wowhead_ext" } } } }
+local byid = S.For(100)
+local nbob = 0
+for _, e in ipairs(byid) do if e.id == 1 or e.npc == "Vendor Bob" then nbob = nbob + 1; assert(e.x == 41 and e.map == 37, "placed by id"); assert(e.npc == "Vendor Bob", "client-language name") end end
+assert(nbob >= 1 and #byid == 1, "no duplicate for the same NPC: " .. #byid)
+CW.RecipeSourcesSeed = nil
+print("by-id ok")
+
 -- Forever's own trainers: found by id range + trainer flag + English title, matched by profession and rank
 CW.Recipes.Data = function(id) if id == 100 or id == 101 then return { line = 171, low = 150, ri = nil } end end
 CW.TrainerData = { spells = { [100] = { 200, 9000, 1 } }, groups = { [1] = { 11 } }, npcs = { [11] = { "Old Master", "Master Alchemist" } }, ranks = {} }

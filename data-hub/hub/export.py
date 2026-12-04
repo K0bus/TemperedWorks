@@ -32,6 +32,7 @@ def build(db, max_drops=MAX_DROPS):
         name = (names.get(ref) if ref else None) or det.get("name")   # the extension sends the page's name too
         if not name: stats["no_name"] += 1; continue
         e = {"kind": KIND[a["type"]], "npc": name, "confirmed": a["status"] == "confirmed" or a["confidence"] >= 3, "origin": a["origin"]}
+        if a["npc_id"]: e["id"] = a["npc_id"]   # lets the addon find the NPC in its own language and place it
         if a["zone"] and not a["zone"].isdigit(): e["zone"] = a["zone"]
         if a["cost_copper"]: e["cost"] = a["cost_copper"]
         item = first_item.get(a["recipe_id"])
@@ -50,6 +51,7 @@ def build(db, max_drops=MAX_DROPS):
             out.append("        [%d] = {" % key)
             for e, _ in sorted(buckets[bucket][key].values(), key=lambda t: (ORDER[t[0]["kind"]], t[0]["npc"])):
                 parts = ["kind = " + lua_str(e["kind"]), "npc = " + lua_str(e["npc"])]
+                if "id" in e: parts.append("id = %d" % e["id"])
                 if "zone" in e: parts.append("zone = " + lua_str(e["zone"]))
                 if "cost" in e: parts.append("cost = %d" % e["cost"])
                 if e["confirmed"]: parts.append("confirmed = true")
