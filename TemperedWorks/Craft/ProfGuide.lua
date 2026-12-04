@@ -16,6 +16,12 @@ CW.ProfGuide = PG
 
 local format, ipairs, type = string.format, ipairs, type
 
+--- Icon of each step type (our own artwork, Art/Icon): what the player is asked to do.
+PG.ICON = { LEARN = "micro_book", BUY = "micro_store", GATHER = "bag", MAKE = "gear", CRAFT = "micro_prof",
+            SELL = "coin_gold", QUEST = "micro_quest", GOTO = "pin" }
+--- A recipe learned by doing a quest shows the quest icon.
+function PG.IconFor(step) return (step.t == "LEARN" and step.qn) and PG.ICON.QUEST or PG.ICON[step.t] or "list" end
+
 -- confidence of a step (same scale as the Data Hub): 4 seen in game, 2 community data, 1 shipped Classic data, 0 unknown
 PG.CONF = { verified = 4, unconfirmed = 2, shipped = 1, unknown = 0 }
 
@@ -37,7 +43,8 @@ function PG.Build(route, env)
         learned[id] = true
         local l = env.learn(id)
         if l and l.kind == "item" then steps[#steps + 1] = { t = "BUY", i = l.item, q = 1, n = l.n, c = l.c } end
-        steps[#steps + 1] = { t = "LEARN", r = id, n = l and l.kind == "trainer" and l.n or nil, c = l and l.c or PG.CONF.unknown }
+        steps[#steps + 1] = { t = "LEARN", r = id, n = l and l.kind == "trainer" and l.n or nil, qn = l and l.kind == "quest" and l.qn or nil,
+                              c = l and l.c or PG.CONF.unknown }
     end
 
     -- get `n` of `item` for a craft at `skill`: stock first, then make it (when that is better) or buy / gather it
@@ -115,7 +122,7 @@ end
 function PG.Describe(step, names)
     local r = step.r and ((names.recipe and names.recipe(step.r)) or format(L["recipe %d"], step.r))
     local it = step.i and ((names.item and names.item(step.i)) or format(L["item %d"], step.i))
-    if step.t == "LEARN" then return format(L["Learn %s"], r) end
+    if step.t == "LEARN" then return step.qn and format(L["Learn %s (quest: %s)"], r, step.qn) or format(L["Learn %s"], r) end
     if step.t == "BUY" then return format(L["Buy %d x %s"], step.b or step.q, it) end
     if step.t == "GATHER" then return format(L["Gather %d x %s"], step.b or step.q, it) end
     if step.t == "MAKE" then return format(L["Make %d x %s (%s)"], step.b or step.q, it, (names.recipe and names.recipe(step.r)) or format(L["recipe %d"], step.r)) end
@@ -136,9 +143,9 @@ function PG.Nearest(ids, place, pos)
     local best, bestD
     for k, id in ipairs(ids) do
         local p = place(id)
-        if p and p.map then
+        if p and p.map and p.x then -- a position we can mark
             local d
-            if pos and pos.map == p.map and pos.x and p.x then
+            if pos and pos.map == p.map and pos.x then
                 local dx, dy = p.x - pos.x, p.y - pos.y
                 d = (dx * dx + dy * dy) ^ 0.5
             else

@@ -138,4 +138,15 @@ gr, outs = SC.Allocate({ { recipe = 1, crafts = 10 }, { recipe = 2, crafts = 3 }
 assert(outs[100] == 4 and outs[200] == 3, "resale counts the 4 bolts left, not the 6 used: " .. tostring(outs[100]))
 gr, outs = SC.Allocate({ { recipe = 1, crafts = 10 }, { recipe = 2, crafts = 5 } }, aenv)   -- exactly used up
 assert(outs[100] == nil and outs[200] == 5, "no resale for bolts that are all used")
+-- step icons (our own artwork) and quest learning
+assert(PG.IconFor({ t = "LEARN" }) == "micro_book" and PG.IconFor({ t = "BUY" }) == "micro_store" and PG.IconFor({ t = "GATHER" }) == "bag"
+  and PG.IconFor({ t = "MAKE" }) == "gear" and PG.IconFor({ t = "CRAFT" }) == "micro_prof" and PG.IconFor({ t = "SELL" }) == "coin_gold")
+assert(PG.IconFor({ t = "LEARN", qn = "A Quest" }) == "micro_quest" and PG.IconFor({ t = "???" }) == "list")
+local qenv = { thresholds = genv.thresholds, chance = genv.chance, recipe = genv.recipe, known = function() return false end,
+               learn = function() return { kind = "quest", qn = "Dadanga is Hungry!", c = 2 } end, reagent = genv.reagent, maker = function() end }
+local qs = PG.Build({ startSkill = 1, steps = { { id = 2, to = 3 } } }, qenv)
+assert(qs[1].t == "LEARN" and qs[1].qn == "Dadanga is Hungry!" and qs[1].n == nil)
+assert(PG.Describe(qs[1], {}) == "Learn recipe 2 (quest: Dadanga is Hungry!)")
+-- a position we cannot mark is not a target
+assert(PG.Nearest({ 1 }, function() return { map = 5 } end, nil) == nil, "an NPC without coordinates cannot be marked")
 print("profguide ok")

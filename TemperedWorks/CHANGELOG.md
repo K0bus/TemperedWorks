@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.71.0 - Guide widget: free dragging, icons
+- The guide widget can be **dragged freely**, also outside the layout edit mode (it keeps its place). New option **Lock the widget in place** (Settings > Profession guide) stops the dragging; the layout edit mode still moves it.
+- The text buttons are now **icons** (previous step, skip, map, stop), with tooltips. The **map** button only shows while a position is known for the step (Questie needed to locate the NPC).
+- Every step has an **icon** for what to do: learn (book), buy (bag), gather (satchel), make (cogwheel), craft (hammer), quest (the "!" icon, for a recipe learned by doing a quest). A sell icon is ready; the guide does not produce sell steps yet.
+- The widget grows with its text (long French lines no longer overlap the buttons).
+- Unverified in game: the widget look and size, dragging, the icons next to the step text.
+
 ## 1.70.2 - Guide button in the route view
 - A **Guide** button next to Auto in the route view builds the step-by-step guide from the route shown and opens its widget (it switches the Profession guide module on when needed). Click it again after changing the route to rebuild the guide. Shown only when the route has steps.
 - Unverified in game: the button's place on the route header (check it does not crowd the title, the route list and the Auto button, in French too).

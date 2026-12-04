@@ -2443,6 +2443,14 @@ do
   assert(PGm:Start(171) and PGm.cdb.line == 171 and #PGm.cdb.steps >= 4, "a guide is built from the route")
   local n = #PGm.cdb.steps
   assert(PGm.cdb.steps[n].t == "CRAFT" and PGm.cdb.steps[n].u == 60 and PGm.cdb.steps[n].r == ids[2])
+  local W = CW.HUD.Get("profguide")
+  assert(W and W.map and not W.map:IsShown() and W.back:IsShown() and W.stop:IsShown(), "no position known (no Questie): no Map button")
+  local moved
+  W.StartMoving = function() moved = true end
+  W:GetScript("OnDragStart")(W); assert(moved, "the widget drags freely outside edit mode")
+  moved = nil; PGm.db.lock = true
+  W:GetScript("OnDragStart")(W); assert(not moved, "locked in the options: no dragging")
+  PGm.db.lock = false
   PGm:Move(1); assert(PGm.cdb.i >= 2); PGm:Move(-1)
   PGm:Waypoint(true)                                   -- no Questie in this test: nothing to mark, no error
   rank = 75; PGm:Update(); assert(PGm.cdb.i == n + 1, "skill past the whole route: guide finished")

@@ -14,9 +14,10 @@ local M = CW.Modules.Register("ProfGuide", {
     title = L["Profession guide"],
     desc = L["Step-by-step profession levelling guide, built from your route: what to learn, buy, gather and craft, with a waypoint to the nearest NPC."],
     icon = "list",
-    defaults = { waypoint = true },
+    defaults = { waypoint = true, lock = false },
     charDefaults = { line = nil, i = 1, steps = nil },
     options = {
+        { key = "lock", basic = true, group = L["Profession guide"], type = "check", label = L["Lock the widget in place"], hint = L["Stops dragging the guide widget. It can still be moved in layout edit mode."] },
         { key = "waypoint", group = L["Profession guide"], type = "check", label = L["Set a waypoint for each step"], hint = L["Marks the nearest NPC of the step on the map (needs Questie for NPC positions)."] },
     },
 })
@@ -73,6 +74,14 @@ local function learnSource(id)
         local t = S.TrainerInfo(id)
         for _, npc in ipairs(t and t.npcs or {}) do add(npc) end
         if t and not best then best = PG.CONF.shipped end
+    end
+    if #ids == 0 then -- nobody to buy it from or learn it at: a quest may give the recipe (or the recipe item)
+        for _, e in ipairs(S.For(id)) do
+            if e.kind == "quest" then
+                local v = S.Verification(e)
+                return { kind = "quest", item = item, qn = e.npc, c = v == "verified" and PG.CONF.verified or PG.CONF.unconfirmed }
+            end
+        end
     end
     return { kind = item and "item" or "trainer", item = item, n = ids, c = best or PG.CONF.unknown }
 end
@@ -155,14 +164,19 @@ function M:Update()
     self:Refresh()
 end
 
---- Waypoint to the nearest NPC of the current step. `quiet`: no chat message when there is nothing to mark.
-function M:Waypoint(quiet)
+--- The nearest NPC of the current step whose position is known (Questie), or nil: what the Map button marks.
+function M:CurrentPlace()
     local steps = self:Steps()
     local step = steps and steps[self.cdb.i]
-    if not step or not (CW.Sources and CW.Sources.NpcPlace) then return false end
+    if not step or not (CW.Sources and CW.Sources.NpcPlace) then return nil end
     local map, x, y = CW.Sources.Position()
     local ids = PG.Targets(step, CW.TrainerData and CW.TrainerData.groups)
-    local npc = PG.Nearest(ids, CW.Sources.NpcPlace, { map = map, x = x, y = y })
+    return PG.Nearest(ids, CW.Sources.NpcPlace, { map = map, x = x, y = y })
+end
+
+--- Waypoint to the nearest NPC of the current step. `quiet`: no chat message when there is nothing to mark.
+function M:Waypoint(quiet)
+    local npc = self:CurrentPlace()
     if npc and CW.Sources.SetWaypoint(npc) then return true end
     if not quiet then print("|cffd4af37TemperedWorks:|r " .. L["No NPC position known for this step (Questie is needed)."]) end
     return false
@@ -208,10 +222,32 @@ end
 ----------------------------------------------------------------------
 -- Widget
 ----------------------------------------------------------------------
-local function button(parent, label, onClick)
-    local b = Theme.CreateButton(parent, 62, 20, label)
+local BTN_H, ICON = 22, 20
+
+--- Small square button carrying one of our icons.
+local function iconButton(parent, icon, tip, onClick)
+    local b = Theme.CreateButton(parent, 26, BTN_H)
+    b.icon = Theme.CreateIcon(b, icon, 14, "text")
+    b.icon:SetPoint("CENTER")
     b:SetScript("OnClick", onClick)
+    b:HookScript("OnEnter", function(self)
+        self.icon:SetVertexColor(Theme.Color("goldBright"))
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(tip)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color("text")); GameTooltip:Hide() end)
     return b
+end
+
+--- Buttons left to right; the Map button only exists while a position is known for the step.
+local function layoutButtons(showMap)
+    local x = 8
+    for _, b in ipairs({ box.back, box.skip, box.map, box.stop }) do
+        local on = b ~= box.map or showMap
+        b:SetShown(on)
+        if on then b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", x, 6); x = x + 30 end
+    end
 end
 
 function M:Refresh()
@@ -224,32 +260,46 @@ function M:Refresh()
     local step = steps[i]
     if not step then
         box.step:SetText(L["Guide finished."]); box.hint:SetText("")
+        box.stepIcon:SetTexture(Theme.IconPath("check")); box.stepIcon:SetVertexColor(Theme.Color("done"))
     else
         box.step:SetText(PG.Describe(step, names))
         box.hint:SetText(step.c == 0 and L["Source unknown"] or (step.c < 3 and L["Not confirmed yet"]) or "")
+        box.stepIcon:SetTexture(Theme.IconPath(PG.IconFor(step))); box.stepIcon:SetVertexColor(Theme.Color("gold"))
     end
+    layoutButtons(self:CurrentPlace() ~= nil)
+    -- as tall as its text: title, step (an icon tall at least), hint, buttons
+    local sh = math.max(ICON + 4, box.step:GetStringHeight() or 14)
+    box:SetHeight(6 + 14 + 6 + sh + 2 + (box.hint:GetStringHeight() or 10) + 8 + BTN_H + 6)
     box:Show()
 end
 
 function M:OnEnable()
     if not box then
-        box = CW.HUD.Create("profguide", { w = WIDTH, h = 92, point = "TOPLEFT", x = 20, y = -240, label = L["Profession guide"] })
+        box = CW.HUD.Create("profguide", { w = WIDTH, h = 100, point = "TOPLEFT", x = 20, y = -240, label = L["Profession guide"] })
         box.title = Theme.CreateFontString(box, 11, "gold")
         box.title:SetPoint("TOPLEFT", 8, -6); box.title:SetPoint("TOPRIGHT", -8, -6)
         box.title:SetJustifyH("LEFT"); box.title:SetWordWrap(false)
+        box.stepIcon = box:CreateTexture(nil, "ARTWORK")
+        box.stepIcon:SetSize(ICON, ICON)
+        box.stepIcon:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -6)
         box.step = Theme.CreateFontString(box, 12, "text")
-        box.step:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -4); box.step:SetPoint("RIGHT", box, "RIGHT", -8, 0)
+        box.step:SetPoint("TOPLEFT", box.stepIcon, "TOPRIGHT", 8, -2); box.step:SetPoint("RIGHT", box, "RIGHT", -8, 0)
         box.step:SetJustifyH("LEFT"); box.step:SetWordWrap(true)
         box.hint = Theme.CreateFontString(box, 10, "muted")
         box.hint:SetPoint("TOPLEFT", box.step, "BOTTOMLEFT", 0, -2)
         box.hint:SetJustifyH("LEFT")
-        local x = 8
-        for _, b in ipairs({ { L["Back"], function() M:Move(-1) end }, { L["Skip"], function() M:Move(1) end },
-                             { L["Map"], function() M:Waypoint() end }, { L["Stop"], function() M:Stop() end } }) do
-            local btn = button(box, b[1], b[2])
-            btn:SetPoint("BOTTOMLEFT", x, 6)
-            x = x + 66
-        end
+        box.back = iconButton(box, "back", L["Previous step"], function() M:Move(-1) end)
+        box.skip = iconButton(box, "chevron_right", L["Skip this step"], function() M:Move(1) end)
+        box.map = iconButton(box, "pin", L["Mark on the map"], function() M:Waypoint() end)
+        box.stop = iconButton(box, "cross", L["Stop the guide"], function() M:Stop() end)
+        -- free dragging outside the layout edit mode (which has its own overlay), unless locked in the options
+        box:EnableMouse(true)
+        box:RegisterForDrag("LeftButton")
+        box:SetScript("OnDragStart", function(f)
+            if M.db.lock or CW.HUD.editing or not CW.HUD.CanMove(f) then return end
+            f:StartMoving()
+        end)
+        box:SetScript("OnDragStop", function(f) f:StopMovingOrSizing(); CW.HUD.SavePosition(f) end)
     end
     self:Update()
 end
