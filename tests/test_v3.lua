@@ -353,7 +353,7 @@ do
     if d.ri and d.ri[1] == flare then spell = id end end end
   local reqs = R2.SourceRequirements(spell); assert(#reqs >= 1)
   -- merchant / loot / trainer harvesting
-  CW.db.sources = nil
+  CW.db.sources = nil; CW.RecipeSourcesSeed = nil   -- the shipped seed (Data/RecipeSources.lua) is real data now: these checks are about what is harvested in game
   C_Map = { GetBestMapForUnit = function() return 1429 end, GetMapInfo = function() return { name = "Elwynn Forest" } end,
             GetPlayerMapPosition = function() return { GetXY = function() return 0.412, 0.337 end } end }
   UnitExists = function() return true end; UnitName = function() return "Vendor Bob" end

@@ -53,3 +53,12 @@ diff par build, imports (lancer les jobs). L'API est documentée sur `/docs` (sp
 `API_TOKEN` : si défini, jeton obligatoire (en-tête `Authorization: Bearer` pour l'API, page `/login` pour le navigateur) ;
 vide = pas d'authentification, à réserver à un usage local (écoute sur 127.0.0.1 par défaut, `HOST`/`PORT` pour changer).
 `fastapi` est épinglé à 0.115.12 : la 0.165 plante avec opentelemetry-api 1.46. Tests : `.venv/bin/python -I tests/test_web.py`.
+
+## Export Lua
+    python3 -m hub.export hub.db [--out FILE] [--max-drops 10]     # écrit export/RecipeSources.lua (rien n'est installé)
+ou page **Export Lua** du hub (aperçu, statistiques, téléchargement ; API `GET /api/export/lua`). Copier le fichier dans
+`TemperedWorks/Data/RecipeSources.lua`, puis `/reload` en jeu. Format = celui que lit `Craft/Sources.lua` (`CW.RecipeSourcesSeed`),
+plus les champs `confirmed` et `origin`. Déterministe. Ignorés : sources rejetées, formateurs `legacy` (déjà dans `Trainers.lua`),
+entrées sans nom, drops Questie des recettes qui en ont plus de `--max-drops` (tables de drops aléatoires ; l'addon lit Questie lui-même).
+Les noms viennent de la table `entity` (remplie par `hub.import_questie`, relancer avec `--force` après mise à jour) ou de l'extension.
+Pas de coordonnées : l'addon les retrouve par le nom via Questie. L'affichage « vérifié / non confirmé » dans l'addon n'est pas fait.

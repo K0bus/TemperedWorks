@@ -6,10 +6,10 @@ API: Authorization: Bearer TOKEN. Browser: sign in once on /login (cookie).
 import datetime, hmac, json, os
 from typing import Optional
 from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
-from . import gaps as gaps_mod, jobs
+from . import export as export_mod, gaps as gaps_mod, jobs
 from .legacy import connect
 
 TPL = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
@@ -202,6 +202,11 @@ def api_version():
 def api_progress(db=Depends(get_db)):
     return collect_progress(db)
 
+@app.get("/api/export/lua", dependencies=api_deps)
+def api_export(max_drops: int = export_mod.MAX_DROPS, db=Depends(get_db)):
+    text, _ = export_mod.build(db, max_drops)
+    return PlainTextResponse(text, headers={"Content-Disposition": 'attachment; filename="RecipeSources.lua"'})
+
 @app.get("/api/imports", dependencies=api_deps)
 def api_imports(limit: int = 50, db=Depends(get_db)):
     return [dict(r) for r in db.execute("SELECT * FROM import_run ORDER BY id DESC LIMIT ?", (min(limit, 500),))]
@@ -259,6 +264,11 @@ def imports_page(request: Request, started: str = "", db=Depends(get_db)):
 @app.post("/jobs/{name}/run", dependencies=api_deps)
 def ui_run(name: str, bg: BackgroundTasks):
     run_job(name, bg); return RedirectResponse("/imports?started=" + name, 303)
+
+@app.get("/export", response_class=HTMLResponse, dependencies=api_deps)
+def export_page(request: Request, max_drops: int = export_mod.MAX_DROPS, db=Depends(get_db)):
+    text, stats = export_mod.build(db, max_drops)
+    return page(request, "export.html", stats=stats, preview="\n".join(text.splitlines()[:60]), size=len(text.encode()), max_drops=max_drops, nav="export")
 
 @app.get("/diff", response_class=HTMLResponse, dependencies=api_deps)
 def diff_page(request: Request, build: str = "", db=Depends(get_db)):

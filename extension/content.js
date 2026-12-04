@@ -212,7 +212,7 @@ function buildBatch(found, url, pageType, pageId, taught = []) {
       o[f.bucket === "item" ? "item_id" : "recipe_id"] = f.ref;
       if (isBox) o.details = { container_item_id: f.entityId, name: f.npc };   // opened later: its own page says where it comes from
       else if (isQuest) { o.quest_id = f.entityId; o.details = { name: f.npc, ...Object.fromEntries(Object.entries(f.quest || {}).filter(([, v]) => typeof v === "number")) }; }
-      else o[isObj ? "object_id" : "npc_id"] = f.entityId;
+      else { o[isObj ? "object_id" : "npc_id"] = f.entityId; o.details = { name: f.npc }; }   // the name is what the addon shows
       if (f.rate != null) o.drop_rate = Math.min(1, f.rate / 100);
       if (f.zone) o.zone = f.zone;
       if (f.cost) o.cost_copper = f.cost;

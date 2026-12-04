@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Export Lua{% endblock %}{% block body %}
+<h1>Export Lua</h1>
+<div class="grid">
+<div class="stat"><b>{{ stats.entries }}</b><span>entrées exportées</span></div>
+<div class="stat"><b>{{ (size/1024)|round|int }} Ko</b><span>taille du fichier</span></div>
+<div class="stat"><b>{{ stats.skipped_random_drops }}</b><span>drops aléatoires ignorés</span></div>
+<div class="stat"><b>{{ stats.no_name }}</b><span>sans nom (ignorées)</span></div>
+</div>
+<div class="card" style="margin-top:16px"><form class="row" method="get" style="margin:0">
+<label>Max de drops Questie par recette<input type="number" name="max_drops" value="{{ max_drops }}" min="0" style="width:120px"></label>
+<button class="ghost">Recalculer</button>
+<a class="btn" style="padding:7px 14px;border-radius:7px;color:#fff" href="/api/export/lua?max_drops={{ max_drops }}">Télécharger RecipeSources.lua</a></form>
+<p class="mute">Origines : {% for o, n in stats.origins.items() %}{{ o }} {{ n }}{{ ' · ' if not loop.last }}{% endfor %}.
+Copie le fichier dans <code>TemperedWorks/Data/RecipeSources.lua</code> puis <code>/reload</code> en jeu. Les sources rejetées et les formateurs
+déjà livrés (<code>legacy</code>) ne sont pas exportés ; une recette avec trop de drops Questie n'en reçoit aucun (l'addon lit Questie lui-même).</p></div>
+<h2>Aperçu</h2><div class="card"><pre style="margin:0;white-space:pre-wrap;font-size:.8rem">{{ preview }}</pre></div>
+{% endblock %}

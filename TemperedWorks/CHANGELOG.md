@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.66.0 - Recipe sources from the Data Hub
+- `Data/RecipeSources.lua` is now filled (about 4,900 entries: vendors, drops, quests, containers) from the Data Hub: Questie Forever data and pages read from Wowhead. Entries carry `confirmed` and `origin` (the addon does not show them yet).
+- Recipes with a very long random-drop list get none of those drops (Questie is still read live when installed).
+- Unverified in game: how the new sources show in "Where to get it", and the lookup of positions by NPC name.
+
 ## 1.64.0 - Mage portals menu rework
 - The hearthstone button's right-click menu (mages) now opens a short list: **Teleport** and **Portal**, each with its rune count at the end of the line (x28). An entry with no known spell is left out.
 - Each entry opens its own list of destinations (name only; the entry icons are a spark and a ring). Click the entry again to close it.

@@ -28,3 +28,5 @@ CREATE TABLE IF NOT EXISTS visit (
   recipe_id INTEGER NOT NULL REFERENCES recipe(id), page_type TEXT NOT NULL, ref_id INTEGER NOT NULL,
   origin TEXT NOT NULL, url TEXT, found INTEGER NOT NULL, visited_at TEXT NOT NULL,
   PRIMARY KEY (recipe_id, page_type, origin));
+-- Names of NPCs / world objects / quests (from QuestieDB): the addon shows names, the hub stores ids.
+CREATE TABLE IF NOT EXISTS entity (kind TEXT NOT NULL, id INTEGER NOT NULL, name TEXT, zone INTEGER, PRIMARY KEY (kind, id));

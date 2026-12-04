@@ -9,10 +9,12 @@ import datetime, json, os, re, sys, urllib.request
 from .legacy import connect
 
 REPO, BRANCH = "Questie/QuestieDB", "master"
-FILES = {"item": "data/Forever/foreverItemDB.lua", "npc": "data/Forever/foreverNpcDB.lua"}
+FILES = {"item": "data/Forever/foreverItemDB.lua", "npc": "data/Forever/foreverNpcDB.lua",
+         "object": "data/Forever/foreverObjectDB.lua", "quest": "data/Forever/foreverQuestDB.lua"}
 ANOMALY = float(os.environ.get("ANOMALY_THRESHOLD", "0.10"))
 ITEM_KEYS = dict(name=0, npcDrops=1, objectDrops=2, startQuest=4, questRewards=5, vendors=13)
 NPC_KEYS = dict(name=0, zoneID=8)
+ZONE_IDX = {"npc": 8, "object": 4}   # quests have no single zone
 ROW = re.compile(r"^\[(\d+)\] = (\{.*\}),?$")
 
 def http(url):
@@ -78,10 +80,16 @@ def run(d, db_path, force=False):
                        (now, now, sha, len(items), "item count dropped from %d to %d" % (last[1], len(items))))
         return "blocked", len(items), 0
     zones = {i: get(r, NPC_KEYS["zoneID"]) for i, r in rows(os.path.join(d, "npc.lua"))}
+    names = []   # (kind, id, name, zone) for the export
+    for kind in ("npc", "object", "quest"):
+        path = os.path.join(d, kind + ".lua")
+        if os.path.exists(path):
+            names += [(kind, i, get(r, 0), get(r, ZONE_IDX.get(kind, 99))) for i, r in rows(path) if isinstance(get(r, 0), str)]
     build = db.execute("SELECT MAX(id) FROM build").fetchone()[0]
     n = 0
     with db:
         db.execute("DELETE FROM acquisition WHERE origin='questie'")
+        db.executemany("INSERT INTO entity VALUES (?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET name=excluded.name, zone=excluded.zone", names)
         def add(recipe, typ, **kw):
             nonlocal n
             zone = zones.get(kw.get("npc_id")); zone = str(zone) if zone else None
@@ -104,4 +112,4 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     d = a[a.index("--dir") + 1] if "--dir" in a else os.path.join(os.path.dirname(__file__), "..", "snapshots", "questie")
     if "--no-fetch" not in a: print("commit", fetch(d))
-    print("%s items=%d acquisitions=%d" % run(d, a[0]))
+    print("%s items=%d acquisitions=%d" % run(d, a[0], force="--force" in a))

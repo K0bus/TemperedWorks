@@ -4,3 +4,4 @@ casc/node_modules/
 __pycache__/
 casc/cache/
 .venv/
+export/

@@ -76,9 +76,9 @@ assert.deepStrictEqual(X.buildBatch(sq, "u", "spell", 19435).items[0], { type: "
 assert.strictEqual(X.parseSources(fakeDoc([`new Listview({template: 'quest', id: 'reward-from-q', data: [{"id":5001}]});`]), "spell", 1).length, 1);
 // Data Hub payload: item pages -> item_id, spell pages -> recipe_id, world objects -> object_id
 const batch = X.buildBatch(src.concat(sp).concat([{ bucket: "item", ref: 16112, kind: "drop", entity: "object:55", entityId: 55, npc: "Chest" }]), "https://www.wowhead.com/forever/item=16112", "item", 16112);
-assert.deepStrictEqual(batch.items[0], { type: "vendor", item_id: 16112, npc_id: 2805, zone: "Arathi Highlands", cost_copper: 2444 });
-assert.deepStrictEqual(batch.items[3], { type: "trainer", recipe_id: 7934, npc_id: 3373 });
-assert.deepStrictEqual(batch.items[4], { type: "object", item_id: 16112, object_id: 55 });
+assert.deepStrictEqual(batch.items[0], { type: "vendor", item_id: 16112, npc_id: 2805, details: { name: "Deneb Walker" }, zone: "Arathi Highlands", cost_copper: 2444 });
+assert.deepStrictEqual(batch.items[3], { type: "trainer", recipe_id: 7934, npc_id: 3373, details: { name: "Arnok" } });
+assert.deepStrictEqual(batch.items[4], { type: "object", item_id: 16112, object_id: 55, details: { name: "Chest" } });
 assert.strictEqual(batch.origin, "wowhead_ext");
 assert.deepStrictEqual(batch.visits, [{ page_type: "item", ref_id: 16112, found: 5 }]);
 assert.deepStrictEqual(X.buildBatch([], "u", "spell", 9), { origin: "wowhead_ext", origin_ref: "u", visits: [{ page_type: "spell", ref_id: 9, found: 0 }], recipe_items: [], items: [] });
