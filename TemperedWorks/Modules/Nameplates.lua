@@ -286,9 +286,27 @@ function N.QuestKind(unit)
 end
 
 local QUEST_ICON = { kill = "role_skull", loot = "bag" }
+-- The game's own quest icon is found by its atlas (quest / objective) among the pieces of the plate, and hidden while ours shows.
+local function isGameQuest(r)
+    local ok, atlas = pcall(function() return r.GetAtlas and r:GetAtlas() end)
+    return ok and type(atlas) == "string" and (atlas:lower():find("quest", 1, true) or atlas:lower():find("objective", 1, true)) and true or false
+end
+local function scanQuest(o, skip, hide, depth)
+    pcall(function()
+        for _, r in ipairs({ o:GetRegions() }) do if isGameQuest(r) then r:SetAlpha(hide and 0 or 1) end end
+        if depth > 0 then
+            for _, c in ipairs({ o:GetChildren() }) do if c ~= skip then scanQuest(c, skip, hide, depth - 1) end end
+        end
+    end)
+end
+local function hideGameQuest(f, hide)
+    local np = f.np
+    if np then scanQuest(np, f, hide, 3) end
+end
 local function showQuest(f, db, kind)
     local icon = db.showQuest and kind and QUEST_ICON[kind]
     f.quest:SetShown(icon and true or false)
+    if not f.preview then hideGameQuest(f, icon and true or false) end
     if icon then
         f.quest:SetTexture(Theme.IconPath(icon))
         f.quest:SetVertexColor(Theme.Color(kind == "kill" and "goldBright" or "yellow"))
@@ -842,7 +860,7 @@ function N:Probe(say)
     local uf = np.UnitFrame
     if type(uf) ~= "table" then return end
     say("UnitFrame fields: " .. keys(uf, 45))
-    for _, name in ipairs({ "AurasFrame", "castBar", "healthBar", "HitTestFrame", "WidgetContainer", "name" }) do
+    for _, name in ipairs({ "AurasFrame", "questIcon", "castBar", "healthBar", "HitTestFrame", "WidgetContainer", "name" }) do
         local o = uf[name]
         local extra = ""
         if name == "castBar" and type(o) == "table" then
