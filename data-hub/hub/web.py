@@ -162,12 +162,16 @@ def ingest(b: Batch, db=Depends(get_db)):
         expanded = []   # an item id stands for every recipe it teaches
         for i in b.items:
             ids = [i.recipe_id] if i.recipe_id is not None else [r[0] for r in db.execute("SELECT recipe_id FROM recipe_item WHERE item_id=?", (i.item_id,))]
-            if not ids: unknown += 1
             expanded += [i.model_copy(update={"recipe_id": r}) for r in ids]
+            if i.item_id is not None and i.recipe_id is None:   # a container item page: its sources belong to the recipes whose item comes out of it
+                boxed = [r[0] for r in db.execute("SELECT DISTINCT recipe_id FROM acquisition WHERE type='other' AND json_extract(details_json,'$.container_item_id')=?", (i.item_id,))]
+                expanded += [i.model_copy(update={"recipe_id": r, "details": {**i.details, "via_container": i.item_id}}) for r in boxed]
+                ids += boxed
+            if not ids: unknown += 1
         for i in expanded:
             if i.recipe_id not in known: unknown += 1; continue
-            if db.execute("SELECT 1 FROM acquisition WHERE recipe_id=? AND type=? AND origin=? AND IFNULL(npc_id,0)=? AND IFNULL(object_id,0)=? AND IFNULL(quest_id,0)=?",
-                          (i.recipe_id, i.type, b.origin, i.npc_id or 0, i.object_id or 0, i.quest_id or 0)).fetchone(): dup += 1; continue
+            if db.execute("SELECT 1 FROM acquisition WHERE recipe_id=? AND type=? AND origin=? AND IFNULL(npc_id,0)=? AND IFNULL(object_id,0)=? AND IFNULL(quest_id,0)=? AND (type!='other' OR details_json=?)",
+                          (i.recipe_id, i.type, b.origin, i.npc_id or 0, i.object_id or 0, i.quest_id or 0, json.dumps(i.details))).fetchone(): dup += 1; continue
             db.execute("""INSERT INTO acquisition(recipe_id,type,npc_id,object_id,quest_id,zone,cost_copper,drop_rate,details_json,origin,origin_ref,build_id,status,confidence,fetched_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (i.recipe_id, i.type, i.npc_id, i.object_id, i.quest_id, i.zone, i.cost_copper, i.drop_rate,
                 json.dumps(i.details), b.origin, b.origin_ref, bid, status, ORIGIN_CONF[b.origin], now())); saved += 1

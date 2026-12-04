@@ -60,6 +60,10 @@ assert.strictEqual(X.parseTaughtByItems(fakeDoc(["nothing"])).length, 0);
 const viaItem = X.buildBatch([], "u", "spell", 1250, tbi);
 assert.deepStrictEqual(viaItem.visits, []);                                    // no "empty" visit
 assert.deepStrictEqual(viaItem.recipe_items, [{ item_id: 16109, recipe_id: 1250 }]);
+// a recipe item "Contained in" another item: kept as an 'other' source naming the container, not "empty"
+const box = X.parseSources(fakeDoc([`new Listview({template: 'item', id: 'contained-in-item', name: 'x', data: [{"id":11111,"name":"Small Brown-wrapped Package","percent":2}]});`]), "item", 16109);
+assert.strictEqual(box.length, 1); assert.strictEqual(box[0].kind, "container"); assert.strictEqual(box[0].rate, 2);
+assert.deepStrictEqual(X.buildBatch(box, "u", "item", 16109).items[0], { type: "other", item_id: 16109, details: { container_item_id: 11111, name: "Small Brown-wrapped Package" }, drop_rate: 0.02 });
 // Data Hub payload: item pages -> item_id, spell pages -> recipe_id, world objects -> object_id
 const batch = X.buildBatch(src.concat(sp).concat([{ bucket: "item", ref: 16112, kind: "drop", entity: "object:55", entityId: 55, npc: "Chest" }]), "https://www.wowhead.com/forever/item=16112", "item", 16112);
 assert.deepStrictEqual(batch.items[0], { type: "vendor", item_id: 16112, npc_id: 2805, zone: "Arathi Highlands", cost_copper: 2444 });

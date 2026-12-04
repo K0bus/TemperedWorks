@@ -55,6 +55,7 @@ const KIND_OF_LISTVIEW = {
   "pick-pocketed-from": ["drop", "npc"],
   "contained-in-object": ["drop", "object"],
   "gathered-from-object": ["drop", "object"],
+  "contained-in-item": ["container", "item"],   // the recipe item comes out of another item (a package, a bag...)
 };
 
 /** Sources on a spell / item page: [{ key, kind, id, ref, name, zone?, cost? }] */
@@ -73,6 +74,7 @@ function parseSources(doc, pageType, pageId) {
       out.push({
         bucket: pageType, ref: pageId, kind, entity: ent + ":" + r.id, entityId: r.id,
         npc: r.name || r.displayName || ("#" + r.id), zone: zones[ent + ":" + r.id], cost,
+        ...(typeof r.percent === "number" ? { rate: r.percent } : {}),   // Wowhead's drop chance in %
       });
     }
   }
@@ -198,10 +200,12 @@ function buildBatch(found, url, pageType, pageId, taught = []) {
     visits: pageType && !viaItem ? [{ page_type: pageType, ref_id: pageId, found: found.length }] : [],   // recorded even when the page had nothing
     recipe_items: pageType === "spell" ? taught.map(t => ({ item_id: t.id, recipe_id: pageId })) : [],
     items: found.map(f => {
-      const isObj = f.entity.startsWith("object:");
-      const o = { type: isObj ? "object" : f.kind };
+      const isObj = f.entity.startsWith("object:"), isBox = f.kind === "container";
+      const o = { type: isObj ? "object" : isBox ? "other" : f.kind };
       o[f.bucket === "item" ? "item_id" : "recipe_id"] = f.ref;
-      o[isObj ? "object_id" : "npc_id"] = f.entityId;
+      if (isBox) o.details = { container_item_id: f.entityId, name: f.npc };   // opened later: its own page says where it comes from
+      else o[isObj ? "object_id" : "npc_id"] = f.entityId;
+      if (f.rate != null) o.drop_rate = Math.min(1, f.rate / 100);
       if (f.zone) o.zone = f.zone;
       if (f.cost) o.cost_copper = f.cost;
       return o;
@@ -286,11 +290,13 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
         box.appendChild(b);
       }
     };
+    const boxes = found => found.filter(f => f.kind === "container").map(f => ({ id: f.entityId, name: f.npc }));
     $("send").onclick = async () => {
       const found = parseSources(document, type, id);
       const taught = type === "spell" ? parseTaughtByItems(document) : [];
       refresh("Envoi…");
       const r = await hub({ path: "/api/ingest/acquisitions", method: "POST", body: buildBatch(found, location.href.split("#")[0], type, id, taught) });
+      if (r && r.ok && boxes(found).length) { offerItems(boxes(found)); refresh("Contenu dans un objet : ouvre-le pour trouver d'où il vient."); return; }
       if (r && r.ok && !found.length && taught.length) { offerItems(taught); return refresh("Recette apprise via un objet : capture sa page (bouton ci-dessous)."); }
       refresh(r && r.ok ? (found.length ? `Hub : ${r.data.saved} enregistrée(s), ${r.data.duplicates} doublon(s)` : "Hub : page notée « rien sur Wowhead »")
                           + (r.data.unknown_recipe ? `, ${r.data.unknown_recipe} recette inconnue` : "")

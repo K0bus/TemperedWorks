@@ -72,4 +72,11 @@ with tempfile.TemporaryDirectory() as d:
     r = c.post("/api/ingest/acquisitions", json={"origin": "wowhead_ext", "items": [{"item_id": 9001, "type": "drop", "npc_id": 8}]}, headers=h)
     assert r.json()["saved"] == 1, r.text
     assert c.get("/api/recipes/5", headers=h).json()["recipe_items"] == [9001]
+    # recipe item contained in a package: stored as 'other' with the container; the package page's sources land on the recipe
+    box = {"origin": "wowhead_ext", "items": [{"recipe_id": 5, "type": "other", "details": {"container_item_id": 777, "name": "Pkg"}, "drop_rate": 0.02}]}
+    assert c.post("/api/ingest/acquisitions", json=box, headers=h).json()["saved"] == 1
+    assert c.post("/api/ingest/acquisitions", json=box, headers=h).json()["duplicates"] == 1
+    r = c.post("/api/ingest/acquisitions", json={"origin": "wowhead_ext", "items": [{"item_id": 777, "type": "vendor", "npc_id": 4}]}, headers=h)
+    assert r.json()["saved"] == 1, r.text
+    assert any(a["npc_id"] == 4 and "via_container" in a["details_json"] for a in c.get("/api/recipes/5", headers=h).json()["acquisitions"])
 print("ok test_web")
