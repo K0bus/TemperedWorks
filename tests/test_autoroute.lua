@@ -172,6 +172,15 @@ GetMerchantItemLink = function() return "|cff|Hitem:903:0|h[x]|h|r" end
 assert(S.ScanMerchant() == 1)
 local mv = CW.db.sources.item[903][1]
 assert(mv.kind == "vendor" and mv.cost == 4200 and mv.id == 2640 and mv.npc == "Boar", "vendor recorded without GetMerchantItemInfo")
+-- the same vendor from the shipped seed and from the player's own scan is listed once, with the position and the verified flag
+CW.Recipes.Data = function(id) if id == 910 then return { line = 171, low = 1, ri = { 911 } } end end
+CW.RecipeSourcesSeed = { item = { [911] = { { kind = "vendor", npc = "Gorhak", id = 253139, origin = "wowhead_ext" } } } }
+CW.db.sources.item[911] = { { kind = "vendor", npc = "Gorhak", id = 253139, map = 1443, x = 66.2, y = 79.4, origin = "ingame", confirmed = true } }
+local gor = S.For(910)
+assert(#gor == 1 and gor[1].x == 66.2 and gor[1].confirmed == true, "one entry, placed and verified: " .. #gor)
+CW.db.sources.item[911][2] = { kind = "vendor", npc = "Gorhak", map = 1444, x = 1, y = 2, origin = "ingame", confirmed = true } -- same name, another map: kept apart
+assert(#S.For(910) == 2, "same name on another map stays separate")
+CW.RecipeSourcesSeed = nil
 print("scan ids ok")
 
 -- Forever's own trainers: found by id range + trainer flag + English title, matched by profession and rank

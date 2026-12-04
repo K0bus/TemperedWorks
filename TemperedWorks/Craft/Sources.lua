@@ -572,24 +572,33 @@ function S.For(spellID)
     local out = {}
     local seed = CW.RecipeSourcesSeed
     local d = CW.Recipes.Data(spellID)
-    local function add(list) for _, e in ipairs(list or {}) do out[#out + 1] = e end end
-    if seed then add(seed.spell and seed.spell[spellID]) end
-    if db then add(db.spell[spellID]) end
-    local function merge(new) -- same NPC already listed (seen in game): keep it, add what it lacks
-        for _, e in ipairs(out) do
-            if e.kind == new.kind and (e.npc == new.npc or (e.id and e.id == new.id)) then -- same NPC, even if the shipped name is in another language
-                if not e.x and new.x then
-                    local copy = {}
+    -- Same NPC already listed (shipped, saved in game, Questie): list it once, keep what each knows. Same id counts as the same NPC
+    -- even if the shipped name is in another language; same name counts when the places do not contradict each other.
+    local function merge(new)
+        for i, e in ipairs(out) do
+            local same = e.kind == new.kind and ((e.id and e.id == new.id)
+                or (e.npc == new.npc and (not e.map or not new.map or e.map == new.map)))
+            if same then
+                local coords = not e.x and new.x
+                local verify = new.confirmed and not e.confirmed
+                if coords or verify then
+                    local copy = {} -- never edit the saved entry
                     for k, v in pairs(e) do copy[k] = v end
-                    copy.map, copy.x, copy.y, copy.zone = new.map, new.x, new.y, new.zone
-                    if e.id and e.id == new.id then copy.npc = new.npc end -- the client's own language
-                    for i, o in ipairs(out) do if o == e then out[i] = copy end end -- never edit the saved entry
+                    if coords then
+                        copy.map, copy.x, copy.y, copy.zone = new.map, new.x, new.y, new.zone
+                        if e.id and e.id == new.id then copy.npc = new.npc end -- the client's own language
+                    end
+                    if verify then copy.confirmed = true end
+                    out[i] = copy
                 end
                 return
             end
         end
         out[#out + 1] = new
     end
+    local function add(list) for _, e in ipairs(list or {}) do merge(e) end end
+    if seed then add(seed.spell and seed.spell[spellID]) end
+    if db then add(db.spell[spellID]) end
     for _, t in ipairs(trainerEntries(spellID)) do merge(t) end
     for _, itemID in ipairs(d and d.ri or {}) do
         if seed then add(seed.item and seed.item[itemID]) end

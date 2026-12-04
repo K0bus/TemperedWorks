@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.68.3 - One line per NPC in "Where to get it"
+- The same NPC from the shipped data and from your own scan (or Questie) is now listed once, with the position and the verified check. Before, a seen vendor showed twice with coordinates a tenth apart.
+- Same name on two different maps stays as two lines.
+
 ## 1.68.2 - Fix: vendors were never recorded
 - `ScanMerchant` called `GetMerchantItemInfo`, which this client does not have, so it raised an error every time a vendor window opened and nothing was recorded. The price now comes from `C_MerchantFrame.GetItemInfo` (older clients keep the old call).
 
