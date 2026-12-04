@@ -35,6 +35,20 @@ function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched)
     return groups
 end
 
+--- Quests drawn under a zone: the unfinished ones, plus the finished ones when the zone's "to turn in" line was clicked;
+--- the pinned (active) quest first.
+function Q.Shown(g, showReady, active)
+    local out = {}
+    for _, e in ipairs(g.quests) do out[#out + 1] = e end
+    if showReady then for _, e in ipairs(g.ready) do out[#out + 1] = e end end
+    if active then
+        for i, e in ipairs(out) do
+            if e.key == active then table.remove(out, i); table.insert(out, 1, e); break end
+        end
+    end
+    return out
+end
+
 --- "28% XP" of the player's level bar earned by turning in `ready`; nil when the XP is unknown (max level, no API data).
 function Q.ReadyXPPercent(ready, xpMax)
     local sum = 0
@@ -73,8 +87,9 @@ end
 ----------------------------------------------------------------------
 local PAD, INDENT, ITEM = 8, 14, 26
 local frame
-local pools = { header = {}, title = {}, obj = {}, item = {} }
-local used = { header = 0, title = 0, obj = 0, item = 0 }
+local pools = { header = {}, title = {}, obj = {}, item = {}, ready = {}, pin = {} }
+local used = { header = 0, title = 0, obj = 0, item = 0, ready = 0, pin = 0 }
+local revealed = {} -- zone -> true: finished quests shown until the pointer leaves the tracker
 local dirty, pendingItems, lastZone
 
 local function build()
@@ -252,6 +267,39 @@ local function makeTitle()
     return b
 end
 
+local function makeReady()
+    local b = CreateFrame("Button", nil, frame)
+    b.text = Theme.CreateFontString(b, 12, "muted")
+    b.text:SetPoint("LEFT", 0, 0)
+    b.text:SetJustifyH("LEFT")
+    b:SetScript("OnClick", function(self)
+        revealed[self.zone] = not revealed[self.zone] or nil
+        dirty = true
+    end)
+    return b
+end
+
+local function makePin()
+    local b = CreateFrame("Button", nil, frame)
+    b:SetSize(12, 12)
+    b.icon = b:CreateTexture(nil, "ARTWORK") -- a plain dot, like the nav entries': dark = inactive, accent = active quest
+    b.icon:SetColorTexture(1, 1, 1)
+    b.icon:SetSize(6, 6)
+    b.icon:SetPoint("CENTER")
+    b:SetScript("OnClick", function(self)
+        local k = self.entry.key
+        M.cdb.active = M.cdb.active ~= k and k or nil
+        local st = _G.C_SuperTrack
+        if st and st.SetSuperTrackedQuestID and self.entry.id then st.SetSuperTrackedQuestID(M.cdb.active and self.entry.id or 0) end
+        dirty = true
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText(L["Active quest"]); GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
 local function makeObj()
     local fs = Theme.CreateFontString(frame, 12, "text")
     fs:SetJustifyH("LEFT")
@@ -314,12 +362,12 @@ end
 -- Layout
 ----------------------------------------------------------------------
 local function reset()
-    for _, kind in ipairs({ "header", "title", "obj" }) do used[kind] = 0 end
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin" }) do used[kind] = 0 end
     used.item = 0
 end
 
 local function hideUnused()
-    for _, kind in ipairs({ "header", "title", "obj" }) do
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin" }) do
         for i = used[kind] + 1, #pools[kind] do pools[kind][i]:Hide() end
     end
     -- secure buttons cannot be shown or hidden in combat: the pass is repeated when it ends
@@ -372,16 +420,20 @@ function List.Refresh()
         if open then
             if #g.ready > 0 then
                 local pct = Q.ReadyXPPercent(g.ready, UnitXPMax and UnitXPMax("player"))
-                local fs = acquire("obj", makeObj)
-                fs:ClearAllPoints()
-                fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT, y)
+                local rb = acquire("ready", makeReady)
+                local fs = rb.text
+                rb.zone = g.zone
+                rb:ClearAllPoints()
+                rb:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT, y)
                 fs:SetWidth(w - 2 * PAD - INDENT)
                 Q.SetFont(fs, os)
-                fs:SetText("- " .. string.format(#g.ready == 1 and L["%d quest to turn in"] or L["%d quests to turn in"], #g.ready) .. (pct and (" " .. string.format(L["(%d%% XP)"], pct)) or ""))
+                fs:SetText((revealed[g.zone] and "- " or "+ ") .. string.format(#g.ready == 1 and L["%d quest to turn in"] or L["%d quests to turn in"], #g.ready) .. (pct and (" " .. string.format(L["(%d%% XP)"], pct)) or ""))
                 colorText(fs, db.doneColor[1], db.doneColor[2], db.doneColor[3])
-                y = y - ((fs:GetStringHeight() or os) + 4)
+                local fh = (fs:GetStringHeight() or os) + 4
+                rb:SetSize(w - 2 * PAD - INDENT, fh)
+                y = y - fh
             end
-            for _, e in ipairs(g.quests) do
+            for _, e in ipairs(Q.Shown(g, revealed[g.zone], M.cdb.active)) do
                 local objs = Log.Objectives(e)
                 local item, icon, charges = itemOf(e)
                 local textW = w - 2 * PAD - INDENT - (item and (ITEM * db.itemScale / 100 + 4) or 0)
@@ -395,6 +447,11 @@ function List.Refresh()
                 t.text:SetText((db.showLevel and e.level and ("[" .. e.level .. "] ") or "") .. e.title)
                 if db.titleColorOn then colorText(t.text, db.titleColor[1], db.titleColor[2], db.titleColor[3])
                 else colorText(t.text, Q.DifficultyColor(e.level, mine)) end
+                local pin = acquire("pin", makePin)
+                pin.entry = e
+                pin:ClearAllPoints()
+                pin:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 1, y - 2)
+                pin.icon:SetVertexColor(Theme.Color(M.cdb.active == e.key and "goldBright" or "muted"))
                 local top = y
                 y = y - (ts + 4)
                 for _, o in ipairs(objs) do
@@ -457,8 +514,10 @@ for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_ACC
     "ZONE_CHANGED", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "PLAYER_REGEN_ENABLED" }) do
     Q.Listen(ev, function() dirty = true end)
 end
+local function f_over() return frame and frame.IsMouseOver and not frame:IsMouseOver() end
 local wasEditing
 M:Every(0.25, function()
     if wasEditing ~= HUD.editing then wasEditing = HUD.editing; dirty = true end
+    if next(revealed) and f_over() then revealed = {}; dirty = true end -- pointer left the tracker: finished quests hide again
     if dirty or pendingItems and not (InCombatLockdown and InCombatLockdown()) then List.Refresh() end
 end)

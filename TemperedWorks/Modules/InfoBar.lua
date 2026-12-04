@@ -743,6 +743,24 @@ IB.RegisterBlock("mail", { title = L["Mail"], zone = "off", order = 3, tick = tr
         setWidth(b, new and 20 or 1) -- nothing to show without mail
     end })
 
+-- Reputation: the watched faction (ticked in the game's reputation pane), colored by standing.
+IB.RegisterBlock("reputation", { title = L["Reputation"], zone = "off", order = 4, events = { "UPDATE_FACTION" }, tick = true,
+    build = function(p)
+        local b = textButton(p)
+        tooltip(b, function()
+            local w = CW.Rep and CW.Rep.Watched()
+            if w then CW.Rep.Tooltip(w) else GameTooltip:SetText(L["Reputation"]); GameTooltip:AddLine(L["No faction watched"], 0.6, 0.6, 0.6) end
+        end)
+        return b
+    end,
+    update = function(b)
+        local w = CW.Rep and CW.Rep.Watched()
+        if not w then b.text:SetText(""); setWidth(b, 1); return end
+        local r, g, bl = CW.Rep.Color(w.standing)
+        b.text:SetTextColor(r, g, bl) -- hover resets it to "text"; the tick restores it
+        setText(b, format("%s %d%%", w.name, CW.Rep.Pct(w)), 110)
+    end })
+
 ----------------------------------------------------------------------
 -- Module
 ----------------------------------------------------------------------

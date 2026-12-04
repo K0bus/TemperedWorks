@@ -1251,6 +1251,7 @@ L["Zone quests"] = "Quêtes de zone"
 L["Zone quests first"] = "Quêtes de zone en premier"
 
 -- Own quest tracker (zone accordion)
+L["Active quest"] = "Quête active"
 L["%d quest to turn in"] = "%d quête à rendre"
 L["%d quests to turn in"] = "%d quêtes à rendre"
 L["(%d%% XP)"] = "(%d%% XP)"
@@ -2243,3 +2244,14 @@ L["What you can gather"] = "Ce que vous pouvez récolter"
 L["Herbs come back fast in the starting zones - pick what you pass."] = "Les plantes repoussent vite dans les zones de départ - cueillez ce que vous croisez."
 L["Darkshore has the most herbs; small loops are enough."] = "Sombrivage a le plus de plantes ; de petites boucles suffisent."
 L["Copper is everywhere in the starting zones - follow the roads."] = "Le cuivre est partout dans les zones de départ - suivez les routes."
+
+-- Reputation bar / information bar block
+L["Reputation bar"] = "Barre de réputation"
+L["A bar for the reputation you are watching, with its standing and progress."] = "Une barre pour la réputation que vous suivez, avec son niveau et sa progression."
+L["Show the reputation bar"] = "Afficher la barre de réputation"
+L["Shows the faction ticked as watched in the game's reputation pane; hidden when none is."] = "Affiche la faction suivie dans le panneau de réputation du jeu ; masquée si aucune n'est suivie."
+L["Numbers on the bar"] = "Chiffres sur la barre"
+L["Show current and needed reputation on the bar; otherwise they appear on hover only."] = "Affiche la réputation actuelle et requise sur la barre ; sinon uniquement au survol."
+L["Reputation bar width"] = "Largeur de la barre de réputation"
+L["Width of the reputation bar in pixels."] = "Largeur de la barre de réputation en pixels."
+L["No faction watched"] = "Aucune faction suivie"

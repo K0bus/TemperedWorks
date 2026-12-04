@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.73.0
+## Version: 1.74.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -45,6 +45,7 @@ UI\ReportView.lua
 UI\Welcome.lua
 SelfTest.lua
 Modules\Pacing.lua
+Modules\RepBar.lua
 Modules\Flight.lua
 Modules\Tonic.lua
 Modules\GearScore.lua

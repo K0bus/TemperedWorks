@@ -4,7 +4,7 @@ local L = CW.L
 -- Presets shipped with TemperedWorks. Each lists which modules are on (every other module is switched off) and the settings
 -- level of the Settings window; module settings stay as they are. Presets saved in game are added as files with
 -- Tools/make_preset.py (it wraps an exported string in a file of this folder).
-local ALL = { "Pacing", "Flight", "Tonic", "Gear", "InfoBar", "Skin", "Chat", "Visibility", "QuestTracker", "Tooltip", "ZoneBanner",
+local ALL = { "Pacing", "RepBar", "Flight", "Tonic", "Gear", "InfoBar", "Skin", "Chat", "Visibility", "QuestTracker", "Tooltip", "ZoneBanner",
     "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionList", "CraftCooldowns", "ProfGuide", "Comfort", "Advisor", "UnitFrames", "Nameplates", "RaidFrames", "Tracker", "Journal", "TomTomSkin", "Minimap" }
 
 local function modules(on)
