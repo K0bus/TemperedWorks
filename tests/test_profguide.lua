@@ -1,4 +1,5 @@
 local CW = { L = setmetatable({}, { __index = function(_, k) return k end }) }
+assert(loadfile((os.getenv("CW_ROOT") or ".") .. "/TemperedWorks/Craft/SelfCraft.lua"))("x", CW)
 assert(loadfile((os.getenv("CW_ROOT") or ".") .. "/TemperedWorks/Craft/ProfGuide.lua"))("x", CW)
 local PG = CW.ProfGuide
 
@@ -66,4 +67,50 @@ assert(PG.Nearest({ 1, 2 }, place, { map = 5, x = 48, y = 50 }) == places[2], "n
 assert(PG.Nearest({ 3, 1 }, place, { map = 5, x = 0, y = 0 }) == places[1], "same map beats another map")
 assert(PG.Nearest({ 3, 2 }, place, nil) == places[3], "no position: the first located NPC")
 assert(PG.Nearest({ 9 }, place, nil) == nil)
+-- Self-made materials (a tailor makes its own bolts of cloth): the cheaper of buying and making, and nothing bought twice
+local SC = CW.SelfCraft
+local recs = {
+  [1] = { low = 1, r = { { 10, 2 } }, out = 100, qty = 1 },              -- bolt = 2 cloth
+  [2] = { low = 1, r = { { 100, 2 }, { 11, 1 } }, out = 200 },           -- bag = 2 bolts + thread
+  [3] = { low = 1, r = { { 100, 1 } }, out = 300, ri = { 9 } },          -- needs a recipe item: never a maker
+  [4] = { low = 1, r = { { 100, 1 } }, out = 400 },
+}
+local mk = SC.Makers(recs, { [4] = true })
+assert(mk[100] and mk[100].id == 1 and mk[100].qty == 1 and not mk[300] and not mk[400], "makers: no recipe-item recipes, no excluded ones")
+local prices = { [10] = 100, [100] = 500, [11] = 50 }
+local ctx = { recs = recs, makers = mk, price = function(i) return prices[i] end }
+local bag = SC.CraftCost(2, ctx)
+assert(bag.cost == 2 * 200 + 50 and bag.missing == 0 and bag.via[100].recipe == 1, "making the bolts (200 each) beats buying them (500): " .. bag.cost)
+prices[100] = 150
+assert(SC.CraftCost(2, ctx).cost == 2 * 150 + 50 and next(SC.CraftCost(2, ctx).via) == nil, "buying wins when the bolt is cheaper than its cloth")
+prices[100], prices[10] = nil, nil
+assert(SC.CraftCost(2, ctx).missing == 1, "no price for the bolt nor its cloth: one material missing")
+local loopRecs = { [1] = { low = 1, r = { { 6, 1 } }, out = 5 }, [2] = { low = 1, r = { { 5, 1 } }, out = 6 } }
+local lc = SC.CraftCost(1, { recs = loopRecs, makers = SC.Makers(loopRecs), price = function() return nil end })
+assert(lc.missing == 1, "two recipes that make each other's material do not loop forever")
+assert(SC.Used(recs)[100] and SC.Used(recs)[10] and not SC.Used(recs)[200])
+
+local grecs = {
+  [1] = { r = { { 10, 2 } }, out = 100, qty = 1 },
+  [2] = { r = { { 100, 2 }, { 11, 1 } }, out = 200 },
+}
+local genv = {
+  thresholds = function() return { yellow = 100, green = 110, grey = 120 } end,   -- orange all along: one craft per point
+  chance = function() return 1 end,
+  recipe = function(id) return grecs[id] end,
+  known = function() return false end,
+  learn = function() return { kind = "trainer", n = { 3 }, c = 1 } end,
+  reagent = function(item) return { kind = "BUY", n = { 1 }, c = 2 } end,
+  maker = function(item) if item == 100 then return { id = 1, qty = 1 } end end,
+}
+local g = PG.Build({ startSkill = 1, steps = { { id = 1, to = 11 }, { id = 2, to = 16 }, { id = 2, to = 21 } } }, genv)
+local seq = {}; for _, st in ipairs(g) do seq[#seq + 1] = st.t .. (st.i and (":" .. st.i) or "") end
+-- 10 bolts crafted while levelling (step 1); bags 1-5 eat 10 of them (no purchase); bags 6-10 need 10 more: made, not bought
+assert(table.concat(seq, " ") == "LEARN BUY:10 CRAFT LEARN BUY:11 CRAFT BUY:10 MAKE:100 BUY:11 CRAFT", table.concat(seq, " "))
+local make = g[8]
+assert(make.t == "MAKE" and make.r == 1 and make.b == 10 and make.q == 10, "make the missing bolts")
+assert(g[7].i == 10 and g[7].q == 20 and g[7].b == nil, "cloth for those bolts: 2 per bolt")
+assert(g[5].i == 11 and g[5].q == 5, "thread for the first five bags")
+assert(PG.Describe(make, { recipe = function() return "Bolt" end, item = function() return "Cloth bolt" end }) == "Make 10 x Cloth bolt (Bolt)")
+assert(PG.StepDone(make, { count = function() return 10 end, skill = function() return 0 end, knows = function() return false end }, 1))
 print("profguide ok")

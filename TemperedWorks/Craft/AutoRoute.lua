@@ -91,6 +91,16 @@ function AR.Solve(candidates, target)
     return { steps = steps, craftCost = craftCost, acquireCost = acquireCost, total = craftCost + acquireCost, saleTotal = saleTotal }
 end
 
+--- Skill from which a trainer (or starting) recipe can be used, where it comes from and what the trainer charges (copper).
+--- Forever lowered some thresholds: never past the yellow start. `learned`: already known, so nothing to pay.
+--- @return from, source, fee
+function AR.TrainerFrom(id, d, th, lead, learned)
+    local t = not d.ri and CW.Sources.TrainerInfo(id)
+    if t then return math_max(1, math_min(t.req or 1, th.yellow)), "trainer", (not learned and t.fee) or 0 end
+    if not d.ri and th.yellow <= BASIC_MAX_YELLOW then return 1, "basic", 0 end -- no trainer: a recipe known from the start
+    return trainerFrom(th, lead or 0.5), "trainer", 0
+end
+
 --- Candidate recipes of profession `key`. opts.items: also recipes taught by a recipe item (vendor / loot / quest).
 --- @return table, or nil, "data" | "prices"
 function AR.Candidates(key, opts)
@@ -102,21 +112,27 @@ function AR.Candidates(key, opts)
     for _, e in ipairs(CW.RouteManager:GetCachedRecipes(key) or {}) do if e.learned then learned[e.id] = true end end
     local level = UnitLevel and UnitLevel("player") or 60
     local out = {}
+    -- materials the profession can make itself (bolts of cloth...): the cheaper of buying and making counts, and a recipe whose
+    -- product is such a material is leveling you for (at most) free, since you would have to get it anyway
+    local ctx = { recs = recs, makers = CW.SelfCraft.Makers(recs, AR.COOLDOWN), price = SL.GetBuyPrice, ignored = P.IsIgnored }
+    local used = CW.SelfCraft.Used(recs)
     for id, d in pairs(recs) do
         local th = R.Thresholds(id)
         local priced = P.Craft(id)
         if th and th.green < th.grey and priced and not AR.COOLDOWN[id] then
-            local c = { id = id, thresholds = th, cost = priced.cost + priced.missing * MISSING_COST - (opts and opts.net and priced.sale or 0),
-                        sale = priced.sale or 0, missing = priced.missing, acquire = 0, source = "trainer" }
-            local t = not d.ri and CW.Sources.TrainerInfo(id)
-            if t then -- shipped Classic values or a visit; Forever lowered some thresholds: never past the yellow start
-                c.from = math_max(1, math_min(t.req or 1, th.yellow))
-                if not learned[id] then c.acquire = t.fee or 0 end
-            elseif not d.ri and th.yellow <= BASIC_MAX_YELLOW then
-                c.from, c.source = 1, "basic" -- no trainer: a recipe known from the start
-            else
-                c.from = trainerFrom(th, opts and opts.lead or 0.5)
+            local sc = CW.SelfCraft.CraftCost(id, ctx)
+            -- a product the profession uses as a material is not for sale (you go on to use it): no resale credit for it, only
+            -- the value of the purchase it saves
+            local material = d.out and used[d.out]
+            local c = { id = id, thresholds = th, cost = sc.cost + sc.missing * MISSING_COST - (opts and opts.net and not material and priced.sale or 0),
+                        sale = material and 0 or priced.sale or 0, missing = sc.missing, acquire = 0, source = "trainer" }
+            if material then
+                local value = (SL.GetBuyPrice(d.out) or 0) * (d.qty or 1)
+                if value > 0 then c.cost, c.intermediate = math_max(0, c.cost - value), true end
             end
+            local fee
+            c.from, c.source, fee = AR.TrainerFrom(id, d, th, opts and opts.lead, learned[id])
+            c.acquire = fee
             local ok = true
             if d.ri then
                 c.source = "item"

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.0 - Routes and guides use materials the profession makes itself
+- A profession can craft what another of its recipes needs (a tailor makes its own bolts of cloth). **Auto route** now counts each such material at the cheaper of buying and making it (up to two levels: a material made from a material), so a recipe that uses bolts costs what the cloth costs when that is less than the bolts on the auction house.
+- A recipe whose product is such a material is treated as levelling you for (at most) free: its cost is lowered by the value of what it makes, never below zero. Not applied when "Deduct the resale value" is ticked (that already credits what is made).
+- The **guide** keeps a stock of what your crafts produce and uses it before buying: bolts made while levelling are used by the next recipes; the missing ones get a new **Make N x item (recipe)** step, with the cloth to buy before it, and the recipe is learned first when needed. Without price data, a material no vendor sells is made when the profession can.
+- Limits: only the profession's own recipes (not another profession's: bars from mining...), no check that the extra crafts fit your skill range beyond the recipe being available; the credit for intermediate crafts is not capped to what the rest of the route uses.
+- Unverified in game: the routes this gives for tailoring / blacksmithing (prices and recipe data decide).
+
+
 ## 1.69.2 - Auto route dialog: no overlapping texts
 - Fix: in the "Auto route" dialog the cost lines overlapped each option's title and description (the info block grew upward from the bottom of a fixed-height box). Each option is now stacked name / description / info and grows with its text, and the dialog is as tall as needed.
 - Unverified in game: the dialog layout in French and English (check it fits in your window).

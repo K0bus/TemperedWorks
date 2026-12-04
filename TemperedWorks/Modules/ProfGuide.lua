@@ -104,8 +104,36 @@ function M:RouteFor(line)
     return out
 end
 
-function M:Env()
+--- The profession makes `item` itself and that is the better way: its maker (SelfCraft), usable at `skill`, and either cheaper
+--- than buying (prices known) or, with no price data, not sold by a vendor.
+local function makerFor(line)
+    local recs = CW.RecipeData and CW.RecipeData[line] or {}
+    local makers = CW.SelfCraft.Makers(recs, CW.AutoRoute and CW.AutoRoute.COOLDOWN)
+    local SL, P = CW.ShoppingList, CW.Prices
+    local priced = SL and SL.HasPrices()
+    local ctx = priced and { recs = recs, makers = makers, price = SL.GetBuyPrice, ignored = P.IsIgnored } or nil
+    return function(item, skill)
+        local mk = makers[item]
+        if not mk then return nil end
+        local d, th = recs[mk.id], CW.Recipes.Thresholds(mk.id)
+        if not th then return nil end
+        local from = CW.AutoRoute.TrainerFrom(mk.id, d, th, 0.5, true)
+        if from > skill then return nil end -- not usable yet: buy it
+        if ctx then
+            local sub = CW.SelfCraft.CraftCost(mk.id, ctx)
+            local buy = SL.GetBuyPrice(item)
+            if sub.missing > 0 or (buy and sub.cost / mk.qty >= buy) then return nil end
+            return mk
+        end
+        local rs = CW.ReagentSources and CW.ReagentSources[item]
+        if rs and rs.v then return nil end -- a vendor sells it
+        return mk
+    end
+end
+
+function M:Env(line)
     return {
+        maker = makerFor(line),
         thresholds = function(id) return CW.Recipes.Thresholds(id) end,
         chance = function(x, th) return CW.Calculator.GetSkillUpChance(x, th) end,
         recipe = function(id) return CW.Recipes.Data(id) end,
@@ -144,7 +172,7 @@ end
 function M:Start(line)
     local route = self:RouteFor(line)
     if not route then return false, "route" end
-    local steps = PG.Build(route, self:Env())
+    local steps = PG.Build(route, self:Env(line))
     if #steps == 0 then return false, "empty" end
     self.cdb.line, self.cdb.i, self.cdb.steps = line, 1, steps
     self:Update()

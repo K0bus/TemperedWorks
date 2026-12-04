@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.69.2
+## Version: 1.70.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -36,6 +36,7 @@ Craft\Spells.lua
 Craft\Links.lua
 Craft\Sources.lua
 Craft\ProfGuide.lua
+Craft\SelfCraft.lua
 Craft\AutoRoute.lua
 UI\Theme.lua
 UI\HUD.lua

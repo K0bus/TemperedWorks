@@ -2452,3 +2452,32 @@ do
   CW.RouteManager, CW.Recipes = oldRM, oldR
   M.SetEnabled("ProfGuide", false)
 end
+
+-- ===== AutoRoute: materials the profession makes itself (bolts of cloth) =====
+do
+  local AR = CW.AutoRoute
+  local keep = { RD = CW.RecipeData, Th = CW.Recipes.Thresholds, Pc = CW.Prices.Craft, Bp = CW.ShoppingList.GetBuyPrice, Hp = CW.ShoppingList.HasPrices,
+                 Ti = CW.Sources.TrainerInfo, Gc = CW.RouteManager.GetCachedRecipes, Ig = CW.Prices.IsIgnored }
+  CW.RecipeData = { [999] = {
+    [1] = { low = 1, high = 40, r = { { 10, 2 } }, out = 100, qty = 1 },              -- bolt = 2 cloth
+    [2] = { low = 1, high = 40, r = { { 100, 2 }, { 11, 1 } }, out = 200 },           -- bag = 2 bolts + thread
+  } }
+  local prices = { [10] = 100, [100] = 500, [11] = 50 }
+  CW.Recipes.Thresholds = function() return { yellow = 1, green = 20, grey = 40 } end
+  CW.Prices.Craft = function() return { cost = 1, missing = 0, sale = 0 } end
+  CW.Prices.IsIgnored = function() return false end
+  CW.ShoppingList.GetBuyPrice = function(item) return prices[item] end
+  CW.ShoppingList.HasPrices = function() return true end
+  CW.Sources.TrainerInfo = function() return nil end
+  CW.RouteManager.GetCachedRecipes = function() return {} end
+  local cands = assert(AR.Candidates(999, {}))
+  local by = {}; for _, c in ipairs(cands) do by[c.id] = c end
+  assert(by[2].cost == 2 * 200 + 50, "the bag counts the bolts at what making them costs (200), not the auction price (500): " .. by[2].cost)
+  assert(by[1].intermediate and by[1].cost == 0, "making bolts levels you for free (their value, 500, covers the 200 of cloth): " .. by[1].cost)
+  prices[100] = 150                                                                   -- bolts cheap to buy: nothing to make
+  cands = assert(AR.Candidates(999, {})); by = {}; for _, c in ipairs(cands) do by[c.id] = c end
+  assert(by[2].cost == 2 * 150 + 50, "buying wins when the bolt is cheaper than its cloth: " .. by[2].cost)
+  assert(by[1].cost == 50, "bolts made at 200 and worth 150: 50 left to pay: " .. by[1].cost)
+  CW.RecipeData, CW.Recipes.Thresholds, CW.Prices.Craft, CW.ShoppingList.GetBuyPrice, CW.ShoppingList.HasPrices = keep.RD, keep.Th, keep.Pc, keep.Bp, keep.Hp
+  CW.Sources.TrainerInfo, CW.RouteManager.GetCachedRecipes, CW.Prices.IsIgnored = keep.Ti, keep.Gc, keep.Ig
+end
