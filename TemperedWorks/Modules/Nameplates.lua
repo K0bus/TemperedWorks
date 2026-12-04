@@ -19,7 +19,7 @@ local N = CW.Modules.Register("Nameplates", {
         showEnemies = true, showAllies = false, showPets = false, showNpcs = false, hideBlizzard = true, barTexture = "flat", nativeAuras = true,
         showDispel = true, debuffFilter = "mine", showLevel = true, showClass = true, showAbsorb = true, castIcon = true,
         colorMode = "game", customColor = { 0.8, 0.2, 0.2 }, threatTarget = "bar", borderStyle = "thin", smoothFill = true,
-        showQuest = true, tapped = true, tappedColor = { 0.6, 0.6, 0.6 }, showPower = false, powerVisible = "always", powerHeight = 4, font = "default", fontSize = 11, fontOutline = "none", showCC = false },
+        showQuest = true, tapped = true, tappedColor = { 0.6, 0.6, 0.6 }, showPower = false, powerVisible = "always", powerHeight = 4, powerWidth = 100, powerColor = "type", powerCustomColor = { 0.3, 0.5, 0.9 }, powerText = "none", font = "default", fontSize = 11, fontOutline = "none", showCC = false },
     options = {
         { key = "width", basic = true, group = L["Bar"], type = "number", min = 60, max = 240, step = 10, label = L["Width"], hint = L["Width of the health bar, in pixels."] },
         { key = "height", basic = true, group = L["Bar"], type = "number", min = 6, max = 30, step = 1, label = L["Height"], hint = L["Height of the health bar, in pixels."] },
@@ -30,7 +30,11 @@ local N = CW.Modules.Register("Nameplates", {
         { key = "showAbsorb", group = L["Bar"], type = "check", label = L["Absorb bar"], hint = L["A thin white bar along the bottom of the health bar for the shields on the unit."] },
         { key = "showPower", group = L["Bar"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health bar for the unit's mana, energy or rage."] },
         { key = "powerVisible", group = L["Bar"], type = "choice", choices = { { "always", L["Always"] }, { "present", L["Only with a resource"] } }, label = L["Power bar visible"], hint = L["Always, or only when the unit has a resource (mana, energy, rage...): units without one get no empty bar."] },
-        { key = "powerHeight", group = L["Bar"], type = "number", min = 2, max = 10, step = 1, label = L["Power bar height"], hint = L["Height of the power bar, in pixels."] },
+        { key = "powerHeight", group = L["Bar"], type = "number", min = 2, max = 16, step = 1, label = L["Power bar height"], hint = L["Height of the power bar, in pixels."] },
+        { key = "powerWidth", group = L["Bar"], type = "number", min = 30, max = 100, step = 10, label = L["Power bar width"], hint = L["Width of the power bar, as a percentage of the health bar (centred under it)."] },
+        { key = "powerColor", group = L["Colours"], type = "choice", choices = { { "type", L["Resource colour"] }, { "custom", L["Custom colour"] } }, label = L["Power bar colour"], hint = L["The game's colour of the resource (blue mana, yellow energy, red rage...), or one colour of your choice."] },
+        { key = "powerCustomColor", group = L["Colours"], type = "color", label = L["Power bar custom colour"], hint = L["The colour used when the power bar colour is set to custom."] },
+        { key = "powerText", group = L["Bar"], type = "choice", choices = { { "none", L["Never"] }, { "percent", L["Percent"] }, { "value", L["Value"] }, { "both", L["Value and percent"] } }, label = L["Power text"], hint = L["What is written on the power bar: the percentage, the value, or both."] },
         { key = "colorMode", basic = true, group = L["Colours"], type = "choice", choices = { { "game", L["Game's colour"] }, { "class", L["Class colour"] }, { "custom", L["Custom colour"] } }, label = L["Bar colour"], hint = L["The game's own colour (by reaction), the class colour of players (the game's colour for the others), or one colour of your choice."] },
         { key = "customColor", group = L["Colours"], type = "color", label = L["Custom colour"], hint = L["The colour used when the bar colour is set to custom."] },
         { key = "threatColor", basic = true, group = L["Colours"], type = "check", label = L["Threat colour"], hint = L["The plate turns yellow, orange or red as the unit gets you for target."] },
@@ -182,6 +186,8 @@ local function build(np, preview)
     f.power:SetStatusBarTexture(Theme.WHITE)
     f.power:SetMinMaxValues(0, 1); f.power:SetValue(1)
     f.power:Hide()
+    f.powerText = Theme.CreateFontString(f.power, 9, "white")
+    f.powerText:SetPoint("CENTER")
     f.cast = CreateFrame("StatusBar", nil, f, "BackdropTemplate")
     f.cast:SetHeight(CAST_H)
     Theme.ApplyBackdrop(f.cast, "bg", "border")
@@ -220,7 +226,8 @@ function N.ShowPower(f, db, on)
     f.power:SetShown(on and true or false)
     local under = on and f.power or f
     f.cast:ClearAllPoints()
-    f.cast:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -2); f.cast:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 0, -2)
+    f.cast:SetPoint("TOPLEFT", under, "BOTTOMLEFT", on and (f:GetWidth() - f.power:GetWidth()) / -2 or 0, -2)
+    f.cast:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", on and (f:GetWidth() - f.power:GetWidth()) / 2 or 0, -2)
 end
 
 --- Everything about a plate that is not data: size, frame, texture, fonts, power and cast bar layout. Live and simulated plates both.
@@ -234,8 +241,9 @@ function N.Style(f, db)
     local size = db.fontSize
     for fs, s in pairs({ [f.name] = size, [f.level] = size, [f.pct] = size - 1, [f.castText] = math.max(7, size - 2) }) do fs:SetFont(path, s, flags) end
     f.power:ClearAllPoints()
-    f.power:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -1); f.power:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -1)
-    f.power:SetHeight(db.powerHeight)
+    f.power:SetPoint("TOP", f, "BOTTOM", 0, -1)
+    f.power:SetSize(math.max(10, db.width * (db.powerWidth or 100) / 100), db.powerHeight)
+    f.powerText:SetFont(path, math.max(6, math.min(size - 2, db.powerHeight - 1)), flags)
     f.power:SetStatusBarTexture(Theme.BarTexture(db.barTexture))
     N.ShowPower(f, db, db.showPower and true or false)
     f.name:SetShown(db.showName and true or false)
@@ -355,6 +363,18 @@ local function setHealth(f, unit, db)
     healthText(f, db, unit)
 end
 
+--- Power text (values can be secret: only handed to SetFormattedText/SetText, in pcall). Percent needs UnitPowerPercent.
+local function powerText(f, db, unit, pct, value)
+    local mode = db.powerText
+    if mode == "none" then f.powerText:SetText("") return end
+    local function p() return unit and UnitPowerPercent(unit, nil, false, CurveConstants and CurveConstants.ScaleTo100) or pct end
+    local function v() return unit and AbbreviateNumbers(UnitPower(unit)) or value end
+    if mode == "percent" then pcall(f.powerText.SetFormattedText, f.powerText, "%.0f%%", p())
+    elseif mode == "both" then
+        if not pcall(f.powerText.SetFormattedText, f.powerText, "%s  %.0f%%", v(), p()) then pcall(f.powerText.SetText, f.powerText, v()) end
+    else pcall(f.powerText.SetText, f.powerText, v()) end
+end
+
 function N:UpdatePower(unit)
     local f = byUnit[unit]
     if not (f and self.db.showPower and UnitPower) then return end
@@ -373,8 +393,11 @@ function N:UpdatePower(unit)
     pcall(function()
         local _, token = UnitPowerType(unit)
         local c = token and PowerBarColor and PowerBarColor[token]
-        if c then f.power:SetStatusBarColor(c.r, c.g, c.b) else f.power:SetStatusBarColor(0.3, 0.5, 0.9) end
+        local cc = self.db.powerCustomColor
+        if self.db.powerColor == "custom" and cc then f.power:SetStatusBarColor(cc[1], cc[2], cc[3])
+        elseif c then f.power:SetStatusBarColor(c.r, c.g, c.b) else f.power:SetStatusBarColor(0.3, 0.5, 0.9) end
     end)
+    powerText(f, self.db, unit)
 end
 
 function N:UpdateTarget(f, unit)
@@ -700,7 +723,9 @@ function N.PaintSample(f, db, s)
     showQuest(f, db, kind == "enemy" and ({ "kill", "loot" })[s.quest] or nil)
     N.ShowPower(f, db, db.powerVisible == "always" or s.resource)
     f.power:SetMinMaxValues(0, 100); f.power:SetValue(70)
-    f.power:SetStatusBarColor(0.3, 0.5, 0.9)
+    local cc = db.powerCustomColor
+    if db.powerColor == "custom" and cc then f.power:SetStatusBarColor(cc[1], cc[2], cc[3]) else f.power:SetStatusBarColor(0.3, 0.5, 0.9) end
+    powerText(f, db, nil, 70, "1050")
     setBorder(f, db, s.target, threat)
     f.cast:SetShown(db.showCast and s.cast and true or false)
     f.cast:SetMinMaxValues(0, 100); f.cast:SetValue(55)
