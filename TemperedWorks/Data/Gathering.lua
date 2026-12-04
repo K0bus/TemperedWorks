@@ -138,6 +138,20 @@ function Gathering.GetDifficulty(skill, entry)
     return "orange"
 end
 
+-- Crafting professions -> the gathering guides that feed them (the loot tab lists what to gather).
+local FEEDS = { [171] = { 182 }, [164] = { 186 }, [202] = { 186 }, [165] = { 393 }, [185] = { 356 } }
+function Gathering.FeedsFrom(key) return FEEDS[key] or {} end
+
+-- Optional hint under a range of the guide (byLine[key].ranges[i].note).
+local NOTES = {
+    [182] = { [1] = L["Herbs come back fast in the starting zones - pick what you pass."],
+        [2] = L["Darkshore has the most herbs; small loops are enough."] },
+    [186] = { [1] = L["Copper is everywhere in the starting zones - follow the roads."] },
+}
+for key, notes in pairs(NOTES) do
+    for i, text in pairs(notes) do Gathering.byLine[key].ranges[i].note = text end
+end
+
 --- Guide data for a profession key (skillLine id), or nil for crafting professions.
 function Gathering.Get(key) return Gathering.byLine[key] end
 

@@ -1,7 +1,7 @@
 local ADDON_NAME, CW = ...
 local L = CW.L
 
--- SurvivalTonic: one click eats or drinks the best food/drink you carry for your current health/mana, warns when your
+-- SurvivalTonic: two fixed slots (food on the left, drink on the right), one click uses the best item of that kind; warns when your
 -- stock runs low, and tells you when a vendor sells something better than what you carry.
 --
 -- Items are found by their item class (Consumable > Food & Drink, language independent); only the tooltip's "Use:" line is
@@ -15,7 +15,7 @@ local T = CW.Modules.Register("Tonic", {
     title = L["Food and drink"],
     desc = L["One-click best food or drink for your health and mana, low stock and vendor alerts."],
     icon = "star",
-    defaults = { showWidget = true, priority = "auto", spareBuffFood = true, showWhen = "always", needBelow = 60, dishAlert = "off", lowStock = 10, vendorAlert = true, showBackground = true, opacity = 85 },
+    defaults = { showWidget = true, spareBuffFood = true, showWhen = "always", needBelow = 60, dishAlert = "off", lowStock = 10, vendorAlert = true, showBackground = true, opacity = 85 },
     options = {
         { key = "showWidget", basic = true, group = L["Button"], type = "check", label = L["Show the food and drink button"], hint = L["The click button with your best food or drink and your stock."] },
         { key = "showWhen", basic = true, group = L["Button"], type = "choice", label = L["Show the button"],
@@ -26,9 +26,6 @@ local T = CW.Modules.Register("Tonic", {
         { key = "dishAlert", group = L["Button"], type = "choice", label = L["Show for a dish"],
           hint = L["With \"When needed\": also appear when you carry a \"well fed\" dish and are not fed yet."],
           choices = { { "off", L["Never"] }, { "dungeon", L["In dungeons"] }, { "everywhere", L["Everywhere"] } } },
-        { key = "priority", group = L["Choice of item"], type = "choice", label = L["Priority"],
-          hint = L["Automatic picks what is lowest, health or mana. Casters start with a drink when the client hides the values."],
-          choices = { { "auto", L["Automatic"] }, { "food", L["Food first"] }, { "drink", L["Drink first"] } } },
         { key = "spareBuffFood", group = L["Choice of item"], type = "check", label = L["Keep \"well fed\" dishes"],
           hint = L["The button skips dishes that give a stat buff, so they are not wasted while questing. They are still used when nothing else is left."] },
         { key = "lowStock", basic = true, group = L["Alerts"], type = "number", min = 0, max = 60, step = 5, label = L["Low stock warning"], hint = L["Warn when you carry fewer than this many (0 turns it off)."] },
@@ -178,32 +175,6 @@ function T:Best(kind)
     return e and e.item, e and e.count
 end
 
---- What the button should use right now: returns item, kind.
---- `hp` / `mana` are fractions (0-1) or nil when the client hides them, `hasMana` false for classes without a mana
---- bar, `priority` "auto" | "food" | "drink", `caster` true for classes that mostly run out of mana first.
-function T:Choose(hp, mana, hasMana, priority, caster)
-    priority = priority or (self.db and self.db.priority) or "auto"
-    local food, drink = self:Best("food"), hasMana and self:Best("drink") or nil
-    local drinkFirst
-    if priority == "drink" then drinkFirst = true
-    elseif priority == "food" then drinkFirst = false
-    elseif hp == nil or (hasMana and mana == nil) then drinkFirst = caster and hasMana and true or false
-    else drinkFirst = hasMana and mana < hp end
-    if drinkFirst then
-        if drink then return drink, "drink" end
-        if food then return food, "food" end
-    else
-        if food then return food, "food" end
-        if drink then return drink, "drink" end
-    end
-end
-
---- Best item of the other kind (what a right-click uses).
-function T:Other(kind, hasMana)
-    if kind == "food" then return hasMana and self:Best("drink") or nil end
-    return self:Best("food")
-end
-
 --- Is a vendor offer better than what we carry? Returns true when it is usable and out-ranks our best of that kind.
 function T:BetterThanOwned(d, level)
     if not d or d.level > level then return false end
@@ -309,11 +280,6 @@ function T:ShouldShow(needed, dishReady, dungeon)
     return dishReady and (mode == "everywhere" or (mode == "dungeon" and dungeon)) and true or false
 end
 
-local function isCaster()
-    local _, class = UnitClass and UnitClass("player")
-    return class == "MAGE" or class == "WARLOCK" or class == "PRIEST"
-end
-
 --- Health and mana as fractions (0-1), or nil when the client hides them.
 local function fractions()
     local hp, hpMax = UnitHealth("player"), UnitHealthMax("player")
@@ -397,13 +363,15 @@ end
 T:On("MERCHANT_SHOW", function(self) self:ScanMerchant() end)
 
 ----------------------------------------------------------------------
--- Widget
+-- Widget: two fixed slots, food on the left and drink on the right (no drink slot without a mana bar)
 ----------------------------------------------------------------------
--- The widget is drawn twice (two stacked "views") so that, when the client hides health and mana, one view can follow
--- the health curve and the other the mana curve: the button then shows when EITHER is low, without reading a value.
-local function buildView(f)
+local SLOT_W, SLOT_H, GAP = 140, 52, 4
+
+local function buildSlot(f, i, kind)
+    local s = { kind = kind }
     local v = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    v:SetAllPoints(f)
+    v:SetSize(SLOT_W, SLOT_H)
+    v:SetPoint("LEFT", f, "LEFT", (i - 1) * (SLOT_W + GAP), 0)
     v:SetFrameLevel(f:GetFrameLevel() + 1)
     if Theme.CanSlice() then
         v:SetBackdrop(nil)
@@ -412,75 +380,84 @@ local function buildView(f)
     else
         Theme.ApplyBackdrop(v, "bgRow", "border")
     end
-    v.icon = v:CreateTexture(nil, "ARTWORK")
-    v.icon:SetSize(36, 36)
-    v.icon:SetPoint("LEFT", f, "LEFT", 8, 0)
-    v.icon:SetTexture(Theme.IconPath("meal_off")) -- struck-through food/drink glyph until an item is chosen
-    v.icon:SetVertexColor(0.5, 0.48, 0.44, 1)
-    v.count = Theme.CreateFontString(v, 11, "text", "OVERLAY")
-    v.count:SetFont(STANDARD_TEXT_FONT, 11, "OUTLINE")
-    v.count:SetPoint("BOTTOMRIGHT", v.icon, "BOTTOMRIGHT", -2, 2)
-    v.name = Theme.CreateFontString(v, 12, "text")
-    v.name:SetPoint("TOPLEFT", v.icon, "TOPRIGHT", 10, -3)
-    v.name:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    v.name:SetWordWrap(false)
-    v.stock = Theme.CreateFontString(v, 10, "muted")
-    v.stock:SetPoint("BOTTOMLEFT", v.icon, "BOTTOMRIGHT", 10, 3)
-    v.stock:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    v.stock:SetWordWrap(false)
-    return v
+    s.view = v
+    s.icon = v:CreateTexture(nil, "ARTWORK")
+    s.icon:SetSize(32, 32)
+    s.icon:SetPoint("TOPLEFT", v, "TOPLEFT", 8, -7)
+    s.icon:SetTexture(Theme.IconPath("meal_off")) -- struck-through food/drink glyph until an item is chosen
+    s.icon:SetVertexColor(0.5, 0.48, 0.44, 1)
+    s.count = Theme.CreateFontString(v, 11, "text", "OVERLAY")
+    s.count:SetFont(STANDARD_TEXT_FONT, 11, "OUTLINE")
+    s.count:SetPoint("BOTTOMRIGHT", s.icon, "BOTTOMRIGHT", -2, 2)
+    s.name = Theme.CreateFontString(v, 12, "text")
+    s.name:SetPoint("TOPLEFT", s.icon, "TOPRIGHT", 8, -1)
+    s.name:SetPoint("RIGHT", v, "RIGHT", -8, 0)
+    s.name:SetWordWrap(false)
+    s.stock = Theme.CreateFontString(v, 10, "muted")
+    s.stock:SetPoint("BOTTOMLEFT", s.icon, "BOTTOMRIGHT", 8, 1)
+    s.stock:SetPoint("RIGHT", v, "RIGHT", -8, 0)
+    s.stock:SetWordWrap(false)
+    -- health (food) or mana (drink) under the icon: SetValue takes the client's hidden values as they are
+    local bar = CreateFrame("StatusBar", nil, v)
+    bar:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", 8, 6)
+    bar:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", -8, 6)
+    bar:SetHeight(4)
+    bar:SetStatusBarTexture(Theme.WHITE)
+    bar:SetStatusBarColor(Theme.Color(kind == "food" and "remaining" or "rested"))
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    bar.bg = bar:CreateTexture(nil, "BACKGROUND")
+    bar.bg:SetAllPoints()
+    bar.bg:SetTexture(Theme.WHITE)
+    bar.bg:SetVertexColor(0, 0, 0, 0.45)
+    s.bar = bar
+
+    local btn = CreateFrame("Button", i == 1 and "TemperedWorksTonicButton" or "TemperedWorksTonicButton2", f, "SecureActionButtonTemplate")
+    btn:SetSize(SLOT_W, SLOT_H)
+    btn:SetPoint("LEFT", f, "LEFT", (i - 1) * (SLOT_W + GAP), 0)
+    btn:SetFrameLevel(f:GetFrameLevel() + 10)
+    btn:RegisterForClicks("AnyUp", "AnyDown")
+    btn:SetAttribute("type", "macro")
+    btn.itemID = false -- "not applied yet": the first Refresh always sets it, even with nothing to use
+    btn:SetScript("OnEnter", function(self_)
+        GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
+        if self_.itemID then GameTooltip:SetHyperlink("item:" .. self_.itemID)
+        else GameTooltip:SetText(kind == "food" and L["Food"] or L["Drink"]) end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["Click to use"], 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("/click " .. self_:GetName(), 0.5, 0.5, 0.5)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    s.button = btn
+    btn.icon, btn.count = s.icon, s.count
+    -- When the client hides health and mana, "when needed" cannot hide the slot: it turns the slot transparent and
+    -- covers it with a mouse-eating frame while its value is fine. The cover is anchored to the fill of an invisible
+    -- status bar whose value comes straight from a percentage curve (the client accepts secret values there).
+    local sb = CreateFrame("StatusBar", nil, f)
+    sb:SetSize(SLOT_W, SLOT_H)
+    sb:SetPoint("LEFT", f, "LEFT", (i - 1) * (SLOT_W + GAP), 0)
+    sb:SetStatusBarTexture(Theme.WHITE)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValue(0) -- 0 = nothing covered
+    local tex = sb:GetStatusBarTexture()
+    if tex and tex.SetAlpha then tex:SetAlpha(0) end
+    local cover = CreateFrame("Frame", nil, f)
+    cover:SetFrameLevel(f:GetFrameLevel() + 15)
+    cover:SetPoint("TOPLEFT", tex, "TOPLEFT")
+    cover:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT")
+    cover:EnableMouse(true)
+    cover.bar = sb
+    s.cover = cover
+    return s
 end
 
 function T:BuildWidget()
     if self.frame then return end
-    local f = CW.HUD.Create("tonic", { w = 236, h = 52, point = "BOTTOMLEFT", x = 24, y = 220, label = L["Food and drink"], panel = false })
-    f.views = { buildView(f), buildView(f) }
-    local v1 = f.views[1]
-    -- Two click areas: the left half follows health, the right half mana. When the client hides those values we cover a
-    -- half with a mouse-eating frame while its value is fine: the cover is anchored to the fill of an invisible status
-    -- bar, whose value we set straight from a percentage curve (the client accepts secret values there).
-    local function onEnter(self_)
-        GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
-        if self_.itemID then GameTooltip:SetHyperlink("item:" .. self_.itemID) else GameTooltip:SetText(L["Food and drink"]) end
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(L["Click: eat or drink the best choice"], 0.7, 0.7, 0.7)
-        GameTooltip:AddLine(L["Right-click: the other one (drink or food)"], 0.7, 0.7, 0.7)
-        GameTooltip:AddLine("/click TemperedWorksTonicButton", 0.5, 0.5, 0.5)
-        GameTooltip:Show()
-    end
-    f.covers, f.buttons = {}, {}
-    for i = 1, 2 do
-        local x = 8 + (i - 1) * 18
-        local btn = CreateFrame("Button", i == 1 and "TemperedWorksTonicButton" or "TemperedWorksTonicButton2", f, "SecureActionButtonTemplate")
-        btn:SetSize(18, 36)
-        btn:SetPoint("LEFT", f, "LEFT", x, 0)
-        btn:SetFrameLevel(f:GetFrameLevel() + 10)
-        btn:RegisterForClicks("AnyUp", "AnyDown")
-        btn:SetAttribute("type", "macro")   -- left click: the recommended item
-        btn:SetAttribute("type2", "macro")  -- right click: the other kind
-        btn.itemID, btn.otherID = false, false -- "not applied yet": the first Refresh always sets it, even with nothing to use
-        btn:SetScript("OnEnter", onEnter)
-        btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        local sb = CreateFrame("StatusBar", nil, f)
-        sb:SetSize(18, 36)
-        sb:SetPoint("LEFT", f, "LEFT", x, 0)
-        sb:SetStatusBarTexture(Theme.WHITE)
-        sb:SetMinMaxValues(0, 1)
-        sb:SetValue(0) -- 0 = nothing covered
-        local tex = sb:GetStatusBarTexture()
-        if tex and tex.SetAlpha then tex:SetAlpha(0) end
-        local cover = CreateFrame("Frame", nil, f)
-        cover:SetFrameLevel(f:GetFrameLevel() + 15)
-        cover:SetPoint("TOPLEFT", tex, "TOPLEFT")
-        cover:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT")
-        cover:EnableMouse(true)
-        cover.bar = sb
-        f.covers[i], f.buttons[i] = cover, btn
-    end
-    local b = f.buttons[1]
-    b.icon, b.count = v1.icon, v1.count
-    f.button = b
-    f.name, f.stock = v1.name, v1.stock
+    local f = CW.HUD.Create("tonic", { w = 2 * SLOT_W + GAP, h = SLOT_H, point = "BOTTOMLEFT", x = 24, y = 220, label = L["Food and drink"], panel = false })
+    f.slots = { buildSlot(f, 1, "food"), buildSlot(f, 2, "drink") }
+    f.button = f.slots[1].button
+    f.name, f.stock = f.slots[1].name, f.slots[1].stock
     self.frame = f
 end
 
@@ -488,99 +465,107 @@ function T:ApplyOptions()
     local f = self.frame
     if not f then return end
     f:SetShown(self.enabled and self.db.showWidget and true or false)
-    for _, v in ipairs(f.views) do
-        CW.HUD.SetBackground(v, self.db.showBackground ~= false)
-        CW.HUD.SetOpacity(v, (self.db.opacity or 85) / 100)
+    for _, s in ipairs(f.slots) do
+        CW.HUD.SetBackground(s.view, self.db.showBackground ~= false)
+        CW.HUD.SetOpacity(s.view, (self.db.opacity or 85) / 100)
     end
     self:Refresh()
 end
 T.OnOption = T.ApplyOptions
 
-local function stockText(self, hasMana)
+local function stockText(self, s)
     local inv = self.inv
-    if not inv then return "" end
     local low = self.db.lowStock or 0
-    local function part(label, n)
-        local color = (low > 0 and n < low) and Theme.Hex("remaining") or Theme.Hex("muted")
-        return color .. label .. " " .. n .. "|r"
-    end
-    local text = part(L["Food"], inv.total.food)
-    if hasMana then text = text .. "   " .. part(L["Drink"], inv.total.drink) end
-    if (inv.buffTotal or 0) > 0 then text = text .. "   " .. Theme.Hex("muted") .. L["Dishes"] .. " " .. inv.buffTotal .. "|r" end
+    local n = inv.total[s.kind]
+    local color = (low > 0 and n < low) and Theme.Hex("remaining") or Theme.Hex("muted")
+    local text = color .. (s.kind == "food" and L["Food"] or L["Drink"]) .. " " .. n .. "|r"
+    if s.kind == "food" and (inv.buffTotal or 0) > 0 then text = text .. "   " .. Theme.Hex("muted") .. L["Dishes"] .. " " .. inv.buffTotal .. "|r" end
     return text
 end
 
---- Point the button at the right item (out of combat only) and refresh the texts.
+--- "low" (needs it now), "fine", or "gate" (value hidden: let the client's curve decide) for one health/mana value.
+local function need(v, th, always, canGate)
+    if always then return "low" end
+    if v ~= nil then return v < th and "low" or "fine" end
+    return canGate and "gate" or "low"
+end
+
+--- Point the buttons at the right items (out of combat only) and refresh the texts.
 function T:Refresh()
     local f = self.frame
     if not f or not self.inv then return end
+    local inCombat = InCombatLockdown and InCombatLockdown()
     local hasMana = hasManaBar()
     local hp, mana = fractions()
-    local item, kind = self:Choose(hp, mana, hasMana, self.db.priority, isCaster())
-    local other = kind and self:Other(kind, hasMana)
-    -- "when needed" mode: is something actually low, and is a dish worth offering?
     local th = (self.db.needBelow or 60) / 100
-    local known = hp ~= nil and (not hasMana or mana ~= nil)
-    local gate = self.db.showWhen == "needed" and not known and self.CanGate()
-    local needed = (not gate) and (not known or hp < th or (hasMana and mana < th))
-    local dishReady = false
-    if self.db.showWhen == "needed" and not needed and self.db.dishAlert ~= "off" and self.inv.dish then
-        local mode = self.db.dishAlert
-        if (mode == "everywhere" or inDungeon()) and not self.WellFed() then
-            dishReady = true
-            item, kind, other = self.inv.dish, self.inv.dish.kind, nil -- the click uses the dish
-        end
+    local always, editing = self.db.showWhen ~= "needed", CW.HUD.editing
+    local canGate = self.CanGate()
+    local st = { need(hp, th, always, canGate), need(mana, th, always, canGate) }
+    -- a "well fed" dish takes the food slot when it is worth offering and the food slot is not already asking for food
+    local dish
+    if not always and self.db.dishAlert ~= "off" and self.inv.dish and st[1] ~= "low" and (self.db.dishAlert == "everywhere" or inDungeon())
+        and not self.WellFed() then
+        dish, st[1] = self.inv.dish, "low"
     end
-    local aHP, aMana, cHP, cMana = 1, 1, 0, 0 -- opacity of the views; cover of the click halves (1 = covered)
-    if gate and not dishReady and not CW.HUD.editing then
+    local aHP, aMana, cHP, cMana
+    if st[1] == "gate" or st[2] == "gate" then
         aHP, aMana = self:GateAlpha(hasMana)
         cHP, cMana = self:GateAlpha(hasMana, 0, 1)
-        if not hasMana then cMana = cHP end -- no mana bar: both halves follow health
     end
-    f.views[1]:SetAlpha(aHP); f.views[2]:SetAlpha(aMana)
-    for i, cover in ipairs(f.covers) do
-        if not pcall(cover.bar.SetValue, cover.bar, i == 1 and cHP or cMana) then cover.bar:SetValue(0) end
+    local gateA, gateC = { aHP, aMana }, { cHP, cMana }
+    local anyShown, undecided = editing and true or false, false
+    for i, s in ipairs(f.slots) do
+        local a, c = 1, 0 -- opacity of the slot; cover of its click area (1 = covered)
+        if st[i] == "fine" and not editing then a, c = 0, 1
+        elseif st[i] == "gate" and not editing then a, c = gateA[i], gateC[i] end
+        if i == 2 and not hasMana then a, c = 0, 1 end
+        s.view:SetAlpha(a)
+        if not pcall(s.cover.bar.SetValue, s.cover.bar, c) then s.cover.bar:SetValue(0) end
+        -- can the opacity just applied be read back as a plain number? then the widget can really be hidden
+        local ok, r = pcall(s.view.GetAlpha, s.view)
+        if i == 2 and not hasMana then -- no drink slot
+        elseif ok and readable(r) then anyShown = anyShown or r > 0.5
+        else undecided = true end
+        -- the bar under the icon: current value against the maximum (both may be hidden values)
+        pcall(function()
+            if i == 1 then s.bar:SetMinMaxValues(0, UnitHealthMax("player")); s.bar:SetValue(UnitHealth("player"))
+            else s.bar:SetMinMaxValues(0, UnitPowerMax("player", 0)); s.bar:SetValue(UnitPower("player", 0)) end
+        end)
     end
-    -- can the opacity just applied be read back as a plain number? then the whole widget (button included) can really
-    -- be shown or hidden; if the client keeps it secret the views stay merely transparent
-    local decided
-    if gate and not dishReady and not CW.HUD.editing then
-        local ok, r1, r2 = pcall(function() return f.views[1]:GetAlpha(), f.views[2]:GetAlpha() end)
-        if ok and readable(r1) and readable(r2) then decided = (r1 > 0.5 or r2 > 0.5) end
+    if not inCombat and f.hasMana ~= hasMana then
+        f.hasMana = hasMana
+        f:SetWidth(hasMana and (2 * SLOT_W + GAP) or SLOT_W)
+        f.slots[2].button:SetShown(hasMana)
+        f.slots[2].cover:SetShown(hasMana)
+        f.slots[2].view:SetShown(hasMana)
     end
-    local gateShow = gate and (decided == nil or decided)
-    local show = self.enabled and self.db.showWidget and (gateShow or CW.HUD.editing or self:ShouldShow(needed, dishReady, inDungeon()))
-    if (show and true or false) ~= f:IsShown() and not (InCombatLockdown and InCombatLockdown()) then f:SetShown(show and true or false) end
-    local b = f.button
-    local id, otherID = item and item.id, other and other.id
-    if id ~= b.itemID or otherID ~= b.otherID then
-        if InCombatLockdown and InCombatLockdown() then return end -- retried on PLAYER_REGEN_ENABLED
-        b.itemID, b.otherID = id, otherID
-        for _, btn in ipairs(f.buttons) do
-            btn.itemID, btn.otherID = id, otherID
-            btn:SetAttribute("macrotext", id and ("/use item:" .. id) or "")
-            btn:SetAttribute("macrotext2", otherID and ("/use item:" .. otherID) or "")
-        end
-        for _, v in ipairs(f.views) do
+    local show = self.enabled and self.db.showWidget and (anyShown or undecided)
+    if (show and true or false) ~= f:IsShown() and not inCombat then f:SetShown(show and true or false) end
+    for _, s in ipairs(f.slots) do
+        local item = s.kind == "food" and (dish or self:Best("food")) or (hasMana and self:Best("drink") or nil)
+        local b, id = s.button, item and item.id
+        if id ~= b.itemID and not inCombat then -- retried on PLAYER_REGEN_ENABLED
+            b.itemID = id
+            b:SetAttribute("macrotext", id and ("/use item:" .. id) or "")
             if item then
-                v.icon:SetTexture(item.icon)
-                v.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- crop the item icon's own border
-                v.icon:SetVertexColor(1, 1, 1, 1)
+                s.icon:SetTexture(item.icon)
+                s.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- crop the item icon's own border
+                s.icon:SetVertexColor(1, 1, 1, 1)
             else
-                v.icon:SetTexture(Theme.IconPath("meal_off")) -- greyed, struck-through food/drink glyph
-                v.icon:SetTexCoord(0, 1, 0, 1)
-                v.icon:SetVertexColor(0.5, 0.48, 0.44, 1)
+                s.icon:SetTexture(Theme.IconPath("meal_off")) -- greyed, struck-through food/drink glyph
+                s.icon:SetTexCoord(0, 1, 0, 1)
+                s.icon:SetVertexColor(0.5, 0.48, 0.44, 1)
             end
         end
-    end
-    self.lastIcon = item and item.icon or self.lastIcon
-    local count = 0
-    for _, e in ipairs(item and self.inv[item.kind] or {}) do if e.item.id == id then count = e.count end end
-    local countText = id and count > 0 and tostring(count) or ""
-    local nameText = item and item.name or L["Nothing to eat or drink"]
-    local stock = stockText(self, hasMana)
-    for _, v in ipairs(f.views) do
-        v.count:SetText(countText); v.name:SetText(nameText); v.stock:SetText(stock)
+        if item then self.lastIcon = item.icon end
+        local count = 0
+        for _, e in ipairs(item and self.inv[item.kind] or {}) do if e.item.id == id then count = e.count end end
+        if item and count == 0 then -- a dish (kept apart) or the fallback pool
+            for _, e in ipairs(self.inv.special[item.kind]) do if e.item.id == id then count = e.count end end
+        end
+        s.count:SetText(id and count > 0 and tostring(count) or "")
+        s.name:SetText(item and item.name or L["Nothing to eat or drink"])
+        s.stock:SetText(stockText(self, s))
     end
 end
 
@@ -613,11 +598,11 @@ CW.Modules.RegisterCommand(T, "tonic", function(self, arg, _, say)
                 type(m), (issecretvalue and issecretvalue(m)) and " (secret)" or ""))
         end
         if T.frame then
-            local bar = T.frame.covers[1].bar
+            local bar = T.frame.slots[1].cover.bar
             local okw, errw = pcall(function() local h = T:GateAlpha(true, 0, 1); bar:SetValue(h) end)
             say("  StatusBar:SetValue(secret): " .. (okw and "accepted" or ("REFUSED: " .. tostring(errw))))
             bar:SetValue(0)
-            local ok, a = pcall(function() return T.frame.views[1]:GetAlpha() end)
+            local ok, a = pcall(function() return T.frame.slots[1].view:GetAlpha() end)
             say(format("  GetAlpha after the curve: %s%s", ok and type(a) or ("error " .. tostring(a)),
                 (ok and issecretvalue and issecretvalue(a)) and " (SECRET: the button can only be made transparent)" or ""))
         end

@@ -15,13 +15,14 @@ local CC = CW.Modules.Register("CraftCooldowns", {
     desc = L["A widget with the time left on your long-cooldown crafts (transmutes, Mooncloth...) and an alert when one is ready."],
     icon = "star",
     defaults = { minHours = 1, toast = true, chat = true, sound = false, rowSize = 18,
-                 fadeIdle = true, idleOpacity = 40, glow = true, glowColor = "gold", glowIntensity = 80, glowPulse = true, glowUnused = false },
-    charDefaults = { cds = {} },
+                 fadeIdle = true, idleOpacity = 40, glow = true, glowColor = "gold", glowIntensity = 80, glowPulse = true, glowUnused = false, showHidden = false },
+    charDefaults = { cds = {}, hidden = {} },
     options = {
         { key = "toast", basic = true, group = L["Alerts"], type = "check", label = L["Toast when ready"], hint = L["A notification when a craft can be made again."] },
         { key = "chat", basic = true, group = L["Alerts"], type = "check", label = L["Message in chat"], hint = L["The same alert as a chat line."] },
         { key = "sound", group = L["Alerts"], type = "check", label = L["Sound"], hint = L["A short sound with the alert."] },
         { key = "minHours", group = L["Tracking"], type = "number", min = 1, max = 48, step = 1, label = L["Shortest cooldown tracked (hours)"], hint = L["Crafts whose cooldown is shorter are ignored. The known long ones are always tracked."] },
+        { key = "showHidden", basic = true, group = L["Tracking"], type = "check", label = L["Show hidden crafts"], hint = L["Right-click a craft in the widget to hide it (no row, no alert, no glow) on this character. With this on, hidden crafts are shown faded and a right-click brings them back."] },
         { key = "fadeIdle", basic = true, group = L["Widget look"], type = "check", label = L["Fade while only cooldowns remain"], hint = L["The widget is drawn fainter while nothing is ready; hovering it shows it fully."] },
         { key = "idleOpacity", group = L["Widget look"], type = "number", min = 10, max = 90, step = 5, label = L["Opacity while faded (%)"], hint = L["How visible the widget stays while every craft is still on cooldown."] },
         { key = "glow", basic = true, group = L["Widget look"], type = "check", label = L["Glow when a craft is ready"], hint = L["A luminous halo around the widget while at least one craft is ready; the fade stops too."] },
@@ -84,19 +85,19 @@ function CC.Prune(cds, minSec, at)
 end
 
 --- Entries whose cooldown ended and that were not announced yet: { { id, entry } }, oldest first.
-function CC.Due(cds, at)
+function CC.Due(cds, at, hidden)
     local out = {}
     for id, e in pairs(cds) do
-        if e.ready and e.ready > 0 and at >= e.ready and e.alerted ~= e.ready then out[#out + 1] = { id = id, entry = e } end
+        if not (hidden and hidden[id]) and e.ready and e.ready > 0 and at >= e.ready and e.alerted ~= e.ready then out[#out + 1] = { id = id, entry = e } end
     end
     table.sort(out, function(a, b) return a.entry.ready < b.entry.ready end)
     return out
 end
 
 --- Is anything ready to craft? A craft seen on cooldown before counts; one never made only with `unused`.
-function CC.HasReady(cds, at, unused)
-    for _, e in pairs(cds) do
-        local ready = e.ready and e.ready <= at
+function CC.HasReady(cds, at, unused, hidden)
+    for id, e in pairs(cds) do
+        local ready = not (hidden and hidden[id]) and e.ready and e.ready <= at
         if ready and ((e.dur or 0) > 0 or unused) then return true end
     end
     return false
@@ -104,9 +105,9 @@ end
 
 local GLOW_COLORS = { gold = { 0.95, 0.78, 0.25 }, green = { 0.35, 1, 0.45 }, blue = { 0.4, 0.7, 1 }, white = { 1, 1, 1 } }
 
-local function sortedList(cds, at)
+local function sortedList(cds, at, hidden, showHidden)
     local list = {}
-    for id, e in pairs(cds) do list[#list + 1] = { id = id, e = e, left = (e.ready and e.ready > at) and (e.ready - at) or 0 } end
+    for id, e in pairs(cds) do if showHidden or not (hidden and hidden[id]) then list[#list + 1] = { id = id, e = e, left = (e.ready and e.ready > at) and (e.ready - at) or 0 } end end
     table.sort(list, function(a, b)
         if a.left ~= b.left then return a.left < b.left end -- ready first, then the soonest
         return (a.e.name or "") < (b.e.name or "")
@@ -156,7 +157,7 @@ function CC:Alert(entry)
 end
 
 function CC:Check()
-    local due = CC.Due(self.cdb.cds, now())
+    local due = CC.Due(self.cdb.cds, now(), self.cdb.hidden)
     for _, d in ipairs(due) do
         d.entry.alerted = d.entry.ready
         self:Alert(d.entry)
@@ -176,6 +177,15 @@ local function newRow(parent)
     r.name:SetWordWrap(false)
     r.time = Theme.CreateFontString(r, 11, "muted")
     r.time:SetJustifyH("RIGHT")
+    r:EnableMouse(true)
+    r:SetScript("OnMouseUp", function(self, btn)
+        if btn ~= "RightButton" or not self.cdId then return end
+        local h = CC.cdb.hidden
+        h[self.cdId] = (not h[self.cdId]) or nil
+        CC:Refresh()
+    end)
+    r:SetScript("OnEnter", function() box.cdHover = true; CC:ApplyLook() end)
+    r:SetScript("OnLeave", function() box.cdHover = nil; CC:ApplyLook() end)
     return r
 end
 
@@ -183,7 +193,7 @@ end
 function CC:ApplyLook()
     if not box then return end
     local db = self.db
-    local ready = CC.HasReady(self.cdb.cds, now(), db.glowUnused)
+    local ready = CC.HasReady(self.cdb.cds, now(), db.glowUnused, self.cdb.hidden)
     local faded = db.fadeIdle and not ready and not box.cdHover and not CW.HUD.editing
     box:SetAlpha(faded and db.idleOpacity / 100 or 1)
     local glow = box.cdGlow
@@ -207,11 +217,13 @@ end
 function CC:Refresh()
     if not box then return end
     local at, size = now(), self.db.rowSize
-    local list = sortedList(self.cdb.cds, at)
+    local list = sortedList(self.cdb.cds, at, self.cdb.hidden, self.db.showHidden)
     for i, item in ipairs(list) do
         local r = rows[i] or newRow(box)
         rows[i] = r
         r:SetHeight(size)
+        r.cdId = item.id
+        r:SetAlpha(self.cdb.hidden[item.id] and 0.4 or 1)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", PAD, -PAD - (i - 1) * size)
         r:SetPoint("TOPRIGHT", -PAD, -PAD - (i - 1) * size)

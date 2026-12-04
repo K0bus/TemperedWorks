@@ -20,6 +20,7 @@ local TAB_DEFS = {
     { id = "shopping", label = L["Shopping list"] },
     { id = "profit", label = L["Profitability"] },
     { id = "guide", label = L["Guide"] },
+    { id = "loot", label = L["Gathering"] },
     { id = "spells", label = L["Spells"] },
 }
 
@@ -84,9 +85,11 @@ function PV:Create(parent)
     CW.ShoppingTab:Create(body)
     CW.ProfitTab:Create(body)
     CW.GatherView:Create(body)
+    CW.LootView:Create(body)
     CW.SpellsTab:Create(body)
     views.recipes, views.route, views.shopping, views.guide = CW.RecipesTab, CW.RouteView, CW.ShoppingTab, CW.GatherView
     views.spells = CW.SpellsTab
+    views.loot = CW.LootView
     views.profit = CW.ProfitTab
     for _, v in pairs(views) do v.frame:Hide() end
     self.frame:Hide()
@@ -102,6 +105,7 @@ local function baseTabs(key)
         local known = (CW.RecipeData and CW.RecipeData[key]) or (CW.charDB.recipeCache and CW.charDB.recipeCache[key])
         return (live or known) and { "guide", "recipes", "route", "shopping", "profit" } or { "guide" }
     end
+    if #CW.Gathering.FeedsFrom(key) > 0 then return { "recipes", "route", "shopping", "profit", "loot" } end
     return { "recipes", "route", "shopping", "profit" }
 end
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.73.0 - Food and drink: two fixed slots
+- The single "smart" button is gone: **food on the left, drink on the right**, each with its own icon, count, stock line (red when low) and a thin health / mana bar. A click uses the best item of that slot's kind; no more guessing, no right-click "other one", and the Priority option is removed.
+- "When needed" now works per slot: food follows health, drink follows mana. A "well fed" dish takes the food slot when offered. No mana bar: only the food slot.
+- `/click TemperedWorksTonicButton2` is now the drink slot (it used to be the second half of the same button).
+- Unverified in game: layout and text fit (especially in French), the bars with hidden health / mana values, "when needed" per slot.
+
+## 1.72.0 - Gathering guide as cards, loot tab for crafting professions
+- Gathering guide: a "What you can gather" icon grid (skill needed under each icon, coloured by skill-up odds), then "Where to level" cards: range and status, the icons, one map button per zone, and a short hint.
+- Crafting professions (Alchemy, Blacksmithing, Engineering, Leatherworking, Cooking) get a **Gathering** tab with the same grid for the herbs, ore, beasts or waters their materials come from.
+- Unverified in game: layout, wrapping of the zone buttons, the new tab.
+
 ## 1.71.4 - Escape closes the profession window again
 - Fix: since 1.71.3 Escape no longer closed the window. `/tw keys` showed the override binding on Escape was in place but its click did nothing, and it also kept Escape from the game. The binding is gone: the window captures no keyboard and binds nothing, so **Escape is the game's again**. With a profession open, Escape closes Blizzard's own (invisible) profession window and ours follows; for our other windows, the game menu opening while one is shown now closes that window and the menu (not in combat, where hiding the menu is forbidden).
 - `/tw keys` also prints what Escape is bound to and whether the window is protected (it is: implicitly, which is why the game ignored "pass the keys on").

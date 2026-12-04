@@ -46,128 +46,193 @@ local function zoneNames(zones)
 end
 
 ----------------------------------------------------------------------
--- Cards
+-- "What you can gather": icon grid, the skill needed under each icon (colour = skill-up odds)
 ----------------------------------------------------------------------
-local function createEntry(card)
-    local r = CreateFrame("Frame", nil, card)
-    r:SetHeight(ENTRY_H)
-    r.icon = Theme.CreateIconFrame(r, 38)
-    r.icon:SetPoint("LEFT", 0, 0)
-    r.name = Theme.CreateFontString(r, 13, "text")
-    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -3)
-    -- Skill-up odds dot (right edge)
-    r.dot = CreateFrame("Frame", nil, r)
-    r.dot:SetSize(18, 18)
-    r.dot:SetPoint("RIGHT", 0, 0)
-    r.dot.tex = r.dot:CreateTexture(nil, "ARTWORK")
-    r.dot.tex:SetAllPoints()
-    r.dot.tex:SetTexture(Theme.WHITE)
-    r.dot.mask = r.dot:CreateMaskTexture()
-    r.dot.mask:SetAllPoints()
-    r.dot.mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    r.dot.tex:AddMaskTexture(r.dot.mask)
-    r.dot:EnableMouse(true)
-    r.dot:SetScript("OnEnter", function(self)
-        if not self.label then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(self.label)
-        GameTooltip:Show()
-    end)
-    r.dot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+local CELL, CELL_GAP, CELL_H = 38, 12, 58
 
-    r.tag = Theme.CreateFontString(r, 10, "muted")
-    r.tag:SetPoint("TOPRIGHT", -28, -5)
-    r.tag:SetJustifyH("RIGHT")
-    r.name:SetPoint("RIGHT", r.tag, "LEFT", -8, 0)
-    r.name:SetWordWrap(false)
-    r.zones = Theme.CreateFontString(r, 11, "muted")
-    r.zones:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 2)
-    r.zones:SetPoint("RIGHT", -32, 0)
-    r.zones:SetWordWrap(false)
-    r:EnableMouse(true)
-    r:SetScript("OnEnter", function(self)
-        local e = self.entry
-        if not e then return end
-        if e.item then
-            CW.Tooltip.Item(self, e.item)
-        else
-            CW.Tooltip.Text(self, e.name, { format(L["Required skill: %d"], e.min), zoneNames(e.zones) })
-        end
-    end)
-    r:SetScript("OnLeave", CW.Tooltip.Hide)
-    return r
+local function heading(parent, text)
+    local fs = Theme.CreateFontString(parent, 15, "goldBright")
+    fs:SetText(text)
+    local line = Theme.CreateDivider(parent, "border")
+    line:SetPoint("LEFT", fs, "RIGHT", 10, 0)
+    line:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
+    return fs
 end
+
+local function showEntryTip(self)
+    local e = self.entry
+    if not e then return end
+    if e.item then
+        CW.Tooltip.Item(self, e.item)
+    else
+        CW.Tooltip.Text(self, e.name, { format(L["Required skill: %d"], e.min), zoneNames(e.zones) })
+    end
+end
+
+local function createCell(grid)
+    local c = CreateFrame("Frame", nil, grid)
+    c:SetSize(CELL, CELL_H)
+    c.icon = Theme.CreateIconFrame(c, CELL)
+    c.icon:SetPoint("TOP", 0, 0)
+    c.min = Theme.CreateFontString(c, 11, "muted")
+    c.min:SetPoint("TOP", c.icon, "BOTTOM", 0, -4)
+    c:EnableMouse(true)
+    c:SetScript("OnEnter", showEntryTip)
+    c:SetScript("OnLeave", CW.Tooltip.Hide)
+    return c
+end
+
+local function layoutGrid(grid)
+    local n = #grid.list
+    local cols = math_max(1, math.floor((grid:GetWidth() + CELL_GAP) / (CELL + CELL_GAP)))
+    for i, c in ipairs(grid.cells) do
+        if i <= n then
+            local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", col * (CELL + CELL_GAP), -row * (CELL_H + 6))
+            c:Show()
+        else
+            c:Hide()
+        end
+    end
+    grid:SetHeight(math_max(1, math.ceil(n / cols) * (CELL_H + 6)))
+end
+
+--- A wrapping grid of `entries` (see Gathering data); `skill` colours the numbers. Call grid:Set(entries, skill).
+local function createGrid(parent)
+    local grid = CreateFrame("Frame", nil, parent)
+    grid.cells, grid.list = {}, {}
+    function grid:Set(entries, skill)
+        self.list = entries
+        for i, e in ipairs(entries) do
+            local c = self.cells[i]
+            if not c then c = createCell(self); self.cells[i] = c end
+            c.entry = e
+            local _, icon = itemInfo(e)
+            local diff = CW.Gathering.GetDifficulty(skill, e)
+            c.icon.tex:SetTexture(icon or 134400)
+            c.icon.tex:SetDesaturated(not diff)
+            c.min:SetText(e.min)
+            c.min:SetTextColor(Theme.Color(diff or "remaining"))
+        end
+        layoutGrid(self)
+    end
+    grid:SetScript("OnSizeChanged", function(self) if #self.list > 0 then layoutGrid(self) end end)
+    return grid
+end
+
+--- Flat, de-duplicated list of the entries of a guide, by required skill.
+local function allEntries(guide)
+    local out, seen = {}, {}
+    for _, r in ipairs(guide.ranges) do
+        for _, e in ipairs(r.entries) do
+            local k = e.item or e.name
+            if not seen[k] then seen[k] = true; out[#out + 1] = e end
+        end
+    end
+    table.sort(out, function(a, b) return a.min < b.min end)
+    return out
+end
+
+----------------------------------------------------------------------
+-- "Where to level": one card per skill range
+----------------------------------------------------------------------
+local ICON_S, ZB_H = 28, 24
 
 local function createCard(parent)
     local c = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     Theme.Surface(c, "bgRow", "border")
-    c.accent = c:CreateTexture(nil, "ARTWORK")
-    c.accent:SetTexture(Theme.WHITE)
-    c.accent:SetWidth(3)
-    c.accent:SetPoint("TOPLEFT", 1, -1)
-    c.accent:SetPoint("BOTTOMLEFT", 1, 1)
     c.range = Theme.CreateFontString(c, 16, "goldBright")
-    c.range:SetPoint("TOPLEFT", 16, -12)
+    c.range:SetPoint("TOPLEFT", 14, -12)
     c.status = Theme.CreateFontString(c, 11, "muted")
-    c.status:SetPoint("TOPRIGHT", -14, -15)
-    c.status:SetJustifyH("RIGHT")
-    c.divider = Theme.CreateDivider(c, "border")
-    c.divider:SetPoint("TOPLEFT", 14, -(HEAD_H - 2))
-    c.divider:SetPoint("TOPRIGHT", -14, -(HEAD_H - 2))
-    c.entries = {}
+    c.status:SetPoint("TOPLEFT", c.range, "BOTTOMLEFT", 0, -3)
+    c.icons, c.zones = {}, {}
+    c.note = Theme.CreateFontString(c, 11, "muted")
+    c.note:SetJustifyH("LEFT")
+    c.note:SetWordWrap(true)
     return c
 end
 
-local function bindCard(c, i, range, state, skill)
-    c.state = state
+local function zoneButton(c, i)
+    local b = c.zones[i]
+    if b then return b end
+    b = Theme.CreateButton(c, 80, ZB_H)
+    b.pin = Theme.CreateIcon(b, "pin", 12, "gold")
+    b.pin:SetPoint("LEFT", 8, 0)
+    b.text:ClearAllPoints()
+    b.text:SetPoint("LEFT", b.pin, "RIGHT", 6, 0)
+    b:SetScript("OnClick", function(self) if self.map and OpenWorldMap then pcall(OpenWorldMap, self.map) end end)
+    c.zones[i] = b
+    return b
+end
+
+--- Fill and lay out a card for a given width; sets its height.
+local function bindCard(c, range, state, skill, width)
     local active = state == "active"
     Theme.SetFill(c, active and "goldDim" or "bgRow")
     Theme.SetBorderColor(c, active and "gold" or "border")
-    c.accent:SetShown(state ~= "pending")
-    c.accent:SetVertexColor(Theme.Color(active and "gold" or "done"))
-    c:SetAlpha(state == "done" and 0.6 or 1)
     c.range:SetText(format("%d - %d", range.from, range.to))
     c.range:SetTextColor(Theme.Color(state == "done" and "muted" or "goldBright"))
-    if active then
-        c.status:SetText(L["You are here"])
-        c.status:SetTextColor(Theme.Color("goldBright"))
-    elseif state == "done" then
-        c.status:SetText(L["Done"])
-        c.status:SetTextColor(Theme.Color("done"))
-    else
-        c.status:SetText(L["Upcoming"])
-        c.status:SetTextColor(Theme.Color("muted"))
-    end
+    c.status:SetText(active and L["You are here"] or state == "done" and L["Done"] or L["Upcoming"])
+    c.status:SetTextColor(Theme.Color(active and "goldBright" or state == "done" and "done" or "muted"))
 
+    local left = 124
     for j, entry in ipairs(range.entries) do
-        local r = c.entries[j]
-        if not r then r = createEntry(c); c.entries[j] = r end
-        r:ClearAllPoints()
-        local y = -(HEAD_H + 6 + (j - 1) * (ENTRY_H + ENTRY_GAP))
-        r:SetPoint("TOPLEFT", 16, y)
-        r:SetPoint("TOPRIGHT", -14, y)
-        r.entry = entry
-        local name, icon = itemInfo(entry)
-        local locked = skill < entry.min
-        r.icon.tex:SetTexture(icon or 134400)
-        r.icon.tex:SetDesaturated(locked)
-        r.name:SetText(name or entry.name)
-        r.name:SetTextColor(Theme.Color((locked or state == "done") and "muted" or "text"))
-        r.tag:SetText(locked and format(L["unlocks at skill %d"], entry.min) or format(L["skill %d+"], entry.min))
-        r.tag:SetTextColor(Theme.Color(locked and "remaining" or "muted"))
-        r.zones:SetText(zoneNames(entry.zones))
-        local diff = CW.Gathering.GetDifficulty(skill, entry)
-        if diff then
-            r.dot.tex:SetVertexColor(Theme.Color(diff))
-            r.dot.label = DIFF_LABEL[diff]
-        else
-            r.dot.tex:SetVertexColor(Theme.Color("border"))
-            r.dot.label = L["Not gatherable yet at your skill"]
+        local ic = c.icons[j]
+        if not ic then
+            ic = CreateFrame("Frame", nil, c)
+            ic:SetSize(ICON_S, ICON_S)
+            ic.icon = Theme.CreateIconFrame(ic, ICON_S)
+            ic.icon:SetAllPoints()
+            ic:EnableMouse(true)
+            ic:SetScript("OnEnter", showEntryTip)
+            ic:SetScript("OnLeave", CW.Tooltip.Hide)
+            c.icons[j] = ic
         end
-        r:Show()
+        local _, icon = itemInfo(entry)
+        ic.entry = entry
+        ic.icon.tex:SetTexture(icon or 134400)
+        ic.icon.tex:SetDesaturated(skill < entry.min)
+        ic:ClearAllPoints()
+        ic:SetPoint("TOPLEFT", left + (j - 1) * (ICON_S + 6), -12)
+        ic:Show()
     end
-    for j = #range.entries + 1, #c.entries do c.entries[j]:Hide() end
-    c:SetHeight(HEAD_H + 10 + #range.entries * (ENTRY_H + ENTRY_GAP))
+    for j = #range.entries + 1, #c.icons do c.icons[j]:Hide() end
+
+    -- zone buttons (union of the entries' zones), wrapped
+    local seen, zl = {}, {}
+    for _, entry in ipairs(range.entries) do
+        for _, z in ipairs(entry.zones) do
+            if not seen[z[1]] then seen[z[1]] = true; zl[#zl + 1] = z end
+        end
+    end
+    local x, y, avail = 0, ICON_S + 22, math_max(100, width - left - 14)
+    for i, z in ipairs(zl) do
+        local b = zoneButton(c, i)
+        local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(z[1])
+        b.text:SetText((info and info.name) or z[2])
+        local w = (b.text:GetStringWidth() or 60) + 38
+        b:SetWidth(w)
+        if x > 0 and x + w > avail then x, y = 0, y + ZB_H + 6 end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", left + x, -y)
+        b.map = z[1]
+        b:Show()
+        x = x + w + 8
+    end
+    for i = #zl + 1, #c.zones do c.zones[i]:Hide() end
+    y = y + ZB_H + 8
+    if range.note then
+        c.note:ClearAllPoints()
+        c.note:SetPoint("TOPLEFT", left, -y)
+        c.note:SetWidth(avail)
+        c.note:SetText(range.note)
+        c.note:Show()
+        y = y + (c.note:GetStringHeight() or 12) + 6
+    else
+        c.note:Hide()
+    end
+    c:SetHeight(math_max(60, y + 8))
 end
 
 ----------------------------------------------------------------------
@@ -207,7 +272,14 @@ function GV:Create(parent)
     content = CreateFrame("Frame", nil, scroll)
     content:SetSize(1, 1)
     scroll:SetScrollChild(content)
-    scroll:SetScript("OnSizeChanged", function(_, w) content:SetWidth(w) end)
+    content.h1 = heading(content, L["What you can gather"])
+    content.grid = createGrid(content)
+    content.h2 = heading(content, L["Where to level"])
+    scroll:SetScript("OnSizeChanged", function(_, w)
+        local changed = math.abs(content:GetWidth() - w) > 1
+        content:SetWidth(w)
+        if changed and f:IsShown() and GV.key then GV:Refresh() end -- zone buttons wrap by width
+    end)
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(self, delta)
         local maxScroll = math_max(0, content:GetHeight() - self:GetHeight())
@@ -261,12 +333,23 @@ function GV:Refresh()
     end
 
     self.tops, self.cardCount = {}, #guide.ranges
-    local y = 0
+    local w = math_max(300, content:GetWidth())
+    content.h1:ClearAllPoints()
+    content.h1:SetPoint("TOPLEFT", 2, 0)
+    content.grid:ClearAllPoints()
+    content.grid:SetPoint("TOPLEFT", 2, -30)
+    content.grid:SetPoint("TOPRIGHT", -2, -30)
+    content.grid:SetHeight(1)
+    content.grid:Set(allEntries(guide), skill)
+    local y = 30 + content.grid:GetHeight() + 14
+    content.h2:ClearAllPoints()
+    content.h2:SetPoint("TOPLEFT", 2, -y)
+    y = y + 30
     for i, range in ipairs(guide.ranges) do
         local c = cards[i]
         if not c then c = createCard(content); cards[i] = c end
         local state = (idx == nil or i < idx) and "done" or (i == idx and "active" or "pending")
-        bindCard(c, i, range, state, skill)
+        bindCard(c, range, state, skill, w)
         c:ClearAllPoints()
         c:SetPoint("TOPLEFT", 0, -y)
         c:SetPoint("TOPRIGHT", 0, -y)
@@ -276,4 +359,61 @@ function GV:Refresh()
     end
     for i = #guide.ranges + 1, #cards do cards[i]:Hide() end
     content:SetHeight(math_max(1, y))
+end
+
+----------------------------------------------------------------------
+-- Loot tab of the crafting professions: what to gather for the materials (same grid, no levelling cards)
+----------------------------------------------------------------------
+local LV = {}
+CW.LootView = LV
+local lf, lscroll, lcontent
+
+function LV:Create(parent)
+    lf = CreateFrame("Frame", nil, parent)
+    lf:SetAllPoints(parent)
+    self.frame = lf
+    lscroll = CreateFrame("ScrollFrame", nil, lf)
+    lscroll:SetPoint("TOPLEFT", PAD, -PAD)
+    lscroll:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+    lcontent = CreateFrame("Frame", nil, lscroll)
+    lcontent:SetSize(1, 1)
+    lscroll:SetScrollChild(lcontent)
+    lscroll:SetScript("OnSizeChanged", function(_, w) lcontent:SetWidth(w) end)
+    lscroll:EnableMouseWheel(true)
+    lscroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math_max(0, lcontent:GetHeight() - self:GetHeight())
+        self:SetVerticalScroll(math_min(maxScroll, math_max(0, self:GetVerticalScroll() - delta * 70)))
+    end)
+    lcontent.grids = {}
+    return lf
+end
+
+function LV:Show(key)
+    self.key = key
+    self:Refresh()
+end
+
+function LV:Refresh()
+    local y = 0
+    local sources = CW.Gathering.FeedsFrom(self.key)
+    for i, src in ipairs(sources) do
+        local guide = CW.Gathering.Get(src)
+        local prof = CW.RouteManager:GetProfession(src)
+        local g = lcontent.grids[i]
+        if not g then
+            g = { head = heading(lcontent, ""), grid = createGrid(lcontent) }
+            lcontent.grids[i] = g
+        end
+        g.head:SetText(guide.title)
+        g.head:ClearAllPoints()
+        g.head:SetPoint("TOPLEFT", 2, -y)
+        g.grid:ClearAllPoints()
+        g.grid:SetPoint("TOPLEFT", 2, -(y + 30))
+        g.grid:SetPoint("TOPRIGHT", -2, -(y + 30))
+        g.grid:Set(allEntries(guide), prof and prof.rank or 0)
+        g.head:Show(); g.grid:Show()
+        y = y + 30 + g.grid:GetHeight() + 16
+    end
+    for i = #sources + 1, #lcontent.grids do lcontent.grids[i].head:Hide(); lcontent.grids[i].grid:Hide() end
+    lcontent:SetHeight(math_max(1, y))
 end

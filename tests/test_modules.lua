@@ -621,7 +621,7 @@ assert(Fl2.Retarget(nil, 3000, 100, 10) == nil and Fl2.Retarget(stops, nil, 100,
 assert(Fl2.Format(65) == "1:05" and Fl2.Format(-3) == "0:00")
 
 -- ===== Tonic: item detection, choice, stock, vendors =====
-local Tn = M.Get("Tonic"); assert(Tn and Tn.enabled and Tn.frame and Tn.frame.button)
+local Tn = M.Get("Tonic"); assert(Tn and Tn.enabled and Tn.frame and Tn.frame.button and #Tn.frame.slots == 2)
 local U = ITEM_SPELL_TRIGGER_ONUSE
 local k, am = Tn.ParseUse(U .. " Restores 2148 health over 30 sec. Must remain seated while eating."); assert(k == "food" and am == 2148)
 k, am = Tn.ParseUse("Utilise : Rend 2 148 points de vie en 30 s."); assert(k == "food" and am == 2148, "grouped digits")
@@ -655,20 +655,9 @@ local inv = Tn:Rescan()
 assert(inv.total.food == 14 and inv.total.drink == 23, "totals count every stack")
 assert(#inv.food == 1 and inv.food[1].item.id == 5001, "items above your level are not offered (level 10 here)")
 assert(Tn:Best("drink").id == 5011)
-local pick, kind
-pick, kind = Tn:Choose(0.5, 0.9, true); assert(pick.id == 5001 and kind == "food")
-pick, kind = Tn:Choose(0.9, 0.3, true); assert(pick.id == 5011 and kind == "drink")
-pick, kind = Tn:Choose(0.9, 0.9, true); assert(kind == "food", "ties go to food")
-pick, kind = Tn:Choose(0.9, 0.1, false); assert(kind == "food", "no mana bar: never drink")
 assert(Tn:BetterThanOwned(items[5013], 10) and not Tn:BetterThanOwned(items[5012], 10) and not Tn:BetterThanOwned(items[5011], 10)
     and not Tn:BetterThanOwned(false, 10))
--- priority + well-fed dishes
-Tn.db.priority = "auto"
-pick, kind = Tn:Choose(0.9, 0.9, true, "drink"); assert(kind == "drink", "drink first")
-pick, kind = Tn:Choose(0.9, 0.1, true, "food"); assert(kind == "food", "food first even with low mana")
-pick, kind = Tn:Choose(nil, nil, true, "auto", true); assert(kind == "drink", "hidden values: casters drink first")
-pick, kind = Tn:Choose(nil, nil, true, "auto", false); assert(kind == "food", "hidden values: others eat first")
-pick, kind = Tn:Choose(0.9, 0.1, false, "drink"); assert(kind == "food", "no mana bar: never drink")
+-- well-fed dishes
 do
     local saved = Tn.Describe
     local dishes = { [5021] = { id = 5021, kind = "food", amount = 900, level = 5, icon = 6, name = "Fish Feast", buff = true } }
@@ -690,22 +679,29 @@ Tn:Rescan()
 Tn.db.lowStock = 20; local low = Tn:LowKinds(true); assert(#low == 1 and low[1] == "food"); assert(#Tn:LowKinds(false) == 1)
 Tn.db.lowStock = 0; assert(#Tn:LowKinds(true) == 0, "0 turns the warning off")
 Tn.db.lowStock = 20; Tn.scans = 5; Tn.lastLow = {}; Tn:CheckLow(); assert(Tn.lastLow.food, "low stock warning raised")
--- the secure button follows health/mana, but never changes during combat
-local attrs = {}; Tn.frame.button.SetAttribute = function(_, key, v) attrs[key] = v end
-Tn.frame.button.itemID = nil; Tn:Refresh(); assert(attrs.macrotext == "/use item:5001", tostring(attrs.macrotext))
-mana = 100; Tn:Refresh(); assert(attrs.macrotext == "/use item:5011", "low mana: drink")
-inCombat = true; mana = 1000; Tn:Refresh(); assert(attrs.macrotext == "/use item:5011", "unchanged in combat")
-inCombat = false; Tn:Refresh(); assert(attrs.macrotext == "/use item:5001")
--- secret numbers (the client hides current health/mana): no error, food on left click, drink on right click
+-- two fixed slots: food (left) and drink (right), each with its own secure button; never changed during combat
+local attrs, attrs2 = {}, {}
+Tn.frame.slots[1].button.SetAttribute = function(_, key, v) attrs[key] = v end
+Tn.frame.slots[2].button.SetAttribute = function(_, key, v) attrs2[key] = v end
+Tn.frame.slots[1].button.itemID, Tn.frame.slots[2].button.itemID = false, false
+Tn:Refresh(); assert(attrs.macrotext == "/use item:5001" and attrs2.macrotext == "/use item:5011", tostring(attrs.macrotext) .. " " .. tostring(attrs2.macrotext))
+mana = 100; Tn:Refresh(); assert(attrs.macrotext == "/use item:5001" and attrs2.macrotext == "/use item:5011", "low mana changes nothing: no guessing")
+inCombat = true; Tn.BagItems = function() return { { id = 5002, count = 1 }, { id = 5011, count = 1 } } end
+Tn.Describe = function(id) return ({ [5002] = { id = 5002, kind = "food", amount = 1, level = 1, icon = 1, name = "R" }, [5011] = items[5011] })[id] or false end
+Tn:Rescan(); Tn:Refresh(); assert(attrs.macrotext == "/use item:5001", "unchanged in combat")
+inCombat = false; Tn:Refresh(); assert(attrs.macrotext == "/use item:5002", "applied once the fight is over")
+Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5002, count = 10 }, { id = 5011, count = 20 }, { id = 5012, count = 3 }, { id = 9, count = 1 } } end
+Tn.Describe = function(id) return items[id] or false end; Tn:Rescan(); Tn:Refresh(); mana = 1000
+-- secret numbers (the client hides current health/mana): no error, both slots keep their item
 local secret = false; issecretvalue = function() return secret end
 UnitHealth = function() return setmetatable({}, { __div = function() error("arithmetic on a secret value") end,
     __lt = function() error("compare on a secret value") end }) end
 secret = true; mana = 1000
-Tn.frame.button.itemID = nil; Tn.frame.button.otherID = nil
-attrs = {}; local okSecret, errSecret = pcall(Tn.Refresh, Tn)
+Tn.frame.slots[1].button.itemID, Tn.frame.slots[2].button.itemID = false, false
+attrs, attrs2 = {}, {}; local okSecret, errSecret = pcall(Tn.Refresh, Tn)
 assert(okSecret, tostring(errSecret))
-assert(attrs.macrotext == "/use item:5001" and attrs.macrotext2 == "/use item:5011", tostring(attrs.macrotext) .. " " .. tostring(attrs.macrotext2))
--- secret values + "when needed": the client's percentage curves drive the opacity of the two views
+assert(attrs.macrotext == "/use item:5001" and attrs2.macrotext == "/use item:5011", tostring(attrs.macrotext) .. " " .. tostring(attrs2.macrotext))
+-- secret values + "when needed": the client's percentage curves drive the opacity of the two slots
 do
     local pts
     C_CurveUtil = { CreateCurve = function()
@@ -720,32 +716,33 @@ do
     local readBack = true
     local oldSecret = issecretvalue; issecretvalue = function(v) return type(v) == "table" end
     local gv = { 1, 1 }
+    local oldPower = UnitPower; UnitPower = function() return {} end -- mana is hidden too
     for i = 1, 2 do
-        Tn.frame.covers[i].bar.SetValue = function(_, v) gv[i] = v end
-        Tn.frame.views[i].SetAlpha = function(_, a) alphas[i] = a end
-        Tn.frame.views[i].GetAlpha = function() if readBack then return alphas[i] end return {} end
+        Tn.frame.slots[i].cover.bar.SetValue = function(_, v) gv[i] = v end
+        Tn.frame.slots[i].view.SetAlpha = function(_, a) alphas[i] = a end
+        Tn.frame.slots[i].view.GetAlpha = function() if readBack then return alphas[i] end return {} end
     end
     Tn.db.showWhen = "needed"; Tn.db.dishAlert = "off"
     assert(Tn.CanGate())
     Tn:Refresh(); assert(not Tn.frame:IsShown() and alphas[1] == 0 and alphas[2] == 0, "both fine: widget really hidden")
-    hpA = 1; Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 1 and alphas[2] == 0, "low health shows the widget")
-    hpA, mpA = 0, 1; Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 0 and alphas[2] == 1, "low mana shows the widget")
+    hpA = 1; Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 1 and alphas[2] == 0, "low health shows the food slot only")
+    hpA, mpA = 0, 1; Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 0 and alphas[2] == 1, "low mana shows the drink slot only")
     hpA, mpA = 0, 0; readBack = false
     Tn:Refresh(); assert(Tn.frame:IsShown() and alphas[1] == 0, "opacity unreadable: stays shown but transparent")
     readBack = true; hpA, mpA = 0, 1
-    Tn:Refresh(); assert(gv[1] == 1, "health fine: its click half is covered: " .. tostring(gv[1]))
-    assert(gv[2] == 0, "mana low: its click half is open: " .. tostring(gv[2]))
+    Tn:Refresh(); assert(gv[1] == 1, "health fine: the food slot is covered: " .. tostring(gv[1]))
+    assert(gv[2] == 0, "mana low: the drink slot is open: " .. tostring(gv[2]))
     assert(pts and pts[1][2] == 1 and pts[4][2] == 0, "curve is 1 below the threshold, 0 above")
     UnitPowerPercent = function() error("refused") end; Tn:Refresh(); assert(alphas[1] == 1 and alphas[2] == 1, "refused: stays visible")
     UnitHealthPercent, UnitPowerPercent, C_CurveUtil = nil, nil, nil
     assert(not Tn.CanGate())
     Tn:Refresh(); assert(Tn.frame:IsShown(), "no curve support: visible")
-    Tn.db.showWhen = "always"; issecretvalue = oldSecret
-    for i = 1, 2 do Tn.frame.views[i].SetAlpha = nil; Tn.frame.views[i].GetAlpha = nil; Tn.frame.covers[i].bar.SetValue = nil end
+    Tn.db.showWhen = "always"; issecretvalue = oldSecret; UnitPower = oldPower
+    for i = 1, 2 do Tn.frame.slots[i].view.SetAlpha = nil; Tn.frame.slots[i].view.GetAlpha = nil; Tn.frame.slots[i].cover.bar.SetValue = nil end
 end
 secret = false; UnitHealth = function() return 1000 end
-Tn.frame.button.itemID = nil; Tn:Refresh(); assert(attrs.macrotext == "/use item:5001" and attrs.macrotext2 == "/use item:5011")
-mana = 100; Tn:Refresh(); assert(attrs.macrotext == "/use item:5011" and attrs.macrotext2 == "/use item:5001", "right click = the other kind")
+Tn.frame.slots[1].button.itemID, Tn.frame.slots[2].button.itemID = false, false
+Tn:Refresh(); assert(attrs.macrotext == "/use item:5001" and attrs2.macrotext == "/use item:5011")
 mana = 1000; Tn:Refresh()
 
 -- vendors: only usable, better-than-owned items trigger an alert
@@ -768,7 +765,7 @@ assert(Tn.frame.button.icon and not Tn.frame.button.border, "icon only, no rim")
 -- nothing to eat or drink: the button still gets its empty-slot look on the first refresh (no bare gold square)
 local lastTex; Tn.frame.button.icon.SetTexture = function(_, t) lastTex = t end
 Tn.BagItems = function() return {} end; Tn:Rescan()
-Tn.frame.button.itemID, Tn.frame.button.otherID = false, false
+Tn.frame.button.itemID = false
 Tn:Refresh(); assert(lastTex == CW.Theme.IconPath("meal_off") and Tn.frame.name:GetText() == CW.L["Nothing to eat or drink"], tostring(lastTex))
 -- "when needed" visibility + dishes
 do
@@ -788,15 +785,15 @@ do
     -- full vitals: hidden; low mana: shown
     Tn.db.dishAlert = "off"
     UnitHealth = function() return 1000 end; mana = 1000
-    Tn.frame.button.itemID = nil; Tn:Refresh(); assert(not f:IsShown(), "hidden at full health and mana")
+    Tn.frame.button.itemID = false; Tn:Refresh(); assert(not f:IsShown(), "hidden at full health and mana")
     mana = 300; Tn:Refresh(); assert(f:IsShown(), "shown when mana is low")
     mana = 1000; Tn:Refresh(); assert(not f:IsShown())
     -- dish ready (not in an instance, so use "everywhere"), then the buff hides it again
     Tn.db.dishAlert = "everywhere"
     C_UnitAuras = nil; UnitBuff = function(_, i) if i == 1 then return "Mighty" end end
-    local attrs2 = {}; f.button.SetAttribute = function(_, k, v) attrs2[k] = v end
-    f.button.itemID = nil; Tn:Refresh()
-    assert(f:IsShown() and attrs2.macrotext == "/use item:5021", "dish offered: " .. tostring(attrs2.macrotext))
+    local attrs3 = {}; f.button.SetAttribute = function(_, k, v) attrs3[k] = v end
+    f.button.itemID = false; Tn:Refresh()
+    assert(f:IsShown() and attrs3.macrotext == "/use item:5021", "dish offered: " .. tostring(attrs3.macrotext))
     UnitBuff = function(_, i) if i == 1 then return "Well Fed" end end
     UnitBuff = function(_, i) if i == 1 then return CW.L["well fed"] end end
     Tn:Refresh(); assert(not f:IsShown(), "already well fed: hidden")
@@ -1871,27 +1868,27 @@ do
   for _, m in ipairs(M.List()) do assert(cap.modules[m.name] ~= nil and cap.mod[m.name], m.name) end
   -- sanitize: unknown modules, wrong types, newer version
   local dirty = { v = Mig.LATEST, data = { core = { theme = "steel", windowOpacity = "bad", evil = 1 }, modules = { Tonic = true, Nope = true, Pacing = "yes" },
-    mod = { Tonic = { priority = "food", showWidget = "no", madeUp = 1 }, Nope = { a = 1 } }, hud = { good = { point = "TOP", x = 1, y = 2, scale = 9 }, bad = { point = 5 } } } }
+    mod = { Tonic = { lowStock = 15, showWidget = "no", madeUp = 1 }, Nope = { a = 1 } }, hud = { good = { point = "TOP", x = 1, y = 2, scale = 9 }, bad = { point = 5 } } } }
   CW.DEFAULTS = { windowOpacity = 0.7, theme = "forge" }
   local clean, n = P.Sanitize(dirty)
   assert(clean.core.theme == "steel" and clean.core.windowOpacity == nil and clean.core.evil == nil, "core keys are whitelisted and typed")
   assert(clean.modules.Tonic == true and clean.modules.Nope == nil and clean.modules.Pacing == nil, "modules checked")
-  assert(clean.mod.Tonic.priority == "food" and clean.mod.Tonic.showWidget == nil and clean.mod.Tonic.madeUp == nil and clean.mod.Nope == nil, "settings checked against the declared defaults")
+  assert(clean.mod.Tonic.lowStock == 15 and clean.mod.Tonic.showWidget == nil and clean.mod.Tonic.madeUp == nil and clean.mod.Nope == nil, "settings checked against the declared defaults")
   assert(clean.hud.good.scale == 3 and clean.hud.bad == nil and n.positions == 1, "positions checked and clamped")
   assert(not P.Sanitize({ v = Mig.LATEST + 1, data = {} }) and not P.Sanitize({}) and not P.Sanitize({ v = 1 }), "newer / malformed refused")
   local old = P.Sanitize({ v = 1, data = { modules = { Tonic = false } } }); assert(old and old.modules.Tonic == false, "older presets are migrated")
   -- apply, backup, undo
   local To = M.Get("Tonic")
-  local before = To.db.priority
+  local before = To.db.lowStock
   CW.db.modules.Tonic = true; CW.db.theme = "forge" -- Core.lua (which sets the defaults) is not loaded here
-  P.Apply({ core = { theme = "steel" }, modules = { Tonic = false }, mod = { Tonic = { priority = "drink" } }, hud = { w1 = { point = "TOP", x = 1, y = 2 } } }, { noReload = true })
-  assert(CW.db.theme == "steel" and CW.db.modules.Tonic == false and To.db.priority == "drink" and CW.db.hud.w1 and P.HasBackup(), "applied")
-  assert(P.Undo() and CW.db.theme == "forge" and To.db.priority == before and CW.db.modules.Tonic == true and not P.HasBackup() and prompts() == 1, "undo restores the previous setup (and asks for /reload: the game forbids addons to reload)")
+  P.Apply({ core = { theme = "steel" }, modules = { Tonic = false }, mod = { Tonic = { lowStock = 30 } }, hud = { w1 = { point = "TOP", x = 1, y = 2 } } }, { noReload = true })
+  assert(CW.db.theme == "steel" and CW.db.modules.Tonic == false and To.db.lowStock == 30 and CW.db.hud.w1 and P.HasBackup(), "applied")
+  assert(P.Undo() and CW.db.theme == "forge" and To.db.lowStock == before and CW.db.modules.Tonic == true and not P.HasBackup() and prompts() == 1, "undo restores the previous setup (and asks for /reload: the game forbids addons to reload)")
   -- stored presets and export / import
   assert(not P.Save("   ") and P.Save("  Mine  ") == "Mine" and P.Names()[1] == "Mine")
   local d1 = P.Load("Mine"); assert(d1 and d1.modules.Tonic ~= nil)
   local exported = P.Export("Mine"); local imp, cnt = P.Import(exported)
-  assert(imp and cnt.modules == #M.List() and imp.mod.Tonic.priority == To.db.priority, "export then import")
+  assert(imp and cnt.modules == #M.List() and imp.mod.Tonic.lowStock == To.db.lowStock, "export then import")
   assert(not P.Import("TW1:00000000:AAAA"), "import refuses bad text")
   P.Delete("Mine"); assert(#P.Names() == 0)
   -- shipped presets only name modules that exist
