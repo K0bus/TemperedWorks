@@ -1,0 +1,2 @@
+{ "name": "tw-casc-export", "private": true, "type": "module",
+  "dependencies": { "@js-temporal/polyfill": "^0.5.1", "@rhyster/wow-casc-dbc": "^2.17.4" } }

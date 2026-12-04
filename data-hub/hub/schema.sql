@@ -1,0 +1,25 @@
+-- Subset of the spec (§7) needed for phase 1. Later phases add tables with ALTER/CREATE.
+CREATE TABLE IF NOT EXISTS build (id INTEGER PRIMARY KEY, version TEXT UNIQUE NOT NULL, detected_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS profession (id INTEGER PRIMARY KEY, key TEXT UNIQUE, name_fr TEXT, name_en TEXT);
+CREATE TABLE IF NOT EXISTS recipe (
+  id INTEGER PRIMARY KEY, profession_id INTEGER NOT NULL REFERENCES profession(id),
+  name_en TEXT, name_fr TEXT, skill_required INTEGER, product_item_id INTEGER,
+  skill_yellow INTEGER, skill_gray INTEGER,
+  is_new_in_forever INTEGER DEFAULT 0,
+  first_seen_build INTEGER REFERENCES build(id), last_changed_build INTEGER REFERENCES build(id),
+  removed_in_build INTEGER REFERENCES build(id));
+CREATE TABLE IF NOT EXISTS recipe_reagent (
+  recipe_id INTEGER REFERENCES recipe(id), item_id INTEGER, quantity INTEGER, PRIMARY KEY (recipe_id, item_id));
+CREATE TABLE IF NOT EXISTS recipe_item (item_id INTEGER, recipe_id INTEGER REFERENCES recipe(id), PRIMARY KEY (item_id, recipe_id));
+CREATE TABLE IF NOT EXISTS acquisition (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL REFERENCES recipe(id),
+  type TEXT NOT NULL CHECK (type IN ('trainer','vendor','drop','quest','object','reputation','blueprint','other')),
+  npc_id INTEGER, object_id INTEGER, quest_id INTEGER, zone TEXT, cost_copper INTEGER, drop_rate REAL, details_json TEXT,
+  origin TEXT NOT NULL, origin_ref TEXT, build_id INTEGER REFERENCES build(id),
+  status TEXT NOT NULL CHECK (status IN ('confirmed','unconfirmed','conflicting','rejected')),
+  confidence INTEGER NOT NULL CHECK (confidence BETWEEN 0 AND 4), fetched_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_acq_recipe ON acquisition(recipe_id);
+CREATE TABLE IF NOT EXISTS import_run (
+  id INTEGER PRIMARY KEY, job TEXT NOT NULL, started_at TEXT, finished_at TEXT, status TEXT,
+  source_ref TEXT, rows_in INTEGER, rows_changed INTEGER, error TEXT, snapshot_path TEXT);
+CREATE TABLE IF NOT EXISTS alert_log (id INTEGER PRIMARY KEY, created_at TEXT, kind TEXT, payload_json TEXT, sent INTEGER DEFAULT 0);
