@@ -118,6 +118,21 @@ local function detail(mode, a)
     return Theme.Hex("remaining") .. format(L["Not possible: no recipe available from skill %d."], err[2] or 1) .. "|r"
 end
 
+--- The two option boxes grow with their text (French lines are longer, and the info block has up to five lines): stacked
+--- name / description / info, then the modal is as tall as they need.
+local function layoutAuto()
+    local y = 86
+    for _, o in ipairs(auto.opts) do
+        local h = 28 + (o.desc:GetStringHeight() or 14) + 6 + (o.info:GetStringHeight() or 14) + 12
+        o:SetHeight(h)
+        o:ClearAllPoints()
+        o:SetPoint("TOPLEFT", 16, -y)
+        o:SetPoint("TOPRIGHT", -16, -y)
+        y = y + h + 8
+    end
+    auto.p:SetHeight(y + 72) -- room for the "deduct resale" checkbox and the buttons under the boxes
+end
+
 local function ensureAuto(parent)
     if auto and auto.parent == parent then return end
     local dim, p = newModal(parent, 366)
@@ -130,7 +145,7 @@ local function ensureAuto(parent)
     note:SetText(L["The cheapest recipes to go from skill 1 to 300, at current prices (the cheaper of auction and vendor). Recipes with a cooldown are left out. Requirements are estimated where the data is missing."])
     for i, m in ipairs(MODES) do
         local o = CreateFrame("Button", nil, p, "BackdropTemplate")
-        o:SetPoint("TOPLEFT", 16, -86 - (i - 1) * 100)
+        o:SetPoint("TOPLEFT", 16, -86 - (i - 1) * 100) -- placed for real by layoutAuto() once the texts are set
         o:SetPoint("TOPRIGHT", -16, -86 - (i - 1) * 100)
         o:SetHeight(92)
         Theme.Surface(o, "bgRow", "border")
@@ -144,7 +159,7 @@ local function ensureAuto(parent)
         o.desc:SetJustifyH("LEFT")
         o.desc:SetText(m.desc)
         o.info = Theme.CreateFontString(o, 11, "text")
-        o.info:SetPoint("BOTTOMLEFT", 12, 10)
+        o.info:SetPoint("TOPLEFT", o.desc, "BOTTOMLEFT", 0, -6)
         o.info:SetWidth(WIDTH - 32 - 24)
         o.info:SetJustifyH("LEFT")
         o:SetScript("OnClick", function() selectMode(m.id) end)
@@ -184,6 +199,7 @@ local function analyse()
     for _, o in ipairs(auto.opts) do
         o.info:SetText((detail(o.mode.id, auto.analysis)))
     end
+    layoutAuto()
     -- default: the cheaper feasible set, trainer first on a tie
     local t, i = auto.analysis.trainer, auto.analysis.items
     local pick = (t and (not i or t.total <= i.total)) and "trainer" or (i and "items") or "trainer"

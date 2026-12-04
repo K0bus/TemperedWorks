@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.69.2 - Auto route dialog: no overlapping texts
+- Fix: in the "Auto route" dialog the cost lines overlapped each option's title and description (the info block grew upward from the bottom of a fixed-height box). Each option is now stacked name / description / info and grows with its text, and the dialog is as tall as needed.
+- Unverified in game: the dialog layout in French and English (check it fits in your window).
+
 ## 1.69.1 - Route view: no overlapping texts
 - Fix: on a profession without a route, the "This route has no steps yet" text stayed on screen behind the "No leveling route yet" box (shown after an empty route of another profession). It is now hidden when there is no route.
 - Unverified in game: the empty-route screen.
