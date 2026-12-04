@@ -213,6 +213,11 @@ def api_export(max_drops: int = export_mod.MAX_DROPS, db=Depends(get_db)):
     text, _ = export_mod.build(db, max_drops)
     return PlainTextResponse(text, headers={"Content-Disposition": 'attachment; filename="RecipeSources.lua"'})
 
+@app.get("/api/export/reagents", dependencies=api_deps)
+def api_export_reagents(db=Depends(get_db)):
+    text, _ = export_mod.build_reagents(db)
+    return PlainTextResponse(text, headers={"Content-Disposition": 'attachment; filename="ReagentSources.lua"'})
+
 @app.get("/api/imports", dependencies=api_deps)
 def api_imports(limit: int = 50, db=Depends(get_db)):
     return [dict(r) for r in db.execute("SELECT * FROM import_run ORDER BY id DESC LIMIT ?", (min(limit, 500),))]

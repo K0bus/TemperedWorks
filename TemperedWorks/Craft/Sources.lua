@@ -268,6 +268,12 @@ local function questieNpc(db, id)
     return copy
 end
 
+--- Where an NPC is, from Questie: { npc, id, map, x, y, zone } or nil (no Questie, unknown, or the other faction's NPC).
+function S.NpcPlace(id)
+    local db = questie()
+    return db and questieNpc(db, id) or nil
+end
+
 function S.QuestieNpcRaw(db, id)
     local v = db.Npc.GetAll(id, { "name", "spawns", "zoneID", "friendlyToFaction" })
     if type(v) ~= "table" or type(v[1]) ~= "string" then return nil end

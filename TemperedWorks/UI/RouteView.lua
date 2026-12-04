@@ -487,7 +487,7 @@ function RV:Refresh()
     self.routeDD:SetValue(select(2, RM:GetRouteNames(self.key)))
     self.left:SetShown(ev.route ~= nil)
     panel:SetShown(ev.route ~= nil)
-    if not ev.route then return end
+    if not ev.route then self.empty:Hide(); return end -- the "no steps yet" text belongs to an existing, empty route (it overlapped the "no route" box)
 
     local start = ev.route.startSkill or 1
     local last = ev.steps[#ev.steps]

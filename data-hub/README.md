@@ -73,3 +73,9 @@ monde, le build et l'heure. Après une session de jeu, `/reload` (ou déconnexio
 Option `--hub URL`, `--token` (ou `API_TOKEN`). Origine `ingame`, confiance 4, statut `confirmed` : une source déjà connue (Questie,
 Wowhead…) pour la même recette et le même PNJ devient confirmée, une nouvelle est ajoutée. Renvoyer le même fichier ne duplique rien.
 Les anciennes entrées sans id (nom seulement, dans la langue du client) sont ignorées et comptées. Testers : même commande sur leur fichier.
+
+## Données pour les guides de métier
+Les guides sont **calculés par l'addon**, jamais par le hub : le hub ne fournit que des données. `hub.import_client` remplit `item_info`
+(prix d'achat, compétence requise) et `hub.import_questie` remplit `item_source` (vendeurs, objets du monde, quelques créatures) et la
+faction des PNJ. `python3 -m hub.export` écrit aussi `export/ReagentSources.lua` (où acheter / récolter chaque composant), à copier dans
+`TemperedWorks/Data/ReagentSources.lua`.

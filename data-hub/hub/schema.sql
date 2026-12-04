@@ -29,4 +29,12 @@ CREATE TABLE IF NOT EXISTS visit (
   origin TEXT NOT NULL, url TEXT, found INTEGER NOT NULL, visited_at TEXT NOT NULL,
   PRIMARY KEY (recipe_id, page_type, origin));
 -- Names of NPCs / world objects / quests (from QuestieDB): the addon shows names, the hub stores ids.
-CREATE TABLE IF NOT EXISTS entity (kind TEXT NOT NULL, id INTEGER NOT NULL, name TEXT, zone INTEGER, PRIMARY KEY (kind, id));
+CREATE TABLE IF NOT EXISTS entity (kind TEXT NOT NULL, id INTEGER NOT NULL, name TEXT, zone INTEGER, faction TEXT, PRIMARY KEY (kind, id));
+-- Facts about items from the client (ItemSparse): what a recipe item / reagent costs and requires.
+CREATE TABLE IF NOT EXISTS item_info (item_id INTEGER PRIMARY KEY, name TEXT, buy_price INTEGER, required_skill INTEGER, required_level INTEGER, bind_type INTEGER);
+-- Where a reagent comes from (spec §7): vendor (price) / gather (world object) / drop (creatures, counted only).
+CREATE TABLE IF NOT EXISTS item_source (
+  id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL, type TEXT NOT NULL CHECK (type IN ('vendor','drop','gather','other')),
+  npc_id INTEGER, object_id INTEGER, zone TEXT, price_copper INTEGER, drop_rate REAL,
+  origin TEXT NOT NULL, status TEXT NOT NULL, confidence INTEGER NOT NULL, build_id INTEGER REFERENCES build(id), fetched_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_isrc_item ON item_source(item_id);

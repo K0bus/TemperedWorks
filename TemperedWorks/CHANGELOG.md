@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.69.1 - Route view: no overlapping texts
+- Fix: on a profession without a route, the "This route has no steps yet" text stayed on screen behind the "No leveling route yet" box (shown after an empty route of another profession). It is now hidden when there is no route.
+- Unverified in game: the empty-route screen.
+
+## 1.69.1 - Abandon a profession from the hub
+- Each profession card has a × button (left of the chat link) that abandons the profession after a confirmation popup. Unverified in game: `AbandonSkill` / `GetSkillLineInfo` on this client, the icon and button placement.
+
+## 1.69.0 - Profession guide
+- New module **Profession guide**: turns a profession route into a step-by-step guide shown in a widget. The guide is built **in the addon** from your route (or the cheapest one AutoRoute finds when you have none): learn a recipe, buy, gather, craft until a skill. The Data Hub only supplies data (`Data/ReagentSources.lua`: where each reagent is sold or gathered).
+- A step ticks off by itself (recipe known, items in the bags, skill reached); a guide started late resumes at the right step.
+- `/tw pguide <profession>` builds and starts it (name or skill line number), `/tw pguide stop | next | back | map`. Back / Skip / Map / Stop buttons on the widget. A waypoint marks the nearest NPC of the step when Questie knows its position.
+- Steps built on data that is not confirmed say so ("Not confirmed yet" / "Source unknown"). Costs come from your route (auction prices); reagent vendors use the shipped vendor prices; no travel planning between towns.
+- Unverified in game: the widget layout, the skill / bag / known-recipe detection on this client, the waypoints.
+
 ## 1.68.3 - One line per NPC in "Where to get it"
 - The same NPC from the shipped data and from your own scan (or Questie) is now listed once, with the position and the verified check. Before, a seen vendor showed twice with coordinates a tenth apart.
 - Same name on two different maps stays as two lines.

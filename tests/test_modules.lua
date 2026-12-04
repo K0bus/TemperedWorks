@@ -2420,3 +2420,35 @@ do
   assert(#Sn.settingsRefresh >= 1, "the Panels page registered its refresh")
   M.SetEnabled("Skin", false)
 end
+
+-- ===== Profession guide module: built in the addon from a route, follows the game state, never raises =====
+do
+  local M = CW.Modules
+  local PGm = M.Get("ProfGuide")
+  M.SetEnabled("ProfGuide", true)
+  assert(PGm.enabled and PGm.cdb.line == nil)
+  local rank = 1
+  local oldRM, oldR = CW.RouteManager, CW.Recipes
+  -- a route with two real recipes of the shipped data: the guide is built from it
+  local ids = {}
+  for id, d in pairs(CW.RecipeData[171]) do if d.r and not d.ri and #ids < 2 then ids[#ids + 1] = id end end
+  table.sort(ids)
+  local route = { startSkill = 1, steps = { { recipeID = ids[1], targetSkill = 30 }, { recipeID = ids[2], targetSkill = 60 } } }
+  CW.RouteManager = { GetProfession = function(_, line) return { key = line, name = "Alchemy", rank = rank } end,
+                      GetProfessions = function() return { { key = 171, name = "Alchemy", rank = rank } } end,
+                      GetRoute = function(_, line) return line == 171 and route or nil end }
+  assert(CW.ReagentSources and next(CW.ReagentSources), "the shipped reagent sources are loaded")
+  assert(PGm:Start(171) and PGm.cdb.line == 171 and #PGm.cdb.steps >= 4, "a guide is built from the route")
+  local n = #PGm.cdb.steps
+  assert(PGm.cdb.steps[n].t == "CRAFT" and PGm.cdb.steps[n].u == 60 and PGm.cdb.steps[n].r == ids[2])
+  PGm:Move(1); assert(PGm.cdb.i >= 2); PGm:Move(-1)
+  PGm:Waypoint(true)                                   -- no Questie in this test: nothing to mark, no error
+  rank = 75; PGm:Update(); assert(PGm.cdb.i == n + 1, "skill past the whole route: guide finished")
+  M.commands.pguide.fn(PGm, "stop", nil, function() end); assert(PGm.cdb.line == nil and PGm.cdb.steps == nil)
+  local said
+  CW.RouteManager.GetRoute = function() return nil end
+  local okStart, why = PGm:Start(171)                  -- no route and (in this test) no prices to build one
+  assert(not okStart and why == "route" and PGm.cdb.line == nil, "no route, no guide")
+  CW.RouteManager, CW.Recipes = oldRM, oldR
+  M.SetEnabled("ProfGuide", false)
+end

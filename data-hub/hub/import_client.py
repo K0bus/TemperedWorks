@@ -43,12 +43,16 @@ def read_client(d):
             recipes[s] = dict(line=a["SkillLine"], name=names.get(s), yellow=a["TrivialSkillLineRankLow"],
                               gray=a["TrivialSkillLineRankHigh"], product=out.get(s), reagents=sorted(reag.get(s, [])),
                               items=sorted(ritems.get(s, ())))
-    return recipes, lines
+    wanted = {i for r in recipes.values() for i, _ in r["reagents"]} | {i for r in recipes.values() for i in r["items"]} \
+        | {r["product"] for r in recipes.values() if r["product"]}
+    info = {r["ID"]: (r.get("Display_lang") or None, r.get("BuyPrice", 0), r.get("RequiredSkillRank", 0) if r.get("RequiredSkill", 0) else 0,
+                      r.get("RequiredLevel", 0), r.get("Bonding", 0)) for r in load(d, "ItemSparse") if r["ID"] in wanted}
+    return recipes, lines, info
 
 def run(snap, db_path):
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     build = open(os.path.join(snap, "build.txt")).read().strip()
-    recipes, lines = read_client(snap)
+    recipes, lines, info = read_client(snap)
     db = connect(db_path)
     prev = db.execute("SELECT rows_in FROM import_run WHERE job='client' AND status='ok' ORDER BY id DESC LIMIT 1").fetchone()
     if prev and len(recipes) < prev[0] * (1 - ANOMALY):
@@ -77,6 +81,9 @@ def run(snap, db_path):
             db.executemany("INSERT INTO recipe_reagent VALUES (?,?,?)", [(s, i, q) for i, q in r["reagents"]])
             db.execute("DELETE FROM recipe_item WHERE recipe_id=?", (s,))
             db.executemany("INSERT INTO recipe_item VALUES (?,?)", [(i, s) for i in r["items"]])
+        db.executemany("INSERT INTO item_info VALUES (?,?,?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET name=excluded.name, buy_price=excluded.buy_price, "
+                       "required_skill=excluded.required_skill, required_level=excluded.required_level, bind_type=excluded.bind_type",
+                       [(i,) + v for i, v in info.items()])
         gone = [x[0] for x in db.execute("SELECT id FROM recipe WHERE removed_in_build IS NULL") if x[0] not in recipes]
         db.executemany("UPDATE recipe SET removed_in_build=? WHERE id=?", [(bid, g) for g in gone])
         db.execute("INSERT INTO import_run(job,started_at,finished_at,status,source_ref,rows_in,rows_changed) VALUES ('client',?,?,'ok',?,?,?)",

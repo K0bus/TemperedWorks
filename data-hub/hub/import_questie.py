@@ -84,12 +84,25 @@ def run(d, db_path, force=False):
     for kind in ("npc", "object", "quest"):
         path = os.path.join(d, kind + ".lua")
         if os.path.exists(path):
-            names += [(kind, i, get(r, 0), get(r, ZONE_IDX.get(kind, 99))) for i, r in rows(path) if isinstance(get(r, 0), str)]
+            names += [(kind, i, get(r, 0), get(r, ZONE_IDX.get(kind, 99)), get(r, 12) if kind == "npc" else None)   # 12: friendlyToFaction "A"/"H"/"AH"
+                      for i, r in rows(path) if isinstance(get(r, 0), str)]
     build = db.execute("SELECT MAX(id) FROM build").fetchone()[0]
     n = 0
     with db:
         db.execute("DELETE FROM acquisition WHERE origin='questie'")
-        db.executemany("INSERT INTO entity VALUES (?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET name=excluded.name, zone=excluded.zone", names)
+        db.executemany("INSERT INTO entity(kind,id,name,zone,faction) VALUES (?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET name=excluded.name, "
+                       "zone=excluded.zone, faction=excluded.faction", names)
+        # where reagents come from (guide planner): vendors, world objects (herbs, ore...), and a few creatures that drop them
+        db.execute("DELETE FROM item_source WHERE origin='questie'")
+        for (item,) in db.execute("SELECT DISTINCT item_id FROM recipe_reagent").fetchall():
+            row = items.get(item)
+            if not row: continue
+            price = (db.execute("SELECT buy_price FROM item_info WHERE item_id=?", (item,)).fetchone() or [None])[0]
+            src = [("vendor", npc, None, price) for npc in get(row, ITEM_KEYS["vendors"]) or []] \
+                + [("gather", None, obj, None) for obj in get(row, ITEM_KEYS["objectDrops"]) or []] \
+                + [("drop", npc, None, None) for npc in (get(row, ITEM_KEYS["npcDrops"]) or [])[:3]]
+            db.executemany("""INSERT INTO item_source(item_id,type,npc_id,object_id,price_copper,origin,status,confidence,build_id,fetched_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?)""", [(item, t_, n_, o_, p_, "questie", "unconfirmed", 2, build, now) for t_, n_, o_, p_ in src])
         def add(recipe, typ, **kw):
             nonlocal n
             zone = zones.get(kw.get("npc_id")); zone = str(zone) if zone else None

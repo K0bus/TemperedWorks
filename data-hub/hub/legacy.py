@@ -10,9 +10,17 @@ SCHEMA = os.path.join(os.path.dirname(__file__), "schema.sql")
 LINE_RE = re.compile(r"^    \[(\d+)\] = \{ -- (.+)$")
 REC_RE = re.compile(r"^        \[(\d+)\] = \{(.*)\},?$")
 
+def client_build(db):
+    """Version of the last client import (the reference build of exports); builds seen only in game do not count."""
+    r = db.execute("SELECT source_ref FROM import_run WHERE job='client' AND status='ok' ORDER BY id DESC LIMIT 1").fetchone()
+    return r[0] if r else (db.execute("SELECT version FROM build ORDER BY id DESC LIMIT 1").fetchone() or ["?"])[0]
+
 def connect(path):
     db = sqlite3.connect(path)
     db.executescript(open(SCHEMA).read())
+    db.executescript("DROP TABLE IF EXISTS guide_step; DROP TABLE IF EXISTS guide_plan;")   # guides are computed by the addon, never by the hub
+    if "faction" not in [r[1] for r in db.execute("PRAGMA table_info(entity)")]:   # added after the first release
+        db.execute("ALTER TABLE entity ADD COLUMN faction TEXT")
     return db
 
 def parse_recipes(text):

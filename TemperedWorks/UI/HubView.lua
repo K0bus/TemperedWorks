@@ -54,6 +54,24 @@ local function gatherText(p, guide)
     return format(L["%sNow|r  %s   %s%d - %d|r"], Theme.Hex("muted"), what, Theme.Hex("gold"), range.from, range.to)
 end
 
+-- AbandonSkill wants the index in the skills list (not the profession id): find it by name
+local function abandonProfession(name)
+    if not (GetNumSkillLines and GetSkillLineInfo and AbandonSkill) then return end
+    for i = 1, GetNumSkillLines() do
+        local skillName, isHeader = GetSkillLineInfo(i)
+        if not isHeader and skillName == name then AbandonSkill(i) return end
+    end
+end
+
+local function confirmAbandon(card)
+    StaticPopupDialogs["TEMPEREDWORKS_ABANDON_PROFESSION"] = StaticPopupDialogs["TEMPEREDWORKS_ABANDON_PROFESSION"] or {
+        text = L["Abandon \"%s\"? Your skill and recipes will be lost."], button1 = YES, button2 = NO,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+        OnAccept = function(_, name) abandonProfession(name) end,
+    }
+    StaticPopup_Show("TEMPEREDWORKS_ABANDON_PROFESSION", card.profName, nil, card.profName)
+end
+
 local function createCard(parent, big)
     local card = CreateFrame("Button", nil, parent, "BackdropTemplate")
     card.big = big
@@ -84,7 +102,7 @@ local function createCard(parent, big)
     card.nextLine = Theme.CreateFontString(card, big and 12 or 10, "text")
     card.nextLine:SetWordWrap(false)
     card.nextLine:SetPoint("BOTTOMLEFT", padL, big and 18 or 16)
-    card.nextLine:SetPoint("RIGHT", card, "RIGHT", -(padX + 32), 0)
+    card.nextLine:SetPoint("RIGHT", card, "RIGHT", -(padX + 60), 0)
 
     -- link the profession in chat (also Shift+click on the card)
     card.link = Theme.CreateButton(card, 24, 24, "")
@@ -102,6 +120,18 @@ local function createCard(parent, big)
     end)
     card.link:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
+    -- abandon the profession (confirmation popup)
+    card.abandon = Theme.CreateButton(card, 24, 24, "")
+    Theme.SetButtonIcon(card.abandon, "common-icon-redx", "x", nil, 12)
+    card.abandon:SetPoint("RIGHT", card.link, "LEFT", -4, 0)
+    card.abandon:SetScript("OnClick", function() if card.profName then confirmAbandon(card) end end)
+    card.abandon:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Abandon profession"])
+        GameTooltip:Show()
+    end)
+    card.abandon:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
     card:SetScript("OnEnter", function(self) Theme.SetBorderColor(self, "gold") end)
     card:SetScript("OnLeave", function(self) Theme.SetBorderColor(self, "border") end)
     -- one click: casts the profession (game window + ours); the card's own OnClick stays as the fallback
@@ -109,6 +139,7 @@ local function createCard(parent, big)
         function() CW.MainFrame:OpenProfession(card.key) end,
         function() if card.key then CW.Links.Send(card.key) end end)
     card.link:SetFrameLevel(card.opener:GetFrameLevel() + 1)
+    card.abandon:SetFrameLevel(card.opener:GetFrameLevel() + 1)
     card:SetScript("OnClick", function(self)
         if not self.key then return end
         if IsShiftKeyDown and IsShiftKeyDown() then CW.Links.Send(self.key) return end
@@ -119,6 +150,7 @@ end
 
 local function bindCard(card, p, ev)
     card.key = p.key
+    card.profName = p.name
     card.opener:SetOpen(not CW.Gathering.Get(p.key) and p.name or nil)
     card.link:SetShown(CW.Links.Linkable(p.key))
     card.link:SetAlpha(CW.Links.Get(p.key) and 1 or 0.45)
