@@ -304,6 +304,53 @@ local function buildGeneral(S_, B)
         function() CW.Minimap.Apply() end)
     B:stepper("windowOpacity", L["Window opacity (%)"], L["How opaque the window background is. Raise it if the text is hard to read over bright scenery."],
         30, 100, function(n) return n / 100 end, 5)
+    B:row(L["Profession colours"], L["Colour of each profession card in the hub. Click a square to change it, right-click to reset it."], function(rw)
+        local box = CreateFrame("Frame", nil, rw)
+        box:SetSize(12 * 26, 22)
+        box:SetPoint("RIGHT", 0, 0)
+        local names = { [164] = L["Blacksmithing"], [165] = L["Leatherworking"], [171] = L["Alchemy"], [185] = L["Cooking"],
+            [186] = L["Mining"], [197] = L["Tailoring"], [202] = L["Engineering"], [333] = L["Enchanting"], [129] = L["First Aid"],
+            [182] = L["Herbalism"], [393] = L["Skinning"], [356] = L["Fishing"] }
+        local keys = { 164, 165, 171, 185, 186, 197, 202, 333, 129, 182, 393, 356 }
+        local function refresh()
+            if CW.HubView and CW.HubView.Refresh then CW.HubView:Refresh() end
+        end
+        for i, key in ipairs(keys) do
+            local sw = Theme.CreateButton(box, 22, 22, "")
+            sw.fill = sw:CreateTexture(nil, "OVERLAY")
+            sw.fill:SetTexture(Theme.WHITE)
+            sw.fill:SetPoint("TOPLEFT", 4, -4); sw.fill:SetPoint("BOTTOMRIGHT", -4, 4)
+            sw:SetPoint("LEFT", (i - 1) * 26, 0)
+            local function paint() local t = Theme.BannerRGB(key); sw.fill:SetVertexColor(t[1] / 255, t[2] / 255, t[3] / 255) end
+            local function set(r, g, b)
+                CW.db.bannerTints = CW.db.bannerTints or {}
+                CW.db.bannerTints[key] = { r, g, b }
+                paint(); refresh()
+            end
+            sw:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            sw:SetScript("OnClick", function(_, btn)
+                if btn == "RightButton" then
+                    if CW.db.bannerTints then CW.db.bannerTints[key] = nil end
+                    paint(); refresh() return
+                end
+                if not ColorPickerFrame then return end
+                local t = Theme.BannerRGB(key)
+                local r0, g0, b0 = t[1] / 255, t[2] / 255, t[3] / 255
+                local function pick() set(ColorPickerFrame:GetColorRGB()) end
+                if ColorPickerFrame.SetupColorPickerAndShow then -- modern client
+                    ColorPickerFrame:SetupColorPickerAndShow({ r = r0, g = g0, b = b0, swatchFunc = pick, cancelFunc = function() set(r0, g0, b0) end })
+                else -- classic API
+                    ColorPickerFrame.func, ColorPickerFrame.cancelFunc = pick, function() set(r0, g0, b0) end
+                    ColorPickerFrame:SetColorRGB(r0, g0, b0)
+                    ColorPickerFrame:Show()
+                end
+            end)
+            sw:SetScript("OnEnter", function(self_) GameTooltip:SetOwner(self_, "ANCHOR_TOP"); GameTooltip:SetText(names[key]); GameTooltip:Show() end)
+            sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            paint()
+        end
+        return box
+    end, 12 * 26 + 8)
     local themeRow = B:row(L["Theme"], L["Colours and artwork of the whole addon. Takes effect after /reload."], function(rw)
         local b = Theme.CreateButton(rw, 200, 22, "")
         local function title() for _, t in ipairs(Theme.THEMES) do if t.id == CW.db.theme then return t.title end end return Theme.THEMES[1].title end

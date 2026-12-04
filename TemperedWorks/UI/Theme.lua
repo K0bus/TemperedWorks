@@ -32,10 +32,16 @@ local ART_FILES = {
 }
 -- Banner tint (RGB 0-255) per skill line; Art/Glyph/<skillLine>.tga holds the matching silhouette.
 Theme.BannerTint = {
-    [164] = { 232, 112, 52 }, [165] = { 176, 112, 62 }, [171] = { 64, 176, 124 }, [185] = { 226, 160, 52 },
-    [186] = { 172, 152, 112 }, [197] = { 152, 104, 204 }, [202] = { 84, 152, 214 }, [333] = { 182, 94, 224 },
-    [129] = { 206, 74, 74 }, [182] = { 96, 184, 74 }, [393] = { 164, 94, 74 }, [356] = { 72, 172, 204 },
+    [164] = { 232, 112, 52 }, [165] = { 168, 112, 66 }, [171] = { 64, 176, 124 }, [185] = { 240, 196, 56 },
+    [186] = { 150, 160, 176 }, [197] = { 226, 100, 160 }, [202] = { 84, 152, 214 }, [333] = { 140, 100, 236 },
+    [129] = { 206, 74, 74 }, [182] = { 110, 190, 64 }, [393] = { 150, 56, 76 }, [356] = { 72, 172, 204 },
 }
+--- Tint of a profession banner (0-255): the player's override (db.bannerTints[key] = {r, g, b} in 0-1) or the default.
+function Theme.BannerRGB(key)
+    local o = CW.db and CW.db.bannerTints and CW.db.bannerTints[key]
+    if o then return { o[1] * 255, o[2] * 255, o[3] * 255 } end
+    return Theme.BannerTint[key] or { 110, 112, 124 }
+end
 
 --- Status bar textures the player can choose (unit frames, raid frames, nameplates). "flat" is a plain white fill, the others are tiles
 --- of Art/ (white-grey: the bar's own colour tints them).
@@ -408,14 +414,14 @@ end
 function Theme.SetBanner(card, key)
     local b = card.banner
     if not b then return end
-    local tint = Theme.BannerTint[key] or { 110, 112, 124 }
+    local tint = Theme.BannerRGB(key)
     local function c(f, add) return CreateColor(math.min(1, (tint[1] * f + add) / 255), math.min(1, (tint[2] * f + add) / 255),
         math.min(1, (tint[3] * f + add) / 255), 1) end
     b.bg:SetGradient("HORIZONTAL", c(0.5, 10), CreateColor(20 / 255, 21 / 255, 26 / 255, 1))
     b.glow:SetVertexColor(tint[1] / 255, tint[2] / 255, tint[3] / 255, 0.5)
     local path = Theme.GlyphPath(key)
     b.glyph:SetShown(path ~= nil); b.glow:SetShown(path ~= nil)
-    if path then b.glyph:SetTexture(path) end
+    if path then b.glyph:SetTexture(path); b.glyph:SetVertexColor(tint[1] / 255, tint[2] / 255, tint[3] / 255) end
 end
 
 --- Ornate divider (fades at both ends, diamond in the middle). Anchor it left/right yourself.

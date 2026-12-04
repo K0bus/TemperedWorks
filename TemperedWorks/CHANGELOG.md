@@ -29,6 +29,11 @@
 - Unverified in game: the routes this gives for tailoring / blacksmithing (prices and recipe data decide).
 
 
+## 1.69.2 - Hub banner colours
+- Profession glyphs are now one grey set tinted at runtime instead of baked per colour; the palette is more distinct (Tailoring pink vs Enchanting violet, Skinning crimson, Mining steel, Cooking yellow).
+- New setting **Profession colours** (General > Interface): click a square to pick a colour, right-click to reset it. Stored in `db.bannerTints`.
+- Unverified in game: how the grey glyphs and the new palette look on the cards, the colour squares row.
+
 ## 1.69.2 - Auto route dialog: no overlapping texts
 - Fix: in the "Auto route" dialog the cost lines overlapped each option's title and description (the info block grew upward from the bottom of a fixed-height box). Each option is now stacked name / description / info and grows with its text, and the dialog is as tall as needed.
 - Unverified in game: the dialog layout in French and English (check it fits in your window).

@@ -479,14 +479,12 @@ def make_tab_glow():
 
 
 def make_glyph(key, size=128):
-    """Baked, tinted profession silhouette for the Hub card banners."""
-    name, tint = BANNERS[key]
+    """Grey profession silhouette for the Hub card banners: tinted at runtime (Theme.SetBanner), so colours are free to change."""
+    name, _ = BANNERS[key]
     W = size * SS
     gm, gd = mask_of((W, W))
     glyph(name, gd, W // 2, W // 2, W * 0.78)
-    light = tuple(min(255, int(t * 0.9 + 40)) for t in tint)
-    dark = tuple(int(t * 0.55) for t in tint)
-    g = through(gm, vgrad(W, W, light, dark))
+    g = through(gm, vgrad(W, W, (255, 255, 255), (160, 160, 160)))
     ga = np.array(g, float)
     ga[..., 3] *= 0.8
     return down(Image.fromarray(ga.astype(np.uint8), "RGBA"), (size, size))

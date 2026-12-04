@@ -5,7 +5,7 @@ All-in-one interface addon for WoW **Forever** (Interface 16001): profession lev
 Formerly **Craftwright**: see [Migrating from Craftwright](#migrating-from-craftwright).
 
 ## Features
-- **Hub**: professions (primary rows, secondary grid) with skill progress and the next step of your route. Clicking a card (or a profession side tab, or an info bar profession button) opens the profession in one click: the game's window opens and ours follows. Each card has a × button to abandon the profession (with a confirmation).
+- **Hub**: professions (primary rows, secondary grid) with skill progress and the next step of your route. Clicking a card (or a profession side tab, or an info bar profession button) opens the profession in one click: the game's window opens and ours follows. Each card has a × button to abandon the profession (with a confirmation). Card colours are tinted at runtime and configurable per profession (Settings > General > Profession colours).
 - **Recipes tab** (replaces Blizzard's profession window): category tree with counts, search by recipe or reagent,
   filters (favorites, have materials, has skill-up, profitable, show unlearned), favorites, follow recipe,
   reagents with bag/bank counts and "count in cost", Create / Create All, buy / sell / profit / ROI (Auctionator).
