@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}{{ 'File des manques' if f.gap else 'Recettes' }}{% endblock %}{% block body %}
+<h1>{% if f.gap %}File des manques · {{ f.gap }}{% else %}Recettes{% endif %}</h1>
+<form class="row" method="get">
+<label>Type de trou<select name="gap"><option value="">Toutes</option>
+{% for k,l in [('A','A · sans source'),('B','B · sources faibles'),('C','C · modifiées'),('D','D · conflits')] %}<option value="{{k}}" {{ 'selected' if f.gap==k }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Métier<select name="profession"><option value="">Tous</option>{% for p in profs %}<option value="{{ p.id }}" {{ 'selected' if f.profession==p.id }}>{{ p.name_en }}</option>{% endfor %}</select></label>
+<label>Nom ou id<input name="q" value="{{ f.q }}" placeholder="Elixir…"></label>
+<label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="new" value="true" {{ 'checked' if f.new }}>Nouveautés Forever</label>
+<button>Filtrer</button></form>
+<div class="card"><p class="mute">{{ total }} résultat(s)</p>
+<table><tr><th>Recette</th><th>Métier</th><th class="n">Niveau</th><th class="n">Sources</th><th class="n">Meilleure confiance</th><th></th></tr>
+{% for r in rows %}<tr><td><a href="/recipes/{{ r.id }}">{{ r.name_en or ('Sort #' ~ r.id) }}</a> <span class="mute">#{{ r.id }}</span></td><td>{{ r.profession }}</td>
+<td class="n">{{ r.skill_yellow if r.skill_yellow is not none else '—' }}</td><td class="n">{{ r.acq }}</td><td class="n">{{ r.best if r.best is not none else '—' }}</td>
+<td><a href="{{ wowhead }}spell={{ r.id }}" target="_blank" rel="noopener">Wowhead ↗</a></td></tr>
+{% else %}<tr><td colspan="6" class="mute">Rien à afficher.</td></tr>{% endfor %}</table>
+{% if pages > 1 %}<div class="pager">
+{% set qs = 'gap=' ~ f.gap ~ '&profession=' ~ (f.profession or '') ~ '&q=' ~ f.q ~ ('&new=true' if f.new else '') %}
+{% if f.page_no > 1 %}<a href="/recipes?{{ qs }}&page_no={{ f.page_no - 1 }}">← Précédent</a>{% endif %}
+<span class="mute">Page {{ f.page_no }} / {{ pages }}</span>
+{% if f.page_no < pages %}<a href="/recipes?{{ qs }}&page_no={{ f.page_no + 1 }}">Suivant →</a>{% endif %}</div>{% endif %}</div>
+{% endblock %}

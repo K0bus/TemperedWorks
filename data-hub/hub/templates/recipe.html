@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}{{ r.name_en or r.id }}{% endblock %}{% block body %}
+<p><a href="javascript:history.back()">← Retour</a></p>
+<h1>{{ r.name_en or ('Sort #' ~ r.id) }} <span class="mute">#{{ r.id }}</span></h1>
+<div class="card"><p>{{ r.profession }} · jaune à {{ r.skill_yellow if r.skill_yellow is not none else '—' }}, gris à {{ r.skill_gray if r.skill_gray is not none else '—' }}
+· produit : {% if r.product_item_id %}<a href="{{ wowhead }}item={{ r.product_item_id }}" target="_blank" rel="noopener">objet {{ r.product_item_id }} ↗</a>{% else %}—{% endif %}
+· <a href="{{ wowhead }}spell={{ r.id }}" target="_blank" rel="noopener">Wowhead ↗</a></p>
+<p class="mute">Composants :
+{% for g in reagents %}<a href="{{ wowhead }}item={{ g.item_id }}" target="_blank" rel="noopener">{{ g.quantity }}× objet {{ g.item_id }}</a>{{ ', ' if not loop.last }}{% else %}—{% endfor %}
+{% if items %}<br>Objet(s)-recette : {% for i in items %}<a href="{{ wowhead }}item={{ i }}" target="_blank" rel="noopener">{{ i }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p></div>
+<h2>Acquisitions</h2>
+<div class="card"><table><tr><th>Type</th><th>Détail</th><th>Origine</th><th class="n">Conf.</th><th>Statut</th><th></th></tr>
+{% for a in acq %}<tr><td>{{ a.type }}</td>
+<td>{% if a.npc_id %}<a href="{{ wowhead }}npc={{ a.npc_id }}" target="_blank" rel="noopener">PNJ {{ a.npc_id }}</a> {% endif %}
+{% if a.object_id %}<a href="{{ wowhead }}object={{ a.object_id }}" target="_blank" rel="noopener">objet monde {{ a.object_id }}</a> {% endif %}
+{% if a.quest_id %}<a href="{{ wowhead }}quest={{ a.quest_id }}" target="_blank" rel="noopener">quête {{ a.quest_id }}</a> {% endif %}
+{% if a.zone %}<span class="mute">zone {{ a.zone }}</span> {% endif %}{% if a.cost_copper %}<span class="mute">{{ a.cost_copper // 10000 }}g {{ (a.cost_copper // 100) % 100 }}s {{ a.cost_copper % 100 }}c</span>{% endif %}</td>
+<td>{{ a.origin }}<br><span class="mute">{{ a.build or '' }} · {{ a.fetched_at[:10] }}</span></td><td class="n">{{ a.confidence }}</td>
+<td><span class="badge {{ a.status }}">{{ a.status }}</span></td>
+<td style="white-space:nowrap">{% for s,l in [('confirmed','Confirmer'),('rejected','Rejeter'),('conflicting','Conflit')] if a.status != s %}
+<form class="inline" method="post" action="/acquisitions/{{ a.id }}/status"><input type="hidden" name="status" value="{{ s }}"><input type="hidden" name="back" value="/recipes/{{ r.id }}">
+<button class="sm ghost">{{ l }}</button></form> {% endfor %}</td></tr>
+{% else %}<tr><td colspan="6" class="mute">Aucune acquisition connue : à collecter (extension Wowhead ou scan en jeu).</td></tr>{% endfor %}</table>
+{% if hidden %}<p class="mute">{{ hidden }} autres sources de drop masquées. <a href="?all=true">Tout afficher</a></p>{% endif %}</div>
+{% endblock %}

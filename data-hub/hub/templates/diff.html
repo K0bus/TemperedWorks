@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Diff par build{% endblock %}{% block body %}
+<h1>Diff par build</h1>
+<form class="row" method="get"><label>Build<select name="build" onchange="this.form.submit()">{% for b in builds %}<option {{ 'selected' if b==cur }}>{{ b }}</option>{% endfor %}</select></label></form>
+{% for title, rows in [('Ajoutées', added), ('Modifiées', changed), ('Supprimées', removed)] %}
+<h2>{{ title }} <span class="mute">({{ rows|length }})</span></h2>
+<div class="card"><table>{% for r in rows[:100] %}<tr><td><a href="/recipes/{{ r.id }}">{{ r.name_en or ('Sort #' ~ r.id) }}</a> <span class="mute">#{{ r.id }}</span></td><td>{{ r.profession }}</td></tr>
+{% else %}<tr><td class="mute">Aucune.</td></tr>{% endfor %}</table>{% if rows|length > 100 %}<p class="mute">100 premières sur {{ rows|length }}.</p>{% endif %}</div>
+{% endfor %}
+<p class="mute">« Ajoutées » du premier build = base initiale (import legacy).</p>
+{% endblock %}

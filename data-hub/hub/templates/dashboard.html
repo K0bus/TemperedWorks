@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block body %}
+<h1>Tableau de bord</h1>
+<div class="grid">
+<div class="stat"><b>{{ h.last_build or '—' }}</b><span>dernier build en base</span></div>
+<div class="stat"><b>{{ per|sum(attribute='1.total') }}</b><span>recettes suivies</span></div>
+<div class="stat"><b>{{ total }}</b><span>acquisitions</span></div>
+<div class="stat"><b>{{ per|sum(attribute='1.A') }}</b><span>sans aucune source (A)</span></div>
+<div class="stat"><b>{{ per|sum(attribute='1.B') }}</b><span>sources faibles seulement (B)</span></div>
+</div>
+<h2>Trous par métier</h2>
+<div class="card"><table><tr><th>Métier</th><th class="n">Recettes</th><th class="n">A · sans source</th><th class="n">B · faible</th><th class="n">C · changées</th><th class="n">D · conflits</th></tr>
+{% for name, d in per %}<tr><td>{{ name }}</td><td class="n">{{ d.total }}</td>
+{% for k in ['A','B','C','D'] %}<td class="n"><a href="/recipes?gap={{ k }}&profession={{ d.id }}">{{ d[k] }}</a></td>{% endfor %}</tr>{% endfor %}</table>
+<p class="mute">A : aucune acquisition · B : uniquement des sources non confirmées de niveau ≤ 1 · C : modifiées au dernier build · D : sources en conflit.</p></div>
+<h2>Derniers imports</h2>
+<div class="card"><table><tr><th>Job</th><th>Dernier lancement</th><th>Statut</th></tr>
+{% for job, r in h.last_import.items() %}<tr><td>{{ job }}</td><td>{{ r.started_at }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td></tr>
+{% else %}<tr><td colspan="3" class="mute">Aucun import. Lance-en un depuis la page Imports.</td></tr>{% endfor %}</table></div>
+<h2>Dernières alertes</h2>
+<div class="card"><table>{% for a in alerts %}<tr><td class="mute">{{ a.created_at }}</td><td>{{ a.kind }}</td><td class="mute">{{ a.payload_json }}</td></tr>
+{% else %}<tr><td class="mute">Aucune alerte.</td></tr>{% endfor %}</table></div>
+{% endblock %}

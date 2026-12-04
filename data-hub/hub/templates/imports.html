@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Imports{% endblock %}{% block body %}
+<h1>Imports</h1>
+{% if started %}<div class="note">Job <b>{{ started }}</b> lancé en arrière-plan. Recharge la page dans un moment.</div>{% endif %}
+<div class="card"><div class="row" style="margin:0">
+{% for j in jobs %}<form method="post" action="/jobs/{{ j }}/run" class="inline"><button class="ghost">Lancer {{ j }}</button></form>{% endfor %}</div>
+<p class="mute">check_build : télécharge le client si le build a changé (long, nécessite Node) · questie : source GitHub · gaps : recalcul · digest : résumé.</p></div>
+<div class="card"><table><tr><th>#</th><th>Job</th><th>Début</th><th>Statut</th><th>Source</th><th class="n">Lignes</th><th class="n">Changées</th><th>Erreur</th></tr>
+{% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.job }}</td><td>{{ r.started_at }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td>
+<td class="mute">{{ (r.source_ref or '')[:12] }}</td><td class="n">{{ r.rows_in if r.rows_in is not none else '' }}</td><td class="n">{{ r.rows_changed if r.rows_changed is not none else '' }}</td><td class="failed">{{ r.error or '' }}</td></tr>
+{% else %}<tr><td colspan="8" class="mute">Aucun import enregistré.</td></tr>{% endfor %}</table></div>
+{% endblock %}

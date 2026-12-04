@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Data Hub{% endblock %} · TemperedWorks</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1b18;--mute:#6b665e;--line:#e4e0d8;--gold:#9a6b00;--accent:#b8860b;--ok:#1f7a3d;--warn:#b45309;--bad:#b42318;--info:#1d5fa8}
+@media(prefers-color-scheme:dark){:root{--bg:#15130f;--card:#1e1b16;--ink:#ece7dc;--mute:#9b9486;--line:#332f27;--gold:#e0b84c;--accent:#e0b84c;--ok:#5fcf88;--warn:#f0a95a;--bad:#ff8a7a;--info:#7db4f0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{max-width:1100px;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.brand{font-weight:700;color:var(--gold);padding:14px 12px 14px 0;letter-spacing:.04em}
+nav a{display:inline-block;padding:14px 10px;color:var(--mute);border-bottom:2px solid transparent}
+nav a.on,nav a:hover{color:var(--ink);border-color:var(--accent);text-decoration:none}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.5rem;margin:.2rem 0 1rem}h2{font-size:1.1rem;margin:1.6rem 0 .6rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}.stat b{display:block;font-size:1.6rem}.stat span{color:var(--mute);font-size:.85rem}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.78rem;border:1px solid currentColor}
+.confirmed,.ok{color:var(--ok)}.unconfirmed,.skipped{color:var(--warn)}.conflicting,.failed,.blocked,.rejected{color:var(--bad)}
+.mute{color:var(--mute)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mute);gap:3px}
+input,select,button{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+button,.btn{cursor:pointer;background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}button.ghost{background:transparent;color:var(--ink);border-color:var(--line);font-weight:400}
+button.sm{padding:2px 8px;font-size:.8rem}form.inline{display:inline}.pager{display:flex;gap:10px;align-items:center;margin-top:12px}
+.note{border-left:3px solid var(--accent);padding:6px 12px;background:var(--card);margin-bottom:14px}
+</style></head><body>
+<header><div class="bar"><span class="brand">TEMPEREDWORKS · HUB</span><nav>
+<a href="/" class="{{ 'on' if nav=='home' }}">Tableau de bord</a>
+<a href="/recipes?gap=A" class="{{ 'on' if nav=='gaps' }}">File des manques</a>
+<a href="/recipes" class="{{ 'on' if nav=='recipes' }}">Recettes</a>
+<a href="/diff" class="{{ 'on' if nav=='diff' }}">Diff par build</a>
+<a href="/imports" class="{{ 'on' if nav=='imports' }}">Imports</a>
+<a href="/docs" target="_blank">API</a></nav></div></header>
+<main>{% block body %}{% endblock %}</main></body></html>

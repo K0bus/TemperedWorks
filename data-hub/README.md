@@ -43,3 +43,13 @@ toutes écrites dans `alert_log`. Un job qui plante alerte et n'arrête pas le p
 Mesure réelle : A = 993, B = 411 recettes (sur 1959) après Questie. Planificateur maison (boucle d'une minute) au lieu d'APScheduler.
 Pas fait : autres dépôts GitHub (Drop Tables, pfQuest, classic-db, VMaNGOS : formats non vérifiés), rotation des snapshots,
 Dockerfile, envoi webhook non testé en réel (testé avec un faux `send`).
+
+## API et interface web
+    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt     # une fois
+    DB_PATH=hub.db .venv/bin/python -m hub.web                              # puis ouvrir http://127.0.0.1:8000
+
+Pages : tableau de bord, file des manques (A-D, filtres), recettes, détail d'une recette (confirmer / rejeter / conflit),
+diff par build, imports (lancer les jobs). L'API est documentée sur `/docs` (spec §11 sauf `export/lua`, phase 4).
+`API_TOKEN` : si défini, jeton obligatoire (en-tête `Authorization: Bearer` pour l'API, page `/login` pour le navigateur) ;
+vide = pas d'authentification, à réserver à un usage local (écoute sur 127.0.0.1 par défaut, `HOST`/`PORT` pour changer).
+`fastapi` est épinglé à 0.115.12 : la 0.165 plante avec opentelemetry-api 1.46. Tests : `.venv/bin/python -I tests/test_web.py`.

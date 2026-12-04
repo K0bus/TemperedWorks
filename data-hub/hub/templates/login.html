@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block body %}
+<h1>Connexion</h1><form method="post" class="card" style="max-width:380px">
+{% if error %}<p class="failed">{{ error }}</p>{% endif %}
+<label>Jeton (API_TOKEN)<input type="password" name="token" autofocus></label><p><button>Entrer</button></p></form>{% endblock %}

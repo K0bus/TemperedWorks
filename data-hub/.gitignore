@@ -3,3 +3,4 @@ casc/node_modules/
 *.db
 __pycache__/
 casc/cache/
+.venv/

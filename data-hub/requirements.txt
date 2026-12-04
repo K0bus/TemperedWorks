@@ -1,0 +1,5 @@
+fastapi==0.115.12  # 0.165 crashes with opentelemetry-api 1.46 (get_logger signature)
+uvicorn
+jinja2
+python-multipart
+httpx

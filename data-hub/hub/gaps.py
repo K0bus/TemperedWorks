@@ -14,10 +14,10 @@ def gaps(db):
 
 def report(db):
     g = gaps(db)
-    rows = db.execute("SELECT r.id, p.name_en FROM recipe r JOIN profession p ON p.id=r.profession_id WHERE r.removed_in_build IS NULL").fetchall()
+    rows = db.execute("SELECT r.id, p.name_en, p.id FROM recipe r JOIN profession p ON p.id=r.profession_id WHERE r.removed_in_build IS NULL").fetchall()
     per = {}
-    for rid, prof in rows:
-        d = per.setdefault(prof, dict(total=0, A=0, B=0, C=0, D=0)); d["total"] += 1
+    for rid, prof, pid in rows:
+        d = per.setdefault(prof, dict(id=pid, total=0, A=0, B=0, C=0, D=0)); d["total"] += 1
         for k in "ABCD": d[k] += rid in g[k]
     return per
 
