@@ -1451,6 +1451,8 @@ do
   local rg = Q.GroupByZone({ { zone = "Z", title = "a", done = true, xp = 140 }, { zone = "Z", title = "b", done = true, xp = 140 }, { zone = "Z", title = "c" } }, "Z", true, false)
   assert(#rg[1].ready == 2 and #rg[1].quests == 1, "finished quests are split out")
   assert(Q.ReadyXPPercent(rg[1].ready, 1000) == 28 and not Q.ReadyXPPercent(rg[1].ready, 0) and not Q.ReadyXPPercent({}, 1000))
+  local sh = Q.Shown({ quests = { { key = 1 }, { key = 2 } }, ready = { { key = 3 } } }, true, 2)
+  assert(#sh == 3 and sh[1].key == 2 and #Q.Shown(rg[1], false) == 1 and #Q.Shown(rg[1], true) == 3, "ready quests only when revealed, pinned first")
   local open = {}
   Q.OpenZone(open, "A", true); Q.OpenZone(open, "B", true); assert(not open.A and open.B)
   Q.OpenZone(open, "C", false); assert(open.B and open.C)
