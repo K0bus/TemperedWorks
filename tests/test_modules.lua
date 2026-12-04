@@ -59,6 +59,10 @@ Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(c, id) return 
 GetCoinTextureString = function(c) return tostring(c) .. "c" end
 ProfessionsFrame = newFake("PF")
 
+testBindCalls = {} -- Escape override bindings of the profession window (see the end of this file)
+SetOverrideBindingClick = function(_, _, key, btn) testBindCalls[#testBindCalls + 1] = { "set", key, btn } end
+ClearOverrideBindings = function() testBindCalls[#testBindCalls + 1] = { "clear" } end
+
 local CW = {}
 local base = (os.getenv("CW_ROOT") or ".") .. "/TemperedWorks/"
 for line in io.lines(base .. "TemperedWorks.toc") do
@@ -2537,4 +2541,35 @@ do
   assert(g[100] == nil and g[10] == 20 and g[11] == 3, "the bolts the plan makes are not bought")
   assert(o[100] == 4 and o[200] == 3, "resale: 4 bolts left (10 made, 6 used), the 3 bags: " .. tostring(o[100]))
   CW.charDB.plan = {}
+end
+
+-- ===== Profession window: no edit box keeps the keyboard when it opens or closes =====
+do
+  local mf = CW.MainFrame:GetFrame()
+  local cleared = 0
+  local box = { ClearFocus = function() cleared = cleared + 1 end, GetParent = function() return mf end }
+  local other = { ClearFocus = function() cleared = cleared + 100 end, GetParent = function() return nil end }
+  local old = GetCurrentKeyBoardFocus
+  GetCurrentKeyBoardFocus = function() return box end
+  mf:GetScript("OnHide")(mf); assert(cleared == 1, "closing the window releases the keyboard from its own edit box")
+  mf:GetScript("OnShow")(mf); assert(cleared == 2, "opening it too (the timer runs at once in this test)")
+  GetCurrentKeyBoardFocus = function() return other end
+  mf:GetScript("OnHide")(mf); assert(cleared == 2, "an edit box that is not the window's (chat...) keeps its focus")
+  GetCurrentKeyBoardFocus = old
+  -- the window captures no keyboard: Escape is an override binding on a hidden button while it is shown
+  local calls = testBindCalls
+  local n0 = #calls
+  mf:GetScript("OnShow")(mf)
+  assert(#calls == n0 + 1 and calls[#calls][1] == "set" and calls[#calls][2] == "ESCAPE", "Escape is bound while the window is shown")
+  local closer = _G["TemperedWorksEscape_main"]
+  assert(closer, "the hidden button Escape clicks")
+  mf:Show(); closer:GetScript("OnClick")(closer); assert(not mf:IsShown(), "Escape (the button) closes the window")
+  mf:GetScript("OnHide")(mf)
+  assert(calls[#calls][1] == "clear", "the binding is released when the window hides")
+  local oldCombat = InCombatLockdown
+  InCombatLockdown = function() return true end
+  local n1 = #calls
+  mf:GetScript("OnShow")(mf); mf:GetScript("OnHide")(mf)
+  assert(#calls == n1, "in combat the protected binding calls are skipped")
+  InCombatLockdown = oldCombat
 end

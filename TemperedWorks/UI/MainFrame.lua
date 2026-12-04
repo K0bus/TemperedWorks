@@ -165,6 +165,71 @@ end
 ----------------------------------------------------------------------
 -- Construction
 ----------------------------------------------------------------------
+--- A focused edit box swallows the keyboard (movement, bindings, chat keys) until Enter / Escape: the profession window used to
+--- leave one focused (the recipe search, a skill box, the Blizzard window's own search) so nothing but typing worked. These give the
+--- keys back when the player clicks elsewhere, and when the window opens or closes.
+local function isInside(frame, root)
+    while frame do
+        if frame == root then return true end
+        frame = frame.GetParent and frame:GetParent() or nil
+    end
+    return false
+end
+
+local function keyboardFocus()
+    local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+    return focus and focus.ClearFocus and focus or nil
+end
+
+local function installKeyRelease(f, id)
+    -- `/tw keys` showed TemperedWorksFrame as the one addon frame capturing the keyboard AND keeping every key (the game ignores
+    -- SetPropagateKeyboardInput(true) on this client): movement and bindings did nothing while the window was open. So the window
+    -- does not capture the keyboard at all. Escape closes it through an override binding on a hidden button, set while it is shown
+    -- (what the profession window needs; the binding is protected in combat: cleared as soon as the fight ends).
+    f:EnableKeyboard(false)
+    f:SetScript("OnKeyDown", nil)
+    if SetOverrideBindingClick and ClearOverrideBindings then
+        local closer = CreateFrame("Button", nil, UIParent)
+        local name = "TemperedWorksEscape_" .. id
+        _G[name] = closer
+        closer:SetScript("OnClick", function() if f:IsShown() then f:Hide() end end)
+        local stale -- the binding could not be cleared in combat
+        local function inCombat() return InCombatLockdown and InCombatLockdown() end
+        local function bind() if not inCombat() then SetOverrideBindingClick(f, true, "ESCAPE", name); stale = nil end end
+        local function unbind() if inCombat() then stale = true else ClearOverrideBindings(f); stale = nil end end
+        f:HookScript("OnShow", bind)
+        f:HookScript("OnHide", unbind)
+        local ev = CreateFrame("Frame")
+        ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+        ev:SetScript("OnEvent", function()
+            if stale and not f:IsShown() then unbind() elseif f:IsShown() then bind() end
+        end)
+    end
+    -- opening: an edit box of ours, or of the hidden Blizzard profession window, must not start with the keyboard
+    f:HookScript("OnShow", function()
+        C_Timer.After(0, function()
+            local focus = keyboardFocus()
+            if focus and (isInside(focus, f) or (_G.ProfessionsFrame and isInside(focus, _G.ProfessionsFrame))) then focus:ClearFocus() end
+        end)
+    end)
+    f:HookScript("OnHide", function()
+        local focus = keyboardFocus()
+        if focus and isInside(focus, f) then focus:ClearFocus() end
+    end)
+    -- a click that is not on the focused box (a row, a button, the background) ends the typing
+    local ev = CreateFrame("Frame")
+    if pcall(ev.RegisterEvent, ev, "GLOBAL_MOUSE_DOWN") then
+        ev:SetScript("OnEvent", function()
+            if not f:IsShown() then return end
+            local focus = keyboardFocus()
+            if not (focus and isInside(focus, f)) then return end
+            local under = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() or nil }
+            for _, o in ipairs(under) do if o == focus then return end end
+            focus:ClearFocus()
+        end)
+    end
+end
+
 local function makeWindow(id, globalName)
     local f = CreateFrame("Frame", globalName, UIParent, "BackdropTemplate")
     local w = { id = id, frame = f }
@@ -183,6 +248,7 @@ local function makeWindow(id, globalName)
     end
     local inset = art and 6 or 1
     Theme.CloseOnEscape(f)
+    installKeyRelease(f, id)
     f:Hide()
 
     local header = CreateFrame("Frame", nil, f)

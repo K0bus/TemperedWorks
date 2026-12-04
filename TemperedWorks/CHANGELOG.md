@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.71.3 - Profession window: the keyboard goes back to the game
+- Fix: with the window open, movement and key bindings did nothing. `/tw keys` showed the window as capturing the keyboard and keeping every key (the game ignores "pass the keys on" on this client). The window no longer captures the keyboard at all: **Escape** closes it through an override binding on a hidden button, set while the window is shown (it is protected in combat: released as soon as the fight ends).
+- An edit box left focused (the recipe search, a skill box, the hidden Blizzard profession window's own search) is released when the window opens or closes, and a click anywhere else in the window ends the typing.
+- New `/tw keys`: shows which edit box has the keyboard and which visible frames capture keys, and whether they pass the keys on.
+- Unverified in game: movement / bindings with the window open, and Escape closing it. If Escape does nothing, tell me (another addon may bind it).
+
 ## 1.71.2 - Guide widget: buttons on both sides, chapter-style navigation
 - Previous / next are now two chevrons each (« and ») like a chapter skip, on the left; **Map** (only while a position is known) and **Stop** sit on the right.
 - Unverified in game: the look of the double chevrons and the two button groups.

@@ -219,6 +219,25 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
         end
     elseif cmd == "preset" or cmd == "presets" then
         CW.MainFrame:OpenSettings(); CW.Settings:OpenPage("presets")
+    elseif cmd == "keys" then
+        -- /tw keys: who has the keyboard right now (debugging "the game ignores my keys while a window is open").
+        -- The chat box has it while you type this command; run it from a macro / key bind to see the real state.
+        -- Some game frames answer with "secret" values in restricted contexts: every test is protected, such frames are skipped.
+        local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+        say("keyboard focus (edit box): " .. (focus and (focus:GetName() or focus:GetObjectType()) or "none"))
+        local n, f = 0, EnumerateFrames and EnumerateFrames()
+        while f and n < 20 do
+            -- edit boxes are keyboard-enabled by default and say nothing: only frames that capture keys are listed
+            local ok, hit = pcall(function() if f:GetObjectType() ~= "EditBox" and f:IsKeyboardEnabled() and f:IsVisible() then return true end end)
+            if ok and hit == true then
+                n = n + 1
+                local prop = f.GetPropagateKeyboardInput and select(2, pcall(f.GetPropagateKeyboardInput, f))
+                say(format("  captures keys: %s (%s)%s", f:GetName() or "<anonymous>", f:GetObjectType(),
+                    prop == nil and "" or prop == true and ", passes keys on" or ", KEEPS the keys"))
+            end
+            f = EnumerateFrames(f)
+        end
+        say(n == 0 and "no visible frame captures the keyboard" or format("%d frame(s) listed", n))
     elseif cmd == "errors" then
         CW.Errors.Show()
     elseif cmd == "selftest" then
