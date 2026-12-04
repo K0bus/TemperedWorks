@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.64.0 - Mage portals menu rework
+- The hearthstone button's right-click menu (mages) now opens a short list: **Teleport** and **Portal**, each with its rune count at the end of the line (x28). An entry with no known spell is left out.
+- Each entry opens its own list of destinations (name only; the entry icons are a spark and a ring). Click the entry again to close it.
+- `/tw portals` opens the menu with sample data (works on any class) to judge the look. Its spells do nothing when clicked.
+- Destinations are ordered by faction (Alliance, Horde, both), then by popularity of the city; faction headings appear only when a list mixes factions.
+- Each destination has its own emblem (18 shipped: cities, Dalaran, Tol Barad, Boralus, Oribos...), in the active theme.
+- Unverified in game: the layout, the icons, and the rune item ids (17031 teleportation, 17032 portals).
+
 ## 1.63.0 - Craft cooldowns widget: fade and glow
 - **Fade while only cooldowns remain**: the widget is drawn at a reduced opacity (40% by default, adjustable) while nothing is ready; hovering it, or editing the HUD, shows it fully.
 - **Glow when a craft is ready**: the opacity goes back to full and a luminous halo surrounds the widget. Colour (gold, green, blue, white), intensity and pulsing are options. Only a craft you have already made and that came off cooldown lights it up, unless **Count crafts never made as ready** is ticked.

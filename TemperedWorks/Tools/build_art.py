@@ -717,6 +717,15 @@ def draw_icon(name, S=32):
         for x, y in (pts[0], pts[-1]):
             d.ellipse((u(x) - width / 2, u(y) - width / 2, u(x) + width / 2, u(y) + width / 2), fill=fill)
 
+    P = lambda pts, f=255: d.polygon([(u(x), u(y)) for x, y in pts], fill=f)
+    E = lambda b, f=255: d.ellipse(tuple(u(v) for v in b), fill=f)
+    R = lambda b, f=255, r=0: d.rounded_rectangle(tuple(u(v) for v in b), radius=u(r), fill=f)
+
+    def L(pts, w, f=255):
+        d.line([(u(x), u(y)) for x, y in pts], fill=f, width=int(w * K), joint="curve")
+        for x, y in (pts[0], pts[-1]):
+            E((x - w / 2, y - w / 2, x + w / 2, y + w / 2), f)
+
     if name in ("star", "star_empty"):
         pts = [(16 + 14 * math.cos(math.radians(-90 + i * 36)) * (1 if i % 2 == 0 else 0.45),
                 17 + 14 * math.sin(math.radians(-90 + i * 36)) * (1 if i % 2 == 0 else 0.45)) for i in range(10)]
@@ -818,6 +827,62 @@ def draw_icon(name, S=32):
             r = 1.0 + 13.0 * t / tmax
             pts.append((16 + r * math.cos(t - math.pi / 2), 16 + r * math.sin(t - math.pi / 2)))
         pl(pts, int(2.6 * K))
+    elif name == "teleport":  # four-point spark
+        d.polygon([(u(16), u(2)), (u(19.5), u(12.5)), (u(30), u(16)), (u(19.5), u(19.5)), (u(16), u(30)), (u(12.5), u(19.5)),
+                   (u(2), u(16)), (u(12.5), u(12.5))], fill=255)
+    elif name == "portal":  # standing ring with a lit core
+        d.ellipse((u(7), u(3), u(25), u(29)), outline=255, width=int(3.2 * K))
+        d.ellipse((u(13), u(11), u(19), u(21)), fill=255)
+    # per-destination teleport/portal emblems (drawn at 16 px: shown at ~16)
+    elif name == "tp_stormwind":  # keep with battlements and a gate
+        P([(6, 29), (6, 12), (9, 12), (9, 9), (12, 9), (12, 12), (14, 12), (14, 9), (18, 9), (18, 12), (20, 12), (20, 9), (23, 9), (23, 12), (26, 12), (26, 29)])
+        P([(14, 4), (16, 1.5), (18, 4)]); R((15.4, 3, 16.6, 9))
+        P([(12.5, 29), (12.5, 21), (16, 17.5), (19.5, 21), (19.5, 29)], 0)
+    elif name == "tp_ironforge":  # anvil
+        P([(3, 9), (29, 9), (29, 12), (23, 16), (20, 16), (21.5, 22), (25, 26), (25, 29), (7, 29), (7, 26), (10.5, 22), (12, 16), (9, 16), (3, 12)])
+    elif name == "tp_darnassus":  # crescent moon over a leaf
+        E((4, 3, 24, 23)); E((10, 0, 30, 20), 0); P([(9, 29), (16, 12), (23, 29), (16, 24)])
+    elif name == "tp_exodar":  # faceted crystal
+        P([(16, 2), (27, 12), (22, 29), (10, 29), (5, 12)])
+        L([(5, 12), (27, 12)], 1.4, 0); L([(16, 2), (12, 12), (16, 29)], 1.4, 0); L([(16, 2), (20, 12), (16, 29)], 1.4, 0)
+    elif name == "tp_orgrimmar":  # three spikes on a bar
+        P([(4, 28), (8, 6), (12, 20), (16, 2), (20, 20), (24, 6), (28, 28)]); R((4, 24, 28, 30), 255, 1.5)
+    elif name == "tp_undercity":  # skull
+        E((5, 3, 27, 22)); R((10, 18, 22, 29), 255, 2)
+        E((8.5, 10, 14, 16), 0); E((18, 10, 23.5, 16), 0); P([(16, 16.5), (14.4, 20), (17.6, 20)], 0)
+        L([(13, 29), (13, 24)], 1.2, 0); L([(16, 29), (16, 24)], 1.2, 0); L([(19, 29), (19, 24)], 1.2, 0)
+    elif name == "tp_thunderbluff":  # horns over a mesa
+        d.arc((u(1), u(2), u(17), u(22)), 90, 250, fill=255, width=int(3.2 * K)); d.arc((u(15), u(2), u(31), u(22)), 290, 90, fill=255, width=int(3.2 * K))
+        P([(8, 29), (11, 20), (21, 20), (24, 29)])
+    elif name == "tp_silvermoon":  # flame
+        P([(16, 1), (24, 12), (26, 21), (21, 29), (11, 29), (6, 21), (9, 13), (13, 17), (14, 9)])
+        P([(16, 29), (12, 24), (16, 15), (20, 24)], 0)
+    elif name == "tp_shattrath":  # ring with a four-point star
+        E((3, 3, 29, 29)); E((6, 6, 26, 26), 0)
+        P([(16, 8), (18, 14), (24, 16), (18, 18), (16, 24), (14, 18), (8, 16), (14, 14)])
+    elif name == "tp_dalaran":  # spire with a floating shard
+        P([(16, 1), (21, 14), (11, 14)]); R((12.5, 14, 19.5, 22)); P([(16, 24), (19, 27.5), (16, 31), (13, 27.5)])
+    elif name == "tp_theramore":  # sail and hull
+        P([(16, 3), (16, 21), (5, 21)]); P([(18, 8), (18, 21), (26, 21)]); P([(3, 23), (29, 23), (24, 29), (8, 29)])
+    elif name == "tp_stonard":  # tusks
+        d.arc((u(2), u(2), u(18), u(34)), 270, 40, fill=255, width=int(4 * K)); d.arc((u(14), u(2), u(30), u(34)), 140, 270, fill=255, width=int(4 * K))
+    elif name == "tp_tolbarad":  # round tower with an arrow slit
+        R((8, 8, 24, 29), 255, 1); P([(6, 8), (6, 3), (9, 3), (9, 6), (12, 6), (12, 3), (14.5, 3), (14.5, 6), (17.5, 6), (17.5, 3), (20, 3), (20, 6), (23, 6), (23, 3), (26, 3), (26, 8)])
+        R((14.7, 13, 17.3, 21), 0, 1.2)
+    elif name == "tp_boralus":  # ship's wheel
+        E((7, 7, 25, 25)); E((11, 11, 21, 21), 0); E((14, 14, 18, 18))
+        for i in range(8):
+            a = i * math.pi / 4; L([(16 + 7 * math.cos(a), 16 + 7 * math.sin(a)), (16 + 14 * math.cos(a), 16 + 14 * math.sin(a))], 2.6)
+    elif name == "tp_dazaralor":  # stepped pyramid
+        P([(16, 2), (20, 8), (24, 8), (27, 14), (30, 14), (30, 29), (2, 29), (2, 14), (5, 14), (8, 8), (12, 8)]); P([(16, 29), (16, 21), (21, 29)], 0)
+    elif name == "tp_oribos":  # concentric rings, a gap in each
+        d.arc((u(2), u(2), u(30), u(30)), 20, 340, fill=255, width=int(2.6 * K)); d.arc((u(8), u(8), u(24), u(24)), 200, 160 + 360, fill=255, width=int(2.6 * K)); E((13.5, 13.5, 18.5, 18.5))
+    elif name == "tp_vale":  # blossom
+        for i in range(5):
+            a = math.radians(-90 + i * 72); cx, cy = 16 + 8.5 * math.cos(a), 16 + 8.5 * math.sin(a); E((cx - 6, cy - 6, cx + 6, cy + 6))
+        E((12.5, 12.5, 19.5, 19.5), 0)
+    elif name == "tp_guardian":  # arcane eye
+        P([(1, 16), (8, 8), (16, 5), (24, 8), (31, 16), (24, 24), (16, 27), (8, 24)]); E((10, 10, 22, 22), 0); E((13, 13, 19, 19))
     elif name == "sun":  # disc and eight rays
         d.ellipse((u(9), u(9), u(23), u(23)), fill=255)
         for i in range(8):
@@ -965,7 +1030,7 @@ ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back
          "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "coin_gold", "coin_silver", "coin_copper",
          "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other",
          "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "micro_map",
-         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "sun", "moon", "navarrow"]
+         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "sun", "moon", "navarrow", "teleport", "portal"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
 
 
 
@@ -1367,7 +1432,7 @@ def main():
         "logo": make_logo(), "logo_small": make_logo(64), "wordmark": make_wordmark(),
         "card_frame": make_card_frame(), "card_frame_hover": make_card_frame(True), "tab_glow": make_tab_glow(),
         "banner": {k: make_banner(k) for k in BANNERS},
-        "icon": {n: draw_icon(n) for n in ICONS},
+        "icon": {n: (draw_icon(n).resize((16, 16), Image.LANCZOS) if n.startswith("tp_") else draw_icon(n)) for n in ICONS},
     }
     art["minimap"] = art["logo"].resize((64, 64), Image.LANCZOS)
     for kind in SKIN_PANELS:

@@ -190,7 +190,7 @@ local function autoClose(pop, btn)
         local down = IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) or false
         local pressed = down and not wasDown
         wasDown = down
-        if f:IsMouseOver() or btn:IsMouseOver() then away = 0; return end
+        if f:IsMouseOver() or btn:IsMouseOver() or (f.sub and f.sub:IsShown() and f.sub:IsMouseOver()) then away = 0; return end
         if pressed then away = 0; f:Hide(); return end
         away = away + dt
         if away >= 3 then away = 0; f:Hide() end
@@ -456,61 +456,211 @@ end
 
 local function isMage() local _, c = UnitClass("player"); return c == "MAGE" end
 
--- Mage teleports (left column) and portals (right column); only the known ones are listed.
+-- Mage teleports and portals; only the known ones are listed.
 local MAGE_TELEPORTS = { 3561, 3562, 3565, 32271, 3567, 3563, 3566, 32272, 33690, 35715, 49358, 49359, 53140, 88342, 88344,
     132621, 132627, 224869, 193759, 281403, 281404, 344587 }
 local MAGE_PORTALS = { 10059, 11416, 11419, 32266, 11417, 11418, 11420, 32267, 33691, 35717, 49361, 49360, 53142, 88345,
     88346, 132620, 132626, 224871, 281400, 281402, 344597 }
+-- Destinations in display order: faction first (A Alliance, H Horde, C both), then popularity. { emblem, faction, spell ids }
+local DEST = {
+    { "stormwind", "A", 3561, 10059 }, { "ironforge", "A", 3562, 11416 }, { "darnassus", "A", 3565, 11419 },
+    { "exodar", "A", 32271, 32266 }, { "theramore", "A", 49359, 49360 }, { "boralus", "A", 281403, 281400 },
+    { "orgrimmar", "H", 3567, 11417 }, { "undercity", "H", 3563, 11418 }, { "thunderbluff", "H", 3566, 11420 },
+    { "silvermoon", "H", 32272, 32267 }, { "stonard", "H", 49358, 49361 }, { "dazaralor", "H", 281404, 281402 },
+    { "dalaran", "C", 53140, 53142, 224869, 224871 }, { "shattrath", "C", 33690, 33691, 35715, 35717 },
+    { "oribos", "C", 344587, 344597 }, { "vale", "C", 132621, 132627, 132620, 132626 },
+    { "tolbarad", "C", 88342, 88344, 88345, 88346 }, { "guardian", "C", 193759 },
+}
+-- spell -> emblem (Art/Icon/tp_<name>), faction and rank; a spell not listed keeps the group icon and goes last
+local DEST_ICON, DEST_FACTION, DEST_RANK = {}, {}, {}
+for rank, d in ipairs(DEST) do
+    for i = 3, #d do DEST_ICON[d[i]], DEST_FACTION[d[i]], DEST_RANK[d[i]] = "tp_" .. d[1], d[2], rank end
+end
+local FACTION_LABEL = { A = L["Alliance"], H = L["Horde"], C = L["Both factions"] }
+
+local DEST_NAME = {
+    stormwind = L["Stormwind"],
+    ironforge = L["Ironforge"],
+    darnassus = L["Darnassus"],
+    exodar = L["Exodar"],
+    orgrimmar = L["Orgrimmar"],
+    undercity = L["Undercity"],
+    thunderbluff = L["Thunder Bluff"],
+    silvermoon = L["Silvermoon"],
+    shattrath = L["Shattrath"],
+    dalaran = L["Dalaran"],
+    theramore = L["Theramore"],
+    stonard = L["Stonard"],
+    tolbarad = L["Tol Barad"],
+    boralus = L["Boralus"],
+    dazaralor = L["Dazar'alor"],
+    oribos = L["Oribos"],
+    vale = L["Vale of Eternal Blossoms"],
+    guardian = L["Hall of the Guardian"],
+}
+
+local MAGE_REAGENT = { tp = 17031, pt = 17032 } -- Rune of Teleportation / Rune of Portals
+local ROOT_W, ROW_H = 210, 24
 local function knownSpell(id)
     return (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) or false
 end
 
---- Secure popup: spells cannot be cast from an insecure menu, so each row is a secure button. Built out of combat only.
-function M:RefreshPortalMenu()
+--- The two menu entries with their known spells and rune count; `fake` (/tw portals) fills in sample data.
+local function portalGroups(fake)
+    local groups = {
+        { key = "tp", label = L["Teleport"], icon = "teleport", ids = MAGE_TELEPORTS },
+        { key = "pt", label = L["Portal"], icon = "portal", ids = MAGE_PORTALS },
+    }
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    for _, g in ipairs(groups) do
+        g.list = {}
+        local seen = {}
+        for i, id in ipairs(g.ids) do
+            local full = spellName(id)
+            -- test mode: a destination this client has no spell for still shows, under its city name
+            if fake and not full and DEST_ICON[id] then full = DEST_NAME[DEST_ICON[id]:sub(4)] end
+            if full and (fake or knownSpell(id)) and not (fake and seen[full]) then
+                seen[full] = true -- test mode: one line per name, not one per faction
+                -- "Teleport: Orgrimmar" -> "Orgrimmar" (the entry already says what it is)
+                g.list[#g.list + 1] = { name = full, icon = DEST_ICON[id], faction = DEST_FACTION[id] or "C", rank = DEST_RANK[id] or 99, label = full:match("^[^:：]+[:：]%s*(.+)$") or full }
+            end
+        end
+        table.sort(g.list, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.label < b.label end)
+        g.runes = fake and (g.key == "tp" and 28 or 12) or (count and count(MAGE_REAGENT[g.key]) or 0)
+    end
+    return groups
+end
+
+local function hoverText(row)
+    row:SetScript("OnEnter", function(b) b.text:SetTextColor(Theme.Color("goldBright")) end)
+    row:SetScript("OnLeave", function(b) b.text:SetTextColor(Theme.Color("text")) end)
+end
+
+--- Second level: the spells of one group. Secure rows (spells cannot be cast from an insecure menu): out of combat only.
+function M:ShowPortalSub(g)
     local pop = self.portalPop
     if not pop or (InCombatLockdown and InCombatLockdown()) then return end
-    local cols = { {}, {} }
-    for c, ids in ipairs({ MAGE_TELEPORTS, MAGE_PORTALS }) do
-        for _, id in ipairs(ids) do
-            if knownSpell(id) then cols[c][#cols[c] + 1] = { id = id, name = spellName(id) or tostring(id) } end
-        end
-        table.sort(cols[c], function(a, b) return a.name < b.name end)
+    local sub = pop.sub
+    if not sub then
+        sub = CreateFrame("Frame", nil, pop, "BackdropTemplate")
+        sub:SetFrameLevel(pop:GetFrameLevel() + 5); sub:EnableMouse(true)
+        Theme.Surface(sub, "bg", "border")
+        sub.rows = {}
+        sub.title = Theme.CreateFontString(sub, 12, "gold")
+        sub.title:SetPoint("TOPLEFT", 14, -10)
+        pop.sub = sub
     end
+    if sub.group == g.key and sub:IsShown() then sub:Hide(); return end -- second click on the same entry closes it
+    sub.group = g.key
+    sub.title:SetText(g.label)
+    -- faction headings only when the list mixes factions (a real mage mostly knows one side's)
+    local mixed = false
+    for _, e in ipairs(g.list) do if e.faction ~= g.list[1].faction then mixed = true end end
+    sub.heads = sub.heads or {}
+    local y, last, nh = 30, nil, 0
+    for i, e in ipairs(g.list) do
+        if mixed and e.faction ~= last then
+            nh = nh + 1
+            local h = sub.heads[nh]
+            if not h then
+                h = Theme.CreateFontString(sub, 11, "muted")
+                sub.heads[nh] = h
+            end
+            h:SetText(FACTION_LABEL[e.faction]); h:ClearAllPoints(); h:SetPoint("TOPLEFT", sub, "TOPLEFT", 14, -y - 4); h:Show()
+            y = y + 22
+        end
+        last = e.faction
+        local row = sub.rows[i]
+        if not row then
+            row = CreateFrame("Button", nil, sub, "SecureActionButtonTemplate")
+            row:SetSize(TRACK_W, ROW_H)
+            row:RegisterForClicks("AnyDown", "AnyUp")
+            row.icon = Theme.CreateIcon(row, "teleport", 16, "gold"); row.icon:SetPoint("LEFT", 6, 0)
+            row.text = Theme.CreateFontString(row, 12, "text")
+            row.text:SetPoint("LEFT", 26, 0); row.text:SetPoint("RIGHT", -4, 0)
+            row.text:SetJustifyH("LEFT")
+            hoverText(row)
+            -- hide on release only: hiding on the press would swallow the release that casts (key-up clients)
+            row:HookScript("OnClick", function(_, _, down) if not down then pop:Hide() end end)
+            sub.rows[i] = row
+        end
+        row.icon:SetTexture(Theme.IconPath(e.icon or g.icon))
+        row:SetAttribute("type", not pop.fake and "spell" or nil)
+        row:SetAttribute("spell", e.name)
+        row.text:SetText(e.label)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", sub, "TOPLEFT", 8, -y)
+        y = y + ROW_H
+        row:Show()
+    end
+    for i = #g.list + 1, #sub.rows do sub.rows[i]:Hide() end
+    for i = nh + 1, #sub.heads do sub.heads[i]:Hide() end
+    sub:SetSize(16 + TRACK_W, y + 8)
+    sub:ClearAllPoints()
+    -- grows away from the screen edge like the root menu: upward when that one opened upward
+    local v, h = pop.up and "BOTTOM" or "TOP", pop.right and "LEFT" or "RIGHT"
+    sub:SetPoint(v .. h, pop, v .. (pop.right and "RIGHT" or "LEFT"), pop.right and 6 or -6, 0)
+    sub:Show()
+end
+
+--- First level: Teleport / Portal with the matching rune count; an entry with no known spell is left out.
+function M:RefreshPortalMenu(fake)
+    local pop = self.portalPop
+    if not pop or (InCombatLockdown and InCombatLockdown()) then return end
+    pop.fake = fake
+    if pop.sub then pop.sub:Hide() end
     pop.rows = pop.rows or {}
     local n = 0
-    for c = 1, 2 do
-        for r, e in ipairs(cols[c]) do
+    for _, g in ipairs(portalGroups(fake)) do
+        if #g.list > 0 then
             n = n + 1
             local row = pop.rows[n]
             if not row then
-                row = CreateFrame("Button", nil, pop, "SecureActionButtonTemplate")
-                row:SetSize(TRACK_W, 22)
-                row:RegisterForClicks("AnyDown", "AnyUp")
-                row:SetAttribute("type", "spell")
-                row.text = Theme.CreateFontString(row, 12, "text")
-                row.text:SetPoint("LEFT", 6, 0); row.text:SetPoint("RIGHT", -4, 0)
-                row:SetScript("OnEnter", function(b) b.text:SetTextColor(Theme.Color("goldBright")) end)
-                row:SetScript("OnLeave", function(b) b.text:SetTextColor(Theme.Color("text")) end)
-                -- hide on release only: hiding on the press would swallow the release that casts (key-up clients)
-                row:HookScript("OnClick", function(_, _, down) if not down then pop:Hide() end end)
+                row = CreateFrame("Button", nil, pop)
+                row:SetSize(ROOT_W, ROW_H)
+                row.icon = Theme.CreateIcon(row, "teleport", 16, "gold"); row.icon:SetPoint("LEFT", 6, 0)
+                row.text = Theme.CreateFontString(row, 12, "text"); row.text:SetPoint("LEFT", 28, 0)
+                row.arrow = Theme.CreateIcon(row, "chevron_right", 12, "muted"); row.arrow:SetPoint("RIGHT", -6, 0)
+                row.count = Theme.CreateFontString(row, 12, "goldBright"); row.count:SetPoint("RIGHT", row.arrow, "LEFT", -6, 0)
+                hoverText(row)
+                row:SetScript("OnClick", function(r) M:ShowPortalSub(r.group) end)
                 pop.rows[n] = row
             end
-            row:SetAttribute("spell", e.name)
-            row.text:SetText(e.name)
+            row.group = g
+            row.icon:SetTexture(Theme.IconPath(g.icon))
+            row.text:SetText(g.label)
+            row.count:SetText("x" .. g.runes)
+            row.count:SetTextColor(Theme.Color(g.runes > 0 and "goldBright" or "muted"))
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", pop, "TOPLEFT", 8 + (c - 1) * TRACK_W, -8 - (r - 1) * 24)
+            row:SetPoint("TOPLEFT", pop, "TOPLEFT", 8, -8 - (n - 1) * ROW_H)
             row:Show()
         end
     end
     for i = n + 1, #pop.rows do pop.rows[i]:Hide() end
-    pop.count = n
     if not pop.empty then
         pop.empty = Theme.CreateFontString(pop, 12, "muted")
         pop.empty:SetPoint("TOPLEFT", 12, -12)
         pop.empty:SetText(L["No teleport known"])
     end
     pop.empty:SetShown(n == 0)
-    pop:SetSize(16 + 2 * TRACK_W, 16 + math.max(1, #cols[1], #cols[2]) * 24)
+    pop:SetSize(16 + ROOT_W, 16 + math.max(1, n) * ROW_H)
+end
+
+--- Open the menu next to `anchor`, toward the screen's centre: above a low anchor, below a high one,
+--- to the right of a left one. `fake` (/tw portals) shows sample data so it can be judged without a mage.
+function M:OpenPortalMenu(anchor, fake)
+    local pop = self.portalPop
+    if not pop then return end
+    if pop:IsShown() and pop.fake == fake then pop:Hide(); return end
+    self:RefreshPortalMenu(fake)
+    local bx, by = anchor:GetCenter()
+    local ux, uy = UIParent:GetCenter()
+    local up, right = (by or 0) < (uy or 0), (bx or 0) < (ux or 0)
+    pop.right, pop.up = right, up
+    pop:ClearAllPoints()
+    pop:SetPoint((up and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT"), anchor,
+        (up and "TOP" or "BOTTOM") .. (right and "LEFT" or "RIGHT"), 0, up and 4 or -4)
+    pop:Show()
 end
 
 --- What the button offers: { { key, name, remaining } ... } in priority order (shamans: Astral Recall first).
@@ -562,17 +712,7 @@ function M:ApplyHearth()
         pop:Hide()
         autoClose(pop, b)
         b:HookScript("OnClick", function(_, button, down)
-            if button ~= "RightButton" or not down or not isMage() then return end
-            self:RefreshPortalMenu()
-            -- the popup has no other anchor: without this it is shown but has no position, so invisible
-            -- opens toward the screen's centre: above a low button, below a high one, to the right of a left one
-            local bx, by = b:GetCenter()
-            local ux, uy = UIParent:GetCenter()
-            local up, right = (by or 0) < (uy or 0), (bx or 0) < (ux or 0)
-            pop:ClearAllPoints()
-            pop:SetPoint((up and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT"), b,
-                (up and "TOP" or "BOTTOM") .. (right and "LEFT" or "RIGHT"), 0, up and 4 or -4)
-            pop:SetShown(not pop:IsShown())
+            if button == "RightButton" and down and isMage() then self:OpenPortalMenu(b) end
         end)
         self.portalPop = pop
         self:MakeDraggable(b, "hearthX", "hearthY")
@@ -609,6 +749,11 @@ function M:UpdateHearth()
         set("1", pick); set("2", alt)
     end
 end
+
+CW.Modules.RegisterCommand(M, "portals", function(self, _, _, say)
+    if not self.portalPop then say(L["Enable the hearthstone button first (Minimap settings)."]); return end
+    self:OpenPortalMenu(self.hearthBtn, true)
+end)
 
 function M:ApplyMinimapDetails()
     local e, db = self.enabled, self.db
