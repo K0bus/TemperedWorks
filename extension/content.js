@@ -40,9 +40,9 @@ function zoneNamesFromDom(doc, id) {
   const root = doc.getElementById("tab-" + id);
   if (!root) return out;
   for (const tr of root.querySelectorAll("tr")) {
-    const link = tr.querySelector('a[href*="/npc="], a[href*="/object="]');
+    const link = tr.querySelector('a[href*="/npc="], a[href*="/object="], a[href*="/quest="]');
     const zone = tr.querySelector('a[href*="/zone="]');
-    const m = link && link.getAttribute("href").match(/\/(npc|object)=(\d+)/);
+    const m = link && link.getAttribute("href").match(/\/(npc|object|quest)=(\d+)/);
     if (m && zone) out[m[1] + ":" + m[2]] = zone.textContent.trim();
   }
   return out;
@@ -55,6 +55,8 @@ const KIND_OF_LISTVIEW = {
   "pick-pocketed-from": ["drop", "npc"],
   "contained-in-object": ["drop", "object"],
   "gathered-from-object": ["drop", "object"],
+  "reward-from-q": ["quest", "quest"],           // "Reward from" tab (the id seen in page URLs: #reward-from-q): quests that give the item or recipe
+  "reward-from-quest": ["quest", "quest"],
   "contained-in-item": ["container", "item"],   // the recipe item comes out of another item (a package, a bag...)
 };
 
@@ -62,8 +64,12 @@ const KIND_OF_LISTVIEW = {
 function parseSources(doc, pageType, pageId) {
   const scripts = [...doc.scripts].map(s => s.textContent);
   const out = [];
-  for (const [lv, [kind, ent]] of Object.entries(KIND_OF_LISTVIEW)) {
-    if (pageType === "spell" && kind !== "trainer") continue;
+  // the exact id of the quest tab is not guaranteed: accept any "reward-from*" listview of quests
+  const lists = Object.entries(KIND_OF_LISTVIEW);
+  if (!listviewData(scripts, "reward-from-q").length && !listviewData(scripts, "reward-from-quest").length)
+    for (const sc of scripts) { const m = /template:\s*'quest',\s*id:\s*'(reward-from[\w-]*)'/.exec(sc); if (m) { lists.push([m[1], ["quest", "quest"]]); break; } }
+  for (const [lv, [kind, ent]] of lists) {
+    if (pageType === "spell" && kind !== "trainer" && kind !== "quest") continue;   // a quest can teach the recipe spell directly
     if (pageType === "item" && kind === "trainer") continue;
     const rows = listviewData(scripts, lv);
     if (!rows.length) continue;
@@ -75,6 +81,7 @@ function parseSources(doc, pageType, pageId) {
         bucket: pageType, ref: pageId, kind, entity: ent + ":" + r.id, entityId: r.id,
         npc: r.name || r.displayName || ("#" + r.id), zone: zones[ent + ":" + r.id], cost,
         ...(typeof r.percent === "number" ? { rate: r.percent } : {}),   // Wowhead's drop chance in %
+        ...(kind === "quest" ? { quest: { level: r.level, req: r.reqlevel, side: r.side } } : {}),   // side: 1 Alliance, 2 Horde
       });
     }
   }
@@ -200,10 +207,11 @@ function buildBatch(found, url, pageType, pageId, taught = []) {
     visits: pageType && !viaItem ? [{ page_type: pageType, ref_id: pageId, found: found.length }] : [],   // recorded even when the page had nothing
     recipe_items: pageType === "spell" ? taught.map(t => ({ item_id: t.id, recipe_id: pageId })) : [],
     items: found.map(f => {
-      const isObj = f.entity.startsWith("object:"), isBox = f.kind === "container";
+      const isObj = f.entity.startsWith("object:"), isBox = f.kind === "container", isQuest = f.kind === "quest";
       const o = { type: isObj ? "object" : isBox ? "other" : f.kind };
       o[f.bucket === "item" ? "item_id" : "recipe_id"] = f.ref;
       if (isBox) o.details = { container_item_id: f.entityId, name: f.npc };   // opened later: its own page says where it comes from
+      else if (isQuest) { o.quest_id = f.entityId; o.details = { name: f.npc, ...Object.fromEntries(Object.entries(f.quest || {}).filter(([, v]) => typeof v === "number")) }; }
       else o[isObj ? "object_id" : "npc_id"] = f.entityId;
       if (f.rate != null) o.drop_rate = Math.min(1, f.rate / 100);
       if (f.zone) o.zone = f.zone;

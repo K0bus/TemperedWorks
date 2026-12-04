@@ -64,6 +64,16 @@ assert.deepStrictEqual(viaItem.recipe_items, [{ item_id: 16109, recipe_id: 1250 
 const box = X.parseSources(fakeDoc([`new Listview({template: 'item', id: 'contained-in-item', name: 'x', data: [{"id":11111,"name":"Small Brown-wrapped Package","percent":2}]});`]), "item", 16109);
 assert.strictEqual(box.length, 1); assert.strictEqual(box[0].kind, "container"); assert.strictEqual(box[0].rate, 2);
 assert.deepStrictEqual(X.buildBatch(box, "u", "item", 16109).items[0], { type: "other", item_id: 16109, details: { container_item_id: 11111, name: "Small Brown-wrapped Package" }, drop_rate: 0.02 });
+// "Reward from" tab: quests that give the item
+const rq = X.parseSources(fakeDoc([`new Listview({template: 'quest', id: 'reward-from-quest', name: 'x', data: [{"id":4506,"name":"Dadanga is Hungry!","level":55,"reqlevel":47,"side":2}]});`]), "item", 11111);
+assert.strictEqual(rq.length, 1); assert.strictEqual(rq[0].kind, "quest");
+assert.deepStrictEqual(X.buildBatch(rq, "u", "item", 11111).items[0], { type: "quest", item_id: 11111, quest_id: 4506, details: { name: "Dadanga is Hungry!", level: 55, req: 47, side: 2 } });
+assert.strictEqual(X.parseSources(fakeDoc([`new Listview({template: 'quest', id: 'reward-from-q2', data: [{"id":9,"name":"Q"}]});`]), "item", 1).length, 1); // other id spelling
+// spell page whose recipe is a quest reward (tab #reward-from-q), e.g. Mooncloth Boots
+const sq = X.parseSources(fakeDoc([`new Listview({template: 'quest', id: 'reward-from-q', data: [{"id":5001,"name":"Some Quest","level":50}]});`]), "spell", 19435);
+assert.strictEqual(sq.length, 1);
+assert.deepStrictEqual(X.buildBatch(sq, "u", "spell", 19435).items[0], { type: "quest", recipe_id: 19435, quest_id: 5001, details: { name: "Some Quest", level: 50 } });
+assert.strictEqual(X.parseSources(fakeDoc([`new Listview({template: 'quest', id: 'reward-from-q', data: [{"id":5001}]});`]), "spell", 1).length, 1);
 // Data Hub payload: item pages -> item_id, spell pages -> recipe_id, world objects -> object_id
 const batch = X.buildBatch(src.concat(sp).concat([{ bucket: "item", ref: 16112, kind: "drop", entity: "object:55", entityId: 55, npc: "Chest" }]), "https://www.wowhead.com/forever/item=16112", "item", 16112);
 assert.deepStrictEqual(batch.items[0], { type: "vendor", item_id: 16112, npc_id: 2805, zone: "Arathi Highlands", cost_copper: 2444 });
