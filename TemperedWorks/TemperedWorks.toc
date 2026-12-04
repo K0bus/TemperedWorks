@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.60.0
+## Version: 1.63.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -74,6 +74,7 @@ Modules\BagsExtra.lua
 Modules\Guide.lua
 Modules\Meter.lua
 Modules\AuctionList.lua
+Modules\CraftCooldowns.lua
 Modules\Comfort.lua
 Modules\Advisor.lua
 Modules\UnitFrames.lua
@@ -97,6 +98,7 @@ UI\Craft\Detail.lua
 UI\Craft\OwnerPanel.lua
 UI\Craft\RecipesTab.lua
 UI\Craft\ShoppingTab.lua
+UI\Craft\ProfitTab.lua
 UI\ProfessionView.lua
 UI\Settings.lua
 UI\AdminView.lua

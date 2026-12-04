@@ -219,9 +219,9 @@ v, src = CW.ShoppingList.GetSaleValue(912); assert(src == "vendor" and v == 3000
 prices[912] = nil; v, src = CW.ShoppingList.GetSaleValue(912); assert(src == "vendor")
 C_Item.GetItemInfo = oldInfo; prices[912] = 40000
 local PV = CW.ProfessionView
-assert(table.concat(PV.AvailableTabs(186), ",") == "guide,recipes,route,shopping")   -- Mining: smelting recipes
+assert(table.concat(PV.AvailableTabs(186), ",") == "guide,recipes,route,shopping,profit")   -- Mining: smelting recipes
 assert(table.concat(PV.AvailableTabs(182), ",") == "guide")                         -- Herbalism: none
-assert(table.concat(PV.AvailableTabs(164), ",") == "recipes,route,shopping")
+assert(table.concat(PV.AvailableTabs(164), ",") == "recipes,route,shopping,profit")
 -- recipe sources
 local src = R.Source(2657); assert(src.kind == "trainer")                       -- Smelt Copper: trainer
 local withItem; for id, d in pairs(CW.RecipeData[164]) do if d.ri then withItem = id break end end
@@ -234,7 +234,7 @@ openKey = 164; R.Collect(); CW.CraftDetail:SetRecipe(R.byID[withItem] or R.entri
 CW.charDB.recipeCache[356] = nil
 assert(table.concat(PV.AvailableTabs(356), ",") == "guide")
 openKey = 356; assert(R.Collect() and R.key == 356)
-assert(table.concat(PV.AvailableTabs(356), ",") == "guide,recipes,route,shopping")
+assert(table.concat(PV.AvailableTabs(356), ",") == "guide,recipes,route,shopping,profit")
 MF2:OpenProfession(356, "recipes"); MF2:Refresh(); assert(CW.ProfessionView.tab == "recipes")
 openKey = 161; R.Collect()
 -- Spells tab: highest known rank, tab availability, drag pickup, in-combat safety
@@ -244,7 +244,7 @@ do
   C_Spell = { GetSpellName = function(id) return "Spell" .. id end, GetSpellTexture = function() return 134400 end,
               GetSpellDescription = function() return "desc" end, PickupSpell = function(id) picked = id end }
   local S = CW.Spells
-  assert(#S.ForProfession(356) == 0 and table.concat(PV.AvailableTabs(164), ",") == "recipes,route,shopping")
+  assert(#S.ForProfession(356) == 0 and table.concat(PV.AvailableTabs(164), ",") == "recipes,route,shopping,profit")
   known[7620], known[7731], known[18248] = true, true, true            -- fishing ranks 1, 2 and 4
   local l = S.ForProfession(356)
   assert(#l == 1 and l[1].id == 18248 and l[1].rank == 4 and l[1].ranks == 5 and l[1].kind == "main" and l[1].name == "Spell18248")
@@ -318,7 +318,7 @@ do
   other = false; MF2:Refresh(); assert(CW.OwnerPanel.viewing == false and not CW.OwnerPanel.frame:IsShown() and not CW.OwnerPanel.handle:IsShown() and CW.CraftDetail.viewing == false)
   UnitExists, UnitIsPlayer, UnitName, UnitClass, UnitRace, UnitLevel = nil, nil, nil, nil, nil, nil
   other = false
-  assert(not CW.Recipes.IsOther() and table.concat(PV.AvailableTabs(164), ",") == "recipes,route,shopping")
+  assert(not CW.Recipes.IsOther() and table.concat(PV.AvailableTabs(164), ",") == "recipes,route,shopping,profit")
   C_TradeSkillUI.IsTradeSkillLinked = nil; CW.charDB.recipeCache[164] = nil; openKey = 161
   C_TradeSkillUI.GetBaseProfessionInfo = function() if openKey then return { professionID = openKey, professionName = "Blacksmithing" } end end
 end

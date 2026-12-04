@@ -1350,6 +1350,41 @@ do
   CW.Plan.Clear()
 end
 
+-- CraftCooldowns: format, record (jitter keeps the alert mark), due alerts, ordering
+do
+  local CC = CW.CraftCooldowns
+  assert(CC.Format(20) == CW.L["<1m"] and CC.Format(20 * 60) == "20m" and CC.Format(5 * 3600 + 12 * 60) == "5h 12m" and CC.Format(3 * 86400 + 4 * 3600) == "3d 4h")
+  local cds = {}
+  local e = CC.Record(cds, 17187, "Arcanite", 1, 3600, 1000)
+  assert(e.ready == 4600 and not e.alerted)
+  assert(#CC.Due(cds, 4599) == 0 and #CC.Due(cds, 4600) == 1, "due when the clock ends")
+  e.alerted = e.ready
+  assert(#CC.Due(cds, 9000) == 0, "announced once")
+  CC.Record(cds, 17187, "Arcanite", 1, 3000, 1650)   -- 4650: within 2 minutes of 4600 -> same cooldown, still announced
+  assert(cds[17187].ready == 4600 and cds[17187].alerted == 4600, "jitter does not re-arm the alert")
+  CC.Record(cds, 17187, "Arcanite", 1, 86400, 5000)  -- crafted again: a new cooldown re-arms it
+  assert(cds[17187].ready == 5000 + 86400 and not cds[17187].alerted)
+  CC.Record(cds, 17187, "Arcanite", 1, nil, 6000)    -- no cooldown left (reset): ready
+  assert(cds[17187].ready == 0 and #CC.Due(cds, 7000) == 0, "ready, nothing to announce")
+  CC.Record(cds, 1, "Fresh", 1, nil, 6000)           -- never used: ready, not alerted
+  assert(cds[1].ready == 0)
+  -- ready state for the look: a craft seen on cooldown that came back counts; one never made only when asked
+  local rd = {}
+  CC.Record(rd, 20, "Used", 1, 3600, 1000)
+  assert(not CC.HasReady(rd, 2000) and CC.HasReady(rd, 4600), "ready once the clock ended")
+  CC.Record(rd, 21, "Never", 1, nil, 1000)           -- never made: ready, dur 0
+  local only = { [21] = rd[21] }
+  assert(not CC.HasReady(only, 2000) and CC.HasReady(only, 2000, true), "a craft never made lights up only on request")
+  -- "shortest cooldown tracked": short ones saved earlier are dropped, the known long ones and long ones stay
+  local pr = {}
+  CC.Record(pr, 10, "Short", 1, 1800, 1000)                    -- 30 min cooldown
+  CC.Record(pr, 11, "Day", 1, 20 * 3600, 1000)                 -- 20 h
+  CC.Record(pr, 12, "Known", 1, 600, 1000, true)               -- known long one, seen with 10 min left
+  pr[13] = { name = "Old", ready = 1000 + 7200 }               -- saved by an older version: judged by what it has left
+  assert(CC.Prune(pr, 12 * 3600, 1000) == 2 and pr[11] and pr[12] and not pr[10] and not pr[13], "12 h setting")
+  assert(CC.Prune(pr, 3600, 1000) == 0, "nothing more below 1 h")
+end
+
 -- QuestTracker: pure helpers, restyle with no tracker frame (must not error), enabling/disabling, probe
 do
   local Q = CW.QuestTracker

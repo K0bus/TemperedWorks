@@ -2,7 +2,7 @@ local ADDON_NAME, CW = ...
 local L = CW.L
 
 -- Profession view: tab bar + the tab contents.
---   crafting professions: Recipes | Route | Shopping list      gathering professions: Guide
+--   crafting professions: Recipes | Route | Shopping list | Profitability      gathering professions: Guide
 --   every profession with a known spell (fishing, find herbs, smelting...) also gets Spells
 local Theme = CW.Theme
 local PV = {}
@@ -18,6 +18,7 @@ local TAB_DEFS = {
     { id = "recipes", label = L["Recipes"] },
     { id = "route", label = L["Route"] },
     { id = "shopping", label = L["Shopping list"] },
+    { id = "profit", label = L["Profitability"] },
     { id = "guide", label = L["Guide"] },
     { id = "spells", label = L["Spells"] },
 }
@@ -81,10 +82,12 @@ function PV:Create(parent)
     CW.RecipesTab:Create(body)
     CW.RouteView:Create(body)
     CW.ShoppingTab:Create(body)
+    CW.ProfitTab:Create(body)
     CW.GatherView:Create(body)
     CW.SpellsTab:Create(body)
     views.recipes, views.route, views.shopping, views.guide = CW.RecipesTab, CW.RouteView, CW.ShoppingTab, CW.GatherView
     views.spells = CW.SpellsTab
+    views.profit = CW.ProfitTab
     for _, v in pairs(views) do v.frame:Hide() end
     self.frame:Hide()
     return f
@@ -97,9 +100,9 @@ local function baseTabs(key)
         local R = CW.Recipes
         local live = R.OpenKey() == key and R.key == key and not R.offline and #R.entries > 0 -- window open with recipes
         local known = (CW.RecipeData and CW.RecipeData[key]) or (CW.charDB.recipeCache and CW.charDB.recipeCache[key])
-        return (live or known) and { "guide", "recipes", "route", "shopping" } or { "guide" }
+        return (live or known) and { "guide", "recipes", "route", "shopping", "profit" } or { "guide" }
     end
-    return { "recipes", "route", "shopping" }
+    return { "recipes", "route", "shopping", "profit" }
 end
 
 --- Someone else's profession (link): their recipes only.

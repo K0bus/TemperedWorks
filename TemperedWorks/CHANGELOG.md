@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.63.0 - Craft cooldowns widget: fade and glow
+- **Fade while only cooldowns remain**: the widget is drawn at a reduced opacity (40% by default, adjustable) while nothing is ready; hovering it, or editing the HUD, shows it fully.
+- **Glow when a craft is ready**: the opacity goes back to full and a luminous halo surrounds the widget. Colour (gold, green, blue, white), intensity and pulsing are options. Only a craft you have already made and that came off cooldown lights it up, unless **Count crafts never made as ready** is ticked.
+- Unverified in game: the look of the halo and the hover (the widget now takes the mouse).
+
+## 1.62.1 - Craft cooldowns: the "shortest tracked" setting now applies to what is already saved
+- Changing **Shortest cooldown tracked (hours)** only affected new readings: crafts saved earlier with a shorter cooldown stayed in the widget. They are now dropped when the module starts and when the setting changes (the known long cooldowns are never dropped). Each entry keeps the longest cooldown seen to be judged by; one saved by an older version is judged by the time it has left.
+
+## 1.62.0 - Profitability tab
+- New **Profitability** tab in the profession window: every recipe of the profession, learned or not (unlearned ones are fainter), with the skill where it turns yellow, what a craft costs (materials, cheaper of auction and vendor), what it sells for after the auction cut, the profit and the return on investment. Click a column to sort (ROI, highest first, by default); unpriced recipes always come last. Filters: **Learned only** and **Profitable only**. Hover a row for the recipe tooltip; click it to open it in the Recipes tab.
+- Needs Auctionator for prices. Unverified in game: the layout (columns and money widths, in French), and the click that opens the recipe (it is selected only when the Recipes filters show it).
+
+## 1.61.0 - Craft cooldowns widget
+- New module **Craft cooldowns** (economy, on by default; a movable widget, `/tw hud`): lists the crafts with a long cooldown (Alchemy transmutes, Arcanite, Mooncloth, Elementium) with the time left, ready ones first, and **alerts** (toast, chat line, optional sound) when one can be made again, also for what finished while you were away.
+- The game only gives a recipe's cooldown while its profession window is open: it is read when the window opens and a second after you craft one of them, and the ready time is saved per character. Any learned recipe seen with a cooldown of at least the chosen number of hours (1 by default) is tracked, not only the known list.
+- Unverified in game: that the cooldown is readable through `GetRecipeCooldown` for these recipes on this client, and the widget layout.
+
 ## 1.60.0 - Auction house shopping list: a cheaper vendor refuses the purchase
 - In the auction house "Shopping list" tab, after a search, the cheapest listings covering what you need are compared with the **vendor price** (Auctionator's). When a vendor sells the item for less per unit, the purchase is **refused**: the row turns red ("Cheaper at a vendor: X each instead of Y. Not bought here."), shows the vendor (QuestieDB: name, zone, coordinates) and the row gets two buttons: **Buy anyway** (overrides the check and goes on with the quote already loaded) and **Find the NPC** (sets a waypoint to the vendor). Hovering the row shows the prices and up to four vendors with their place. The same check runs on the exact price the game quotes before you confirm, and cancels the purchase if a vendor is now cheaper.
 - A vendor price is only known when Auctionator has seen one; without it nothing is refused. Unverified in game: `C_AuctionHouse.CancelCommoditiesPurchase` on this client.

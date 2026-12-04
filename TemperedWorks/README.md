@@ -18,6 +18,8 @@ Formerly **Craftwright**: see [Migrating from Craftwright](#migrating-from-craft
 - **Spells tab** (any profession with a known spell: Fishing, Find Herbs/Minerals, Smelting, Disenchant, profession spells): drag a spell onto an action bar, click to cast.
 - **Where to get an unlearned recipe**: recipe item, required skill / level / reputation (from the game tables), plus the vendors, trainers and drops TemperedWorks saw while you played (NPC, zone, coordinates, price) with a "Mark on map" button.
 - **Admin view** (`/tw admin`): lists every recipe without a known source, with the Wowhead addresses to open by hand, a form to type the NPC / zone / coordinates / price, and export / import as the text of `Data/RecipeSources.lua` (shipped seed). Nothing is fetched automatically.
+- **Profitability tab**: every recipe of a profession (learned or not) with cost, sale value, profit and ROI, sortable and filterable.
+- **Craft cooldowns**: a HUD widget with the time left on your long-cooldown crafts (transmutes, Mooncloth...) and an alert when one is ready.
 - **Auction house list**: a tab in the auction house to search and buy the missing materials; if a vendor sells an item cheaper than the auction, the purchase is refused and the vendor is shown (waypoint).
 - **Trainers**: a shipped base of which trainer teaches which profession recipe, at what skill and price (Classic values), refined by every trainer window you open. `Tools/build_trainers.py` regenerates it.
 - **Recipe sources**: where a recipe comes from (vendor, drop, quest, trainer, with zone and coordinates) from what you see in game and, when the QuestieDB addon is installed, from its database.
