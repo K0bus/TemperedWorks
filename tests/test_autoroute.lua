@@ -158,6 +158,20 @@ assert(S.ScanLoot() == 2)
 local d1, d2 = CW.db.sources.item[900][1], CW.db.sources.item[901][1]
 assert(d1.id == 2640 and d1.obj == nil and d2.obj == 55 and d2.id == nil, "creature id / object id from the loot source")
 assert(d1.build == "1.60.1.71091" and d1.origin == "ingame" and d1.confirmed == true and d1.at ~= nil)
+-- an entry saved before 1.68 (no id, no origin) is upgraded when the player sees it again
+CW.db.sources.item[902] = { { kind = "vendor", npc = "Old Vendor" } }
+assert(S.Record("item", 902, { kind = "vendor", npc = "Old Vendor", id = 77 }) == false)
+local up = CW.db.sources.item[902][1]
+assert(up.id == 77 and up.origin == "ingame" and up.confirmed == true and up.build == "1.60.1.71091", "old entry upgraded")
+-- the modern client has no GetMerchantItemInfo: the price comes from C_MerchantFrame.GetItemInfo (this used to raise an error)
+GetMerchantItemInfo = nil
+C_MerchantFrame = { GetItemInfo = function() return { price = 4200 } end }
+CW.RecipeItems[903] = {}
+GetMerchantNumItems = function() return 1 end
+GetMerchantItemLink = function() return "|cff|Hitem:903:0|h[x]|h|r" end
+assert(S.ScanMerchant() == 1)
+local mv = CW.db.sources.item[903][1]
+assert(mv.kind == "vendor" and mv.cost == 4200 and mv.id == 2640 and mv.npc == "Boar", "vendor recorded without GetMerchantItemInfo")
 print("scan ids ok")
 
 -- Forever's own trainers: found by id range + trainer flag + English title, matched by profession and rank

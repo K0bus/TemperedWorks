@@ -33,6 +33,15 @@ function S.Position()
 end
 
 --- Add (or refresh) a source. `bucket` is "item" or "spell"; entries are unique per kind + NPC + map.
+--- Mark an entry as seen by the player now: verified, with the build and the time (what the Data Hub files it under).
+local function stampSeen(e)
+    e.origin, e.confirmed = "ingame", true
+    if time then e.at = time() end
+    local ver, num
+    if GetBuildInfo then ver, num = GetBuildInfo() end -- (an `and` expression would keep only the first value)
+    if ver and num then e.build = ver .. "." .. num end
+end
+
 function S.Record(bucket, key, entry)
     local db = store()
     if not db or not key or not entry.kind then return false end
@@ -41,18 +50,15 @@ function S.Record(bucket, key, entry)
     for _, e in ipairs(list) do
         if e.kind == entry.kind and e.npc == entry.npc and e.map == entry.map then
             e.cost, e.x, e.y = entry.cost or e.cost, entry.x or e.x, entry.y or e.y
+            if not entry.origin then -- seen again in game: an older entry (no id, no origin) is upgraded and counts as verified
+                e.id, e.obj = e.id or entry.id, e.obj or entry.obj
+                stampSeen(e)
+            end
             return false
         end
     end
     if #list >= MAX_PER_KEY then return false end
-    entry.origin = entry.origin or "ingame"
-    if entry.origin == "ingame" then
-        entry.confirmed = true -- seen by the player: verified
-        if time then entry.at = time() end
-        local ver, num
-        if GetBuildInfo then ver, num = GetBuildInfo() end -- (an `and` expression would keep only the first value)
-        if ver and num then entry.build = ver .. "." .. num end -- what the Data Hub files the observation under
-    end
+    if not entry.origin then stampSeen(entry) end -- typed by hand ("manual") stays unconfirmed
     list[#list + 1] = entry
     return true
 end
@@ -81,6 +87,36 @@ end
 ----------------------------------------------------------------------
 -- Harvesting (each handler is a no-op when the API is missing on this client)
 ----------------------------------------------------------------------
+--- Price in copper of merchant slot `i`: the modern client has C_MerchantFrame.GetItemInfo (a table), older ones GetMerchantItemInfo.
+local function merchantPrice(i)
+    if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+        local ok, info = pcall(C_MerchantFrame.GetItemInfo, i)
+        if ok and type(info) == "table" then return info.price end
+    end
+    if GetMerchantItemInfo then
+        local ok, _, _, price = pcall(GetMerchantItemInfo, i)
+        if ok then return price end
+    end
+end
+
+--- /tw sources merchant (with a vendor window open): why a vendor's recipes are, or are not, recorded.
+function S.DebugMerchant(say)
+    local npc, npcId = npcName()
+    say(format("npc: %s id=%s (units tried: npc, target, questnpc)", tostring(npc), tostring(npcId)))
+    say(format("API: GetMerchantNumItems=%s GetMerchantItemLink=%s RecipeItems=%s", tostring(GetMerchantNumItems ~= nil),
+        tostring(GetMerchantItemLink ~= nil), tostring(CW.RecipeItems ~= nil)))
+    if not (GetMerchantNumItems and GetMerchantItemLink) then return end
+    local n, known = GetMerchantNumItems(), 0
+    for i = 1, n do
+        local id = itemIDOf(GetMerchantItemLink(i))
+        local isRecipe = id and CW.RecipeItems and CW.RecipeItems[id] ~= nil
+        if isRecipe then known = known + 1 end
+        if i <= 6 then say(format("  slot %d: item %s recipe item known: %s", i, tostring(id), tostring(isRecipe))) end
+    end
+    say(format("%d items on sale, %d are recipe items the addon knows", n, known))
+    say(format("ScanMerchant -> %d new (0 is normal if they were already recorded)", S.ScanMerchant()))
+end
+
 --- Merchant window: every recipe item on sale.
 function S.ScanMerchant()
     if not (GetMerchantNumItems and GetMerchantItemLink and CW.RecipeItems) then return 0 end
@@ -91,7 +127,7 @@ function S.ScanMerchant()
     for i = 1, GetMerchantNumItems() do
         local id = itemIDOf(GetMerchantItemLink(i))
         if id and CW.RecipeItems[id] then
-            local _, _, price = GetMerchantItemInfo(i)
+            local price = merchantPrice(i)
             if S.Record("item", id, { kind = "vendor", npc = npc, id = npcId, map = map, x = x, y = y, cost = price }) then added = added + 1 end
         end
     end
@@ -670,6 +706,7 @@ function S.Import(text)
             for _, e in ipairs(list) do
                 if type(e) == "table" and e.kind and tonumber(key) then
                     e.manual = true
+                    e.origin = e.origin or "import" -- not seen in game: stays unconfirmed
                     if S.Record(bucket, tonumber(key), e) then n = n + 1 end
                 end
             end

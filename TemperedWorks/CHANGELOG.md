@@ -1,7 +1,14 @@
 # Changelog
 
+## 1.68.2 - Fix: vendors were never recorded
+- `ScanMerchant` called `GetMerchantItemInfo`, which this client does not have, so it raised an error every time a vendor window opened and nothing was recorded. The price now comes from `C_MerchantFrame.GetItemInfo` (older clients keep the old call).
+
+## 1.68.1 - Vendor scan diagnostic
+- `/tw sources merchant` (with a vendor window open) reports the NPC and id found, how many items are on sale and how many are recipe items the addon knows, then runs the scan. For debugging why a vendor is not recorded.
+
 ## 1.68.0 - In-game scanner feeds the Data Hub
 - What the addon records at vendors, trainers and loot now also keeps the **NPC id** (or the **world object id** for a container, from the loot source), the game build and the time. The Data Hub reads them from your SavedVariables to confirm sources.
+- An entry saved before this version (no id) is upgraded the next time you see that vendor / trainer / drop again: it gets the id, the build and the time, and counts as verified.
 - Fix: the build was never stored (`GetBuildInfo` value truncated).
 - Unverified in game: the ids at a real vendor / corpse / container (`GetLootSourceInfo`, `UnitGUID`).
 
