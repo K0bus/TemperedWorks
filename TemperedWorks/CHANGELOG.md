@@ -5,7 +5,7 @@
 - Unverified in game: the empty-route screen.
 
 ## 1.69.1 - Abandon a profession from the hub
-- Each profession card has a × button (left of the chat link) that abandons the profession after a confirmation popup. Unverified in game: `AbandonSkill` / `GetSkillLineInfo` on this client, the icon and button placement.
+- Each profession card has a × button (left of the chat link) that abandons the profession after a confirmation popup. Retail-style clients have no `AbandonSkill`: the button opens Blizzard's own UNLEARN_SKILL popup (verified in game); classic-style clients use our popup + `AbandonSkill`.
 
 ## 1.69.0 - Profession guide
 - New module **Profession guide**: turns a profession route into a step-by-step guide shown in a widget. The guide is built **in the addon** from your route (or the cheapest one AutoRoute finds when you have none): learn a recipe, buy, gather, craft until a skill. The Data Hub only supplies data (`Data/ReagentSources.lua`: where each reagent is sold or gathered).

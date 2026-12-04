@@ -55,21 +55,39 @@ local function gatherText(p, guide)
 end
 
 -- AbandonSkill wants the index in the skills list (not the profession id): find it by name
-local function abandonProfession(name)
-    if not (GetNumSkillLines and GetSkillLineInfo and AbandonSkill) then return end
+local function abandonProfession(name, line)
+    local function say(msg) print("|cffffd100TemperedWorks|r: " .. msg) end
+    if not AbandonSkill then say(L["Abandon is not available on this client."]) return end
+    -- retail-style clients: AbandonSkill takes the skill line id (what Blizzard's UNLEARN_SKILL popup passes)
+    if not (GetNumSkillLines and GetSkillLineInfo) then
+        local ok, err = pcall(AbandonSkill, line)
+        if not ok then say(tostring(err)) end
+        return
+    end
+    local want = strlower(name or "")
     for i = 1, GetNumSkillLines() do
         local skillName, isHeader = GetSkillLineInfo(i)
-        if not isHeader and skillName == name then AbandonSkill(i) return end
+        if not isHeader and skillName and strlower(skillName) == want then
+            local ok, err = pcall(AbandonSkill, i)
+            if not ok then say(tostring(err)) end
+            return
+        end
     end
+    say(format(L["Skill \"%s\" not found in the skills list."], name or "?"))
 end
 
 local function confirmAbandon(card)
+    -- no AbandonSkill on this client: hand over to Blizzard's own "unlearn" popup, whose accept handler knows the right call
+    if not AbandonSkill and StaticPopupDialogs and StaticPopupDialogs["UNLEARN_SKILL"] then
+        StaticPopup_Show("UNLEARN_SKILL", card.profName, nil, card.key)
+        return
+    end
     StaticPopupDialogs["TEMPEREDWORKS_ABANDON_PROFESSION"] = StaticPopupDialogs["TEMPEREDWORKS_ABANDON_PROFESSION"] or {
         text = L["Abandon \"%s\"? Your skill and recipes will be lost."], button1 = YES, button2 = NO,
         timeout = 0, whileDead = true, hideOnEscape = true,
-        OnAccept = function(_, name) abandonProfession(name) end,
+        OnAccept = function(_, data) abandonProfession(data.name, data.key) end,
     }
-    StaticPopup_Show("TEMPEREDWORKS_ABANDON_PROFESSION", card.profName, nil, card.profName)
+    StaticPopup_Show("TEMPEREDWORKS_ABANDON_PROFESSION", card.profName, nil, { name = card.profName, key = card.key })
 end
 
 local function createCard(parent, big)
