@@ -103,7 +103,13 @@ function MainFrame:RefreshSideTabs()
             f:SetActive(true)
             frontTabs[i] = f
         end
-        for _, t in ipairs({ b, f }) do t.key = p.key; t:SetProfession(p.key, p.name) end
+        for _, t in ipairs({ b, f }) do
+            t.key = p.key; t:SetProfession(p.key, p.name)
+            if not t.opener then -- same one-click cast as the hub cards
+                t.opener = CW.Takeover.AttachOpener(t, function() if t.key ~= MainFrame.currentKey then MainFrame:OpenProfession(t.key) end end)
+            end
+            t.opener:SetOpen(not CW.Gathering.Get(p.key) and p.name or nil)
+        end
         local active = p.key == key
         b:SetShown(not active); f:SetShown(active)
         if not active then b:SetActive(false) end

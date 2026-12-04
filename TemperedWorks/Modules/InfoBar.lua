@@ -316,6 +316,7 @@ IB.RegisterBlock("professions", { title = L["Professions"], zone = "center", ord
         return f
     end,
     update = function(f)
+        if InCombatLockdown() then return end -- the buttons carry a secure overlay: no resize or move in combat
         local list = CW.RouteManager:GetProfessions()
         for i, pr in ipairs(list) do
             local b = f.btns[i]
@@ -326,9 +327,12 @@ IB.RegisterBlock("professions", { title = L["Professions"], zone = "center", ord
                     GameTooltip:SetText(self.name or "")
                     GameTooltip:AddLine(L["Click: open this profession in TemperedWorks"], 0.6, 0.6, 0.6)
                 end)
+                -- one click: casts the profession, the game's window opens and ours follows
+                b.opener = CW.Takeover.AttachOpener(b, function() if b.key then CW.MainFrame:OpenProfession(b.key) end end)
                 f.btns[i] = b
             end
             b.key, b.name = pr.key, pr.name
+            b.opener:SetOpen(not CW.Gathering.Get(pr.key) and pr.name or nil)
             b:Show()
             local path = IB.mod.db.profIcons and (Theme.TabGlyphPath(pr.key) or pr.icon)
             if path then

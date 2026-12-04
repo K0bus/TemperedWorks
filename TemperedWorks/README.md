@@ -5,7 +5,7 @@ All-in-one interface addon for WoW **Forever** (Interface 16001): profession lev
 Formerly **Craftwright**: see [Migrating from Craftwright](#migrating-from-craftwright).
 
 ## Features
-- **Hub**: professions (primary rows, secondary grid) with skill progress and the next step of your route.
+- **Hub**: professions (primary rows, secondary grid) with skill progress and the next step of your route. Clicking a card (or a profession side tab, or an info bar profession button) opens the profession in one click: the game's window opens and ours follows.
 - **Recipes tab** (replaces Blizzard's profession window): category tree with counts, search by recipe or reagent,
   filters (favorites, have materials, has skill-up, profitable, show unlearned), favorites, follow recipe,
   reagents with bag/bank counts and "count in cost", Create / Create All, buy / sell / profit / ROI (Auctionator).
@@ -18,6 +18,10 @@ Formerly **Craftwright**: see [Migrating from Craftwright](#migrating-from-craft
 - **Spells tab** (any profession with a known spell: Fishing, Find Herbs/Minerals, Smelting, Disenchant, profession spells): drag a spell onto an action bar, click to cast.
 - **Where to get an unlearned recipe**: recipe item, required skill / level / reputation (from the game tables), plus the vendors, trainers and drops TemperedWorks saw while you played (NPC, zone, coordinates, price) with a "Mark on map" button.
 - **Admin view** (`/tw admin`): lists every recipe without a known source, with the Wowhead addresses to open by hand, a form to type the NPC / zone / coordinates / price, and export / import as the text of `Data/RecipeSources.lua` (shipped seed). Nothing is fetched automatically.
+- **Auction house list**: a tab in the auction house to search and buy the missing materials; if a vendor sells an item cheaper than the auction, the purchase is refused and the vendor is shown (waypoint).
+- **Trainers**: a shipped base of which trainer teaches which profession recipe, at what skill and price (Classic values), refined by every trainer window you open. `Tools/build_trainers.py` regenerates it.
+- **Recipe sources**: where a recipe comes from (vendor, drop, quest, trainer, with zone and coordinates) from what you see in game and, when the QuestieDB addon is installed, from its database.
+- **Several routes and auto route**: the route view keeps several routes per profession (dropdown, "New route..."). The **Auto** button builds the cheapest route from skill 1 to 300 from the recipe data and Auctionator prices, comparing "trainer recipes only" with "trainer + looted recipes" (cost, crafts, steps, or where it is not feasible). Estimates: trainer requirements and costs are approximated.
 - **Chat link**: Shift+click a profession card in the hub (or its chat icon) puts the profession link in the chat box. The link is captured when the profession was last opened.
 - **Guide tab** (Herbalism, Mining, Skinning, Fishing): what to gather per skill range, with zones and skill-up odds.
 - Tooltips everywhere, with how many of an item each profession route needs.
@@ -86,6 +90,7 @@ Built-in modules:
 | `/tw admin` | recipe sources admin view (missing sources, manual entry, export / import) |
 | `/tw sources` | list the recipe sources remembered (vendors, trainers, drops) and the APIs available |
 | `/tw spells` | list the profession spells the client recognises (to check spell ids) |
+| `/tw frames` | save the structure of the game's profession window to the saved variables (debugging, `/reload` to write it) |
 | `/tw dump [recipeID]` | print what the client returns for a recipe (debugging) |
 | `/tw uf` | unit frames: state of the secure buttons and what is under the mouse (click diagnostics) |
 | `/tw advice [list]` | open the Advisor window (`list`: print the suggestions in the chat) |

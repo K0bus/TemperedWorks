@@ -47,13 +47,85 @@ end
 
 function RM:GetRoute(key) return CW.charDB.routes[key] end
 
+-- Several routes per profession: charDB.routeLib[key] = { names = { ordered }, current = name, store = { name = route } }.
+-- routes[key] always holds the CURRENT route (every other function keeps working on it); the others sit in
+-- store. Never the same table in both places: saved variables would duplicate it.
+local function lib(key)
+    CW.charDB.routeLib = CW.charDB.routeLib or {}
+    local l = CW.charDB.routeLib[key]
+    if not l then
+        l = { names = { L["Main route"] }, current = L["Main route"], store = {} }
+        CW.charDB.routeLib[key] = l
+    end
+    return l
+end
+
+function RM:GetRouteNames(key)
+    local l = lib(key)
+    return l.names, l.current
+end
+
+local function uniqueName(l, base)
+    local name, n = base, 2
+    local function taken() for _, v in ipairs(l.names) do if v == name then return true end end end
+    while taken() do name = base .. " " .. n; n = n + 1 end
+    return name
+end
+
+--- Make route `name` the current one.
+function RM:SwitchRoute(key, name)
+    local l = lib(key)
+    if name == l.current or not l.store[name] then return end
+    if CW.charDB.routes[key] then l.store[l.current] = CW.charDB.routes[key] end
+    CW.charDB.routes[key], l.store[name] = l.store[name], nil
+    l.current = name
+end
+
+--- New empty route (named after `name`, made unique) and switch to it. Returns the final name.
+function RM:AddRoute(key, name)
+    local l = lib(key)
+    if CW.charDB.routes[key] then
+        l.store[l.current] = CW.charDB.routes[key]
+    else -- the current route was deleted: its name would be an empty ghost
+        for i, v in ipairs(l.names) do if v == l.current then table_remove(l.names, i) break end end
+    end
+    local clean = name and name:gsub("^%s+", ""):gsub("%s+$", "")
+    name = uniqueName(l, (clean and clean ~= "") and clean or L["Route"])
+    l.names[#l.names + 1] = name
+    l.current = name
+    self:CreateRoute(key)
+    return name
+end
+
+--- Fill route `name` (created when missing, replaced when present) with auto-route steps and switch to it.
+function RM:SetAutoRoute(key, name, steps)
+    local l = lib(key)
+    local exists
+    for _, v in ipairs(l.names) do if v == name then exists = true end end
+    if not exists then self:AddRoute(key, name) else self:SwitchRoute(key, name) end
+    local route = self:CreateRoute(key)
+    for _, st in ipairs(steps) do
+        route.steps[#route.steps + 1] = { recipeID = st.id, name = st.name, icon = st.icon, targetSkill = st.to }
+    end
+end
+
 function RM:CreateRoute(key)
     -- Routes always start at skill 1 (steps below the current skill show as done); the start can be raised in the route view.
+    lib(key)
     CW.charDB.routes[key] = { startSkill = 1, steps = {} }
     return CW.charDB.routes[key]
 end
 
-function RM:DeleteRoute(key) CW.charDB.routes[key] = nil end
+--- Delete the current route; another one (if any) becomes current.
+function RM:DeleteRoute(key)
+    local l = lib(key)
+    CW.charDB.routes[key] = nil
+    if #l.names <= 1 then return end
+    for i, v in ipairs(l.names) do if v == l.current then table_remove(l.names, i) break end end
+    local nxt = l.names[1]
+    CW.charDB.routes[key], l.store[nxt] = l.store[nxt], nil
+    l.current = nxt
+end
 
 function RM:SetStartSkill(key, v)
     local route = self:GetRoute(key)

@@ -213,6 +213,35 @@ function RV:Create(parent)
     ov.title = Theme.CreateFontString(ov, 14, "goldBright")
     ov.title:SetPoint("TOPLEFT", 14, -12)
     ov.title:SetText(L["Leveling route"])
+    -- route selector: several saved routes per profession, "New route..." at the end of the list
+    self.routeDD = Theme.CreateDropdown(ov, 170, function()
+        local out = {}
+        for _, n in ipairs((CW.RouteManager:GetRouteNames(RV.key))) do out[#out + 1] = { n, n } end
+        out[#out + 1] = { "__new", "+ " .. L["New route..."] }
+        return out
+    end, function(v)
+        if v == "__new" then
+            RV.routeDD:SetValue(select(2, CW.RouteManager:GetRouteNames(RV.key)))
+            CW.RouteDialogs.Prompt(f, L["Name of the new route"], L["Route"], function(name)
+                CW.RouteManager:AddRoute(RV.key, name)
+                refresh()
+            end)
+        else
+            CW.RouteManager:SwitchRoute(RV.key, v)
+            refresh()
+        end
+    end)
+    self.routeDD:SetPoint("LEFT", ov.title, "RIGHT", 14, 0)
+    self.autoBtn = Theme.CreateButton(ov, 52, 22, L["Auto"])
+    self.autoBtn:SetPoint("LEFT", self.routeDD, "RIGHT", 6, 0)
+    self.autoBtn:HookScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Auto route"])
+        GameTooltip:AddLine(L["Build the cheapest route from skill 1 to 300."], 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    self.autoBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    self.autoBtn:SetScript("OnClick", function() CW.RouteDialogs.Auto(f, RV.key, refresh) end)
     ov.range = Theme.CreateFontString(ov, 12, "text")
     ov.range:SetPoint("TOPRIGHT", -14, -14)
     ov.range:SetJustifyH("RIGHT")
@@ -351,6 +380,9 @@ function RV:Create(parent)
         CW.RouteManager:CreateRoute(RV.key)
         refresh()
     end)
+    self.noRoute.auto = Theme.CreateButton(self.noRoute, 160, 30, L["Auto route"])
+    self.noRoute.auto:SetPoint("TOP", self.noRoute.btn, "BOTTOM", 0, -8)
+    self.noRoute.auto:SetScript("OnClick", function() CW.RouteDialogs.Auto(f, RV.key, refresh) end)
     self.noRoute:Hide()
     return f
 end
@@ -450,6 +482,9 @@ function RV:Refresh()
     local RM = CW.RouteManager
     local ev = RM:Evaluate(self.key)
     self.noRoute:SetShown(not ev.route)
+    self.noRoute.auto:SetShown(CW.RecipeData and CW.RecipeData[self.key] and true or false)
+    self.autoBtn:SetShown(CW.RecipeData and CW.RecipeData[self.key] and true or false)
+    self.routeDD:SetValue(select(2, RM:GetRouteNames(self.key)))
     self.left:SetShown(ev.route ~= nil)
     panel:SetShown(ev.route ~= nil)
     if not ev.route then return end

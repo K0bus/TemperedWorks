@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.54.2
+## Version: 1.60.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -22,6 +22,7 @@ Calculator.lua
 Data\Gathering.lua
 Data\FlightRoutes.lua
 Data\ProfessionSpells.lua
+Data\Trainers.lua
 Data\ApiList.lua
 Data\Recipes.lua
 Data\RecipeSources.lua
@@ -33,6 +34,7 @@ Craft\Plan.lua
 Craft\Spells.lua
 Craft\Links.lua
 Craft\Sources.lua
+Craft\AutoRoute.lua
 UI\Theme.lua
 UI\HUD.lua
 UI\Toast.lua
@@ -88,6 +90,7 @@ UI\MaterialsPanel.lua
 UI\HubView.lua
 UI\RecipePicker.lua
 UI\RouteView.lua
+UI\RouteDialogs.lua
 UI\GatherView.lua
 UI\SpellsTab.lua
 UI\Craft\Detail.lua

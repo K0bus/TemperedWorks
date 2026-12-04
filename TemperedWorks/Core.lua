@@ -123,6 +123,12 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
     local cmd, arg, arg2, arg3 = (msg or ""):match("^(%S*)%s*(%S*)%s*(%S*)%s*(%S*)")
     if cmd == "dump" then
         dump(tonumber(arg))
+    elseif cmd == "frames" then -- dump the game's profession window structure to the saved variables
+        local n = CW.Takeover.DumpFrames()
+        say(n and format("%d frames/regions saved: /reload, then send TemperedWorks.lua from the SavedVariables folder.", n)
+            or "Open a profession first (Blizzard_Professions is not loaded).")
+    elseif cmd == "questie" then
+        CW.Sources.QuestieReport(say, arg == "all" and "all" or tonumber(arg))
     elseif cmd == "ahdebug" then
         -- Lists which auction house APIs this client has (open the auction house first), to pick the right one.
         local function has(n) return _G[n] ~= nil and "yes" or "no" end

@@ -104,6 +104,11 @@ local function createCard(parent, big)
 
     card:SetScript("OnEnter", function(self) Theme.SetBorderColor(self, "gold") end)
     card:SetScript("OnLeave", function(self) Theme.SetBorderColor(self, "border") end)
+    -- one click: casts the profession (game window + ours); the card's own OnClick stays as the fallback
+    card.opener = CW.Takeover.AttachOpener(card,
+        function() CW.MainFrame:OpenProfession(card.key) end,
+        function() if card.key then CW.Links.Send(card.key) end end)
+    card.link:SetFrameLevel(card.opener:GetFrameLevel() + 1)
     card:SetScript("OnClick", function(self)
         if not self.key then return end
         if IsShiftKeyDown and IsShiftKeyDown() then CW.Links.Send(self.key) return end
@@ -114,6 +119,7 @@ end
 
 local function bindCard(card, p, ev)
     card.key = p.key
+    card.opener:SetOpen(not CW.Gathering.Get(p.key) and p.name or nil)
     card.link:SetShown(CW.Links.Linkable(p.key))
     card.link:SetAlpha(CW.Links.Get(p.key) and 1 or 0.45)
     Theme.SetBanner(card, p.key)

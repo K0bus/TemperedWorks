@@ -1334,6 +1334,16 @@ do
   local total, got, full = CW.AuctionList.Quote(1, 8)
   assert(total == 5 * 100 + 3 * 150 and got == 8 and full)
   total, got = CW.AuctionList.Quote(1, 99); assert(got == 15)
+  -- a vendor selling cheaper than the quote refuses the purchase (and says who sells it)
+  local realVP, realQ = CW.ShoppingList.GetVendorPrice, CW.Sources.QuestieItem
+  CW.ShoppingList.GetVendorPrice = function(id) return id == 1 and 120 or nil end
+  CW.Sources.QuestieItem = function() return { { kind = "drop", npc = "Boss" }, { kind = "vendor", npc = "Bob", map = 1, x = 5, y = 6 } } end
+  local b = CW.AuctionList.VendorBeats(1, 8 * 130, 8)
+  assert(b and b.unit == 120 and b.ah == 130 and b.src.npc == "Bob", "vendor cheaper than the auction")
+  assert(CW.AuctionList.VendorBeats(1, 8 * 120, 8) == nil, "same price: buy at the auction")
+  assert(CW.AuctionList.VendorBeats(1, 8 * 100, 8) == nil, "auction cheaper")
+  assert(CW.AuctionList.VendorBeats(2, 8 * 500, 8) == nil, "no vendor price known")
+  CW.ShoppingList.GetVendorPrice, CW.Sources.QuestieItem = realVP, realQ
   C_AuctionHouse = nil
   CW.Plan.Clear(); CW.Plan.Add(CW.Recipes.byID and next(CW.Recipes.byID) and select(2, next(CW.Recipes.byID)) or { id = 1, name = "x" }, 1, 161, "P")
   for _, it in ipairs(CW.AuctionList.Missing()) do assert(it.missing == it.need - it.have and it.missing > 0) end

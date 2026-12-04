@@ -112,3 +112,70 @@ function T.SetReplacing(on)
         T.OnBlizzardShow()
     end
 end
+
+--- /tw frames: walk ProfessionsFrame (children + regions) into db.framesDump, readable in the SavedVariables file
+--- after /reload. Used to decide what a reskin of the game's window must hide or repaint.
+function T.DumpFrames()
+    local root = _G.ProfessionsFrame
+    if not root then return nil end
+    local out, n = {}, 0
+    local function f1(v) return type(v) == "number" and format("%.0f", v) or "?" end
+    local function add(s) n = n + 1; if n <= 2500 then out[n] = s end end
+    local function node(fr, path, depth)
+        local ok, info = pcall(function()
+            local p, rel, rp, x, y = fr:GetPoint(1)
+            return format("%s [%s] shown=%s a=%.2f %sx%s lvl=%s prot=%s pt=%s>%s", path, fr:GetObjectType(), tostring(fr:IsShown()),
+                fr:GetAlpha(), f1(fr:GetWidth()), f1(fr:GetHeight()), tostring(fr:GetFrameLevel()), tostring(fr:IsProtected()),
+                tostring(p), tostring(rel and rel.GetName and rel:GetName() or rp))
+        end)
+        add(ok and info or (path .. " [error]"))
+        for _, r in ipairs({ fr:GetRegions() }) do
+            local k = r.GetObjectType and r:GetObjectType()
+            if k == "Texture" or k == "FontString" then
+                local ok2, line = pcall(function()
+                    local detail = k == "Texture" and tostring(r:GetAtlas() or r:GetTexture()) or tostring(r:GetText())
+                    return format("  . %s %s %sx%s a=%.2f %s", k, tostring(r:GetName() or r:GetDrawLayer()), f1(r:GetWidth()), f1(r:GetHeight()), r:GetAlpha(), detail)
+                end)
+                add(ok2 and line or "  . region error")
+            end
+        end
+        if depth >= 6 then return end
+        for _, c in ipairs({ fr:GetChildren() }) do
+            local name = c.GetName and c:GetName()
+            local key
+            for k, v in pairs(fr) do if v == c and type(k) == "string" then key = k break end end
+            node(c, path .. "." .. (key or name or "?"), depth + 1)
+        end
+    end
+    node(root, "ProfessionsFrame", 0)
+    CW.db.framesDump = out
+    return n
+end
+
+--- Transparent secure button over `host` (a card, a tab): the player's click casts the profession, so the game opens
+--- its window and ours follows (TRADE_SKILL_SHOW) - one click instead of "open the view, then Open to craft".
+--- Addons cannot cast a profession from code, only a secure button clicked by the player can.
+--- host keeps its own OnEnter/OnLeave (forwarded); shift+click does nothing secure and goes to onShift.
+function T.AttachOpener(host, onClick, onShift)
+    local b = CreateFrame("Button", nil, host, "SecureActionButtonTemplate")
+    b:SetAllPoints(host)
+    b:SetFrameLevel(host:GetFrameLevel() + 1)
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type1", "spell")
+    b:SetAttribute("shift-type1", "none")
+    b:SetScript("OnEnter", function() local f = host:GetScript("OnEnter"); if f then f(host) end end)
+    b:SetScript("OnLeave", function() local f = host:GetScript("OnLeave"); if f then f(host) end end)
+    b:SetScript("PostClick", function(_, _, down)
+        if down then return end
+        if IsShiftKeyDown() then if onShift then onShift() end return end
+        if onClick then onClick() end
+    end)
+    --- name: the profession's spell; nil (gathering without a window) hides the overlay so host's own click works.
+    function b:SetOpen(name)
+        if InCombatLockdown() then return end
+        self:SetAttribute("spell", name)
+        self:SetShown(name ~= nil)
+    end
+    b:Hide()
+    return b
+end

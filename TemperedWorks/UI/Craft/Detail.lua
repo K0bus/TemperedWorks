@@ -395,7 +395,7 @@ function D:Refresh()
 end
 
 --- Someone else's profession: nothing to craft, follow, favorite or add; the price block moves down.
-local SECTION_TITLE = { trainer = L["Trained by:"], vendor = L["Sold by:"], drop = L["Dropped by:"] }
+local SECTION_TITLE = { trainer = L["Trained by:"], vendor = L["Sold by:"], drop = L["Dropped by:"], quest = L["Quest reward:"] }
 
 --- Items of the "Where to get it" box: { type = "text"|"header"|"source"|"hint", text | entry }.
 local function sourceItems(e)
@@ -410,8 +410,14 @@ local function sourceItems(e)
         for _, r in ipairs(R.SourceRequirements(e.id)) do items[#items + 1] = { type = "text", text = r, warn = true } end
         if info.price then items[#items + 1] = { type = "text", text = format(L["Auction price: %s"], money(info.price)) } end
     end
+    if src.kind == "trainer" then
+        local t = CW.Sources.TrainerInfo(e.id)
+        if t and t.req and t.req > 0 then
+            items[#items + 1] = { type = "text", text = format(L["Trainer asks for skill %d."], t.req), warn = true }
+        end
+    end
     local known = CW.Sources.For(e.id)
-    for _, kind in ipairs({ "trainer", "vendor", "drop" }) do
+    for _, kind in ipairs({ "trainer", "vendor", "drop", "quest" }) do
         local group = {}
         for _, s in ipairs(known) do if s.kind == kind then group[#group + 1] = s end end
         if #group > 0 then
@@ -525,7 +531,7 @@ function D:ApplyViewing(other)
         -- leave room for the reagent list: the box may not climb over the column headers
         local maxH = SRC_MAX
         local top, bottomY = reagHeader:GetBottom(), f:GetBottom()
-        if top and bottomY then maxH = math_max(70, math_min(SRC_MAX, top - bottomY - (bottom + (other and 100 or 130)) - 70)) end
+        if top and bottomY then maxH = math_max(110, math_min(SRC_MAX, top - bottomY - (bottom + (other and 100 or 130)) - 70)) end
         sourceBox:SetHeight(math_min(maxH, 34 + h))
         limit = sourceBox
     end

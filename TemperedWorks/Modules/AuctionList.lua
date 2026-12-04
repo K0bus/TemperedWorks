@@ -49,6 +49,20 @@ function AL.Quote(itemID, qty)
     return total, got, C.HasFullCommoditySearchResults(itemID)
 end
 
+--- Is a vendor cheaper than this auction quote? Auctionator knows the vendor price of an item; QuestieDB says who sells it.
+--- @return nil when the auction is as cheap or cheaper (or no vendor price is known), else { unit = vendor price, ah = auction unit, src = vendor entry or nil }
+function AL.VendorBeats(itemID, total, got)
+    if not (total and got and got > 0) then return nil end
+    local vendor = CW.ShoppingList.GetVendorPrice(itemID)
+    local ah = total / got
+    if not (vendor and vendor < ah) then return nil end
+    local src
+    for _, e in ipairs(CW.Sources.QuestieItem(itemID)) do
+        if e.kind == "vendor" and (not src or (e.x and not src.x)) then src = e end
+    end
+    return { unit = vendor, ah = ah, src = src }
+end
+
 local function say(text) CW.Toast.Show({ key = "ahList", title = "TemperedWorks", text = text, duration = 6 }) end
 
 local function refresh()
@@ -64,17 +78,36 @@ end
 local function buttonLabel(it)
     if not cur or cur.itemID ~= it.itemID then return L["Search"] end
     local s = cur.stage
+    if s == "vendor" then return L["Find the NPC"] end
     if s == "quoted" then return L["Buy"] end
     if s == "confirm" then return L["Confirm"] end
     if s == "error" or s == "item" then return L["Search"] end
     return "..."
 end
 
+--- "Buy anyway": the player overrides the vendor check; the quote is already loaded, go straight to the purchase.
+local function onForce(btn)
+    local C = AH()
+    local it = btn.item
+    if not (it and cur and cur.itemID == it.itemID and cur.stage == "vendor" and cur.got) then return end
+    cur.force, cur.stage = true, "starting"
+    C.StartCommoditiesPurchase(it.itemID, cur.got)
+    list:Refresh()
+end
+
 local function onClick(btn)
     local it, C = btn.item, AH()
     if not it then return end
     local mine = cur and cur.itemID == it.itemID
-    if mine and cur.stage == "quoted" then
+    if mine and cur.stage == "vendor" then
+        -- refused here: show the way to the vendor instead
+        local src = cur.vendor.src
+        if src and CW.Sources.SetWaypoint(src) then
+            say(format(L["Waypoint set: %s."], CW.Sources.Describe(src)))
+        else
+            say(src and format(L["Go to %s."], CW.Sources.Describe(src)) or L["A vendor sells it cheaper: check a merchant."])
+        end
+    elseif mine and cur.stage == "quoted" then
         cur.stage = "starting"
         C.StartCommoditiesPurchase(it.itemID, cur.got)
     elseif mine and cur.stage == "confirm" then
@@ -99,6 +132,10 @@ local function createRow(parent)
     r.btn = Theme.CreatePrimaryButton(r, 96, 26, L["Search"])
     r.btn:SetPoint("RIGHT", -8, 0)
     r.btn:SetScript("OnClick", onClick)
+    r.force = Theme.CreateButton(r, 96, 26, L["Buy anyway"]) -- only while a vendor is cheaper
+    r.force:SetPoint("RIGHT", r.btn, "LEFT", -6, 0)
+    r.force:SetScript("OnClick", onForce)
+    r.force:Hide()
     r.name = Theme.CreateFontString(r, 12, "text")
     r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 0)
     r.name:SetPoint("RIGHT", r.btn, "LEFT", -8, 0)
@@ -108,20 +145,48 @@ local function createRow(parent)
     r.sub:SetPoint("RIGHT", r.btn, "LEFT", -8, 0)
     r.sub:SetWordWrap(false)
     r:EnableMouse(true)
-    r:SetScript("OnEnter", function(self) CW.Tooltip.Item(self, self.itemID) end)
+    r:SetScript("OnEnter", function(self)
+        CW.Tooltip.Item(self, self.itemID)
+        if not (cur and cur.itemID == self.itemID and cur.stage == "vendor") then return end
+        -- refused purchase: the vendors that sell it, with their price and place
+        local v, money = cur.vendor, CW.MaterialsPanel.Money
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["Cheaper at a vendor"], 1, 0.35, 0.3)
+        GameTooltip:AddLine(format(L["Vendor price: %s each. Auction: %s each."], money(v.unit), money(math.floor(v.ah + 0.5))), 0.9, 0.9, 0.9, true)
+        local shown = 0
+        for _, e in ipairs(CW.Sources.QuestieItem(self.itemID)) do
+            if e.kind == "vendor" and shown < 4 then
+                shown = shown + 1
+                GameTooltip:AddLine(CW.Sources.Describe(e), 0.8, 0.8, 0.8, true)
+            end
+        end
+        if shown == 0 then GameTooltip:AddLine(L["No vendor location known."], 0.6, 0.6, 0.6, true) end
+        GameTooltip:AddLine(L["Find the NPC: waypoint. Buy anyway: buy at the auction."], 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
     r:SetScript("OnLeave", CW.Tooltip.Hide)
     return r
 end
 
 local function bindRow(r, it)
-    r.itemID, r.btn.item = it.itemID, it
+    r.itemID, r.btn.item, r.force.item = it.itemID, it, it
+    local vendorStage = cur and cur.itemID == it.itemID and cur.stage == "vendor"
+    r.force:SetShown(vendorStage and true or false)
+    local edge = vendorStage and r.force or r.btn
+    r.name:SetPoint("RIGHT", edge, "LEFT", -8, 0)
+    r.sub:SetPoint("RIGHT", edge, "LEFT", -8, 0)
     r.icon.tex:SetTexture(it.icon or 134400)
     r.name:SetText(it.name)
     r.btn.text:SetText(buttonLabel(it))
     local text = format(L["Missing %d (%d / %d)"], it.missing, it.have, it.need)
     if cur and cur.itemID == it.itemID then
         local s = cur.stage
-        if s == "quoted" then text = format(L["%d for %s - Buy to continue"], cur.got, CW.MaterialsPanel.Money(cur.total))
+        if s == "vendor" then
+            local v = cur.vendor
+            text = Theme.Hex("remaining") .. format(L["Cheaper at a vendor: %s each instead of %s. Not bought here."],
+                CW.MaterialsPanel.Money(v.unit), CW.MaterialsPanel.Money(math.floor(v.ah + 0.5)))
+                .. (v.src and ("  -  " .. CW.Sources.Describe(v.src)) or "") .. "|r"
+        elseif s == "quoted" then text = format(L["%d for %s - Buy to continue"], cur.got, CW.MaterialsPanel.Money(cur.total))
         elseif s == "confirm" then text = format(L["Confirm: %d for %s"], cur.got, CW.MaterialsPanel.Money(cur.total))
         elseif s == "item" then text = L["Not a commodity: buy it from the Buy tab."]
         elseif s == "error" then text = cur.err or L["Purchase failed."] end
@@ -197,7 +262,9 @@ mod:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, _, itemID)
     if not (cur and cur.itemID == itemID and cur.stage == "searching") then return end
     local total, got, full = AL.Quote(itemID, cur.qty)
     if got < cur.qty and not full then AH().RequestMoreCommoditySearchResults(itemID); return end
+    local beat = got > 0 and AL.VendorBeats(itemID, total, got)
     if got == 0 then cur.stage, cur.err = "error", L["No listing found."]
+    elseif beat then cur.stage, cur.vendor, cur.total, cur.got = "vendor", beat, total, got -- refused unless the player forces it
     else cur.stage, cur.total, cur.got = "quoted", total, got end
     refresh()
 end)
@@ -205,7 +272,17 @@ mod:On("ITEM_SEARCH_RESULTS_UPDATED", function()
     if cur and cur.stage == "searching" then cur.stage = "item"; refresh() end
 end)
 mod:On("COMMODITY_PRICE_UPDATED", function(_, _, _, total)
-    if cur and cur.stage == "starting" then cur.stage, cur.total = "confirm", total; refresh() end
+    if cur and cur.stage == "starting" then
+        -- last check on the exact price the game asks: a vendor cheaper than that cancels the purchase
+        local beat = not cur.force and AL.VendorBeats(cur.itemID, total, cur.got)
+        if beat then
+            pcall(AH().CancelCommoditiesPurchase, cur.itemID)
+            cur.stage, cur.vendor = "vendor", beat
+        else
+            cur.stage, cur.total = "confirm", total
+        end
+        refresh()
+    end
 end)
 mod:On("COMMODITY_PRICE_UNAVAILABLE", function()
     if cur then cur.stage, cur.err = "error", L["The price changed, search again."]; refresh() end
