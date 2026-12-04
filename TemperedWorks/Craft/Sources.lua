@@ -45,6 +45,8 @@ function S.Record(bucket, key, entry)
         end
     end
     if #list >= MAX_PER_KEY then return false end
+    entry.origin = entry.origin or "ingame"
+    if entry.origin == "ingame" then entry.confirmed = true end -- seen by the player: verified
     list[#list + 1] = entry
     return true
 end
@@ -214,7 +216,7 @@ function S.QuestieNpcRaw(db, id)
     if type(v) ~= "table" or type(v[1]) ~= "string" then return nil end
     local side = playerSide()
     if side and (v[4] == "A" or v[4] == "H") and v[4] ~= side then return nil end -- the other faction's NPC
-    local e = { npc = v[1], id = id }
+    local e = { npc = v[1], id = id, origin = "questie" }
     local spawns, home = v[2], v[3]
     local area = type(spawns) == "table" and (type(spawns[home]) == "table" and home or next(spawns)) or home
     if area then
@@ -576,6 +578,7 @@ function S.AddManual(spellID, e)
     if list then -- replace a previous manual entry for the same NPC
         for i = #list, 1, -1 do if list[i].manual and list[i].npc == entry.npc and list[i].kind == entry.kind then table.remove(list, i) end end
     end
+    entry.origin = "manual"
     return S.Record(bucket, key, entry)
 end
 
@@ -589,11 +592,11 @@ function S.ClearLocal(spellID)
 end
 
 local function serialize(entry)
-    local keys = { "kind", "npc", "zone", "map", "x", "y", "cost" }
+    local keys = { "kind", "npc", "id", "zone", "map", "x", "y", "cost", "confirmed", "origin" }
     local parts = {}
     for _, k in ipairs(keys) do
         local v = entry[k]
-        if v ~= nil then parts[#parts + 1] = format(type(v) == "string" and "%s = %q" or "%s = %s", k, v) end
+        if v ~= nil then parts[#parts + 1] = format(type(v) == "string" and "%s = %q" or "%s = %s", k, type(v) == "string" and v or tostring(v)) end
     end
     return "{ " .. table.concat(parts, ", ") .. " }"
 end
@@ -686,6 +689,13 @@ function S.Describe(e)
 end
 
 --- Display line with the kind: "Vendor: Name  -  Zone (x, y)  -  12g".
+--- "verified" (seen in game, or confirmed in the Data Hub), "unconfirmed" (shipped / Questie / typed by hand: not checked), or nil
+--- when the entry says nothing (older saved entries, the shipped Classic trainers).
+function S.Verification(e)
+    if e.confirmed then return "verified" end
+    if e.origin then return "unconfirmed" end
+end
+
 function S.Line(e)
     return format("%s: %s", KIND_LABEL[e.kind] or e.kind, S.Describe(e))
 end

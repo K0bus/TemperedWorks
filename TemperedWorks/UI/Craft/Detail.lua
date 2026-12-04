@@ -442,6 +442,8 @@ local function createSourceRow(parent)
     r.hl:Hide()
     r.pin = Theme.CreateIcon(r, "pin", 12, "gold")
     r.pin:SetPoint("LEFT", 2, 0)
+    r.verified = Theme.CreateIcon(r, "check", 12, "done") -- the source was checked (seen in game, or confirmed in the Data Hub)
+    r.verified:SetPoint("RIGHT", -4, 0)
     r.text = Theme.CreateFontString(r, 11, "text")
     r.text:SetPoint("LEFT", 20, 0)
     r.text:SetPoint("RIGHT", -4, 0)
@@ -453,6 +455,9 @@ local function createSourceRow(parent)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(self.entry.npc or "?")
             GameTooltip:AddLine(self.entry.x and L["Click to set a waypoint."] or L["No coordinates recorded for this NPC."], 0.8, 0.8, 0.8, true)
+            local v = CW.Sources.Verification(self.entry)
+            if v == "verified" then GameTooltip:AddLine(L["Verified source"], Theme.Color("done"))
+            elseif v == "unconfirmed" then GameTooltip:AddLine(L["Not confirmed yet"], Theme.Color("muted")) end
             GameTooltip:Show()
         end
     end)
@@ -478,6 +483,7 @@ local function fillSourceBox(e)
         r.entry = nil
         local h = SRC_H
         r.pin:Hide()
+        r.verified:Hide()
         r:EnableMouse(false)
         if it.type == "source" then
             r.entry = it.entry
@@ -488,7 +494,9 @@ local function fillSourceBox(e)
             r.pin:SetShown(can)
             r.text:ClearAllPoints()
             r.text:SetPoint("LEFT", 20, 0)
-            r.text:SetPoint("RIGHT", -4, 0)
+            local ok = CW.Sources.Verification(it.entry) == "verified"
+            r.verified:SetShown(ok)
+            r.text:SetPoint("RIGHT", ok and -20 or -4, 0)
         else
             r.text:ClearAllPoints()
             r.text:SetPoint("LEFT", 2, 0)

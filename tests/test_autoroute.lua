@@ -132,6 +132,17 @@ assert(nbob >= 1 and #byid == 1, "no duplicate for the same NPC: " .. #byid)
 CW.RecipeSourcesSeed = nil
 print("by-id ok")
 
+-- verified / unconfirmed: what the player saw is verified, shipped and Questie entries are not confirmed, older entries say nothing
+assert(S.Verification({ confirmed = true, origin = "wowhead_ext" }) == "verified" and S.Verification({ origin = "questie" }) == "unconfirmed"
+  and S.Verification({ kind = "trainer" }) == nil)
+CW.db.sources = { item = {}, spell = {} }
+assert(S.Record("spell", 777, { kind = "trainer", npc = "Seen Sam" }))
+local rec = CW.db.sources.spell[777][1]
+assert(rec.origin == "ingame" and rec.confirmed == true and S.Verification(rec) == "verified")
+local exported = S.Export()
+assert(exported:find('npc = "Seen Sam"', 1, true) and exported:find("confirmed = true", 1, true) and exported:find('origin = "ingame"', 1, true), "flags survive an export")
+print("verified ok")
+
 -- Forever's own trainers: found by id range + trainer flag + English title, matched by profession and rank
 CW.Recipes.Data = function(id) if id == 100 or id == 101 then return { line = 171, low = 150, ri = nil } end end
 CW.TrainerData = { spells = { [100] = { 200, 9000, 1 } }, groups = { [1] = { 11 } }, npcs = { [11] = { "Old Master", "Master Alchemist" } }, ranks = {} }

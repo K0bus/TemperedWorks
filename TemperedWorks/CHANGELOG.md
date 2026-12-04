@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.67.0 - Verified / not confirmed sources
+- In "Where to get it", a source that was checked (seen in game, or confirmed in the Data Hub) shows a green check on the right. Hovering a source says **Verified source** or **Not confirmed yet** (shipped data, Questie, typed by hand).
+- Sources you record in game are now marked verified; the `/tw admin` export keeps the verified / origin flags.
+- Unverified in game: the look of the check and the tooltip lines.
+
 ## 1.66.2 - Shipped sources carry the NPC id
 - Entries in `Data/RecipeSources.lua` now carry the NPC id: Questie places them by id and shows the name in the client's language, and an NPC is no longer listed twice (English shipped name + Questie's localized one).
 - Unverified in game: the merged list and the positions on a few recipes.
