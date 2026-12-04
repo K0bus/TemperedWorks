@@ -46,14 +46,31 @@ function S.Record(bucket, key, entry)
     end
     if #list >= MAX_PER_KEY then return false end
     entry.origin = entry.origin or "ingame"
-    if entry.origin == "ingame" then entry.confirmed = true end -- seen by the player: verified
+    if entry.origin == "ingame" then
+        entry.confirmed = true -- seen by the player: verified
+        if time then entry.at = time() end
+        local ver, num
+        if GetBuildInfo then ver, num = GetBuildInfo() end -- (an `and` expression would keep only the first value)
+        if ver and num then entry.build = ver .. "." .. num end -- what the Data Hub files the observation under
+    end
     list[#list + 1] = entry
     return true
 end
 
+--- npc id (or game object id) of a GUID like "Creature-0-1-1-1-2640-0000": the 6th field.
+local function guidId(guid)
+    if type(guid) ~= "string" or not strsplit then return nil end
+    local kind, _, _, _, _, id = strsplit("-", guid)
+    return tonumber(id), kind
+end
+
+--- Name and id of the NPC we are talking to.
 local function npcName()
     for _, u in ipairs({ "npc", "target", "questnpc" }) do
-        if UnitExists and UnitExists(u) then return UnitName(u) end
+        if UnitExists and UnitExists(u) then
+            local id = guidId(UnitGUID and UnitGUID(u))
+            return UnitName(u), id
+        end
     end
 end
 
@@ -67,7 +84,7 @@ end
 --- Merchant window: every recipe item on sale.
 function S.ScanMerchant()
     if not (GetMerchantNumItems and GetMerchantItemLink and CW.RecipeItems) then return 0 end
-    local npc = npcName()
+    local npc, npcId = npcName()
     if not npc then return 0 end
     local map, x, y = S.Position()
     local added = 0
@@ -75,7 +92,7 @@ function S.ScanMerchant()
         local id = itemIDOf(GetMerchantItemLink(i))
         if id and CW.RecipeItems[id] then
             local _, _, price = GetMerchantItemInfo(i)
-            if S.Record("item", id, { kind = "vendor", npc = npc, map = map, x = x, y = y, cost = price }) then added = added + 1 end
+            if S.Record("item", id, { kind = "vendor", npc = npc, id = npcId, map = map, x = x, y = y, cost = price }) then added = added + 1 end
         end
     end
     return added
@@ -90,7 +107,7 @@ end
 function S.ScanTrainer()
     local count, info, cost = trainerApi("GetNumTrainerServices"), trainerApi("GetTrainerServiceInfo"), trainerApi("GetTrainerServiceCost")
     if not (count and info and CW.RecipeData) then return 0 end
-    local npc = npcName()
+    local npc, npcId = npcName()
     if not npc then return 0 end
     local byName = S.NameIndex()
     local map, x, y = S.Position()
@@ -100,7 +117,7 @@ function S.ScanTrainer()
         local id = name and byName[name]
         if id then
             local c = cost and cost(i)
-            if S.Record("spell", id, { kind = "trainer", npc = npc, map = map, x = x, y = y, cost = c }) then added = added + 1 end
+            if S.Record("spell", id, { kind = "trainer", npc = npc, id = npcId, map = map, x = x, y = y, cost = c }) then added = added + 1 end
             -- aggregate what this trainer asks, in this client's own numbers (wins over the shipped Classic values)
             local reqApi = trainerApi("GetTrainerServiceSkillReq")
             local okR, _, rank = pcall(function() return reqApi and reqApi(i) end)
@@ -126,7 +143,11 @@ function S.ScanLoot()
         local id = itemIDOf(GetLootSlotLink(i))
         if id and CW.RecipeItems[id] then
             local npc = (UnitExists and UnitExists("target") and UnitName("target")) or L["a container"]
-            if S.Record("item", id, { kind = "drop", npc = npc, map = map, x = x, y = y }) then added = added + 1 end
+            -- the loot source's GUID says exactly what was opened: a creature (npc id) or a world object (object id)
+            local srcId, srcKind = guidId(GetLootSourceInfo and GetLootSourceInfo(i))
+            local entry = { kind = "drop", npc = npc, map = map, x = x, y = y }
+            if srcKind == "Creature" then entry.id = srcId elseif srcKind == "GameObject" then entry.obj = srcId end
+            if S.Record("item", id, entry) then added = added + 1 end
         end
     end
     return added
@@ -592,7 +613,7 @@ function S.ClearLocal(spellID)
 end
 
 local function serialize(entry)
-    local keys = { "kind", "npc", "id", "zone", "map", "x", "y", "cost", "confirmed", "origin" }
+    local keys = { "kind", "npc", "id", "obj", "zone", "map", "x", "y", "cost", "confirmed", "origin", "build", "at" }
     local parts = {}
     for _, k in ipairs(keys) do
         local v = entry[k]

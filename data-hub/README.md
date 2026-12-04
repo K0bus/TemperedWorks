@@ -62,3 +62,14 @@ plus les champs `confirmed` et `origin`. Déterministe. Ignorés : sources rejet
 entrées sans nom, drops Questie des recettes qui en ont plus de `--max-drops` (tables de drops aléatoires ; l'addon lit Questie lui-même).
 Les noms viennent de la table `entity` (remplie par `hub.import_questie`, relancer avec `--force` après mise à jour) ou de l'extension.
 Pas de coordonnées : l'addon les retrouve par le nom via Questie. L'affichage « vérifié / non confirmé » dans l'addon n'est pas fait.
+
+## Scanner en jeu (phase 5)
+L'addon note déjà ce que tu vois (fenêtre de vendeur, d'entraîneur, butin) ; depuis la 1.68 il garde aussi l'id du PNJ ou de l'objet du
+monde, le build et l'heure. Après une session de jeu, `/reload` (ou déconnexion) pour écrire les SavedVariables, puis :
+
+    python3 -m hub.scan_import ".../WTF/Account/<COMPTE>/SavedVariables/TemperedWorks.lua" --dry-run   # voir ce qui partirait
+    python3 -m hub.scan_import ".../SavedVariables/TemperedWorks.lua"                                   # envoyer au hub (127.0.0.1:8000)
+
+Option `--hub URL`, `--token` (ou `API_TOKEN`). Origine `ingame`, confiance 4, statut `confirmed` : une source déjà connue (Questie,
+Wowhead…) pour la même recette et le même PNJ devient confirmée, une nouvelle est ajoutée. Renvoyer le même fichier ne duplique rien.
+Les anciennes entrées sans id (nom seulement, dans la langue du client) sont ignorées et comptées. Testers : même commande sur leur fichier.

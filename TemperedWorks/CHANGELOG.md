@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.68.0 - In-game scanner feeds the Data Hub
+- What the addon records at vendors, trainers and loot now also keeps the **NPC id** (or the **world object id** for a container, from the loot source), the game build and the time. The Data Hub reads them from your SavedVariables to confirm sources.
+- Fix: the build was never stored (`GetBuildInfo` value truncated).
+- Unverified in game: the ids at a real vendor / corpse / container (`GetLootSourceInfo`, `UnitGUID`).
+
 ## 1.67.0 - Verified / not confirmed sources
 - In "Where to get it", a source that was checked (seen in game, or confirmed in the Data Hub) shows a green check on the right. Hovering a source says **Verified source** or **Not confirmed yet** (shipped data, Questie, typed by hand).
 - Sources you record in game are now marked verified; the `/tw admin` export keeps the verified / origin flags.

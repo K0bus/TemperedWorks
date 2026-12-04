@@ -143,6 +143,23 @@ local exported = S.Export()
 assert(exported:find('npc = "Seen Sam"', 1, true) and exported:find("confirmed = true", 1, true) and exported:find('origin = "ingame"', 1, true), "flags survive an export")
 print("verified ok")
 
+-- scanner: the NPC / object id comes from the GUID, plus the build and the time (what the Data Hub needs)
+strsplit = strsplit or function(sep, str) local out = {}; for part in (str .. sep):gmatch("(.-)" .. sep) do out[#out + 1] = part end; return unpack(out) end
+time = time or os.time
+GetBuildInfo = function() return "1.60.1", "71091" end
+CW.db.sources = { item = {}, spell = {} }
+CW.RecipeItems = { [900] = {}, [901] = {} }
+UnitExists = function(u) return u == "target" end; UnitName = function() return "Boar" end
+UnitGUID = function() return "Creature-0-1-1-1-2640-0000ABCD" end
+GetNumLootItems = function() return 2 end
+GetLootSlotLink = function(i) return "|cff|Hitem:" .. (899 + i) .. ":0|h[x]|h|r" end
+GetLootSourceInfo = function(i) return i == 1 and "Creature-0-1-1-1-2640-0000ABCD" or "GameObject-0-1-1-1-55-0000ABCD", 1 end
+assert(S.ScanLoot() == 2)
+local d1, d2 = CW.db.sources.item[900][1], CW.db.sources.item[901][1]
+assert(d1.id == 2640 and d1.obj == nil and d2.obj == 55 and d2.id == nil, "creature id / object id from the loot source")
+assert(d1.build == "1.60.1.71091" and d1.origin == "ingame" and d1.confirmed == true and d1.at ~= nil)
+print("scan ids ok")
+
 -- Forever's own trainers: found by id range + trainer flag + English title, matched by profession and rank
 CW.Recipes.Data = function(id) if id == 100 or id == 101 then return { line = 171, low = 150, ri = nil } end end
 CW.TrainerData = { spells = { [100] = { 200, 9000, 1 } }, groups = { [1] = { 11 } }, npcs = { [11] = { "Old Master", "Master Alchemist" } }, ranks = {} }

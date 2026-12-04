@@ -168,8 +168,14 @@ def ingest(b: Batch, db=Depends(get_db)):
                 expanded += [i.model_copy(update={"recipe_id": r, "details": {**i.details, "via_container": i.item_id}}) for r in boxed]
                 ids += boxed
             if not ids: unknown += 1
+        confirmed = 0
         for i in expanded:
             if i.recipe_id not in known: unknown += 1; continue
+            if b.origin == "ingame":   # seen in game: an existing source of any origin becomes confirmed at level 4 (spec §8 rule 4)
+                n = db.execute("UPDATE acquisition SET status='confirmed', confidence=MAX(confidence, 4) WHERE recipe_id=? AND type=? AND IFNULL(npc_id,0)=? "
+                               "AND IFNULL(object_id,0)=? AND IFNULL(quest_id,0)=? AND origin!='ingame' AND status!='rejected'",
+                               (i.recipe_id, i.type, i.npc_id or 0, i.object_id or 0, i.quest_id or 0)).rowcount
+                if n: confirmed += n; continue
             if db.execute("SELECT 1 FROM acquisition WHERE recipe_id=? AND type=? AND origin=? AND IFNULL(npc_id,0)=? AND IFNULL(object_id,0)=? AND IFNULL(quest_id,0)=? AND (type!='other' OR details_json=?)",
                           (i.recipe_id, i.type, b.origin, i.npc_id or 0, i.object_id or 0, i.quest_id or 0, json.dumps(i.details))).fetchone(): dup += 1; continue
             db.execute("""INSERT INTO acquisition(recipe_id,type,npc_id,object_id,quest_id,zone,cost_copper,drop_rate,details_json,origin,origin_ref,build_id,status,confidence,fetched_at)
@@ -181,7 +187,7 @@ def ingest(b: Batch, db=Depends(get_db)):
             for rid in [r for r in rids if r in known]:
                 db.execute("INSERT INTO visit VALUES (?,?,?,?,?,?,?) ON CONFLICT(recipe_id,page_type,origin) DO UPDATE SET found=excluded.found, "
                            "visited_at=excluded.visited_at, url=excluded.url, ref_id=excluded.ref_id", (rid, v.page_type, v.ref_id, b.origin, b.origin_ref, v.found, now()))
-    return {"saved": saved, "duplicates": dup, "unknown_recipe": unknown}
+    return {"saved": saved, "duplicates": dup, "unknown_recipe": unknown, **({"confirmed_existing": confirmed} if b.origin == "ingame" else {})}
 
 class StatusIn(BaseModel):
     status: str
