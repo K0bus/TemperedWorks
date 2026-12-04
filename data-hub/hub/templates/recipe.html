@@ -7,6 +7,11 @@
 <p class="mute">Composants :
 {% for g in reagents %}<a href="{{ wowhead }}item={{ g.item_id }}" target="_blank" rel="noopener">{{ g.quantity }}× objet {{ g.item_id }}</a>{{ ', ' if not loop.last }}{% else %}—{% endfor %}
 {% if items %}<br>Objet(s)-recette : {% for i in items %}<a href="{{ wowhead }}item={{ i }}" target="_blank" rel="noopener">{{ i }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p></div>
+<h2>Pages visitées</h2>
+<div class="card">{% for v in visits %}<p style="margin:.2rem 0">Page {{ v.page_type }} {{ v.ref_id }} ({{ v.origin }}) le {{ v.visited_at[:16].replace('T',' ') }} :
+{% if v.found %}{{ v.found }} source(s) trouvée(s){% else %}<span class="badge unconfirmed">rien sur la page</span>{% endif %}
+{% if v.url %}<a href="{{ v.url }}" target="_blank" rel="noopener">ouvrir ↗</a>{% endif %}</p>
+{% else %}<span class="mute">Aucune page visitée.</span>{% endfor %}</div>
 <h2>Acquisitions</h2>
 <div class="card"><table><tr><th>Type</th><th>Détail</th><th>Origine</th><th class="n">Conf.</th><th>Statut</th><th></th></tr>
 {% for a in acq %}<tr><td>{{ a.type }}</td>

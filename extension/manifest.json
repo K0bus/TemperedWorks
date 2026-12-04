@@ -1,14 +1,36 @@
 {
   "manifest_version": 3,
   "name": "TemperedWorks - Wowhead sources",
-  "version": "1.1.0",
-  "description": "Sur une page Wowhead Forever (sort, objet, PNJ, zone) que tu consultes, copie les sources de recettes dans un texte à coller dans TemperedWorks (/tw admin > Importer).",
-  "permissions": ["storage", "clipboardWrite"],
+  "version": "1.2.0",
+  "description": "Sur une page Wowhead Forever que tu consultes, capture les sources de recettes et les envoie à ton TemperedWorks Data Hub (ou les copie pour /tw admin > Importer).",
+  "permissions": [
+    "storage",
+    "clipboardWrite"
+  ],
   "content_scripts": [
     {
-      "matches": ["https://www.wowhead.com/forever/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://www.wowhead.com/forever/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
 }

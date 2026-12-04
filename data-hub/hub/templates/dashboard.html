@@ -12,6 +12,15 @@
 {% for name, d in per %}<tr><td>{{ name }}</td><td class="n">{{ d.total }}</td>
 {% for k in ['A','B','C','D'] %}<td class="n"><a href="/recipes?gap={{ k }}&profession={{ d.id }}">{{ d[k] }}</a></td>{% endfor %}</tr>{% endfor %}</table>
 <p class="mute">A : aucune acquisition · B : uniquement des sources non confirmées de niveau ≤ 1 · C : modifiées au dernier build · D : sources en conflit.</p></div>
+<h2>Collecte Wowhead</h2>
+<div class="card"><p class="mute" style="margin-top:0">Recettes qui manquent encore de source (A ou B) : visitées avec ou sans résultat, ou pas encore visitées.</p>
+<table><tr><th>Métier</th><th class="n">À visiter</th><th class="n">Visitées, vides</th><th class="n">Avec données</th><th>Avancement</th></tr>
+{% for name, d in progress %}{% set tot = d.none + d.empty + d.data %}<tr><td>{{ name }}</td>
+<td class="n"><a href="/recipes?visit=none&gap=A">{{ d.none }}</a></td><td class="n">{{ d.empty }}</td><td class="n">{{ d.data }}</td>
+<td style="width:30%"><div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden;display:flex">
+<span style="width:{{ (100*d.data/tot)|round if tot else 0 }}%;background:var(--ok)"></span><span style="width:{{ (100*d.empty/tot)|round if tot else 0 }}%;background:var(--warn)"></span></div></td></tr>
+{% endfor %}</table>
+<p class="mute"><a href="/recipes?visit=empty">Voir toutes les pages visitées sans données →</a></p></div>
 <h2>Derniers imports</h2>
 <div class="card"><table><tr><th>Job</th><th>Dernier lancement</th><th>Statut</th></tr>
 {% for job, r in h.last_import.items() %}<tr><td>{{ job }}</td><td>{{ r.started_at }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td></tr>

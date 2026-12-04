@@ -23,3 +23,8 @@ CREATE TABLE IF NOT EXISTS import_run (
   id INTEGER PRIMARY KEY, job TEXT NOT NULL, started_at TEXT, finished_at TEXT, status TEXT,
   source_ref TEXT, rows_in INTEGER, rows_changed INTEGER, error TEXT, snapshot_path TEXT);
 CREATE TABLE IF NOT EXISTS alert_log (id INTEGER PRIMARY KEY, created_at TEXT, kind TEXT, payload_json TEXT, sent INTEGER DEFAULT 0);
+-- Wowhead (or other) pages already looked at, including those that carried nothing: lets the queue skip them.
+CREATE TABLE IF NOT EXISTS visit (
+  recipe_id INTEGER NOT NULL REFERENCES recipe(id), page_type TEXT NOT NULL, ref_id INTEGER NOT NULL,
+  origin TEXT NOT NULL, url TEXT, found INTEGER NOT NULL, visited_at TEXT NOT NULL,
+  PRIMARY KEY (recipe_id, page_type, origin));

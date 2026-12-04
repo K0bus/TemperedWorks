@@ -35,4 +35,24 @@ button.sm{padding:2px 8px;font-size:.8rem}form.inline{display:inline}.pager{disp
 <a href="/diff" class="{{ 'on' if nav=='diff' }}">Diff par build</a>
 <a href="/imports" class="{{ 'on' if nav=='imports' }}">Imports</a>
 <a href="/docs" target="_blank">API</a></nav></div></header>
-<main>{% block body %}{% endblock %}</main></body></html>
+<main>{% block body %}{% endblock %}</main>
+<script>
+// Live refresh: when the database changes, swap in the new <main> (unless the user is typing in a field).
+(function(){
+  if(location.pathname==="/login")return;
+  var cur=null,busy=false;
+  async function tick(){
+    if(busy||document.hidden)return; busy=true;
+    try{
+      var v=(await (await fetch("/api/version",{credentials:"same-origin"})).json()).v;
+      if(cur!==null&&v!==cur&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||"")){
+        var html=await (await fetch(location.href,{credentials:"same-origin"})).text();
+        var next=new DOMParser().parseFromString(html,"text/html").querySelector("main");
+        if(next)document.querySelector("main").innerHTML=next.innerHTML;
+      }
+      cur=v;
+    }catch(e){} busy=false;
+  }
+  tick(); setInterval(tick,3000);
+})();
+</script></body></html>

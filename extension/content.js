@@ -79,6 +79,20 @@ function parseSources(doc, pageType, pageId) {
   return out;
 }
 
+/** Recipe items listed on a spell page ("Taught by" tab with items, e.g. a dropped "Recipe: ..."): [{ id, name }].
+ *  Their vendors / drops are on the item page, so a spell page with only these is not empty. */
+function parseTaughtByItems(doc) {
+  const scripts = [...doc.scripts].map(s => s.textContent);
+  let rows = listviewData(scripts, "taught-by-item");
+  if (!rows.length) {
+    for (const s of scripts) {
+      const m = /template:\s*'item',\s*id:\s*'(taught-by[\w-]*)'/.exec(s);
+      if (m && (rows = listviewData(scripts, m[1])).length) break;
+    }
+  }
+  return rows.filter(r => typeof r.id === "number").map(r => ({ id: r.id, name: r.name || ("#" + r.id) }));
+}
+
 /** Position of an NPC / object page: { map, zone, x, y } from the page's mapper data. */
 function parsePosition(doc) {
   for (const s of [...doc.scripts].map(x => x.textContent)) {
@@ -175,7 +189,27 @@ function exportLoot(store) {
   return JSON.stringify({ zones: Object.values(store.loot || {}).sort((a, b) => a.zone - b.zone) }, null, 1) + "\n";
 }
 
-if (typeof module !== "undefined") module.exports = { sliceJson, listviewData, parseSources, parsePosition, parseZoneLoot, exportLoot, exportLua, addSources, countEntries };
+/** Hub payload (POST /api/ingest/acquisitions) from parseSources results. Item pages are keyed by the recipe item
+ *  (the hub maps it to the recipe(s) it teaches); spell pages by the recipe spell itself. */
+function buildBatch(found, url, pageType, pageId, taught = []) {
+  const viaItem = !found.length && taught.length;   // learned through an item: the item page still has to be captured, so not "empty"
+  return {
+    origin: "wowhead_ext", origin_ref: url,
+    visits: pageType && !viaItem ? [{ page_type: pageType, ref_id: pageId, found: found.length }] : [],   // recorded even when the page had nothing
+    recipe_items: pageType === "spell" ? taught.map(t => ({ item_id: t.id, recipe_id: pageId })) : [],
+    items: found.map(f => {
+      const isObj = f.entity.startsWith("object:");
+      const o = { type: isObj ? "object" : f.kind };
+      o[f.bucket === "item" ? "item_id" : "recipe_id"] = f.ref;
+      o[isObj ? "object_id" : "npc_id"] = f.entityId;
+      if (f.zone) o.zone = f.zone;
+      if (f.cost) o.cost_copper = f.cost;
+      return o;
+    }),
+  };
+}
+
+if (typeof module !== "undefined") module.exports = { parseTaughtByItems, buildBatch,  sliceJson, listviewData, parseSources, parsePosition, parseZoneLoot, exportLoot, exportLua, addSources, countEntries };
 
 // ---------------------------------------------------------------- page UI (browser only)
 if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.storage) {
@@ -195,7 +229,10 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
         #msg{color:#a8a6a0;min-height:18px;margin:4px 0}
       </style>
       <div class="box"><h4>TEMPEREDWORKS</h4><div id="msg"></div>
-        <button class="p" id="cap"></button><button id="copy">Copier</button><button id="clr">Vider</button></div>`;
+        <button class="p" id="cap"></button><button id="copy">Copier</button><button id="clr">Vider</button>
+        <div id="hubrow" style="display:none;margin-top:6px;border-top:1px solid #5b523c;padding-top:6px">
+          <button class="p" id="send">Envoyer au hub</button><button id="next">Recette suivante →</button></div>
+        <div id="open" style="margin-top:6px"></div></div>`;
     document.documentElement.appendChild(host);
     const $ = s => root.getElementById(s);
     const load = () => new Promise(r => chrome.storage.local.get("cw", v => r(v.cw || { item: {}, spell: {}, pos: {} })));
@@ -224,7 +261,9 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
       const found = parseSources(document, type, id);
       const added = addSources(s, found);
       await save(s);
-      refresh(found.length ? `${found.length} PNJ/objets trouvés, ${added} nouveaux` : "Aucune source sur cette page.");
+      const taught = type === "spell" && !found.length ? parseTaughtByItems(document) : [];
+      if (taught.length) offerItems(taught);
+      refresh(found.length ? `${found.length} PNJ/objets trouvés, ${added} nouveaux` : taught.length ? "Recette apprise via un objet : capture sa page." : "Aucune source sur cette page.");
     };
     $("copy").onclick = async () => {
       const st = await load();
@@ -233,6 +272,38 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
       catch (e) { refresh("Copie impossible (autorise le presse-papiers)."); }
     };
     $("clr").onclick = async () => { await save({ item: {}, spell: {}, pos: {}, loot: {} }); refresh("Mémoire vidée."); };
+    // ---- Data Hub: send what this page shows, and jump to the next recipe that lacks a source
+    const hub = msg => new Promise(r => chrome.runtime.sendMessage({ type: "hub", ...msg }, r));
+    const hasHub = !(type === "npc" || type === "object" || type === "zone");
+    chrome.storage.local.get("hub", v => { if (v.hub && v.hub.url && hasHub) root.getElementById("hubrow").style.display = "block"; });
+    // recipe taught by an item: offer to open the item page instead of calling the spell page empty
+    const offerItems = taught => {
+      const box = $("open"); box.textContent = "";
+      for (const t of taught) {
+        const b = document.createElement("button");
+        b.textContent = "Ouvrir : " + t.name; b.className = "p";
+        b.onclick = () => { location.href = "/forever/item=" + t.id; };
+        box.appendChild(b);
+      }
+    };
+    $("send").onclick = async () => {
+      const found = parseSources(document, type, id);
+      const taught = type === "spell" ? parseTaughtByItems(document) : [];
+      refresh("Envoi…");
+      const r = await hub({ path: "/api/ingest/acquisitions", method: "POST", body: buildBatch(found, location.href.split("#")[0], type, id, taught) });
+      if (r && r.ok && !found.length && taught.length) { offerItems(taught); return refresh("Recette apprise via un objet : capture sa page (bouton ci-dessous)."); }
+      refresh(r && r.ok ? (found.length ? `Hub : ${r.data.saved} enregistrée(s), ${r.data.duplicates} doublon(s)` : "Hub : page notée « rien sur Wowhead »")
+                          + (r.data.unknown_recipe ? `, ${r.data.unknown_recipe} recette inconnue` : "")
+                        : "Hub : " + ((r && r.error) || "échec"));
+    };
+    $("next").onclick = async () => {
+      const { hubAfter = 0 } = await new Promise(r => chrome.storage.local.get("hubAfter", r));
+      const r = await hub({ path: "/api/gaps/next?after=" + hubAfter });
+      if (!r || !r.ok) return refresh("Hub : " + ((r && r.error) || "échec"));
+      if (!r.data.recipe_id) return refresh("Plus aucune recette à collecter.");
+      await new Promise(res => chrome.storage.local.set({ hubAfter: r.data.recipe_id }, res));
+      location.href = (r.data.item_urls && r.data.item_urls[0]) || r.data.url;
+    };
     refresh();
   }
 }

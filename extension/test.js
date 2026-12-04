@@ -52,4 +52,21 @@ fs.writeFileSync(path.join(dirLoot, "extension_loot.json"), X.exportLoot({ loot:
 const dir = path.join(__dirname, "..", "tests", "fixtures");
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, "extension_export.lua"), text);
+// spell page whose "Taught by" tab lists an item (not a trainer): not empty, the item page has to be captured
+const tbi = X.parseTaughtByItems(fakeDoc([`new Listview({template: 'item', id: 'taught-by-item', name: 'x', data: [{"id":16109,"name":"Recipe: Minor Spellblasting Potion","source":[2]}]});`]));
+assert.deepStrictEqual(tbi, [{ id: 16109, name: "Recipe: Minor Spellblasting Potion" }]);
+assert.strictEqual(X.parseTaughtByItems(fakeDoc([`new Listview({template: 'item', id: 'taught-by-recipe', data: [{"id":5}]});`])).length, 1); // other taught-by-* id
+assert.strictEqual(X.parseTaughtByItems(fakeDoc(["nothing"])).length, 0);
+const viaItem = X.buildBatch([], "u", "spell", 1250, tbi);
+assert.deepStrictEqual(viaItem.visits, []);                                    // no "empty" visit
+assert.deepStrictEqual(viaItem.recipe_items, [{ item_id: 16109, recipe_id: 1250 }]);
+// Data Hub payload: item pages -> item_id, spell pages -> recipe_id, world objects -> object_id
+const batch = X.buildBatch(src.concat(sp).concat([{ bucket: "item", ref: 16112, kind: "drop", entity: "object:55", entityId: 55, npc: "Chest" }]), "https://www.wowhead.com/forever/item=16112", "item", 16112);
+assert.deepStrictEqual(batch.items[0], { type: "vendor", item_id: 16112, npc_id: 2805, zone: "Arathi Highlands", cost_copper: 2444 });
+assert.deepStrictEqual(batch.items[3], { type: "trainer", recipe_id: 7934, npc_id: 3373 });
+assert.deepStrictEqual(batch.items[4], { type: "object", item_id: 16112, object_id: 55 });
+assert.strictEqual(batch.origin, "wowhead_ext");
+assert.deepStrictEqual(batch.visits, [{ page_type: "item", ref_id: 16112, found: 5 }]);
+assert.deepStrictEqual(X.buildBatch([], "u", "spell", 9), { origin: "wowhead_ext", origin_ref: "u", visits: [{ page_type: "spell", ref_id: 9, found: 0 }], recipe_items: [], items: [] });
+fs.writeFileSync(path.join(dir, "extension_batch.json"), JSON.stringify(batch));   // the hub's tests post this file
 console.log("extension ok");

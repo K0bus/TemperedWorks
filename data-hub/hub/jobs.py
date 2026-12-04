@@ -94,7 +94,7 @@ def run_job(name, db_path):
     if name not in LOGS_ITSELF:
         with db:
             db.execute("INSERT INTO import_run(job,started_at,finished_at,status,source_ref,error) VALUES (?,?,?,?,?,?)",
-                       (name, t, now().isoformat(timespec="seconds"), status, str(info) if info else None, err))
+                       (name, t, now().isoformat(timespec="seconds"), status, info if isinstance(info, str) else None, err))
     return status
 
 def due(db, name, t=None):

@@ -21,6 +21,18 @@ Un petit panneau « TEMPEREDWORKS » apparaît en bas à droite des pages `wowhe
 
 Pour rendre les sources permanentes : **Exporter** dans `/tw admin` et coller le texte dans `TemperedWorks/Data/RecipeSources.lua`.
 
+## Envoi direct au Data Hub (v1.2)
+1. Lance le hub (`data-hub/`, `DB_PATH=hub.db .venv/bin/python -m hub.web`).
+2. Recharge l'extension (`chrome://extensions` ou `brave://extensions`), puis **Détails > Options de l'extension** : adresse du hub
+   (`http://127.0.0.1:8000`) et jeton si le hub a un `API_TOKEN` → **Enregistrer et tester**. Un hub hors localhost demande une
+   permission, à accepter dans la fenêtre du navigateur.
+3. Sur une page `spell=` ou `item=` : **Envoyer au hub** (les sources vues sur la page, enregistrées en « non confirmé »,
+   doublons ignorés). **Recette suivante →** ouvre la prochaine recette sans source (page de son objet-recette s'il y en a un,
+   sinon son sort). Rien n'est envoyé sans ton clic. Une page sans source est aussi envoyée (« visitée, vide ») : le hub ne te la proposera plus. Les positions PNJ ne sont pas envoyées au hub (pas encore de table).
+Si la page du sort est « apprise par un objet » (onglet *Taught by* avec un « Recipe: … »), elle n'est pas notée vide : l'extension
+   envoie le lien objet → recette et propose **Ouvrir : <objet>** pour capturer la page de l'objet.
+Le copier/coller vers `/tw admin` continue de marcher comme avant.
+
 ## Butin du journal (pages de zone)
 Sur la page d'un **donjon ou d'un raid** (`wowhead.com/forever/zone=…`, ex. `zone=1581` pour les Mortemines) :
 **Capturer le butin** (liste « Butin » de la zone avec les PNJ qui lâchent chaque objet), puis, après avoir capturé

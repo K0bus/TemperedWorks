@@ -46,28 +46,42 @@ def health(db=Depends(get_db)):
     b = db.execute("SELECT version FROM build ORDER BY id DESC LIMIT 1").fetchone()
     return {"status": "ok", "last_build": b and b["version"], "last_import": last}
 
-def recipe_where(profession, q, kind, new_only):
+HAS_DATA = "EXISTS (SELECT 1 FROM acquisition WHERE recipe_id=r.id AND origin='wowhead_ext')"
+HAS_VISIT = "EXISTS (SELECT 1 FROM visit WHERE recipe_id=r.id)"
+STATE_SQL = "CASE WHEN %s THEN 'data' WHEN %s THEN 'empty' ELSE 'none' END" % (HAS_DATA, HAS_VISIT)   # Wowhead collection state
+VISIT_FILTER = {"none": "NOT (%s) AND NOT (%s)" % (HAS_DATA, HAS_VISIT), "empty": "NOT (%s) AND %s" % (HAS_DATA, HAS_VISIT), "data": HAS_DATA}
+
+def recipe_where(profession, q, kind, new_only, visit=None):
     w, a = ["r.removed_in_build IS NULL"], []
     if profession: w.append("r.profession_id=?"); a.append(profession)
     if q: w.append("(r.name_en LIKE ? OR CAST(r.id AS TEXT)=?)"); a += ["%" + q + "%", q]
     if kind in gaps_mod.QUERIES: w.append("r.id IN (%s)" % gaps_mod.QUERIES[kind])
     if new_only: w.append("r.is_new_in_forever=1")
+    if visit in VISIT_FILTER: w.append(VISIT_FILTER[visit])
     return " AND ".join(w), a
 
-def recipe_rows(db, profession=None, q=None, kind=None, new_only=False, limit=50, offset=0):
-    w, a = recipe_where(profession, q, kind, new_only)
+def recipe_rows(db, profession=None, q=None, kind=None, new_only=False, limit=50, offset=0, visit=None):
+    w, a = recipe_where(profession, q, kind, new_only, visit)
     total = db.execute("SELECT COUNT(*) FROM recipe r WHERE " + w, a).fetchone()[0]
     rows = db.execute("""SELECT r.id, r.name_en, r.profession_id, p.name_en profession, r.skill_yellow,
         (SELECT COUNT(*) FROM acquisition WHERE recipe_id=r.id) acq,
-        (SELECT MAX(confidence) FROM acquisition WHERE recipe_id=r.id AND status!='rejected') best
-        FROM recipe r JOIN profession p ON p.id=r.profession_id WHERE %s ORDER BY p.name_en, r.skill_yellow, r.id LIMIT ? OFFSET ?""" % w,
+        (SELECT MAX(confidence) FROM acquisition WHERE recipe_id=r.id AND status!='rejected') best, %s state
+        FROM recipe r JOIN profession p ON p.id=r.profession_id WHERE %s ORDER BY p.name_en, r.skill_yellow, r.id LIMIT ? OFFSET ?""" % (STATE_SQL, w),
         a + [limit, offset]).fetchall()
     return total, [dict(r) for r in rows]
 
+def collect_progress(db):
+    """Wowhead collection progress over the recipes that still need a source (gap A or B): per profession todo / empty / data."""
+    out = {}
+    for r in db.execute("""SELECT p.name_en profession, %s state, COUNT(*) n FROM recipe r JOIN profession p ON p.id=r.profession_id
+            WHERE r.removed_in_build IS NULL AND (r.id IN (%s) OR r.id IN (%s)) GROUP BY 1, 2""" % (STATE_SQL, gaps_mod.QUERIES["A"], gaps_mod.QUERIES["B"])):
+        out.setdefault(r["profession"], {"none": 0, "empty": 0, "data": 0})[r["state"]] = r["n"]
+    return out
+
 @app.get("/api/recipes", dependencies=api_deps)
 def api_recipes(profession: Optional[int] = None, q: Optional[str] = None, gap: Optional[str] = None, new: bool = False,
-                limit: int = 50, offset: int = 0, db=Depends(get_db)):
-    total, rows = recipe_rows(db, profession, q, gap, new, min(limit, 500), offset)
+                visit: Optional[str] = None, limit: int = 50, offset: int = 0, db=Depends(get_db)):
+    total, rows = recipe_rows(db, profession, q, gap, new, min(limit, 500), offset, visit)
     return {"total": total, "items": rows}
 
 def recipe_detail(db, rid):
@@ -84,21 +98,25 @@ def api_recipe(rid: int, db=Depends(get_db)):
     return {**r, "reagents": reagents, "recipe_items": items, "acquisitions": acq}
 
 @app.get("/api/gaps", dependencies=api_deps)
-def api_gaps(kind: str = "A", profession: Optional[int] = None, limit: int = 100, offset: int = 0, db=Depends(get_db)):
+def api_gaps(kind: str = "A", profession: Optional[int] = None, visit: Optional[str] = None, limit: int = 100, offset: int = 0, db=Depends(get_db)):
     if kind not in gaps_mod.QUERIES: raise HTTPException(422, "kind must be A, B, C or D")
-    total, rows = recipe_rows(db, profession, None, kind, False, min(limit, 500), offset)
+    total, rows = recipe_rows(db, profession, None, kind, False, min(limit, 500), offset, visit)
     return {"kind": kind, "total": total, "items": rows}
 
 @app.get("/api/gaps/next", dependencies=api_deps)
 def api_gaps_next(after: int = 0, db=Depends(get_db)):
     for kind in "ABD":
-        r = db.execute("SELECT r.id, r.name_en FROM recipe r WHERE r.id>? AND r.removed_in_build IS NULL AND r.id IN (%s) ORDER BY r.id LIMIT 1"
-                       % gaps_mod.QUERIES[kind], (after,)).fetchone()
-        if r: return {"kind": kind, "recipe_id": r["id"], "name": r["name_en"], "url": "%sspell=%d" % (WOWHEAD, r["id"])}
+        r = db.execute("SELECT r.id, r.name_en FROM recipe r WHERE r.id>? AND r.removed_in_build IS NULL AND r.id IN (%s) AND %s ORDER BY r.id LIMIT 1"
+                       % (gaps_mod.QUERIES[kind], VISIT_FILTER["none"]), (after,)).fetchone()
+        if r:
+            items = [x[0] for x in db.execute("SELECT item_id FROM recipe_item WHERE recipe_id=?", (r["id"],))]
+            return {"kind": kind, "recipe_id": r["id"], "name": r["name_en"], "url": "%sspell=%d" % (WOWHEAD, r["id"]),
+                    "item_urls": ["%sitem=%d" % (WOWHEAD, i) for i in items]}
     return {"kind": None, "recipe_id": None}
 
 class Item(BaseModel):
-    recipe_id: int
+    recipe_id: Optional[int] = None    # either the recipe spell, or the recipe item that teaches it
+    item_id: Optional[int] = None
     type: str
     npc_id: Optional[int] = None
     object_id: Optional[int] = None
@@ -108,7 +126,18 @@ class Item(BaseModel):
     drop_rate: Optional[float] = Field(None, ge=0, le=1)
     details: dict = {}
 
+class Visit(BaseModel):
+    page_type: str                      # spell | item
+    ref_id: int                         # the spell id or item id of the page
+    found: int = Field(ge=0)            # sources the page carried (0 = nothing on that page)
+
+class RecipeItem(BaseModel):
+    item_id: int
+    recipe_id: int
+
 class Batch(BaseModel):
+    visits: list[Visit] = []
+    recipe_items: list[RecipeItem] = []   # "this item teaches that recipe", seen on a spell page; lets item pages be attributed
     origin: str
     origin_ref: Optional[str] = None
     build: Optional[str] = None
@@ -119,6 +148,7 @@ def ingest(b: Batch, db=Depends(get_db)):
     if b.origin not in ORIGIN_CONF or b.origin in ("legacy", "questie"): raise HTTPException(422, "origin not accepted here")
     bad = [i for i in b.items if i.type not in TYPES]
     if bad: raise HTTPException(422, "unknown type %r" % bad[0].type)
+    if any(i.recipe_id is None and i.item_id is None for i in b.items): raise HTTPException(422, "recipe_id or item_id required")
     known = {r[0] for r in db.execute("SELECT id FROM recipe")}
     status = "unconfirmed" if b.origin in FORCE_UNCONFIRMED else "confirmed" if b.origin == "ingame" else "unconfirmed"
     saved = dup = unknown = 0
@@ -127,13 +157,26 @@ def ingest(b: Batch, db=Depends(get_db)):
         if b.build:
             db.execute("INSERT OR IGNORE INTO build(version, detected_at) VALUES (?,?)", (b.build, now()))
             bid = db.execute("SELECT id FROM build WHERE version=?", (b.build,)).fetchone()[0]
+        for ri in b.recipe_items:
+            if ri.recipe_id in known: db.execute("INSERT OR IGNORE INTO recipe_item VALUES (?,?)", (ri.item_id, ri.recipe_id))
+        expanded = []   # an item id stands for every recipe it teaches
         for i in b.items:
+            ids = [i.recipe_id] if i.recipe_id is not None else [r[0] for r in db.execute("SELECT recipe_id FROM recipe_item WHERE item_id=?", (i.item_id,))]
+            if not ids: unknown += 1
+            expanded += [i.model_copy(update={"recipe_id": r}) for r in ids]
+        for i in expanded:
             if i.recipe_id not in known: unknown += 1; continue
             if db.execute("SELECT 1 FROM acquisition WHERE recipe_id=? AND type=? AND origin=? AND IFNULL(npc_id,0)=? AND IFNULL(object_id,0)=? AND IFNULL(quest_id,0)=?",
                           (i.recipe_id, i.type, b.origin, i.npc_id or 0, i.object_id or 0, i.quest_id or 0)).fetchone(): dup += 1; continue
             db.execute("""INSERT INTO acquisition(recipe_id,type,npc_id,object_id,quest_id,zone,cost_copper,drop_rate,details_json,origin,origin_ref,build_id,status,confidence,fetched_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (i.recipe_id, i.type, i.npc_id, i.object_id, i.quest_id, i.zone, i.cost_copper, i.drop_rate,
                 json.dumps(i.details), b.origin, b.origin_ref, bid, status, ORIGIN_CONF[b.origin], now())); saved += 1
+        for v in b.visits:   # a visited page is recorded even when it had nothing: the queue skips it afterwards
+            if v.page_type not in ("spell", "item"): raise HTTPException(422, "bad page_type")
+            rids = [v.ref_id] if v.page_type == "spell" else [r[0] for r in db.execute("SELECT recipe_id FROM recipe_item WHERE item_id=?", (v.ref_id,))]
+            for rid in [r for r in rids if r in known]:
+                db.execute("INSERT INTO visit VALUES (?,?,?,?,?,?,?) ON CONFLICT(recipe_id,page_type,origin) DO UPDATE SET found=excluded.found, "
+                           "visited_at=excluded.visited_at, url=excluded.url, ref_id=excluded.ref_id", (rid, v.page_type, v.ref_id, b.origin, b.origin_ref, v.found, now()))
     return {"saved": saved, "duplicates": dup, "unknown_recipe": unknown}
 
 class StatusIn(BaseModel):
@@ -145,6 +188,15 @@ def set_status(aid: int, s: StatusIn, db=Depends(get_db)):
     with db:
         if not db.execute("UPDATE acquisition SET status=? WHERE id=?", (s.status, aid)).rowcount: raise HTTPException(404, "not found")
     return {"id": aid, "status": s.status}
+
+@app.get("/api/version", dependencies=api_deps)
+def api_version():
+    """Changes whenever the database is written (any commit touches the file): the pages poll it to refresh themselves."""
+    return {"v": sum(os.stat(f).st_mtime_ns for f in (DB(), DB() + "-wal") if os.path.exists(f))}
+
+@app.get("/api/progress", dependencies=api_deps)
+def api_progress(db=Depends(get_db)):
+    return collect_progress(db)
 
 @app.get("/api/imports", dependencies=api_deps)
 def api_imports(limit: int = 50, db=Depends(get_db)):
@@ -173,22 +225,24 @@ def login(request: Request, token: str = Form("")):
 def dashboard(request: Request, db=Depends(get_db)):
     h = health(db)
     alerts = [dict(r) for r in db.execute("SELECT * FROM alert_log ORDER BY id DESC LIMIT 8")]
-    return page(request, "dashboard.html", h=h, per=sorted(gaps_mod.report(db).items()), alerts=alerts, nav="home",
+    return page(request, "dashboard.html", progress=sorted(collect_progress(db).items()), h=h, per=sorted(gaps_mod.report(db).items()), alerts=alerts, nav="home",
                 total=db.execute("SELECT COUNT(*) FROM acquisition").fetchone()[0])
 
 @app.get("/recipes", response_class=HTMLResponse, dependencies=api_deps)
-def recipes_page(request: Request, profession: Optional[int] = None, q: str = "", gap: str = "", new: bool = False, page_no: int = 1, db=Depends(get_db)):
+def recipes_page(request: Request, profession: str = "", q: str = "", gap: str = "", new: bool = False, visit: str = "", page_no: int = 1, db=Depends(get_db)):
     size = 50
-    total, rows = recipe_rows(db, profession, q or None, gap or None, new, size, (page_no - 1) * size)
+    profession = int(profession) if profession.isdigit() else None   # the filter form sends "" for "Tous"
+    total, rows = recipe_rows(db, profession, q or None, gap or None, new, size, (page_no - 1) * size, visit or None)
     profs = [dict(r) for r in db.execute("SELECT id, name_en FROM profession ORDER BY name_en")]
     return page(request, "recipes.html", rows=rows, total=total, profs=profs, nav="gaps" if gap else "recipes", pages=(total + size - 1) // size,
-                f=dict(profession=profession, q=q, gap=gap, new=new, page_no=page_no))
+                f=dict(profession=profession, q=q, gap=gap, new=new, visit=visit, page_no=page_no))
 
 @app.get("/recipes/{rid}", response_class=HTMLResponse, dependencies=api_deps)
 def recipe_page(request: Request, rid: int, all: bool = False, db=Depends(get_db)):
     r, reagents, items, acq = recipe_detail(db, rid)
     shown = acq if all else [a for a in acq if a["type"] not in ("drop", "object")] + [a for a in acq if a["type"] in ("drop", "object")][:20]
-    return page(request, "recipe.html", r=r, reagents=reagents, items=items, acq=shown, hidden=len(acq) - len(shown), nav="recipes")
+    visits = [dict(v) for v in db.execute("SELECT * FROM visit WHERE recipe_id=? ORDER BY visited_at DESC", (rid,))]
+    return page(request, "recipe.html", visits=visits, r=r, reagents=reagents, items=items, acq=shown, hidden=len(acq) - len(shown), nav="recipes")
 
 @app.post("/acquisitions/{aid}/status", dependencies=api_deps)
 def ui_status(aid: int, status: str = Form(...), back: str = Form("/"), db=Depends(get_db)):
