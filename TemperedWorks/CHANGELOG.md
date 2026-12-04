@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.71.2 - Guide widget: buttons on both sides, chapter-style navigation
+- Previous / next are now two chevrons each (« and ») like a chapter skip, on the left; **Map** (only while a position is known) and **Stop** sit on the right.
+- Unverified in game: the look of the double chevrons and the two button groups.
+
 ## 1.71.0 - Guide widget: free dragging, icons
 - The guide widget can be **dragged freely**, also outside the layout edit mode (it keeps its place). New option **Lock the widget in place** (Settings > Profession guide) stops the dragging; the layout edit mode still moves it.
 - The text buttons are now **icons** (previous step, skip, map, stop), with tooltips. The **map** button only shows while a position is known for the step (Questie needed to locate the NPC).

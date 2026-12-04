@@ -224,30 +224,37 @@ end
 ----------------------------------------------------------------------
 local BTN_H, ICON = 22, 20
 
---- Small square button carrying one of our icons.
-local function iconButton(parent, icon, tip, onClick)
+--- Small square button carrying one of our icons. opts.double: two chevrons side by side (chapter navigation: previous / next),
+--- opts.flip: pointing left.
+local function iconButton(parent, icon, tip, onClick, opts)
+    opts = opts or {}
     local b = Theme.CreateButton(parent, 26, BTN_H)
-    b.icon = Theme.CreateIcon(b, icon, 14, "text")
-    b.icon:SetPoint("CENTER")
+    b.icons = {}
+    for k = 1, opts.double and 2 or 1 do
+        local t = Theme.CreateIcon(b, icon, opts.double and 12 or 14, "text")
+        t:SetPoint("CENTER", opts.double and (k == 1 and -3.5 or 3.5) or 0, 0)
+        if opts.flip then t:SetRotation(math.pi) end
+        b.icons[k] = t
+    end
     b:SetScript("OnClick", onClick)
+    local function tint(self, key) for _, t in ipairs(self.icons) do t:SetVertexColor(Theme.Color(key)) end end
     b:HookScript("OnEnter", function(self)
-        self.icon:SetVertexColor(Theme.Color("goldBright"))
+        tint(self, "goldBright")
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(tip)
         GameTooltip:Show()
     end)
-    b:HookScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color("text")); GameTooltip:Hide() end)
+    b:HookScript("OnLeave", function(self) tint(self, "text"); GameTooltip:Hide() end)
     return b
 end
 
---- Buttons left to right; the Map button only exists while a position is known for the step.
+--- Previous / next on the left; Map (only while a position is known for the step) and Stop on the right.
 local function layoutButtons(showMap)
-    local x = 8
-    for _, b in ipairs({ box.back, box.skip, box.map, box.stop }) do
-        local on = b ~= box.map or showMap
-        b:SetShown(on)
-        if on then b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", x, 6); x = x + 30 end
-    end
+    box.back:ClearAllPoints(); box.back:SetPoint("BOTTOMLEFT", 8, 6)
+    box.skip:ClearAllPoints(); box.skip:SetPoint("BOTTOMLEFT", 38, 6)
+    box.stop:ClearAllPoints(); box.stop:SetPoint("BOTTOMRIGHT", -8, 6)
+    box.map:SetShown(showMap)
+    box.map:ClearAllPoints(); box.map:SetPoint("BOTTOMRIGHT", -38, 6)
 end
 
 function M:Refresh()
@@ -288,8 +295,8 @@ function M:OnEnable()
         box.hint = Theme.CreateFontString(box, 10, "muted")
         box.hint:SetPoint("TOPLEFT", box.step, "BOTTOMLEFT", 0, -2)
         box.hint:SetJustifyH("LEFT")
-        box.back = iconButton(box, "back", L["Previous step"], function() M:Move(-1) end)
-        box.skip = iconButton(box, "chevron_right", L["Skip this step"], function() M:Move(1) end)
+        box.back = iconButton(box, "chevron_right", L["Previous step"], function() M:Move(-1) end, { double = true, flip = true })
+        box.skip = iconButton(box, "chevron_right", L["Skip this step"], function() M:Move(1) end, { double = true })
         box.map = iconButton(box, "pin", L["Mark on the map"], function() M:Waypoint() end)
         box.stop = iconButton(box, "cross", L["Stop the guide"], function() M:Stop() end)
         -- free dragging outside the layout edit mode (which has its own overlay), unless locked in the options

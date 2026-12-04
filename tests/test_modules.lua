@@ -2445,6 +2445,7 @@ do
   assert(PGm.cdb.steps[n].t == "CRAFT" and PGm.cdb.steps[n].u == 60 and PGm.cdb.steps[n].r == ids[2])
   local W = CW.HUD.Get("profguide")
   assert(W and W.map and not W.map:IsShown() and W.back:IsShown() and W.stop:IsShown(), "no position known (no Questie): no Map button")
+  W.map:Show(); PGm:Update(); assert(not W.map:IsShown(), "the Map button hides again when the position is unknown")
   local moved
   W.StartMoving = function() moved = true end
   W:GetScript("OnDragStart")(W); assert(moved, "the widget drags freely outside edit mode")
