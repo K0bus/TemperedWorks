@@ -179,6 +179,22 @@ function M:Start(line)
     return true
 end
 
+--- Build the guide of profession `line` from its route and show it (what the route view's Guide button does): switches the module
+--- on when needed, tells why when there is nothing to build. `name`: the profession's name, for the message.
+function M:Open(line, name)
+    if not self.enabled then CW.Modules.SetEnabled("ProfGuide", true) end
+    local ok, why = self:Start(line)
+    local say = function(t) print("|cffd4af37TemperedWorks:|r " .. t) end
+    if not ok then
+        say(why == "route" and L["No route for this profession and no prices to build one: create a route first (route tab) or install Auctionator."]
+            or L["The route has nothing left to do."])
+        return false
+    end
+    if box then box:Show() end
+    if name then say(format(L["Guide started: %s."], name)) end
+    return true
+end
+
 function M:Stop() self.cdb.line, self.cdb.i, self.cdb.steps = nil, 1, nil; self:Refresh() end
 
 function M:Move(delta)
@@ -266,10 +282,5 @@ CW.Modules.RegisterCommand(M, "pguide", function(self, arg, _, say)
         end
     end
     if not found then return say(L["No guide for that profession. Type /tw pguide with a profession you have (name or skill line number)."]) end
-    local ok, why = self:Start(found.key)
-    if not ok then
-        return say(why == "route" and L["No route for this profession and no prices to build one: create a route first (route tab) or install Auctionator."]
-            or L["The route has nothing left to do."])
-    end
-    say(format(L["Guide started: %s."], found.name))
+    self:Open(found.key, found.name)
 end)

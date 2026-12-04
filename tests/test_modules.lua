@@ -2438,6 +2438,8 @@ do
                       GetProfessions = function() return { { key = 171, name = "Alchemy", rank = rank } } end,
                       GetRoute = function(_, line) return line == 171 and route or nil end }
   assert(CW.ReagentSources and next(CW.ReagentSources), "the shipped reagent sources are loaded")
+  M.SetEnabled("ProfGuide", false)
+  assert(PGm:Open(171, "Alchemy") and PGm.enabled and PGm.cdb.line == 171, "the route view's Guide button switches the module on and opens the guide")
   assert(PGm:Start(171) and PGm.cdb.line == 171 and #PGm.cdb.steps >= 4, "a guide is built from the route")
   local n = #PGm.cdb.steps
   assert(PGm.cdb.steps[n].t == "CRAFT" and PGm.cdb.steps[n].u == 60 and PGm.cdb.steps[n].r == ids[2])

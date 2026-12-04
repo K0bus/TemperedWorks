@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.70.2 - Guide button in the route view
+- A **Guide** button next to Auto in the route view builds the step-by-step guide from the route shown and opens its widget (it switches the Profession guide module on when needed). Click it again after changing the route to rebuild the guide. Shown only when the route has steps.
+- Unverified in game: the button's place on the route header (check it does not crowd the title, the route list and the Auto button, in French too).
+
 ## 1.70.1 - Materials list makes what is cheaper to make; resale never counts what you use
 - **Route materials list**: it still listed every bolt of cloth as "to buy" even when the route levels on bolts or making them is cheaper. It now follows the route in order: what an earlier step crafts covers later needs first, and a material still missing is **made** (listed as "To make: N", with its cloth added to the materials) when making it costs less than buying it (auction / vendor price). Needs Auctionator for the comparison.
 - **Resale value**: the products a route (or the shopping plan) goes on to use as materials are no longer counted as sold; only what is left over is. Auto route no longer credits the resale of such a product either (it credits the purchase it saves instead).
