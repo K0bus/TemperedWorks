@@ -1968,6 +1968,15 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.86: quick sale =====
+do
+  local AS = CW.AuctionSell
+  local p = AS.Plan(1000, 5, 40, 800, 0.05)
+  assert(p.total == 5000 and p.net == 4750 and p.deposit == 40 and not p.belowVendor, "sale plan")
+  assert(AS.Plan(700, 1, nil, 800, 0).belowVendor and not AS.Plan(700, 1, 0, nil, 0).belowVendor and AS.Plan(700, 1).deposit == 0, "below the vendor price, unknown vendor, defaults")
+  M.SetEnabled("AuctionSell", true); M.SetEnabled("AuctionSell", false)
+end
+
 -- ===== 1.85: Cast bars =====
 do
   local Cb = M.Get("CastBar")

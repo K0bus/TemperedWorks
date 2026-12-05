@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.86.0 - Auction house quick sale
+- New module **Auction house quick sale** (off by default, in the Leveling preset): when a commodity is selected in the game's Sell tab, a panel beside the auction house shows the sale at the CURRENT lowest listing (matched, never undercut; Auctionator's estimate when nobody sells it): quantity, unit price, total, what you keep after the cut, deposit, duration; one **Confirm sale** click posts it. A warning when the price is under what a vendor pays. Commodities only. Option: duration (12 / 24 / 48 h).
+- Unverified in game: `AuctionHouseFrame.CommoditiesSellFrame:GetItem()` and its `QuantityInput`, `C_AuctionHouse.PostCommodity` and `CalculateCommodityDeposit` on this client, the panel's position and look. The game's own Post button is untouched.
+
 ## 1.85.3 - Cast bars: the game's bar on interrupts
 - The game's own cast bar came back when a cast was interrupted: that display fades with an animation that ignores alpha. The game's bars are now also hidden (`OnShow` hook) while ours replaces them; the game shows them again for the next cast and we hide them again.
 - Unverified in game: that this closes the gap (if the bar still appears, send `/dump PlayerCastingBar:GetName()` and what it looks like).
