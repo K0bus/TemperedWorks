@@ -142,7 +142,7 @@ function B:ScanGroup()
     for _, u in ipairs(units) do
         if UnitExists(u) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u) then
             local class = select(2, UnitClass(u))
-            present[class] = true
+            if class then present[class] = true end -- class can be nil while a member's data loads
             if u == "player" or UnitIsUnit(u, "player") or UnitIsVisible(u) then targets[#targets + 1] = { unit = u, name = UnitName(u), set = scan(u) } end
         end
     end
