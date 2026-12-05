@@ -1968,6 +1968,16 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.88: auction free search =====
+do
+  local AL = CW.AuctionList
+  local rows = { { itemKey = { itemID = 2589 }, minPrice = 50, totalQuantity = 900 }, { itemKey = { itemID = 2592 }, minPrice = 120, totalQuantity = 40 }, { itemKey = {} }, { itemKey = { itemID = 4306 }, minPrice = 80 } }
+  local items = AL.FromBrowse(rows, 3, function(id) if id == 2589 then return "Linen Cloth", 111 end end, 3)
+  assert(#items == 3 and items[1].name == "Linen Cloth" and items[1].icon == 111 and items[1].missing == 3 and items[1].unit == 50 and items[1].search, "browse rows -> list items")
+  assert(items[2].name == "Item 2592" and items[2].icon == nil, "unknown item shown by id")
+  assert(#AL.FromBrowse(nil, 1, function() end) == 0 and #AL.FromBrowse(rows, 1, function() end, 1) == 1, "no rows, max")
+end
+
 -- ===== 1.87: price tooltips =====
 do
   local PT = M.Get("PriceTip")

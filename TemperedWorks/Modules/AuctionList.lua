@@ -18,7 +18,8 @@ local mod = CW.Modules.Register("AuctionList", {
 })
 
 local AH = function() return _G.C_AuctionHouse end
-local panel, list, summary, empty
+local panel, list, summary, empty, searchBox, qtyBox, backBtn
+local results -- free search results (items for the list) or nil = the shopping list
 local cur -- { itemID, qty, stage = searching|quoted|starting|confirm|buying|item|error, unit, total, got }
 
 --- Missing materials of the shopping list: { { itemID, name, icon, need, have, missing, unit } } (unit = Auctionator estimate).
@@ -30,6 +31,20 @@ function AL.Missing()
         if it.have < it.need then
             it.missing = it.need - it.have
             out[#out + 1] = it
+        end
+    end
+    return out
+end
+
+--- Pure: list items from the auction house's browse results ({ { itemKey = { itemID }, minPrice, totalQuantity } }): one row per item,
+--- `qty` wanted, the cheapest price as the unit price. `info(itemID)` gives name, icon (may be nil: shown by id until the client knows it).
+function AL.FromBrowse(rows, qty, info, max)
+    local out = {}
+    for _, r in ipairs(rows or {}) do
+        local id = r.itemKey and r.itemKey.itemID
+        if id and #out < (max or 40) then
+            local name, icon = info(id)
+            out[#out + 1] = { itemID = id, name = name or ("Item " .. id), icon = icon, need = qty, have = 0, missing = qty, unit = r.minPrice, search = true, stock = r.totalQuantity }
         end
     end
     return out
@@ -67,9 +82,12 @@ local function say(text) CW.Toast.Show({ key = "ahList", title = "TemperedWorks"
 
 local function refresh()
     if not (panel and panel:IsShown()) then return end
-    local items = AL.Missing()
+    local items = results or AL.Missing()
     list:SetItems(items, true)
+    empty:SetText(results and L["Nothing found."] or L["Nothing to buy: your shopping list is covered."])
     empty:SetShown(#items == 0)
+    backBtn:SetShown(results ~= nil)
+    if results then summary:SetText(format(L["%d items found"], #items)) return end
     local cost = 0
     for _, it in ipairs(items) do cost = cost + (it.unit and it.unit * it.missing or 0) end
     summary:SetText(#items > 0 and (format(L["%d items to buy"], #items) .. (cost > 0 and ("  -  " .. CW.MaterialsPanel.Money(cost)) or "")) or "")
@@ -178,7 +196,7 @@ local function bindRow(r, it)
     r.icon.tex:SetTexture(it.icon or 134400)
     r.name:SetText(it.name)
     r.btn.text:SetText(buttonLabel(it))
-    local text = format(L["Missing %d (%d / %d)"], it.missing, it.have, it.need)
+    local text = it.search and format(L["Wanted %d"], it.missing) or format(L["Missing %d (%d / %d)"], it.missing, it.have, it.need)
     if cur and cur.itemID == it.itemID then
         local s = cur.stage
         if s == "vendor" then
@@ -243,8 +261,21 @@ local function build()
     empty = Theme.CreateFontString(panel, 12, "muted")
     empty:SetPoint("CENTER")
     empty:SetText(L["Nothing to buy: your shopping list is covered."])
+    -- free search: a name and how many you want; Enter searches, "Shopping list" goes back
+    searchBox = Theme.CreateEditBox(panel, 220, 24)
+    searchBox:SetPoint("TOPLEFT", 14, -38)
+    searchBox:SetScript("OnEnterPressed", function(self) self:ClearFocus(); AL.Search(self:GetText()) end)
+    local ql = Theme.CreateFontString(panel, 11, "muted"); ql:SetPoint("LEFT", searchBox, "RIGHT", 12, 0); ql:SetText(L["Quantity"])
+    qtyBox = Theme.CreateEditBox(panel, 56, 24, true)
+    qtyBox:SetPoint("LEFT", ql, "RIGHT", 6, 0)
+    qtyBox:SetText("1")
+    qtyBox:SetScript("OnEnterPressed", function(self) self:ClearFocus(); AL.Search(searchBox:GetText()) end)
+    backBtn = Theme.CreateButton(panel, 120, 24, L["Shopping list"])
+    backBtn:SetPoint("LEFT", qtyBox, "RIGHT", 12, 0)
+    backBtn:SetScript("OnClick", function() results, cur = nil, nil; searchBox:SetText(""); refresh() end)
+    backBtn:Hide()
     list = CW.VirtualList.Create(panel, ROW_H + 4, createRow, bindRow)
-    list.frame:SetPoint("TOPLEFT", 14, -40)
+    list.frame:SetPoint("TOPLEFT", 14, -70)
     list.frame:SetPoint("BOTTOMRIGHT", -14, 14)
 
     createTab(hf, panel)
@@ -252,10 +283,36 @@ local function build()
     panel:SetScript("OnHide", function() cur = nil end)
 end
 
+--- Search the auction house by name (empty = back to the shopping list); the results arrive as events.
+function AL.Search(text)
+    text = strtrim and strtrim(text or "") or (text or "")
+    if text == "" then results, cur = nil, nil; refresh() return end
+    local C = AH()
+    if C.IsThrottledMessageSystemReady and not C.IsThrottledMessageSystemReady() then say(L["The auction house is busy, try again in a moment."]) return end
+    AL.searching = true
+    local sorts = Enum and Enum.AuctionHouseSortOrder and { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } or {}
+    C.SendBrowseQuery({ searchString = text, sorts = sorts, filters = {}, itemClassFilters = {} })
+end
+
+local function browseResults()
+    if not AL.searching then return end
+    local C = AH()
+    local qty = math.max(1, tonumber(qtyBox and qtyBox:GetText()) or 1)
+    results = AL.FromBrowse(C.GetBrowseResults and C.GetBrowseResults() or {}, qty, function(id)
+        local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(id)
+        return name, icon
+    end)
+    cur = nil
+    refresh()
+end
+mod:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", browseResults)
+mod:On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", browseResults)
+mod:On("GET_ITEM_INFO_RECEIVED", function() if results then browseResults() end end)
+
 mod:On("AUCTION_HOUSE_SHOW", function()
     build()
 end)
-mod:On("AUCTION_HOUSE_CLOSED", function() cur = nil end)
+mod:On("AUCTION_HOUSE_CLOSED", function() cur, results, AL.searching = nil, nil, nil end)
 mod:On("BAG_UPDATE_DELAYED", function() refresh() end)
 
 mod:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, _, itemID)

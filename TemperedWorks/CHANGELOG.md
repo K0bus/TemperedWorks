@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.88.0 - Auction house free search
+- The *Shopping list* tab has a search box and a quantity: Enter searches the auction house by name and lists the items with their cheapest price; each row then uses the same explicit Search / Buy / Confirm steps as the shopping list (commodities; other items point to the Buy tab). The *Shopping list* button returns to the list.
+- Unverified in game: `C_AuctionHouse.SendBrowseQuery` with this table, `GetBrowseResults` and the browse events on this client, the layout of the two boxes.
+
 ## 1.87.0 - Price tooltips, sale panel vs usual price
 - New module **Price tooltips** (off by default, in the Leveling preset): item tooltips show the auction price (Auctionator's estimate), the vendor price and the better way to sell after the auction house's cut. Auctionator has no public price-history API, so only the current estimate is shown.
 - Quick sale panel: tells when the lowest listing is 10% or more under / over the usual price (Auctionator's estimate).
