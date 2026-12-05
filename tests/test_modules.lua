@@ -1968,6 +1968,18 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.87: price tooltips =====
+do
+  local PT = M.Get("PriceTip")
+  local all = { auction = true, vendor = true, best = true }
+  local l = PT.Lines(1000, 400, 0.05, all)
+  assert(#l == 3 and l[3].kind == "best" and l[3].src == "auction" and l[3].copper == 950, "auction beats vendor after the cut")
+  l = PT.Lines(410, 400, 0.05, all); assert(l[3].src == "vendor" and l[3].copper == 400, "vendor beats auction after the cut")
+  assert(#PT.Lines(nil, nil, 0.05, all) == 0 and #PT.Lines(nil, 300, 0.05, all) == 2 and #PT.Lines(1000, 400, 0.05, { vendor = true }) == 1, "unknown prices, options")
+  assert(CW.AuctionSell.VsUsual(900, 1000) == -10 and CW.AuctionSell.VsUsual(1250, 1000) == 25 and CW.AuctionSell.VsUsual(900, nil) == nil and CW.AuctionSell.VsUsual(900, 0) == nil, "vs the usual price")
+  M.SetEnabled("PriceTip", true); PT.TooltipPostCall({ AddLine = function() end, AddDoubleLine = function() end, Show = function() end }, { id = 6948, type = 0 }); M.SetEnabled("PriceTip", false)
+end
+
 -- ===== 1.86: quick sale =====
 do
   local AS = CW.AuctionSell

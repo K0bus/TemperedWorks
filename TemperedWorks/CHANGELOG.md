@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.87.0 - Price tooltips, sale panel vs usual price
+- New module **Price tooltips** (off by default, in the Leveling preset): item tooltips show the auction price (Auctionator's estimate), the vendor price and the better way to sell after the auction house's cut. Auctionator has no public price-history API, so only the current estimate is shown.
+- Quick sale panel: tells when the lowest listing is 10% or more under / over the usual price (Auctionator's estimate).
+- Unverified in game: the tooltip lines next to other tooltip addons, `C_Item.GetItemInfo` sell price on this client.
+
 ## 1.86.0 - Auction house quick sale
 - New module **Auction house quick sale** (off by default, in the Leveling preset): when a commodity is selected in the game's Sell tab, a panel beside the auction house shows the sale at the CURRENT lowest listing (matched, never undercut; Auctionator's estimate when nobody sells it): quantity, unit price, total, what you keep after the cut, deposit, duration; one **Confirm sale** click posts it. A warning when the price is under what a vendor pays. Commodities only. Option: duration (12 / 24 / 48 h).
 - Unverified in game: `AuctionHouseFrame.CommoditiesSellFrame:GetItem()` and its `QuantityInput`, `C_AuctionHouse.PostCommodity` and `CalculateCommodityDeposit` on this client, the panel's position and look. The game's own Post button is untouched.

@@ -21,6 +21,13 @@ local M = CW.Modules.Register("AuctionSell", {
     },
 })
 
+--- Pure: how far the lowest listing is from the usual price (Auctionator's estimate), in whole percent (negative = cheaper than usual); nil when unknown.
+function AS.VsUsual(unit, usual)
+    if not (unit and usual and usual > 0) then return nil end
+    local d = (unit - usual) / usual * 100
+    return d >= 0 and floor(d + 0.5) or -floor(-d + 0.5)
+end
+
 --- Pure: what a sale amounts to. unit/vendor in copper per item; cut = the auction house's share (0.05). Returns { total, net, deposit, belowVendor }.
 function AS.Plan(unit, qty, deposit, vendor, cut)
     local total = unit * qty
@@ -67,7 +74,12 @@ local function render()
     state.qty, state.plan = qty, p
     panel.line:SetText(format(L["%dx at %s each (%s)"], qty, money(state.unit), state.source == "listings" and L["lowest listing"] or L["Auctionator estimate"]))
     panel.sum:SetText(format(L["Total %s, you keep %s after the cut, deposit %s"], money(p.total), money(p.net), money(p.deposit)))
-    panel.warn:SetText(p.belowVendor and L["Below the vendor price: a vendor would pay more."] or "")
+    local usual = state.source == "listings" and AS.VsUsual(state.unit, CW.ShoppingList.GetAHPrice(id))
+    local note = p.belowVendor and L["Below the vendor price: a vendor would pay more."] or ""
+    if usual and math.abs(usual) >= 10 then
+        note = (note ~= "" and note .. " " or "") .. format(usual < 0 and L["The lowest listing is %d%% under the usual price."] or L["The lowest listing is %d%% over the usual price."], math.abs(usual))
+    end
+    panel.warn:SetText(note)
     panel.btn:Enable()
 end
 
