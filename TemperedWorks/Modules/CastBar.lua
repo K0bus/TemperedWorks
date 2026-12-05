@@ -64,16 +64,28 @@ local function layout(self, f)
     f.text:SetShown(db.showText)
 end
 
+--- No cast: hide the bar, except while the widgets are being placed (Edit Mode, /tw hud), when a sample keeps it there to drag.
+local function idle(self, f, unit)
+    if CW.HUD.editing and self.enabled and self.db[unit] then
+        f.bar:SetMinMaxValues(0, 1); f.bar:SetValue(0.5)
+        f.bar:SetStatusBarColor(Theme.Color("gold"))
+        f.text:SetText(L["Cast bars"] .. " (" .. unit .. ")")
+        f:Show()
+    else
+        f:Hide()
+    end
+end
+
 --- Show the cast or channel of `unit` on its bar (or hide the bar).
 function C:UpdateUnit(unit)
     local f = bars[unit]
     if not f then return end
     if f.holdUntil and GetTime() < f.holdUntil then return end -- an "Interrupted" bar is still showing
     f.holdUntil = nil
-    if not (self.enabled and self.db[unit]) or (unit ~= "player" and not UnitExists(unit)) then f:Hide() return end
+    if not (self.enabled and self.db[unit]) or (unit ~= "player" and not UnitExists(unit)) then idle(self, f, unit) return end
     local dur, channel = UnitCastingDuration and UnitCastingDuration(unit), false
     if not dur then dur = UnitChannelDuration and UnitChannelDuration(unit); channel = dur and true or false end
-    if not dur then f:Hide() return end
+    if not dur then idle(self, f, unit) return end
     local dir = channel and Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime
     if not pcall(f.bar.SetTimerDuration, f.bar, dur, nil, dir) then pcall(f.bar.SetTimerDuration, f.bar, dur) end
     local ok, name, _, tex, _, _, _, _, notInt = pcall(channel and UnitChannelInfo or UnitCastingInfo, unit)
@@ -127,7 +139,7 @@ end
 C.OnOption = C.Apply
 function C:OnEnable() self:Apply() end
 function C:OnDisable() self:Apply() end
-C:Every(0.5, function(self) self:HideGame() end)
+C:Every(0.5, function(self) self:HideGame(); for unit in pairs(bars) do self:UpdateUnit(unit) end end) -- also shows / hides the placement sample
 
 local function each(self, event, unit) if bars[unit] then self:UpdateUnit(unit) end end
 for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START",

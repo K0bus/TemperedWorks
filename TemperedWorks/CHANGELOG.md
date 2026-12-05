@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.85.2 - Cast bars: movable
+- The cast bars could not be moved: they were hidden when nothing is being cast, and their drag overlay is part of them. While the game's Edit Mode (or `/tw hud`) is open, each enabled bar now shows a sample so it can be dragged.
+
 ## 1.85.1 - Cast bars: colour and the game's bar
 - The cast bar was grey for every spell: this client returns the spell id where retail has the "cannot be interrupted" flag, and a number is always true. Only a real boolean greys the bar now (same fix for nameplate cast bars).
 - The game's own player cast bar stayed visible: its other names (`PlayerCastingBarFrame`, `CastingBarFrame`) are covered and its alpha is put back to 0 whenever the game changes it.

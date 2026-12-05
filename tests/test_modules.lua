@@ -1977,6 +1977,7 @@ do
   M.SetEnabled("CastBar", true)
   Cb:UpdateUnit("player"); assert(CW.HUD.Get("cast_player"):IsShown(), "a cast shows the bar")
   UnitCastingDuration = function() return nil end; Cb:UpdateUnit("player"); assert(not CW.HUD.Get("cast_player"):IsShown(), "no cast: no bar")
+  CW.HUD.editing = true; Cb:UpdateUnit("player"); assert(CW.HUD.Get("cast_player"):IsShown(), "editing: a sample bar to drag"); CW.HUD.editing = false; Cb:UpdateUnit("player")
   Cb:Fail("player", "Interrupted"); assert(CW.HUD.Get("cast_player"):IsShown(), "interrupted: bar flashes")
   CW.HUD.Get("cast_player").holdUntil = nil
   Cb.db.player = false; Cb:UpdateUnit("player"); assert(not CW.HUD.Get("cast_player"):IsShown(), "bar off")
