@@ -1968,6 +1968,18 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.89: auction sell list =====
+do
+  local SL = CW.AuctionSellList
+  local v = SL.Verdict(1000, 400, 0.05, 0); assert(v.verdict == "auction" and v.net == 950 and v.gain == 550, "auction wins")
+  assert(SL.Verdict(410, 400, 0.05, 0).verdict == "vendor" and SL.Verdict(1000, 400, 0.05, 200).verdict == "vendor", "vendor wins, or the auction gain is too small")
+  assert(SL.Verdict(500, nil, 0.05, 0).verdict == "auction" and SL.Verdict(nil, 300, 0.05, 0).verdict == "vendor" and SL.Verdict(nil, nil, 0.05, 0).verdict == "unknown", "missing prices")
+  local rows = SL.Group({ { name = "B", count = 1, category = "Reagent", order = 5, gain = 10 }, { name = "A", count = 2, category = "Trade Goods", order = 0, gain = 5 },
+    { name = "C", count = 1, category = "Trade Goods", order = 0, gain = 50 }, { name = "D", count = 1, category = "Trade Goods", order = 0 } })
+  assert(rows[1].header == "Trade Goods" and rows[1].n == 3 and rows[2].name == "C" and rows[3].name == "A" and rows[4].name == "D" and rows[5].header == "Reagent" and rows[6].name == "B", "grouped by category, best gain first")
+  M.SetEnabled("AuctionSellList", true); M.SetEnabled("AuctionSellList", false)
+end
+
 -- ===== 1.88: auction free search =====
 do
   local AL = CW.AuctionList

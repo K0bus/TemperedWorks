@@ -216,16 +216,17 @@ end
 
 --- Real tab of the auction house, built like Auctionator's (LibAHTab): Blizzard's tab template, chained after the last tab.
 --- With LibAHTab present (Auctionator ships it) we share its chain; otherwise the same few steps are done here.
-local function createTab(hf, panel)
+function AL.CreateTab(hf, panel, label, key)
     local lib = _G.LibStub and _G.LibStub("LibAHTab-1-0", true)
     if lib and lib.CreateTab then
-        lib:CreateTab("TemperedWorksShopping", panel, L["Shopping list"], L["Shopping list"])
+        lib:CreateTab("TemperedWorks" .. key, panel, label, label)
         return
     end
     local offset = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE) and 3 or -14
-    local tab = CreateFrame("Button", "TemperedWorksAHTab", hf, "AuctionHouseFrameDisplayModeTabTemplate")
-    tab:SetPoint("TOPLEFT", hf.Tabs[#hf.Tabs], "TOPRIGHT", offset, 0)
-    tab:SetText(L["Shopping list"])
+    local tab = CreateFrame("Button", "TemperedWorks" .. key .. "Tab", hf, "AuctionHouseFrameDisplayModeTabTemplate")
+    tab:SetPoint("TOPLEFT", AL.lastTab or hf.Tabs[#hf.Tabs], "TOPRIGHT", offset, 0) -- our tabs chain one after the other
+    AL.lastTab = tab
+    tab:SetText(label)
     PanelTemplates_TabResize(tab, 20, nil, 70)
     PanelTemplates_DeselectTab(tab)
     panel:Hide()
@@ -234,7 +235,7 @@ local function createTab(hf, panel)
         hf.displayMode = nil
         for _, t in ipairs(hf.Tabs) do PanelTemplates_DeselectTab(t) end
         PanelTemplates_SelectTab(tab)
-        hf:SetTitle(L["Shopping list"])
+        hf:SetTitle(label)
         panel:Show()
     end)
     hooksecurefunc(hf, "SetDisplayMode", function(_, mode)
@@ -278,7 +279,7 @@ local function build()
     list.frame:SetPoint("TOPLEFT", 14, -70)
     list.frame:SetPoint("BOTTOMRIGHT", -14, 14)
 
-    createTab(hf, panel)
+    AL.CreateTab(hf, panel, L["Shopping list"], "Shopping")
     panel:SetScript("OnShow", refresh)
     panel:SetScript("OnHide", function() cur = nil end)
 end

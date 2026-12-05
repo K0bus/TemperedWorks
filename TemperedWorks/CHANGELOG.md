@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.89.0 - Auction house sell list
+- New module **Auction house sell list** (off by default, in the Leveling preset): a *To sell* tab in the auction house listing the commodities in your bags on thin rows grouped by category (trade goods first). Each row compares what the auction nets after the cut with what a vendor pays (Auctionator's estimate, marked ~); *Check* looks up the real lowest listing, *Sell* shows the exact quantity, total and deposit, *Confirm* posts the whole stack at that price (matched, never undercut). Rows better at a vendor have no sell button. Options: duration, minimum gain over the vendor.
+- The shopping list tab and this one chain their tabs (shared `CW.AuctionList.CreateTab`).
+- Unverified in game: the tab chain when both tabs are on without LibAHTab, `C_AuctionHouse.GetItemCommodityStatus` on bag items, the row layout width, the commodity detection fallback by item class.
+
 ## 1.88.0 - Auction house free search
 - The *Shopping list* tab has a search box and a quantity: Enter searches the auction house by name and lists the items with their cheapest price; each row then uses the same explicit Search / Buy / Confirm steps as the shopping list (commodities; other items point to the Buy tab). The *Shopping list* button returns to the list.
 - Unverified in game: `C_AuctionHouse.SendBrowseQuery` with this table, `GetBrowseResults` and the browse events on this client, the layout of the two boxes.

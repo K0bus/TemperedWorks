@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.88.0
+## Version: 1.89.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -79,6 +79,7 @@ Modules\Cooldowns.lua
 Modules\Buttons.lua
 Modules\CastBar.lua
 Modules\AuctionSell.lua
+Modules\AuctionSellList.lua
 Modules\PriceTip.lua
 Modules\BuffData.lua
 Modules\BuffReminder.lua
