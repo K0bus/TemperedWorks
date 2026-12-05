@@ -248,7 +248,7 @@ function RT:Refresh(rebuild)
     notOpen:SetShown(not hasData)
     body:SetShown(hasData)
     openHolder:SetShown(hasData and self.offline)
-    if prof then openBtn:SetSpell(prof.name); notOpen.btn:SetSpell(prof.name) end
+    if prof then openBtn:SetSpell(prof.openSpell or prof.name); notOpen.btn:SetSpell(prof.openSpell or prof.name) end
     if not hasData then
         notOpen.text:SetText(format(L["No recipe data for %s yet.\nOpen the profession once so TemperedWorks can read its recipes."],
             prof and prof.name or L["this profession"]))

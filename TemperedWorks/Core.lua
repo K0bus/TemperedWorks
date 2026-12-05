@@ -154,6 +154,8 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
         CW.OwnerPanel.Report(say)
     elseif cmd == "spells" then
         CW.Spells.Report(say)
+    elseif cmd == "profspells" then
+        CW.Spells.ReportProfessions(say)
     elseif cmd == "settings" or cmd == "config" then
         CW.MainFrame:OpenSettings()
     elseif cmd == "theme" then

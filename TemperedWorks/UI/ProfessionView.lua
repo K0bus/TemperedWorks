@@ -96,15 +96,10 @@ function PV:Create(parent)
     return f
 end
 
---- Gathering professions get the Guide first; they also get the crafting tabs when they have recipes
---- (Mining: smelting). Crafting professions: Recipes | Route | Shopping list.
+--- Gathering professions get the Guide first, then the crafting tabs like any other (fishing, herbalism and mining
+--- have crafts too; with no recipe data yet the Recipes tab says to open the profession once).
 local function baseTabs(key)
-    if CW.Gathering.Get(key) then
-        local R = CW.Recipes
-        local live = R.OpenKey() == key and R.key == key and not R.offline and #R.entries > 0 -- window open with recipes
-        local known = (CW.RecipeData and CW.RecipeData[key]) or (CW.charDB.recipeCache and CW.charDB.recipeCache[key])
-        return (live or known) and { "guide", "recipes", "route", "shopping", "profit" } or { "guide" }
-    end
+    if CW.Gathering.Get(key) then return { "guide", "recipes", "route", "shopping", "profit" } end
     if #CW.Gathering.FeedsFrom(key) > 0 then return { "recipes", "route", "shopping", "profit", "loot" } end
     return { "recipes", "route", "shopping", "profit" }
 end

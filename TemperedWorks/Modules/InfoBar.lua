@@ -163,6 +163,12 @@ IB.RegisterBlock("bags", { title = L["Bags"], zone = "left", order = 1, events =
         setText(b, format(L["Bags %d/%d"], free, total), 70)
     end })
 
+-- Full-level professions: green rank alone (the "/max" adds nothing); the others stay gold "rank/max".
+local function rankText(pr)
+    if pr.rank >= pr.max then return format("%s%d|r", Theme.Hex("green"), pr.rank) end
+    return format("%s%d/%d|r", Theme.Hex("gold"), pr.rank, pr.max)
+end
+
 -- The game's micro menu as icons. Each entry: id, Art/Icon name, tooltip, the game's micro buttons it may be called (first
 -- one that exists wins; names differ between clients, /tw infobar lists what this one has), glow condition.
 -- A click is a secure macro (`/click <micro button>`): calling the game's toggle functions from our code taints the
@@ -216,9 +222,10 @@ local function unspentTalents() return anyPositive(talentProbes()) end
 local function unspentHeritage() return anyPositive(heritageProbes()) end
 
 -- An entry with a 6th field runs it from a plain click handler instead of clicking the game's button: the professions
--- window is TemperedWorks's own. (The game menu cannot be handled that way: ToggleGameMenu stops the current cast, a
--- protected call that addons may not make, so it goes through a secure click on the game's own button.)
+-- window is TemperedWorks's own, and the game menu opens with ToggleFrame(GameMenuFrame).
 local function openProfessions() if CW.MainFrame then CW.MainFrame:Toggle() end end
+-- ToggleFrame(GameMenuFrame) from a plain click works out of combat (the secure click on the game's button did nothing here)
+local function openGameMenu() if not (InCombatLockdown and InCombatLockdown()) then ToggleFrame(GameMenuFrame) end end
 local MICRO = {
     { "char", "micro_char", L["Character"], { "CharacterMicroButton" } },
     { "prof", "micro_prof", L["Professions"], { "ProfessionMicroButton" }, nil, openProfessions },
@@ -230,7 +237,7 @@ local MICRO = {
     { "lfg", "micro_lfg", L["Group finder"], { "LFDMicroButton", "LFGMicroButton", "GroupFinderMicroButton" } },
     { "collect", "micro_collect", L["Account collections"], { "CollectionsMicroButton" } },
     { "store", "micro_store", L["Shop"], { "StoreMicroButton" } },
-    { "menu", "micro_menu", L["Game menu"], { "MainMenuMicroButton" } },
+    { "menu", "micro_menu", L["Game menu"], { "MainMenuMicroButton" }, nil, openGameMenu },
 }
 IB.MICRO = MICRO
 
@@ -332,7 +339,7 @@ IB.RegisterBlock("professions", { title = L["Professions"], zone = "center", ord
                 f.btns[i] = b
             end
             b.key, b.name = pr.key, pr.name
-            b.opener:SetOpen(not CW.Gathering.Get(pr.key) and pr.name or nil)
+            b.opener:SetOpen(pr.openSpell or pr.name)
             b:Show()
             local path = IB.mod.db.profIcons and (Theme.TabGlyphPath(pr.key) or pr.icon)
             if path then
@@ -342,7 +349,7 @@ IB.RegisterBlock("professions", { title = L["Professions"], zone = "center", ord
                 end
                 b.pic:SetTexture(path)
                 b.pic:Show()
-                b.text:SetText(format("%s%d/%d|r", Theme.Hex("gold"), pr.rank, pr.max))
+                b.text:SetText(rankText(pr))
                 b.text:ClearAllPoints()
                 b.text:SetPoint("LEFT", b.pic, "RIGHT", 4, 0)
                 b.pic:ClearAllPoints()
@@ -352,7 +359,7 @@ IB.RegisterBlock("professions", { title = L["Professions"], zone = "center", ord
                 if b.pic then b.pic:Hide() end
                 b.text:ClearAllPoints()
                 b.text:SetPoint("CENTER")
-                setText(b, format("%s %s%d/%d|r", pr.name, Theme.Hex("gold"), pr.rank, pr.max), 110)
+                setText(b, pr.name .. " " .. rankText(pr), 110)
             end
         end
         for i = #list + 1, #f.btns do f.btns[i]:Hide() end
@@ -1003,10 +1010,17 @@ local function setHidden(names, on, target)
     for _, name in ipairs(names) do
         local fr = _G[name]
         if fr and fr.SetParent then
+            -- the game menu button stays shown (alpha 0, no mouse): a click on a button under a hidden parent does not open the menu
+            local keep = name == "MainMenuMicroButton" and not target
             if on then
-                if not saved[fr] then saved[fr] = fr:GetParent() or UIParent; fr:SetParent(target or hider) end
+                if not saved[fr] then
+                    saved[fr] = fr:GetParent() or UIParent
+                    fr:SetParent(keep and UIParent or target or hider)
+                    if keep then fr:SetAlpha(0); fr:EnableMouse(false) end
+                end
             elseif saved[fr] then
                 fr:SetParent(saved[fr]); saved[fr] = nil
+                if keep then fr:SetAlpha(1); fr:EnableMouse(true) end
             end
         end
     end

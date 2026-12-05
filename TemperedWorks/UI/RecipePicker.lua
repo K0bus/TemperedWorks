@@ -188,7 +188,7 @@ function Picker:Open(key, onPick, title)
     Picker.key, Picker.onPick, Picker.offset = key, onPick, 0
     overlay.title:SetText(title or L["Choose a recipe"])
     local prof = CW.RouteManager:GetProfession(key)
-    if prof then openBtn:SetSpell(prof.name) end
+    if prof then openBtn:SetSpell(prof.openSpell or prof.name) end
     search:SetText("")
     overlay:Show()
     rebuild()

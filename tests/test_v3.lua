@@ -227,7 +227,7 @@ prices[912] = nil; v, src = CW.ShoppingList.GetSaleValue(912); assert(src == "ve
 C_Item.GetItemInfo = oldInfo; prices[912] = 40000
 local PV = CW.ProfessionView
 assert(table.concat(PV.AvailableTabs(186), ",") == "guide,recipes,route,shopping,profit")   -- Mining: smelting recipes
-assert(table.concat(PV.AvailableTabs(182), ",") == "guide")                         -- Herbalism: none
+assert(table.concat(PV.AvailableTabs(182), ",") == "guide,recipes,route,shopping,profit")                         -- Herbalism: crafting tabs even without recipe data
 assert(table.concat(PV.AvailableTabs(164), ",") == "recipes,route,shopping,profit,loot")
 do -- Profitability tab: every recipe, learned or not, sorted with unpriced rows last, filters narrow it
   local PT = CW.ProfitTab
@@ -253,7 +253,7 @@ CW.Tooltip.Source(UIParent, 2657); CW.Tooltip.Source(UIParent, withItem)
 openKey = 164; R.Collect(); CW.CraftDetail:SetRecipe(R.byID[withItem] or R.entries[1]); openKey = 161
 -- a gathering profession whose window has recipes (not in the static data): tabs appear once it is open
 CW.charDB.recipeCache[356] = nil
-assert(table.concat(PV.AvailableTabs(356), ",") == "guide")
+assert(table.concat(PV.AvailableTabs(356), ",") == "guide,recipes,route,shopping,profit")
 openKey = 356; assert(R.Collect() and R.key == 356)
 assert(table.concat(PV.AvailableTabs(356), ",") == "guide,recipes,route,shopping,profit")
 MF2:OpenProfession(356, "recipes"); MF2:Refresh(); assert(CW.ProfessionView.tab == "recipes")
@@ -269,7 +269,7 @@ do
   known[7620], known[7731], known[18248] = true, true, true            -- fishing ranks 1, 2 and 4
   local l = S.ForProfession(356)
   assert(#l == 1 and l[1].id == 18248 and l[1].rank == 4 and l[1].ranks == 5 and l[1].kind == "main" and l[1].name == "Spell18248")
-  assert(table.concat(PV.AvailableTabs(356), ",") == "guide,spells")
+  assert(table.concat(PV.AvailableTabs(356), ",") == "guide,recipes,route,shopping,profit,spells")
   known[2383], known[2575], known[2656], known[2580] = true, true, true, true -- herbs / mining / smelting / minerals
   assert(#S.ForProfession(182) == 1 and S.ForProfession(182)[1].id == 2383)
   local kinds = {}; for _, s in ipairs(S.ForProfession(186)) do kinds[s.kind] = (kinds[s.kind] or 0) + 1 end
@@ -282,7 +282,7 @@ do
   CW.SpellsTab:Show(356); CW.SpellsTab:Refresh()
   local seen = {}; S.Report(function(m) seen[#seen + 1] = m end); assert(#seen >= 2)
   known = {}; IsPlayerSpell = nil; C_Spell = nil
-  assert(#S.ForProfession(356) == 0 and table.concat(PV.AvailableTabs(356), ",") == "guide")
+  assert(#S.ForProfession(356) == 0 and table.concat(PV.AvailableTabs(356), ",") == "guide,recipes,route,shopping,profit")
   for _, defs in pairs(CW.ProfessionSpells) do for _, d in ipairs(defs) do
     assert(({ main = 1, track = 1, utility = 1 })[d.kind] and #d.ranks >= 1)
     for _, id in ipairs(d.ranks) do assert(type(id) == "number") end

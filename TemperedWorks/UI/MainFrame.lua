@@ -116,7 +116,7 @@ function MainFrame:RefreshSideTabs()
             if not t.opener then -- same one-click cast as the hub cards
                 t.opener = CW.Takeover.AttachOpener(t, function() if t.key ~= MainFrame.currentKey then MainFrame:OpenProfession(t.key) end end)
             end
-            t.opener:SetOpen(not CW.Gathering.Get(p.key) and p.name or nil)
+            t.opener:SetOpen(p.openSpell or p.name)
         end
         local active = p.key == key
         b:SetShown(not active); f:SetShown(active)

@@ -18,14 +18,29 @@ RM.DEFAULT_SPAN = 25 -- default range length for a freshly added step
 ----------------------------------------------------------------------
 -- Professions
 ----------------------------------------------------------------------
+--- Spell whose cast opens the profession's window: the first ability of its spell-book entry. Same as the profession's
+--- name for crafts; for Herbalism / Fishing it is the crafting ability ("Gardening", "Baiting"), not the gathering one.
+function RM.OpenSpellName(name, numAbilities, offset)
+    local fn = (C_SpellBook and C_SpellBook.GetSpellBookItemName) or GetSpellBookItemName
+    if fn and (tonumber(numAbilities) or 0) >= 1 and tonumber(offset) then
+        local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or "spell"
+        local ok, n = pcall(fn, offset + 1, bank)
+        if ok and type(n) == "string" and n ~= "" then return n end
+    end
+    return name
+end
+
 function RM:GetProfessions()
     local out = {}
     if not GetProfessions then return out end
     local idx = { GetProfessions() }
     for i = 1, 6 do
         if idx[i] then
-            local name, icon, rank, maxRank, _, _, line = GetProfessionInfo(idx[i])
-            if name then out[#out + 1] = { key = line or name, name = name, icon = icon, rank = rank or 0, max = maxRank or 0, primary = i <= 2 } end
+            local name, icon, rank, maxRank, numAbilities, offset, line = GetProfessionInfo(idx[i])
+            if name then
+                out[#out + 1] = { key = line or name, name = name, icon = icon, rank = rank or 0, max = maxRank or 0, primary = i <= 2,
+                    openSpell = RM.OpenSpellName(name, numAbilities, offset) }
+            end
         end
     end
     return out

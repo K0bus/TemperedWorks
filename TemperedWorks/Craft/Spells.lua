@@ -63,6 +63,29 @@ function S.Pickup(id)
     return pcall(pick, id)
 end
 
+--- /tw profspells: for each of the player's professions, the spell-book abilities the game lists (name, id, passive).
+--- Used to find which ability opens a profession's window when casting the profession's name does nothing.
+function S.ReportProfessions(say)
+    if not GetProfessions then say("GetProfessions missing") return end
+    local nameFn = (C_SpellBook and C_SpellBook.GetSpellBookItemName) or GetSpellBookItemName
+    local infoFn = C_SpellBook and C_SpellBook.GetSpellBookItemInfo
+    local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or "spell"
+    local list = { GetProfessions() }
+    for i = 1, 6 do
+        if list[i] then
+            local name, _, rank, max, num, offset, line = GetProfessionInfo(list[i])
+            say(format("%s skillLine=%s %s/%s abilities=%s offset=%s", tostring(name), tostring(line), tostring(rank), tostring(max), tostring(num), tostring(offset)))
+            for a = 1, tonumber(num) or 0 do
+                local slot = (tonumber(offset) or 0) + a
+                local okN, n = pcall(nameFn, slot, bank)
+                local okI, info = pcall(infoFn or function() end, slot, bank)
+                info = okI and type(info) == "table" and info or {}
+                say(format("  [%d] %s id=%s passive=%s type=%s", slot, okN and tostring(n) or "?", tostring(info.spellID), tostring(info.isPassive), tostring(info.itemType)))
+            end
+        end
+    end
+end
+
 --- /tw spells: print what the client knows for every candidate id (to fix CW.ProfessionSpells in-game).
 function S.Report(say)
     local lines = 0

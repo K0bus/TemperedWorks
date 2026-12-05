@@ -169,7 +169,7 @@ end
 local function bindCard(card, p, ev)
     card.key = p.key
     card.profName = p.name
-    card.opener:SetOpen(not CW.Gathering.Get(p.key) and p.name or nil)
+    card.opener:SetOpen(p.openSpell or p.name)
     card.link:SetShown(CW.Links.Linkable(p.key))
     card.link:SetAlpha(CW.Links.Get(p.key) and 1 or 0.45)
     Theme.SetBanner(card, p.key)

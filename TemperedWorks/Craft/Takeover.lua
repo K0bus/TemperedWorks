@@ -18,6 +18,54 @@ local function replacing()
 end
 T.Replacing = replacing
 
+-- The game's window stays open under ours at alpha 0. A small button on our header reveals it when needed (it is then raised
+-- above our window); a watcher keeps it invisible otherwise, whatever the game does to its alpha.
+local L = CW.L
+T.revealed = false
+local pfStrata
+local watch = CreateFrame("Frame")
+watch:Hide()
+watch:SetScript("OnUpdate", function()
+    local pf = _G.ProfessionsFrame
+    if pf and T.active and not T.revealed and pf:GetAlpha() > 0 then pf:SetAlpha(0) end
+end)
+
+local function applyReveal()
+    local pf = _G.ProfessionsFrame
+    if not pf then return end
+    local safe = not (InCombatLockdown and InCombatLockdown())
+    if T.revealed then
+        if safe then pfStrata = pfStrata or pf:GetFrameStrata(); pf:SetFrameStrata("FULLSCREEN") end
+        pf:SetAlpha(1)
+    else
+        pf:SetAlpha(0)
+        if pfStrata and safe then pf:SetFrameStrata(pfStrata); pfStrata = nil end
+    end
+end
+
+local function syncRevealButton()
+    local b = T.revealBtn
+    if not b then return end
+    b:SetShown(T.active and true or false)
+    b:SetAlpha(T.revealed and 1 or 0.6)
+end
+
+function T.SetRevealed(on)
+    T.revealed = on and true or false
+    if T.active then applyReveal() end
+    syncRevealButton()
+end
+
+local function createRevealButton(frame)
+    if T.revealBtn or not frame.header then return end
+    local b = CW.Theme.CreateIconButton(frame.header, 22, "B", L["Show or hide the game's profession window"])
+    b:SetPoint("RIGHT", frame.header, "RIGHT", CW.Theme.CanSlice() and -50 or -36, 0)
+    b:SetFrameStrata("FULLSCREEN_DIALOG") -- stays clickable above the game's window once it is raised
+    b:SetScript("OnClick", function() T.SetRevealed(not T.revealed) end)
+    b:Hide()
+    T.revealBtn = b
+end
+
 local function closeTradeSkill()
     if C_TradeSkillUI and C_TradeSkillUI.CloseTradeSkill then pcall(C_TradeSkillUI.CloseTradeSkill) end
 end
@@ -46,14 +94,19 @@ end
 function T.OnBlizzardShow()
     if not replacing() then return end
     local pf = _G.ProfessionsFrame
-    pf:SetAlpha(0) -- before the first draw: no flash of the Blizzard window
+    pf:SetAlpha(T.revealed and 1 or 0) -- before the first draw: no flash of the Blizzard window
     T.active = true
+    watch:Show()
+    syncRevealButton()
     T.ShowOurs()
     C_Timer.After(0, T.ShowOurs)
 end
 
 function T.OnBlizzardHide()
     local pf = _G.ProfessionsFrame
+    watch:Hide()
+    T.revealed = false
+    if pf and pfStrata and not (InCombatLockdown and InCombatLockdown()) then pf:SetFrameStrata(pfStrata); pfStrata = nil end
     if pf then pf:SetAlpha(1) end
     if T.active then
         T.active = false
@@ -61,6 +114,7 @@ function T.OnBlizzardHide()
         local frame = CW.MainFrame:GetFrame()
         if frame and frame:IsShown() then frame:Hide() end
     end
+    syncRevealButton()
 end
 
 local hooked = false
@@ -78,6 +132,7 @@ local function hookOurFrame()
     local frame = CW.MainFrame:GetFrame()
     if not frame or frame.temperedWorksTakeoverHooked then return end
     frame.temperedWorksTakeoverHooked = true
+    createRevealButton(frame)
     frame:HookScript("OnHide", function()
         if T.active then
             T.active = false
