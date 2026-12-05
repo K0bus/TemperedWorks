@@ -11,9 +11,10 @@ local D = CW.Modules.Register("Dungeon", {
     title = L["Dungeon tracker"],
     desc = L["XP and gold earned in a dungeon, counted from the first combat, with hourly rates and a summary when you leave."],
     icon = "coin_gold",
-    defaults = { showWidget = true, summary = true, showBackground = true, opacity = 85 },
+    defaults = { showWidget = true, inTracker = true, summary = true, showBackground = true, opacity = 85 },
     options = {
         { key = "showWidget", basic = true, group = L["Widget"], type = "check", label = L["Show the dungeon widget"], hint = L["XP and gold of the current run, on screen."] },
+        { key = "inTracker", basic = true, group = L["Widget"], type = "check", label = L["Put the run in the quest tracker"], hint = L["XP, gold and items of the run become a section of the own quest tracker instead of a separate widget."] },
         { key = "summary", basic = true, group = L["Widget"], type = "check", label = L["Summary when leaving"], hint = L["A notification with the totals when you leave the dungeon."] },
         { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
         { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget background (not the text)."] },
@@ -157,10 +158,26 @@ function D:BuildWidget()
     self.frame = f
 end
 
+local function integrated()
+    local qm = CW.QuestTracker.mod
+    return D.db.inTracker and qm.enabled and qm.db.custom
+end
+
+-- Section of the own quest tracker: dead = true greys a row, so the totals are plain rows.
+table.insert(CW.QuestTracker.Providers, function()
+    local s = D.enabled and D.db.showWidget and integrated() and D:Summary(time())
+    if not s then return nil end
+    return { title = format("%s  %s", s.name or L["Dungeon"], fmtDuration(s.duration)), rows = {
+        { name = format("%s: %s (%s/h)", L["XP"], fmtNum(s.xp), fmtNum(s.xpRate)) },
+        { name = format("%s: %s (%s/h)", L["Gold"], money(s.gold), money(s.goldRate)) },
+        { name = format("%s: %s (%s/h)", L["Items"], money(s.items), money(s.itemsRate)) },
+    } }
+end)
+
 function D:Update()
     local f = self.frame
     if not f then return end
-    local s = self.enabled and self.db.showWidget and self:Summary(time())
+    local s = self.enabled and self.db.showWidget and not integrated() and self:Summary(time())
     f:SetShown(s and true or false)
     if not s then return end
     f.title:SetText(format("%s  %s", s.name or L["Dungeon"], fmtDuration(s.duration)))
@@ -169,6 +186,9 @@ function D:Update()
     r[2].total:SetText(money(s.gold)); r[2].rate:SetText(money(s.goldRate))
     r[3].total:SetText(money(s.items)); r[3].rate:SetText(money(s.itemsRate))
 end
+
+-- The tracker section moves with time and totals: its own list is redrawn once a second.
+D:Every(1, function() local L2 = CW.QuestTracker.List; if L2 and integrated() and D:Run() then L2.Refresh() end end)
 
 function D:ApplyOptions()
     if not self.frame then return end

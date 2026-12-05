@@ -12,6 +12,7 @@ local ipairs, pairs, next, max = ipairs, pairs, next, math.max
 
 local List = {}
 Q.List = List
+Q.Providers = {} -- functions returning { title, rows = { { name, dead } } } or nil: sections drawn above the quests
 
 ----------------------------------------------------------------------
 -- Pure helpers (tested offline)
@@ -142,6 +143,7 @@ local function makeHeader()
     b.count = Theme.CreateFontString(b, 11, "muted")
     b.count:SetPoint("RIGHT", 0, 0)
     b:SetScript("OnClick", function(self)
+        if not self.zone then return end -- the boss section is always open
         Q.ToggleZone(M.cdb.open, self.zone, M.db.accordion)
         List.Refresh()
     end)
@@ -397,6 +399,11 @@ function List.Refresh()
     end
 
     local groups = Q.GroupByZone(Log.Entries(), zone, db.zonePriority, not db.showAll)
+    if Q.OnlyHere and Q.OnlyHere() then -- boss list on: only the quests of the instance stay
+        local keep = {}
+        for _, g in ipairs(groups) do if g.zone == zone then keep[#keep + 1] = g end end
+        groups = keep
+    end
     local w = max(db.listWidth or 260, 150) -- never narrower than the settings allow
     local ts, os = db.titleSize, db.objSize
     local mine = UnitLevel and UnitLevel("player") or 0
@@ -404,6 +411,34 @@ function List.Refresh()
     reset()
     pendingItems = false
 
+    local nsec = 0
+    for _, provide in ipairs(Q.Providers) do
+    local sec = provide()
+    if sec then nsec = nsec + 1 -- instance bosses, as a section of their own above the quests
+        local h = acquire("header", makeHeader)
+        h.zone = false
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
+        h:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
+        h:SetHeight(ts + 6)
+        Q.SetFont(h.sign, ts); Q.SetFont(h.text, ts); Q.SetFont(h.count, os)
+        h.sign:SetText(""); h.count:SetText("")
+        h.text:SetText(sec.title)
+        y = y - (ts + 8)
+        for _, row in ipairs(sec.rows) do
+            local fs = acquire("obj", makeObj)
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT, y)
+            fs:SetWidth(w - 2 * PAD - INDENT)
+            Q.SetFont(fs, os)
+            fs:SetText(row.name)
+            local c = row.dead and db.doneColor or db.todoColor
+            colorText(fs, c[1], c[2], c[3])
+            y = y - ((fs:GetStringHeight() or os) + 2)
+        end
+        y = y - 4
+    end
+    end
     for _, g in ipairs(groups) do
         local open = M.cdb.open[g.zone] or HUD.editing -- edit mode shows the full size: place the list for its largest extent
         local h = acquire("header", makeHeader)
@@ -503,7 +538,7 @@ function List.Refresh()
     else
         f.bg:Hide()
     end
-    if not combat then f:SetShown(#groups > 0 or HUD.editing) end
+    if not combat then f:SetShown(#groups > 0 or nsec > 0 or HUD.editing) end
     f.collapse:SetShown(next(M.cdb.open) ~= nil and not HUD.editing)
 end
 

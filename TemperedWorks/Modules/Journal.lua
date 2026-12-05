@@ -9,9 +9,14 @@ local J = CW.Modules.Register("Journal", {
     title = L["Journal"],
     desc = L["Dungeons and raids with their bosses, in a window of their own."],
     icon = "pin",
-    defaults = { hideHigh = false, autoOpen = false, prices = true, tooltip = true, admin = false, showNoData = false, imported = {} },
-    charDefaults = { hideDone = true, myLevel = false, mine = false }, -- the Quests and Loot tab filters
+    defaults = { hideHigh = false, autoOpen = false, prices = true, tooltip = true, admin = false, showNoData = false, imported = {}, bossWidget = true, bossInTracker = true, replaceQuests = true, bossBackground = true, bossOpacity = 85 },
+    charDefaults = { hideDone = true, myLevel = false, mine = false, kills = {} }, -- the Quests and Loot tab filters
     options = {
+        { key = "bossWidget", basic = true, group = L["Boss list"], type = "check", label = L["Show the boss list in instances"], hint = L["The bosses of the instance you are in, with a mark on the ones already killed."] },
+        { key = "bossInTracker", basic = true, group = L["Boss list"], type = "check", label = L["Put the boss list in the quest tracker"], hint = L["The bosses become a section of the own quest tracker instead of a separate widget."] },
+        { key = "replaceQuests", basic = true, group = L["Boss list"], type = "check", label = L["Only show the instance quests in instances"], hint = L["The own quest tracker hides the quests of other zones while the boss list is shown."] },
+        { key = "bossBackground", group = L["Boss list"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
+        { key = "bossOpacity", group = L["Boss list"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget background (not the text)."] },
         { key = "hideHigh", basic = true, group = L["Journal"], type = "check", label = L["Hide instances above my level"], hint = L["Instances whose minimum level is higher than yours are left out of the list."] },
         { key = "autoOpen", basic = true, group = L["Journal"], type = "check", label = L["Open on the current dungeon when entering"], hint = L["Opens the journal on the instance you just entered."] },
         { key = "prices", basic = true, group = L["Journal"], type = "check", label = L["Show Auctionator prices"], hint = L["The auction price of each piece of loot, when Auctionator is installed."] },

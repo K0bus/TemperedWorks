@@ -1,0 +1,128 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- Boss list widget of the Journal module: inside a dungeon or raid, lists its bosses with a killed mark, and can take the
+-- place of the own quest tracker. Kills come from BOSS_KILL / ENCOUNTER_END and are kept in the character's settings
+-- (survive a /reload); raids also read the saved lockout.
+local Theme = CW.Theme
+local J = CW.Modules.Get("Journal")
+local ipairs = ipairs
+
+local ROW, PAD, KEEP = 16, 10, 3600 -- kills of an instance left for more than an hour are forgotten (the game resets it)
+
+--- Instance of the data the player is in (map id = instance id), nil outside. Pure but for the game calls.
+local function current()
+    local inside = IsInInstance and IsInInstance()
+    if not inside then return nil end
+    local _, _, _, _, _, _, _, mapID = GetInstanceInfo()
+    local data = J.Data()
+    if not (data and mapID) then return nil end
+    for _, inst in ipairs(data.instances) do if inst.id == mapID then return inst end end
+end
+
+--- True when the boss list is on screen: the quest list keeps only the instance's quests.
+function J.BossesShown() return J.enabled and J.db.bossWidget and current() ~= nil end
+CW.QuestTracker.OnlyHere = function() return J.BossesShown() and J.db.replaceQuests end
+
+--- Boss killed in this run? Marks stored by encounter id, lockouts for raids.
+function J.BossKilled(inst, boss, kills, lockouts)
+    if kills and kills[inst.id] and kills[inst.id][boss.id] then return true end
+    return J.Killed(lockouts or {}, inst, boss) == true
+end
+
+function J.MarkKill(cdb, instId, encounterId, now)
+    cdb.kills = cdb.kills or {}
+    local k = cdb.kills[instId] or {}
+    cdb.kills[instId] = k
+    k[encounterId] = true
+    k.seen = now
+end
+
+local function onKill(self, _, id)
+    local inst = current()
+    if inst and id then J.MarkKill(self.cdb, inst.id, id, time()) end
+    J.UpdateBosses()
+end
+J:On("BOSS_KILL", onKill)
+J:On("ENCOUNTER_END", function(self, _, id, _, _, _, success) if success == 1 then onKill(self, _, id) end end)
+J:On("UPDATE_INSTANCE_INFO", function() J.UpdateBosses() end)
+
+J:On("PLAYER_ENTERING_WORLD", function(self)
+    local inst = current()
+    if inst then
+        local k = self.cdb.kills and self.cdb.kills[inst.id]
+        if k and (time() - (k.seen or 0)) > KEEP then self.cdb.kills[inst.id] = nil end
+        if RequestRaidInfo then RequestRaidInfo() end
+    end
+    J.UpdateBosses()
+end)
+
+--- Rows { name, dead } of the instance's bosses and the killed count.
+function J.BossRows(inst)
+    local kills, lockouts, rows, done = J.cdb.kills, J.Lockouts(), {}, 0
+    for i, boss in ipairs(inst.bosses) do
+        local dead = J.BossKilled(inst, boss, kills, lockouts)
+        if dead then done = done + 1 end
+        rows[i] = { name = J.Name(boss), dead = dead }
+    end
+    return rows, done
+end
+
+--- Boss section drawn inside the own quest tracker (nil outside an instance or when the widget is used instead).
+local function integrated()
+    local qm = CW.QuestTracker.mod
+    return J.db.bossInTracker and qm.enabled and qm.db.custom
+end
+table.insert(CW.QuestTracker.Providers, function()
+    if not (J.BossesShown() and integrated()) then return nil end
+    local inst = current()
+    local rows, done = J.BossRows(inst)
+    return { title = ("%s  %d/%d"):format(J.Name(inst), done, #rows), rows = rows }
+end)
+
+local frame
+local function build()
+    local f = CW.HUD.Create("journalbosses", { w = 230, h = 60, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -40, y = -220, label = L["Boss list"] })
+    f.title = Theme.CreateFontString(f, 12, "goldBright")
+    f.title:SetPoint("TOPLEFT", PAD, -8)
+    f.title:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+    f.title:SetJustifyH("LEFT"); f.title:SetWordWrap(false)
+    f.rows = {}
+    return f
+end
+
+local function paint()
+    if not J.enabled then if frame then frame:Hide() end return end
+    local inst = J.db.bossWidget and not integrated() and current()
+    if not inst then
+        if frame then frame:SetShown(CW.HUD.editing and true or false) end
+        return
+    end
+    frame = frame or build()
+    CW.HUD.SetBackground(frame, J.db.bossBackground ~= false)
+    CW.HUD.SetOpacity(frame, (J.db.bossOpacity or 85) / 100)
+    local rows, done = J.BossRows(inst)
+    for i, row in ipairs(rows) do
+        local r = frame.rows[i]
+        if not r then
+            r = Theme.CreateFontString(frame, 12, "text")
+            r:SetPoint("TOPLEFT", PAD, -(26 + (i - 1) * ROW))
+            r:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+            r:SetJustifyH("LEFT"); r:SetWordWrap(false)
+            frame.rows[i] = r
+        end
+        r:SetText((row.dead and "|cff808080" or "") .. row.name .. (row.dead and " - " .. L["killed"] .. "|r" or ""))
+        r:Show()
+    end
+    for i = #inst.bosses + 1, #frame.rows do frame.rows[i]:Hide() end
+    frame.title:SetText(("%s  %d/%d"):format(J.Name(inst), done, #inst.bosses))
+    frame:SetHeight(32 + #inst.bosses * ROW)
+    frame:Show()
+end
+
+function J.UpdateBosses()
+    paint()
+    local List = CW.QuestTracker.List
+    if List then List.Refresh() end -- the quest list shows or hides with the boss list
+end
+J.OnOption, J.OnEnable, J.OnDisable = J.UpdateBosses, J.UpdateBosses, J.UpdateBosses
