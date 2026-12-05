@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.84.0 - Action buttons look
+- New module **Action buttons** (off by default): short key names on the game's buttons (S1, C-F, M4, WU...), optional hidden key and macro texts, key text size, a thin themed border around each icon. The buttons are only restyled, never moved or replaced. (Cooldown numbers are the Cooldowns module.)
+- Unverified in game: `btn.HotKey` / `btn.Name` / `btn.icon` on the game's buttons, the `UpdateHotkeys` hook, the substitutions from the client's key words (a word that does not match just stays long), the border in both themes.
+
 ## 1.83.0 - Cooldown numbers on action buttons
 - New module **Cooldowns** (off by default): countdown numbers on the game's action, stance and pet buttons (what OmniCC did), red under a threshold (5 s), hidden under a minimum length (2 s: the global cooldown). The game's buttons are only configured, never moved or replaced. Options: size, red threshold, minimum, outline.
 - Unverified in game: `Cooldown:GetCountdownFontString()` / `GetCooldownTimes()` on the game's buttons, the colouring in combat (times may be unreadable there; the number then keeps its last colour), the numbers disappearing only after a /reload when the module is switched off.

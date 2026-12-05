@@ -1968,6 +1968,16 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.84: Buttons =====
+do
+  local Bt = M.Get("Buttons")
+  local mp = { { "Shift%-", "S" }, { "Ctrl%-", "C" }, { "Alt%-", "A" }, { "Mouse Wheel Up", "WU" }, { "Button%s*(%d+)", "M%1" }, { "Num Pad (%d)", "N%1" } }
+  assert(Bt.Short("Shift-1", mp) == "S1" and Bt.Short("Ctrl-Shift-F", mp) == "CSF" and Bt.Short("Button 4", mp) == "M4"
+    and Bt.Short("Alt-Mouse Wheel Up", mp) == "AWU" and Bt.Short("Num Pad 7", mp) == "N7" and Bt.Short("", mp) == "" and Bt.Short(nil, mp) == nil, "short keys")
+  assert(#Bt.Map() >= 6, "map built from the client's words")
+  M.SetEnabled("Buttons", true); Bt:Apply(); M.SetEnabled("Buttons", false) -- no bar frames in the test client: must not error
+end
+
 -- ===== 1.83: Cooldowns =====
 do
   local K = M.Get("Cooldowns")

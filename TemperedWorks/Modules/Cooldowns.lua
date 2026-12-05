@@ -24,6 +24,16 @@ local C = CW.Modules.Register("Cooldowns", {
 local BARS = { { "ActionButton", 12 }, { "MultiBarBottomLeftButton", 12 }, { "MultiBarBottomRightButton", 12 }, { "MultiBarRightButton", 12 },
     { "MultiBarLeftButton", 12 }, { "MultiBar5Button", 12 }, { "MultiBar6Button", 12 }, { "MultiBar7Button", 12 }, { "StanceButton", 10 }, { "PetActionButton", 10 } }
 
+--- Calls fn(button, name) for every action, stance and pet button the client has (shared with the Buttons module).
+function CW.EachActionButton(fn)
+    for _, bar in ipairs(BARS) do
+        for i = 1, bar[2] do
+            local btn = _G[bar[1] .. i]
+            if btn then fn(btn, bar[1] .. i) end
+        end
+    end
+end
+
 --- Pure: colour of the number. `left` = seconds remaining, `total` = the cooldown's length. Returns r, g, b, a (a = 0 hides a cooldown shorter than `minDuration`).
 function C.Color(left, total, soon, minDuration)
     if total < minDuration then return 1, 1, 1, 0 end
@@ -35,13 +45,10 @@ end
 local cds = {}
 local function collect()
     cds = {}
-    for _, bar in ipairs(BARS) do
-        for i = 1, bar[2] do
-            local btn = _G[bar[1] .. i]
-            local cd = btn and (btn.cooldown or _G[bar[1] .. i .. "Cooldown"])
-            if cd and cd.GetCountdownFontString and cd.SetHideCountdownNumbers then cds[#cds + 1] = cd end
-        end
-    end
+    CW.EachActionButton(function(btn, name)
+        local cd = btn.cooldown or _G[name .. "Cooldown"]
+        if cd and cd.GetCountdownFontString and cd.SetHideCountdownNumbers then cds[#cds + 1] = cd end
+    end)
 end
 
 function C:Apply()
