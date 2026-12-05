@@ -1035,10 +1035,7 @@ function S:Create(parent)
     navList:SetSize(NAV_W, 1)
     navScroll:SetScrollChild(navList)
     navScroll:EnableMouseWheel(true)
-    navScroll:SetScript("OnMouseWheel", function(sf, delta)
-        local maxS = math.max(0, navList:GetHeight() - sf:GetHeight())
-        sf:SetVerticalScroll(math.max(0, math.min(maxS, sf:GetVerticalScroll() - delta * 40)))
-    end)
+    Theme.SmoothScroll(navScroll, navList, 40)
     self.navScroll, self.navList = navScroll, navList
     local sep = f:CreateTexture(nil, "ARTWORK")
     sep:SetTexture(Theme.WHITE)
@@ -1153,11 +1150,8 @@ function S:Create(parent)
     end)
     scroll:SetScript("OnVerticalScroll", updateThumb)
     scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self_, delta)
-        local c = curFrame()
-        local maxS = math.max(0, (c and c:GetHeight() or 0) - self_:GetHeight())
-        self_:SetVerticalScroll(math.max(0, math.min(maxS, self_:GetVerticalScroll() - delta * 48)))
-    end)
+    Theme.SmoothWheel(scroll, function() return scroll:GetVerticalScroll() end, function(v) scroll:SetVerticalScroll(v) end,
+        function() local c = curFrame(); return math.max(0, (c and c:GetHeight() or 0) - scroll:GetHeight()) end, 48, 0.5)
     self.updateThumb = updateThumb
 
     -- search results: a list laid over the page area; a click opens the page at the setting

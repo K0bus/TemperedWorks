@@ -810,6 +810,33 @@ function Theme.CreateDropdown(parent, width, choices, onSelect)
     return dd
 end
 
+--- Mouse-wheel scrolling that eases toward its target instead of jumping a notch at a time.
+--- get() / set(v) read and write the position, maxFn() is the limit, `step` the distance of one notch, `eps` where to stop.
+--- Several notches in a row add up (the target moves, the position follows).
+function Theme.SmoothWheel(frame, get, set, maxFn, step, eps)
+    local target
+    local driver = CreateFrame("Frame", nil, frame)
+    driver:Hide()
+    driver:SetScript("OnUpdate", function(self, dt)
+        local cur = get()
+        local diff = target - cur
+        if math.abs(diff) <= (eps or 0.5) then set(target); self:Hide() return end
+        set(cur + diff * math.min(1, dt * 14))
+    end)
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseWheel", function(_, delta)
+        local base = driver:IsShown() and target or get()
+        target = math.max(0, math.min(maxFn(), base - delta * step))
+        driver:Show()
+    end)
+end
+
+--- Smooth wheel for a ScrollFrame and its scroll child.
+function Theme.SmoothScroll(scroll, content, step)
+    Theme.SmoothWheel(scroll, function() return scroll:GetVerticalScroll() end, function(v) scroll:SetVerticalScroll(v) end,
+        function() return math.max(0, content:GetHeight() - scroll:GetHeight()) end, step, 0.5)
+end
+
 function Theme.CreateStepper(parent, minV, maxV, onChange, step)
     local s = CreateFrame("Frame", nil, parent)
     s:SetSize(88, 22)

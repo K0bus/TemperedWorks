@@ -6,8 +6,9 @@ Formerly **Craftwright**: see [Migrating from Craftwright](#migrating-from-craft
 
 ## Features
 - **Hub**: professions (primary rows, secondary grid) with skill progress and the next step of your route. Clicking a card (or a profession side tab, or an info bar profession button) opens the profession in one click: the game's window opens and ours follows. Each card has a × button to abandon the profession (with a confirmation). Card colours are tinted at runtime and configurable per profession (Settings > General > Profession colours).
-- **Recipes tab** (replaces Blizzard's profession window): category tree with counts, search by recipe or reagent,
+- **Recipes tab** (replaces Blizzard's profession window): category tree with counts, smooth mouse-wheel scrolling, search by recipe or reagent,
   filters (favorites, have materials, has skill-up, profitable, show unlearned), favorites, follow recipe,
+  a difficulty bar (orange / yellow / green / grey thresholds, marker on your skill), the stock and auction price of the crafted item,
   reagents with bag/bank counts and "count in cost", Create / Create All, buy / sell / profit / ROI (Auctionator).
 - **Route tab**: pick a recipe per skill range, live crafts estimate (real difficulty thresholds from the game
   tables), materials and cost panel with net cost after resale.

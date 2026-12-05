@@ -119,9 +119,7 @@ function V:Create(parent)
     scroll:SetScrollChild(content)
     scroll:SetScript("OnSizeChanged", function() V:Layout() end)
     scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self, delta)
-        self:SetVerticalScroll(math.min(max(0, content:GetHeight() - self:GetHeight()), max(0, self:GetVerticalScroll() - delta * 60)))
-    end)
+    Theme.SmoothScroll(scroll, content, 60)
 
     -- the unfolded zone's panel: a tinted backdrop behind everything, the map button, one header per status, the quests
     self.panelBg = CreateFrame("Frame", nil, content, "BackdropTemplate")

@@ -21,8 +21,8 @@ function VL.Create(parent, rowH, createRow, bindRow)
     slider:SetPoint("TOPRIGHT", 0, 0)
     slider:SetPoint("BOTTOMRIGHT", 0, 0)
     slider:SetWidth(8)
-    slider:SetObeyStepOnDrag(true)
-    slider:SetValueStep(1)
+    slider:SetValueStep(0.01)
+    f:SetClipsChildren(true) -- the first row slides partly out of view while scrolling
     local track = slider:CreateTexture(nil, "BACKGROUND")
     track:SetAllPoints()
     track:SetTexture(Theme.WHITE)
@@ -38,25 +38,29 @@ function VL.Create(parent, rowH, createRow, bindRow)
         local n = visibleCount()
         local maxOff = math_max(0, #self.items - n)
         self.offset = math_min(math_max(self.offset, 0), maxOff)
+        local first = math_floor(self.offset)
+        local shift = (self.offset - first) * rowH
         self.updating = true
         slider:SetMinMaxValues(0, maxOff)
         slider:SetValue(self.offset)
         self.updating = false
         slider:SetShown(maxOff > 0)
-        for i = 1, n do
+        local shown = shift > 0 and n + 1 or n -- one more row while a row is partly scrolled out
+        for i = 1, shown do
             local r = self.rows[i]
             if not r then
                 r = createRow(f)
                 self.rows[i] = r
-                r:SetPoint("TOPLEFT", 0, -(i - 1) * rowH)
-                r:SetPoint("TOPRIGHT", -12, -(i - 1) * rowH)
                 r:SetHeight(rowH)
             end
-            local item = self.items[self.offset + i]
-            r.item, r.index = item, self.offset + i
-            if item then bindRow(r, item, self.offset + i); r:Show() else r:Hide() end
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 0, shift - (i - 1) * rowH)
+            r:SetPoint("TOPRIGHT", -12, shift - (i - 1) * rowH)
+            local item = self.items[first + i]
+            r.item, r.index = item, first + i
+            if item then bindRow(r, item, first + i); r:Show() else r:Hide() end
         end
-        for i = n + 1, #self.rows do self.rows[i]:Hide() end
+        for i = shown + 1, #self.rows do self.rows[i]:Hide() end
     end
 
     function list:SetItems(items, keepScroll)
@@ -74,14 +78,11 @@ function VL.Create(parent, rowH, createRow, bindRow)
 
     slider:SetScript("OnValueChanged", function(_, v)
         if list.updating then return end
-        list.offset = math_floor(v + 0.5)
+        list.offset = v
         list:Refresh()
     end)
-    f:EnableMouseWheel(true)
-    f:SetScript("OnMouseWheel", function(_, delta)
-        list.offset = list.offset - delta * 3
-        list:Refresh()
-    end)
+    Theme.SmoothWheel(f, function() return list.offset end, function(v) list.offset = v; list:Refresh() end,
+        function() return math_max(0, #list.items - visibleCount()) end, 3, 0.01)
     f:SetScript("OnSizeChanged", function() list:Refresh() end)
     return list
 end

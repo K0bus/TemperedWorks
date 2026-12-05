@@ -12,12 +12,80 @@ local REAG_H = 38
 local SRC_H, SRC_MAX = 18, 150 -- height of a source row / of the whole box
 local R, P, SL
 
-local f, icon, outQty, nameFs, star, follow, desc, req, cd, reagScroll, reagContent, reagHeader
+local f, icon, outQty, nameFs, star, follow, desc, req, cd, reagScroll, reagContent, reagHeader, reagBar
 local addStepper, addBtn, routeBtn, priceBlock, createBtn, allBtn, craftStepper, noteFs, sourceBox
 local reagRows = {}
+local skillBlock, stockFs
 D.entry = nil
 
 local function money(c) return CW.MaterialsPanel.Money(c) end
+
+----------------------------------------------------------------------
+-- Difficulty bar: orange / yellow / green / grey ranges of the recipe, a marker on the player's skill
+----------------------------------------------------------------------
+local SEG = { "orange", "yellow", "green", "grey" }
+local BAR_H = 8
+
+local function layoutSkillBar(b)
+    local W, fr = b.bar:GetWidth(), b.fr
+    if not fr or not W or W <= 0 then return end
+    for i = 1, 4 do
+        local s = b.seg[i]
+        s:ClearAllPoints()
+        s:SetPoint("TOPLEFT", b.bar, "TOPLEFT", fr[i] * W, 0)
+        s:SetPoint("BOTTOMRIGHT", b.bar, "TOPLEFT", fr[i + 1] * W, -BAR_H)
+    end
+    for j = 1, 3 do
+        b.num[j]:ClearAllPoints()
+        b.num[j]:SetPoint("TOP", b.bar, "TOPLEFT", fr[j + 1] * W, -(BAR_H + 3))
+    end
+    b.mark:ClearAllPoints()
+    b.mark:SetPoint("CENTER", b.bar, "TOPLEFT", (b.markAt or 0) * W, -BAR_H / 2)
+end
+
+local function createSkillBlock(parent, anchor)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetHeight(46)
+    b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+    b:SetPoint("RIGHT", parent, "RIGHT", -16, 0)
+    b.label = Theme.CreateFontString(b, 11, "muted")
+    b.label:SetPoint("TOPLEFT", 0, 0)
+    b.bar = CreateFrame("Frame", nil, b)
+    b.bar:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -5)
+    b.bar:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+    b.bar:SetHeight(BAR_H)
+    b.seg, b.num = {}, {}
+    for i, key in ipairs(SEG) do
+        local t = b.bar:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(Theme.WHITE)
+        t:SetVertexColor(Theme.Color(key))
+        b.seg[i] = t
+    end
+    for j = 1, 3 do b.num[j] = Theme.CreateFontString(b.bar, 10, "muted") end
+    b.mark = b.bar:CreateTexture(nil, "OVERLAY")
+    b.mark:SetTexture(Theme.WHITE)
+    b.mark:SetSize(3, BAR_H + 6)
+    b.mark:SetVertexColor(1, 1, 1)
+    b.bar:SetScript("OnSizeChanged", function() layoutSkillBar(b) end)
+    return b
+end
+
+--- Fill the bar for recipe `id` at `skill` (nil = unknown); false when the recipe has no thresholds.
+local function setSkillBar(b, id, skill)
+    local t = R.Thresholds(id)
+    if not t then b.fr = nil; return false end
+    local y, g, r = t.yellow, t.green, t.grey
+    local s0 = math_max(0, y - (g - y))
+    local total = (r + (r - g)) - s0
+    if total <= 0 then b.fr = nil; return false end
+    b.fr = { 0, (y - s0) / total, (g - s0) / total, (r - s0) / total, 1 }
+    b.num[1]:SetText(tostring(y)); b.num[2]:SetText(tostring(g)); b.num[3]:SetText(tostring(r))
+    b.markAt = skill and math_min(1, math_max(0, (skill - s0) / total)) or nil
+    b.mark:SetShown(skill ~= nil)
+    b.label:SetText(skill and format(L["Your skill: %d"], skill) or L["Skill levels"])
+    layoutSkillBar(b)
+    return true
+end
 
 ----------------------------------------------------------------------
 -- Reagent rows
@@ -205,8 +273,15 @@ function D:Create(parent)
     cd = Theme.CreateFontString(f, 11, "muted")
     cd:SetPoint("TOPLEFT", req, "BOTTOMLEFT", 0, -2)
 
+    skillBlock = createSkillBlock(f, cd)
+    stockFs = Theme.CreateFontString(f, 11, "muted")
+    stockFs:SetPoint("TOPLEFT", skillBlock, "BOTTOMLEFT", 0, -6)
+    stockFs:SetPoint("RIGHT", -16, 0)
+    stockFs:SetWordWrap(false)
+    stockFs:SetJustifyH("LEFT")
+
     reagHeader = Theme.CreateFontString(f, 12, "gold")
-    reagHeader:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -88)
+    reagHeader:SetPoint("TOPLEFT", stockFs, "BOTTOMLEFT", 0, -12) -- follows the blocks above, whichever are empty
     reagHeader:SetText(L["Reagents :"])
     -- column headers are anchored to the reagent list so they line up with the row columns
     local hBank = Theme.CreateFontString(f, 10, "muted")
@@ -278,10 +353,7 @@ function D:Create(parent)
     sourceBox.scroll:SetScrollChild(sourceBox.content)
     sourceBox.scroll:SetScript("OnSizeChanged", function(_, w) sourceBox.content:SetWidth(w) end)
     sourceBox.scroll:EnableMouseWheel(true)
-    sourceBox.scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math_max(0, sourceBox.content:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(math_min(maxScroll, math_max(0, self:GetVerticalScroll() - delta * SRC_H * 2)))
-    end)
+    Theme.SmoothScroll(sourceBox.scroll, sourceBox.content, SRC_H * 2)
     sourceBox.rows = {}
 
     reagScroll = CreateFrame("ScrollFrame", nil, f)
@@ -294,10 +366,28 @@ function D:Create(parent)
     reagScroll:SetScrollChild(reagContent)
     reagScroll:SetScript("OnSizeChanged", function(_, w) reagContent:SetWidth(w) end)
     reagScroll:EnableMouseWheel(true)
-    reagScroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math_max(0, reagContent:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(math_min(maxScroll, math_max(0, self:GetVerticalScroll() - delta * REAG_H)))
+    Theme.SmoothScroll(reagScroll, reagContent, REAG_H)
+
+    -- thin gold scrollbar (same look as VirtualList), shown only when the reagents overflow
+    reagBar = CreateFrame("Slider", nil, f)
+    reagBar:SetOrientation("VERTICAL")
+    reagBar:SetWidth(8)
+    reagBar:SetPoint("TOPRIGHT", reagScroll, "TOPRIGHT", 12, 0)
+    reagBar:SetPoint("BOTTOMRIGHT", reagScroll, "BOTTOMRIGHT", 12, 0)
+    local track = reagBar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetTexture(Theme.WHITE)
+    track:SetVertexColor(Theme.Color("border"))
+    reagBar:SetThumbTexture(Theme.WHITE)
+    reagBar:GetThumbTexture():SetSize(8, 28)
+    reagBar:GetThumbTexture():SetVertexColor(Theme.Color("gold"))
+    reagBar:SetScript("OnValueChanged", function(_, v)
+        if not reagBar.updating then reagScroll:SetVerticalScroll(v) end
     end)
+    reagScroll:SetScript("OnVerticalScroll", function(_, v)
+        reagBar.updating = true; reagBar:SetValue(v); reagBar.updating = false
+    end)
+    reagBar:Hide()
 
     self.empty = Theme.CreateFontString(f, 13, "muted")
     self.empty:SetPoint("CENTER")
@@ -323,7 +413,8 @@ end
 function D:Refresh()
     local e = self.entry
     local show = e ~= nil
-    for _, child in ipairs({ icon, nameFs, star, follow, desc, req, cd, reagHeader, self.hBank, self.hBags, reagScroll,
+    reagBar:Hide()
+    for _, child in ipairs({ icon, nameFs, star, follow, desc, req, cd, skillBlock, stockFs, reagHeader, self.hBank, self.hBags, reagScroll,
                              addStepper, addBtn, routeBtn, priceBlock, createBtn, allBtn, craftStepper }) do
         child:SetShown(show)
     end
@@ -348,7 +439,9 @@ function D:Refresh()
         local src = R.SourceSummary(e.id)
         self.meta:SetText(L["Not learned"] .. (src ~= "" and ("  -  " .. src) or ""))
     end
-    desc:SetText(R.Description(e.id) or "")
+    local descText = R.Description(e.id) or ""
+    desc:SetText(descText)
+    desc:SetHeight(descText ~= "" and 34 or 1)
     local reqLines = {}
     for _, r in ipairs(R.Requirements(e.id)) do
         if r.met == false then reqLines[#reqLines + 1] = format(L["Requires: %s"], r.name or "?") end
@@ -356,6 +449,24 @@ function D:Refresh()
     req:SetText(table.concat(reqLines, "\n"))
     local cool = R.Cooldown(e.id)
     cd:SetText(cool and format(L["Cooldown: %s"], fmtCooldown(cool)) or "")
+
+    -- difficulty bar (the marker only for our own profession) and the stock of the crafted item
+    local prof = not R.IsOther() and CW.RouteManager:GetProfession(CW.RecipesTab.key)
+    -- nothing left to level at the top rank (300/300; 125/125 still has a rank to train): no difficulty bar
+    local maxed = prof and prof.max >= CW.AutoRoute.TARGET and prof.rank >= prof.max
+    local hasBar = not maxed and setSkillBar(skillBlock, e.id, prof and prof.rank or nil)
+    skillBlock:SetShown(hasBar)
+    skillBlock:SetHeight(hasBar and 46 or 1)
+    local outID = R.Output(e.id)
+    if outID then
+        local bags, bank = R.Counts(outID)
+        local line = format(L["Owned: %d in bags, %d in bank"], bags, bank)
+        local price = CW.ShoppingList.GetAHPrice(outID)
+        if price then line = line .. "  -  " .. format(L["Auction price: %s"], money(price)) end
+        stockFs:SetText(line)
+    else
+        stockFs:SetText("")
+    end
 
     -- Reagents
     local reagents = R.Reagents(e.id)
@@ -382,6 +493,12 @@ function D:Refresh()
     end
     for i = #reagents + 1, #reagRows do reagRows[i]:Hide() end
     reagContent:SetHeight(math_max(1, totalH))
+    -- scrollbar sits in a gutter taken from the list's right edge only when needed
+    local maxScroll = math_max(0, totalH - reagScroll:GetHeight())
+    reagScroll:SetPoint("BOTTOMRIGHT", addStepper, "TOPRIGHT", maxScroll > 0 and -12 or 0, 10)
+    reagBar:SetMinMaxValues(0, maxScroll)
+    reagBar:SetShown(show and maxScroll > 0)
+    reagScroll:SetVerticalScroll(math_min(reagScroll:GetVerticalScroll(), maxScroll))
 
     local craftable = R.Craftable(e.id)
     allBtn.text:SetText(format(L["Craft all (%d)"], craftable))

@@ -281,10 +281,7 @@ function GV:Create(parent)
         if changed and f:IsShown() and GV.key then GV:Refresh() end -- zone buttons wrap by width
     end)
     scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math_max(0, content:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(math_min(maxScroll, math_max(0, self:GetVerticalScroll() - delta * 70)))
-    end)
+    Theme.SmoothScroll(scroll, content, 70)
     return f
 end
 
@@ -380,10 +377,7 @@ function LV:Create(parent)
     lscroll:SetScrollChild(lcontent)
     lscroll:SetScript("OnSizeChanged", function(_, w) lcontent:SetWidth(w) end)
     lscroll:EnableMouseWheel(true)
-    lscroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math_max(0, lcontent:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(math_min(maxScroll, math_max(0, self:GetVerticalScroll() - delta * 70)))
-    end)
+    Theme.SmoothScroll(lscroll, lcontent, 70)
     lcontent.grids = {}
     return lf
 end
