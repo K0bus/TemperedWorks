@@ -542,7 +542,8 @@ function T:Refresh()
     local show = self.enabled and self.db.showWidget and (anyShown or undecided)
     if (show and true or false) ~= f:IsShown() and not inCombat then f:SetShown(show and true or false) end
     for _, s in ipairs(f.slots) do
-        local item = s.kind == "food" and (dish or self:Best("food")) or (hasMana and self:Best("drink") or nil)
+        local item -- (not "a and b or c": a missing food item must not fall through to the drink)
+        if s.kind == "food" then item = dish or self:Best("food") elseif hasMana then item = self:Best("drink") end
         local b, id = s.button, item and item.id
         if id ~= b.itemID and not inCombat then -- retried on PLAYER_REGEN_ENABLED
             b.itemID = id

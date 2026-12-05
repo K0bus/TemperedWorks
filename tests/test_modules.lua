@@ -692,6 +692,13 @@ Tn:Rescan(); Tn:Refresh(); assert(attrs.macrotext == "/use item:5001", "unchange
 inCombat = false; Tn:Refresh(); assert(attrs.macrotext == "/use item:5002", "applied once the fight is over")
 Tn.BagItems = function() return { { id = 5001, count = 4 }, { id = 5002, count = 10 }, { id = 5011, count = 20 }, { id = 5012, count = 3 }, { id = 9, count = 1 } } end
 Tn.Describe = function(id) return items[id] or false end; Tn:Rescan(); Tn:Refresh(); mana = 1000
+-- no food at all: the food slot stays empty, it must not show the drink
+do
+    local savedBag = Tn.BagItems
+    Tn.BagItems = function() return { { id = 5011, count = 20 } } end; Tn:Rescan(); Tn:Refresh()
+    assert(Tn.frame.slots[1].button.itemID == nil and Tn.frame.slots[2].button.itemID == 5011, "empty food slot: " .. tostring(Tn.frame.slots[1].button.itemID))
+    Tn.BagItems = savedBag; Tn:Rescan(); Tn:Refresh()
+end
 -- secret numbers (the client hides current health/mana): no error, both slots keep their item
 local secret = false; issecretvalue = function() return secret end
 UnitHealth = function() return setmetatable({}, { __div = function() error("arithmetic on a secret value") end,

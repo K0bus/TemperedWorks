@@ -20,7 +20,7 @@ Theme.Art = {}
 local ART_FILES = {
     frame = "frame", windowBg = "window_bg", panel = "panel", panelHover = "panel_hover",
     button = "button", buttonHover = "button_hover", buttonPrimary = "button_primary", buttonPrimaryHover = "button_primary_hover",
-    barBg = "bar_bg", barFill = "bar_fill", divider = "divider", zoneSep = "zone_sep", bagRing = "bag_ring", hearthBadge = "hearth_badge", glow = "glow",
+    barBg = "bar_bg", barFill = "bar_fill", divider = "divider", zoneSep = "zone_sep", bagRing = "bag_ring", hearthBadge = "hearth_badge", bookMedallion = "book_medallion", glow = "glow",
     slate = "bg_slate", vignette = "vignette", logo = "logo", wordmark = "wordmark",
     minimap = "minimap", logoSmall = "logo_small", tabGlow = "tab_glow",
     cardFrame = "card_frame", cardFrameHover = "card_frame_hover",

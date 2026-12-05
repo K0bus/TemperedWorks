@@ -58,7 +58,7 @@ def to_mono(img):
 THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hud_border", "side_tab", "side_tab_hover",
              "side_tab_active", "panel", "panel_hover", "button", "button_hover", "button_primary", "button_primary_hover",
              "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
-             "minimap", "card_frame", "card_frame_hover", "tab_glow",
+             "minimap", "card_frame", "card_frame_hover", "tab_glow", "book_medallion",
              "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
              "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level",
              "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed", "die20")
@@ -451,6 +451,48 @@ def make_hearth_badge(size=64):
     r, g, b = r * (1 - rim * 0.5), g * (1 - rim * 0.5), b * (1 - rim * 0.5)
     img = np.dstack([r, g, b, a]).clip(0, 255).astype(np.uint8)
     return down(Image.fromarray(img, "RGBA"), (size, size))
+
+
+def make_book_medallion(size=72):
+    """Round embossed medallion for the spell book's corner: bevelled bronze-to-gold ring (lit from the top left), eight rivets,
+    a dark domed disc and an open gilded book with a spark above it."""
+    S = size * SS
+    ys, xs = np.mgrid[0:S, 0:S].astype(float)
+    dx, dy = xs - S / 2 + 0.5, ys - S / 2 + 0.5
+    d = np.hypot(dx, dy) / (S / 2)
+    ang = np.arctan2(dy, dx)
+    light = np.cos(ang + 2.356)                       # +1 towards the top left
+    outer = (d >= 0.88) & (d <= 0.98)
+    inner = (d >= 0.78) & (d < 0.88)
+    t = ys / S
+    base = np.stack([255 - 95 * t, 200 - 100 * t, 78 - 44 * t], -1)
+    k = np.where(outer, 1 + 0.30 * light, np.where(inner, 1 - 0.38 * light, 1))   # convex outside, hollow inside
+    ring_rgb = np.clip(base * k[..., None], 0, 255)
+    edge = ((d > 0.955) & (d <= 0.98))[..., None] * 0.55                           # dark outer edge
+    ring_rgb = ring_rgb * (1 - edge)
+    dome = np.clip(d / 0.78, 0, 1)
+    disc_rgb = np.stack([58 - 40 * dome ** 2, 46 - 32 * dome ** 2, 36 - 26 * dome ** 2], -1) + 18 * np.clip(-light, 0, 1)[..., None] * (dome[..., None] ** 3)
+    rgb = np.where((d < 0.78)[..., None], disc_rgb, ring_rgb)
+    a = (d <= 0.98).astype(float) * 255
+    img = Image.fromarray(np.dstack([rgb, a]).clip(0, 255).astype(np.uint8), "RGBA")
+    dr = ImageDraw.Draw(img)
+    for i in range(8):                                  # rivets on the ring
+        th = i * np.pi / 4 + np.pi / 8
+        cx, cy, rr = S / 2 + np.cos(th) * 0.93 * S / 2, S / 2 + np.sin(th) * 0.93 * S / 2, 0.028 * S
+        dr.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=(255, 226, 140, 255))
+        dr.ellipse((cx - rr * 0.5, cy - rr * 0.5 + rr * 0.3, cx + rr * 0.6, cy + rr * 0.6 + rr * 0.3), fill=(120, 80, 30, 120))
+    P = lambda pts: [(x * S, y * S) for x, y in pts]
+    dr.polygon(P([(0.50, 0.44), (0.22, 0.37), (0.22, 0.71), (0.50, 0.78), (0.78, 0.71), (0.78, 0.37)]), fill=(96, 62, 24, 255))      # cover
+    dr.polygon(P([(0.50, 0.41), (0.25, 0.34), (0.25, 0.66), (0.50, 0.73)]), fill=(238, 210, 150, 255))                                # left page
+    dr.polygon(P([(0.50, 0.41), (0.75, 0.34), (0.75, 0.66), (0.50, 0.73)]), fill=(214, 178, 108, 255))                                # right page
+    for j in range(4):                                  # text lines
+        y0 = 0.42 + j * 0.055
+        dr.line(P([(0.30, y0 - 0.06 + 0.012 * j), (0.46, y0 + 0.001)]), fill=(120, 84, 40, 255), width=int(0.012 * S))
+        dr.line(P([(0.54, y0 + 0.001), (0.70, y0 - 0.06 + 0.012 * j)]), fill=(110, 76, 34, 255), width=int(0.012 * S))
+    dr.line(P([(0.50, 0.41), (0.50, 0.73)]), fill=(90, 58, 22, 255), width=int(0.018 * S))                                                # spine
+    sx, sy, r1, r2 = 0.5 * S, 0.25 * S, 0.075 * S, 0.02 * S                                                                              # spark
+    dr.polygon([(sx, sy - r1), (sx + r2, sy - r2), (sx + r1, sy), (sx + r2, sy + r2), (sx, sy + r1), (sx - r2, sy + r2), (sx - r1, sy), (sx - r2, sy - r2)], fill=(255, 222, 120, 255))
+    return down(img, (size, size))
 
 
 def make_card_frame(hover=False):
@@ -1428,7 +1470,7 @@ def main():
         "side_tab": make_side_tab("idle"), "side_tab_hover": make_side_tab("hover"), "side_tab_active": make_side_tab("active"),
         "bar_bg": make_bar_bg(), "bar_fill": make_bar_fill(), "divider": make_divider(), "zone_sep": make_zone_sep(), "hearth_badge": make_hearth_badge(), "bag_ring": make_bag_ring(),
         "logo": make_logo(), "logo_small": make_logo(64), "wordmark": make_wordmark(),
-        "card_frame": make_card_frame(), "card_frame_hover": make_card_frame(True), "tab_glow": make_tab_glow(),
+        "card_frame": make_card_frame(), "card_frame_hover": make_card_frame(True), "tab_glow": make_tab_glow(), "book_medallion": make_book_medallion(52),
         "banner": {k: make_banner(k) for k in BANNERS},
         "icon": {n: (draw_icon(n).resize((16, 16), Image.LANCZOS) if n.startswith("tp_") else draw_icon(n)) for n in ICONS},
     }
