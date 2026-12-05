@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.84.1 - Cooldowns: secret values
+- Cooldowns no longer errors in combat: the game now hands addons cooldown times as secret values that cannot be compared (`attempt to compare local 'dur' (a secret number value...)`). Such a cooldown keeps its last colour; the number itself is still drawn by the game.
+
 ## 1.84.0 - Action buttons look
 - New module **Action buttons** (off by default): short key names on the game's buttons (S1, C-F, M4, WU...), optional hidden key and macro texts, key text size, a thin themed border around each icon. The buttons are only restyled, never moved or replaced. (Cooldown numbers are the Cooldowns module.)
 - Unverified in game: `btn.HotKey` / `btn.Name` / `btn.icon` on the game's buttons, the `UpdateHotkeys` hook, the substitutions from the client's key words (a word that does not match just stays long), the border in both themes.

@@ -42,12 +42,11 @@ function C.Color(left, total, soon, minDuration)
     return 0.8, 0.8, 0.8, 1
 end
 
-local cds = {}
 local function collect()
-    cds = {}
+    C.cds = {}
     CW.EachActionButton(function(btn, name)
         local cd = btn.cooldown or _G[name .. "Cooldown"]
-        if cd and cd.GetCountdownFontString and cd.SetHideCountdownNumbers then cds[#cds + 1] = cd end
+        if cd and cd.GetCountdownFontString and cd.SetHideCountdownNumbers then C.cds[#C.cds + 1] = cd end
     end)
 end
 
@@ -55,7 +54,7 @@ function C:Apply()
     if not self.enabled then return end
     collect()
     local flags = self.db.outline and "OUTLINE" or ""
-    for _, cd in ipairs(cds) do
+    for _, cd in ipairs(C.cds or {}) do
         pcall(function()
             cd:SetHideCountdownNumbers(false)
             local fs = cd:GetCountdownFontString()
@@ -65,13 +64,15 @@ function C:Apply()
 end
 C.OnOption = C.Apply
 
--- Colour by time left: a short ticker over the cooldowns being shown (times can be unreadable in combat: skipped then).
+-- Colour by time left: a short ticker over the cooldowns being shown (times can be secret values in combat: skipped then).
 function C:Tick()
     local now = GetTime()
-    for _, cd in ipairs(cds) do
+    for _, cd in ipairs(C.cds or {}) do
         if cd:IsShown() then
             local ok, start, dur = pcall(cd.GetCooldownTimes, cd)
-            if ok and type(start) == "number" and type(dur) == "number" and dur > 0 then
+            -- secret values (combat restrictions) cannot be compared: leave the colour as it was
+            local secret = _G.issecretvalue and (_G.issecretvalue(start) or _G.issecretvalue(dur))
+            if ok and not secret and type(start) == "number" and type(dur) == "number" and dur > 0 then
                 local total = dur / 1000
                 local r, g, b, a = C.Color((start + dur) / 1000 - now, total, self.db.soon, self.db.minDuration)
                 local fs = cd:GetCountdownFontString()
@@ -83,7 +84,7 @@ end
 
 function C:OnEnable() self:Apply() end
 function C:OnDisable()
-    for _, cd in ipairs(cds) do local fs = cd.GetCountdownFontString and cd:GetCountdownFontString(); if fs then fs:SetTextColor(1, 1, 1, 1) end end
+    for _, cd in ipairs(C.cds or {}) do local fs = cd.GetCountdownFontString and cd:GetCountdownFontString(); if fs then fs:SetTextColor(1, 1, 1, 1) end end
 end
 C:Every(0.25, function(self) self:Tick() end)
 for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_LEVEL_UP" }) do

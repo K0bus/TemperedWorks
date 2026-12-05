@@ -1984,7 +1984,14 @@ do
   local r, g, b, a = K.Color(3, 30, 5, 2); assert(r == 1 and g < 0.5 and a == 1, "red when almost ready")
   assert(select(4, K.Color(1, 1.5, 5, 2)) == 0, "the global cooldown shows no number")
   assert(select(2, K.Color(30, 90, 5, 2)) == 0.9 and select(1, K.Color(300, 600, 5, 2)) == 0.8, "minute tier, long tier")
-  M.SetEnabled("Cooldowns", true); K:Apply(); K:Tick(); M.SetEnabled("Cooldowns", false) -- no bar frames in the test client: must not error
+  local fs = { SetTextColor = function(self, ...) self.c = { ... } end, SetFont = function() end }
+  local cd = { IsShown = function() return true end, GetCooldownTimes = function() return 1000, 30000 end, GetCountdownFontString = function() return fs end,
+    SetHideCountdownNumbers = function() end }
+  local save = _G.issecretvalue
+  M.SetEnabled("Cooldowns", true); K:Tick()
+  _G.issecretvalue = function() return true end; fs.c = nil; K.cds = { cd }; pcall(K.Tick, K); assert(fs.c == nil, "secret times: colour untouched, no error")
+  _G.issecretvalue = save
+  M.SetEnabled("Cooldowns", false); M.SetEnabled("Cooldowns", true); K:Apply(); K:Tick(); M.SetEnabled("Cooldowns", false) -- no bar frames in the test client: must not error
 end
 
 -- ===== 1.82: duplicate addons =====
