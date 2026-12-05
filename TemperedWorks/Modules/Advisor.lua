@@ -477,7 +477,7 @@ A:On("QUEST_ACCEPTED", function(self, ...)
     if self.giver and type(id) == "number" then self.cdb.givers[id] = { name = self.giver, zone = GetZoneText and GetZoneText() or "" } end
     self.giver = nil
 end)
-local function forget(self, id) if id then self.cdb.givers[id] = nil; if self.seenReady then self.seenReady[id] = nil end end end
+local function forget(self, _, id) if id then self.cdb.givers[id] = nil; if self.seenReady then self.seenReady[id] = nil end end end
 A:On("QUEST_TURNED_IN", forget)
 A:On("QUEST_REMOVED", forget)
 A:On("MERCHANT_SHOW", function(self) self.merchant = true; self:Dirty() end)

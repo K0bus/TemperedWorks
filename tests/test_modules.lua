@@ -1968,6 +1968,25 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.85: Cast bars =====
+do
+  local Cb = M.Get("CastBar")
+  local su, sc, sch, sci = UnitExists, UnitCastingDuration, UnitChannelDuration, UnitCastingInfo
+  UnitExists = function() return true end; UnitCastingDuration = function() return {} end; UnitChannelDuration = function() return nil end
+  UnitCastingInfo = function() return "Fireball", nil, 135812, 0, 0, false, nil, false end
+  M.SetEnabled("CastBar", true)
+  Cb:UpdateUnit("player"); assert(CW.HUD.Get("cast_player"):IsShown(), "a cast shows the bar")
+  UnitCastingDuration = function() return nil end; Cb:UpdateUnit("player"); assert(not CW.HUD.Get("cast_player"):IsShown(), "no cast: no bar")
+  Cb:Fail("player", "Interrupted"); assert(CW.HUD.Get("cast_player"):IsShown(), "interrupted: bar flashes")
+  CW.HUD.Get("cast_player").holdUntil = nil
+  Cb.db.player = false; Cb:UpdateUnit("player"); assert(not CW.HUD.Get("cast_player"):IsShown(), "bar off")
+  Cb.db.player = true; M.SetEnabled("CastBar", false)
+  UnitExists, UnitCastingDuration, UnitChannelDuration, UnitCastingInfo = su, sc, sch, sci
+  local ok = false
+  for _, e in ipairs(CW.Errors.List()) do if e.mod == "CastBar" then ok = e.msg end end
+  assert(not ok, "CastBar error: " .. tostring(ok))
+end
+
 -- ===== 1.84: Buttons =====
 do
   local Bt = M.Get("Buttons")

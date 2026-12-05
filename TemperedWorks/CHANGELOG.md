@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.85.0 - Cast bars
+- New module **Cast bars** (off by default): cast and channel bars for you, your target and your focus, drawn by us as movable widgets (Edit Mode); the game's own bars are made transparent. Non-interruptible casts turn grey, an interrupted or failed cast flashes red. Options: which bars, hide the game's, icon, spell name, size.
+- Fix (Advisor): a quest turned in or abandoned is now forgotten (the event handler read the wrong argument, so remembered quest givers piled up and the "ready" toast could repeat).
+- Unverified in game: `UnitCastingDuration` / `UnitChannelDuration` driving a StatusBar with `SetTimerDuration`, the game's bars staying transparent (`PlayerCastingBar`, `TargetFrameSpellBar`, `FocusFrameSpellBar`), the default positions.
+
 ## 1.84.1 - Cooldowns: secret values
 - Cooldowns no longer errors in combat: the game now hands addons cooldown times as secret values that cannot be compared (`attempt to compare local 'dur' (a secret number value...)`). Such a cooldown keeps its last colour; the number itself is still drawn by the game.
 
