@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.85.3 - Cast bars: the game's bar on interrupts
+- The game's own cast bar came back when a cast was interrupted: that display fades with an animation that ignores alpha. The game's bars are now also hidden (`OnShow` hook) while ours replaces them; the game shows them again for the next cast and we hide them again.
+- Unverified in game: that this closes the gap (if the bar still appears, send `/dump PlayerCastingBar:GetName()` and what it looks like).
+
 ## 1.85.2 - Cast bars: movable
 - The cast bars could not be moved: they were hidden when nothing is being cast, and their drag overlay is part of them. While the game's Edit Mode (or `/tw hud`) is open, each enabled bar now shows a sample so it can be dragged.
 

@@ -122,6 +122,9 @@ function C:HideGame()
                 if not g.twHooked and hooksecurefunc then
                     g.twHooked = true
                     hooksecurefunc(g, "SetAlpha", function(s, a) if s.twHide and a ~= 0 and not setting then setting = true; s:SetAlpha(0); setting = false end end)
+                    -- the interrupted / failed display fades with an animation that ignores SetAlpha: the bar is also hidden whenever it is shown
+                    -- (a cast bar is not a secure frame; the game shows it again for the next cast, and we hide it again)
+                    if g.HookScript then g:HookScript("OnShow", function(s) if s.twHide then s:Hide() end end) end
                 end
                 setting = true; g:SetAlpha(hide and 0 or 1); setting = false
             end
