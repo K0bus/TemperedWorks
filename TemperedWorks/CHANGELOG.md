@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.95.2 - Price scan: profitable items only
+- The price scan only covers items the Auctionator estimate says are worth auctioning (auction nets more than the vendor). Items that a vendor pays more for, or with no estimate, are not scanned; Sell still looks up their real price before you confirm.
+- Unverified in game: the speed gain, and that no good item is skipped for lack of an Auctionator estimate.
+
+## 1.95.1 - Faster price scan
+- Scan: an item with no answer is dropped after 2 s (was 5 s), and a throttled search resumes as soon as the game says it is ready instead of polling every 0.5 s.
+- Unverified in game: the real speed. If it is still slow the cost is one round trip per item; the next step would be scanning only items worth auctioning.
+
+## 1.95.0 - Sell list: price scan
+- *To sell*: the first time the tab opens after the auction house opens, it scans the real lowest price of every item (one search at a time, throttle-aware, 5 s timeout each) behind the goblin veil, instead of relying on Auctionator's history. A *Scan* button rescans on demand.
+- Unverified in game: the pacing of the scan on a big inventory, the button position next to the summary, whether the veil blocks every click.
+
+## 1.94.1 - Auction tabs stand out
+- The *To sell* and *Shopping list* tabs get a gold label, a soft gold glow and a gold edge line so they are easy to spot among the game's tabs.
+- Unverified in game: the look, and whether LibAHTab (Auctionator) hands back the tab frame (otherwise the accent is skipped).
+
+## 1.94.0 - Shopping list: purchase dialog
+- *Shopping list*: one *Buy* button per row opens a dialog (shared with *To sell*): it searches the cheapest listings, asks the game for the final price by itself, and *Confirm* waits for it. If a vendor is cheaper the dialog says so, with *Find the NPC* (waypoint) and *Buy anyway*. Closing it cancels a started purchase. Replaces Search -> Buy -> Confirm.
+- Free-search results are now alphabetical too.
+- Unverified in game: the whole purchase flow through the dialog (auto-start of the purchase after the quote, cancel on close), dialog layout.
+
+## 1.93.0 - Sell list: alphabetical, sale dialog
+- *To sell*: rows are alphabetical inside each category (they no longer jump while prices or item info arrive). The shopping list was already alphabetical; free-search results are still in the auction house's price order.
+- *To sell*: one *Sell* button per row opens a dialog straight away: it looks up the real lowest listing, then shows quantity, total and deposit; *Confirm* stays disabled until the price is known, *Cancel* closes it. Replaces the Check -> Sell -> Confirm triple click.
+- Unverified in game: the dialog layout and its veil over the panel.
+
+## 1.92.4 - Sell list: Check fix
+- Clicking Check no longer rescans the bags (no goblin loader, no reset): rows are only repriced from the last scan.
+- A search with no listing now says so (toast) instead of silently going back to Check. Gear searches use the piece's own item key (item level).
+- Unverified in game: `C_AuctionHouse.GetItemKeyFromItem`, the item search events for gear.
+
+## 1.92.3 - Sell list loader
+- The *To sell* tab reads your bags one container per frame behind the animated goblin (same loader as the bag sort), instead of freezing the game while it scans.
+- Unverified in game: smoothness of the animation, goblin placement over the list.
+
+## 1.92.2 - Sell list lag
+- Item-info and bag events no longer rebuild the *To sell* list each time: bursts collapse into one rebuild every 0.4 s (with gear listed, item info arrived dozens of times on opening).
+- Unverified in game: that this removes the lag; if it persists, the scan cost itself (one commodity-status call per bag slot) is next.
+
+## 1.92.1 - Sell list: every item, bag categories
+- The *To sell* tab now lists everything sellable in your bags: gear (one row per piece, posted by buyout), gems, and the reagent bag, not only commodities. Items sort into the same categories, in the same order, as the bag window.
+- Unverified in game: `GetItemCommodityStatus` results for gear, `PostItem` / `CalculateItemDeposit` / `GetItemSearchResultInfo` on this client; the price of a gear piece is the cheapest listing of that item id (ignores item level).
+
 ## 1.89.0 - Auction house sell list
 - New module **Auction house sell list** (off by default, in the Leveling preset): a *To sell* tab in the auction house listing the commodities in your bags on thin rows grouped by category (trade goods first). Each row compares what the auction nets after the cut with what a vendor pays (Auctionator's estimate, marked ~); *Check* looks up the real lowest listing, *Sell* shows the exact quantity, total and deposit, *Confirm* posts the whole stack at that price (matched, never undercut). Rows better at a vendor have no sell button. Options: duration, minimum gain over the vendor.
 - The shopping list tab and this one chain their tabs (shared `CW.AuctionList.CreateTab`).

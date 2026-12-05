@@ -1976,7 +1976,7 @@ do
   assert(SL.Verdict(500, nil, 0.05, 0).verdict == "auction" and SL.Verdict(nil, 300, 0.05, 0).verdict == "vendor" and SL.Verdict(nil, nil, 0.05, 0).verdict == "unknown", "missing prices")
   local rows = SL.Group({ { name = "B", count = 1, category = "Reagent", order = 5, gain = 10 }, { name = "A", count = 2, category = "Trade Goods", order = 0, gain = 5 },
     { name = "C", count = 1, category = "Trade Goods", order = 0, gain = 50 }, { name = "D", count = 1, category = "Trade Goods", order = 0 } })
-  assert(rows[1].header == "Trade Goods" and rows[1].n == 3 and rows[2].name == "C" and rows[3].name == "A" and rows[4].name == "D" and rows[5].header == "Reagent" and rows[6].name == "B", "grouped by category, best gain first")
+  assert(rows[1].header == "Trade Goods" and rows[1].n == 3 and rows[2].name == "A" and rows[3].name == "C" and rows[4].name == "D" and rows[5].header == "Reagent" and rows[6].name == "B", "grouped by category, alphabetical inside")
   M.SetEnabled("AuctionSellList", true); M.SetEnabled("AuctionSellList", false)
 end
 
@@ -1985,8 +1985,8 @@ do
   local AL = CW.AuctionList
   local rows = { { itemKey = { itemID = 2589 }, minPrice = 50, totalQuantity = 900 }, { itemKey = { itemID = 2592 }, minPrice = 120, totalQuantity = 40 }, { itemKey = {} }, { itemKey = { itemID = 4306 }, minPrice = 80 } }
   local items = AL.FromBrowse(rows, 3, function(id) if id == 2589 then return "Linen Cloth", 111 end end, 3)
-  assert(#items == 3 and items[1].name == "Linen Cloth" and items[1].icon == 111 and items[1].missing == 3 and items[1].unit == 50 and items[1].search, "browse rows -> list items")
-  assert(items[2].name == "Item 2592" and items[2].icon == nil, "unknown item shown by id")
+  assert(#items == 3 and items[3].name == "Linen Cloth" and items[3].icon == 111 and items[3].missing == 3 and items[3].unit == 50 and items[3].search, "browse rows -> list items, alphabetical")
+  assert(items[1].name == "Item 2592" and items[1].icon == nil, "unknown item shown by id")
   assert(#AL.FromBrowse(nil, 1, function() end) == 0 and #AL.FromBrowse(rows, 1, function() end, 1) == 1, "no rows, max")
 end
 
