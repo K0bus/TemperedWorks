@@ -894,12 +894,30 @@ for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_ENCOUNTER", "LOOT_HISTORY_UPDATE_DROP
 end
 
 -- the game's own roll windows: stop its frame from listening (the usual way for roll replacements)
+local hideVanilla = false
 local function applyBlizzard()
     if not UIParent then return end
-    if M.enabled and M.db.roll and M.db.hideBlizzardRoll then
-        UIParent:UnregisterEvent("START_LOOT_ROLL"); UIParent:UnregisterEvent("CANCEL_LOOT_ROLL")
-    else
-        UIParent:RegisterEvent("START_LOOT_ROLL"); UIParent:RegisterEvent("CANCEL_LOOT_ROLL")
+    hideVanilla = M.enabled and M.db.roll and true or false
+    -- the client registers the roll events on UIParent or on the container itself depending on its version: handle both
+    for _, f in ipairs({ UIParent, GroupLootContainer }) do
+        if f and f.RegisterEvent then
+            for _, e in ipairs({ "START_LOOT_ROLL", "CANCEL_LOOT_ROLL" }) do
+                if hideVanilla then f:UnregisterEvent(e) elseif f == UIParent or f.twWasRegistered then f:RegisterEvent(e) end
+            end
+        end
+    end
+    local c = GroupLootContainer
+    if c then
+        c.twWasRegistered = true
+        if not c.twHooked and c.HookScript then -- a roll that slipped through (frame already shown) is hidden at once
+            c.twHooked = true
+            c:HookScript("OnShow", function(self) if hideVanilla then self:Hide() end end)
+        end
+        if hideVanilla then c:Hide() end
+    end
+    for i = 1, 4 do
+        local f = _G["GroupLootFrame" .. i]
+        if f and hideVanilla then f:Hide() end
     end
 end
 

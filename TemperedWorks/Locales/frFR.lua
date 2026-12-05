@@ -1010,8 +1010,6 @@ L["Gold per minute from money looted, and the value of the items at auction and 
 L["Group rolls"] = "Jets de groupe"
 L["Clean roll window"] = "Fenêtre de jets épurée"
 L["Need / Greed / Disenchant / Pass with who rolled what, a dice animation and the winner."] = "Besoin / Cupidité / Désenchanter / Passer, qui a joué quoi, une animation de dé et le gagnant."
-L["Hide the game's roll windows"] = "Masquer les fenêtres de jets du jeu"
-L["Stops the game's own roll windows from showing at the same time."] = "Empêche les fenêtres de jets du jeu de s'afficher en même temps."
 L["Dice animation"] = "Animation du dé"
 L["Your die rolls before showing your result."] = "Votre dé roule avant d'afficher votre résultat."
 L["Result display time (seconds)"] = "Durée d'affichage du résultat (secondes)"

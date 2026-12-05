@@ -135,7 +135,7 @@ local M = CW.Modules.Register("Loot", {
         feed = true, showItems = true, showMoney = true, showRep = true, showXP = true, showSkill = true,
         minQuality = 0, feedDuration = 8, feedLines = 8, feedUp = true,
         profit = true,
-        roll = true, hideBlizzardRoll = true, animations = true, rollHold = 8, rollStyle = "modern", rollScale = 100, rollGap = 6, rollButton = false, rollAnnounce = false, rollAutoConfirm = false, rollCompare = true, rollAdvice = true,
+        roll = true, animations = true, rollHold = 8, rollStyle = "modern", rollScale = 100, rollGap = 6, rollButton = false, rollAnnounce = false, rollAutoConfirm = false, rollCompare = true, rollAdvice = true,
     },
     options = {
         { key = "fastLoot", basic = true, group = L["Loot window"], type = "check", label = L["Fast loot"], hint = L["Takes everything at once without showing the loot window. Hold the auto-loot key to see the window instead."] },
@@ -152,7 +152,6 @@ local M = CW.Modules.Register("Loot", {
         { key = "feedUp", group = L["Loot feed"], type = "check", label = L["New lines on top"], hint = L["Otherwise new lines are added at the bottom."] },
         { key = "profit", basic = true, group = L["Profit"], type = "check", label = L["Show the profit panel"], hint = L["Gold per minute from money looted, and the value of the items at auction and at the vendor. Reset it with /tw lootreset."] },
         { key = "roll", basic = true, group = L["Group rolls"], type = "check", label = L["Clean roll window"], hint = L["Need / Greed / Disenchant / Pass with who rolled what, a dice animation and the winner."] },
-        { key = "hideBlizzardRoll", group = L["Group rolls"], type = "check", label = L["Hide the game's roll windows"], hint = L["Stops the game's own roll windows from showing at the same time."] },
         { key = "animations", group = L["Group rolls"], type = "check", label = L["Dice animation"], hint = L["Your die rolls before showing your result."] },
         { key = "rollStyle", group = L["Group rolls"], type = "choice", choices = { { "modern", L["Modern"] }, { "minimal", L["Minimal"] } }, label = L["Roll window style"], hint = L["Modern: a dark card. Minimal: a nearly transparent card that lets the game show through."] },
         { key = "rollScale", group = L["Group rolls"], type = "number", min = 60, max = 150, step = 5, label = L["Roll window scale (%)"], hint = L["Size of the roll cards."] },
