@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.83.0 - Cooldown numbers on action buttons
+- New module **Cooldowns** (off by default): countdown numbers on the game's action, stance and pet buttons (what OmniCC did), red under a threshold (5 s), hidden under a minimum length (2 s: the global cooldown). The game's buttons are only configured, never moved or replaced. Options: size, red threshold, minimum, outline.
+- Unverified in game: `Cooldown:GetCountdownFontString()` / `GetCooldownTimes()` on the game's buttons, the colouring in combat (times may be unreadable there; the number then keeps its last colour), the numbers disappearing only after a /reload when the module is switched off.
+
 ## 1.82.0 - Duplicate addon detector
 - `/tw selftest` has a *Duplicates* section: other addons that do the job of an enabled TemperedWorks module (Bagnon, Bartender4, ElvUI, Plater, Details, Chatter... about 30 known names). At login a toast names them once (again only when the list changes); clicking opens the report.
 - Unverified in game: addon folder names of the known list (a wrong name just never matches), the toast.

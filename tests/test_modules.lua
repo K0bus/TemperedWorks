@@ -1968,6 +1968,15 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.83: Cooldowns =====
+do
+  local K = M.Get("Cooldowns")
+  local r, g, b, a = K.Color(3, 30, 5, 2); assert(r == 1 and g < 0.5 and a == 1, "red when almost ready")
+  assert(select(4, K.Color(1, 1.5, 5, 2)) == 0, "the global cooldown shows no number")
+  assert(select(2, K.Color(30, 90, 5, 2)) == 0.9 and select(1, K.Color(300, 600, 5, 2)) == 0.8, "minute tier, long tier")
+  M.SetEnabled("Cooldowns", true); K:Apply(); K:Tick(); M.SetEnabled("Cooldowns", false) -- no bar frames in the test client: must not error
+end
+
 -- ===== 1.82: duplicate addons =====
 do
   local D = CW.SelfTest.Duplicates
