@@ -3,6 +3,7 @@
 ## 1.76.0 - Nameplate aura style
 - Nameplates, new **Aura style** options: icon frame (by kind / theme / custom colour / none), font, outline, stack-count and timer sizes, show timers, show sweep. New placement options: debuffs per row, gap between icons, horizontal and vertical offset; icon size up to 40.
 - Applied to the game's aura buttons (`CW.StyleAuraParts`, shared with our drawn icons) and to the editor's simulated plate.
+- Settings: a page can pin its preview above the scrolling area (`pinned = true` on a sub-page); the nameplate editor does, and its sample options (unit, class, threat...) moved into a modal opened by a cog on the preview.
 - Unverified in game: `Cooldown:GetCountdownFontString()` on the game's aura buttons, the offsets with the flow layout.
 
 ## 1.75.1 - Nameplate auras

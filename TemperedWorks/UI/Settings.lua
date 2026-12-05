@@ -124,6 +124,18 @@ end
 
 --- A free block `h` pixels tall (a preview, an editor); `make(frame)` fills it. Laid out like a row.
 function Builder:block(h, make)
+    local pg = self.pinTo
+    if pg then -- a pinned preview: lives above the scrolling area, so it stays visible while the page scrolls
+        local r = CreateFrame("Frame", nil, S.pin)
+        r:SetPoint("TOPLEFT", PAD, -6)
+        r:SetPoint("TOPRIGHT", -PAD, -6)
+        r:SetHeight(h)
+        r.rowH = h
+        make(r)
+        r:Hide()
+        pg.pinFrame, pg.pinH = r, h + 12
+        return r
+    end
     local r = CreateFrame("Frame", nil, self.frame)
     r:SetPoint("TOPLEFT", PAD, self.y)
     r:SetPoint("TOPRIGHT", -PAD, self.y)
@@ -674,7 +686,11 @@ local function buildModule(m, sub)
                 return cb
             end)
         end
-        if sub and sub.extraFirst and m.def.extra then m.def.extra(B, m) end
+        if sub and sub.extraFirst and m.def.extra then
+            B.pinTo = sub.pinned and page or nil -- `pinned = true` on the sub-page: the block stays above the scroll
+            m.def.extra(B, m)
+            B.pinTo = nil
+        end
         local first = #B.rows + 1
         local group, started
         for _, o in ipairs(m.def.options or {}) do
@@ -910,7 +926,12 @@ function S:OpenPage(id)
         buildPage(self, page)
         self:Refresh()
     end
-    for _, p in ipairs(pages) do p.frame:SetShown(p == page) end
+    for _, p in ipairs(pages) do
+        p.frame:SetShown(p == page)
+        if p.pinFrame then p.pinFrame:SetShown(p == page) end
+    end
+    self.pin:SetHeight(page.pinH or 0)
+    self.pin:SetShown(page.pinH and true or false)
     applyPage(page)
     if page.onOpen then page.onOpen() end
     for pid, b in pairs(navButtons) do b:SetActive(pid == page.id) end
@@ -1096,7 +1117,12 @@ function S:Create(parent)
 
     -- scrollable page area
     local scroll = CreateFrame("ScrollFrame", nil, f)
-    scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
+    local pin = CreateFrame("Frame", nil, f) -- a preview pinned above the scrolling page (height 0 when the page has none)
+    pin:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
+    pin:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+    pin:SetHeight(0)
+    S.pin, self.pin = pin, pin
+    scroll:SetPoint("TOPLEFT", pin, "BOTTOMLEFT", 0, 0)
     scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     self.scroll = scroll
     local thumb = f:CreateTexture(nil, "OVERLAY")

@@ -2314,3 +2314,4 @@ L["The most debuffs shown at once."] = "Le plus grand nombre de debuffs affiché
 L["The remaining time written on each icon."] = "Le temps restant écrit sur chaque icône."
 L["Theme frame"] = "Cadre du thème"
 L["Timer size"] = "Taille des compteurs"
+L["Preview options"] = "Options de l'aperçu"

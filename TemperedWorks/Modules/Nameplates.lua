@@ -77,7 +77,7 @@ local N = CW.Modules.Register("Nameplates", {
         { key = "castIcon", group = L["Cast bar"], type = "check", label = L["Cast icon"], hint = L["The spell's icon at the left of the cast bar."] },
     },
     subpages = {
-        { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, groups = { L["Bar"], L["Colours"], L["Text"] },
+        { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, pinned = true, groups = { L["Bar"], L["Colours"], L["Text"] },
             desc = L["Change the look of the plate and see it at once on a simulated plate: pick the kind of unit, its class, its threat and its health."] },
         { title = L["Units and auras"], icon = "list", groups = { L["Units"], L["Auras"], L["Aura style"], L["Cast bar"] },
             desc = L["Which units get a plate, and the auras and cast bar on it."] },
@@ -804,7 +804,7 @@ end
 
 --- The editor block of the settings page (called by Settings, above the options).
 function N.BuildEditor(B, m)
-    B:block(278, function(rw)
+    B:block(196, function(rw)
         local panel = CreateFrame("Frame", nil, rw, "BackdropTemplate")
         panel:SetPoint("TOPLEFT", 0, 0); panel:SetPoint("TOPRIGHT", 0, 0)
         panel:SetHeight(190)
@@ -816,8 +816,41 @@ function N.BuildEditor(B, m)
         local plate = build(holder, true)
         plate:SetPoint("CENTER")
         N.preview = { panel = panel, plate = plate }
+        -- the sample settings (unit, class, threat...) live in a modal opened by the cog in the corner of the preview
+        local host = (CW.Settings.pin and CW.Settings.pin:GetParent()) or UIParent
+        local dim = CreateFrame("Button", nil, host)
+        dim:SetAllPoints(host)
+        dim:SetFrameStrata("FULLSCREEN_DIALOG") -- above the window (DIALOG) and every frame of the pinned preview
+        dim:EnableMouse(true)
+        dim.bg = dim:CreateTexture(nil, "BACKGROUND")
+        dim.bg:SetAllPoints()
+        dim.bg:SetTexture(Theme.WHITE)
+        dim.bg:SetVertexColor(0, 0, 0, 0.55)
+        dim:SetScript("OnClick", function() dim:Hide() end)
+        dim:Hide()
+        local mp = CreateFrame("Frame", nil, dim, "BackdropTemplate")
+        mp:SetSize(500, 150)
+        mp:SetPoint("CENTER")
+        mp:SetFrameStrata("FULLSCREEN_DIALOG")
+        mp:SetFrameLevel(dim:GetFrameLevel() + 2)
+        mp:EnableMouse(true)
+        Theme.Surface(mp, "bg", "gold")
+        local title = Theme.CreateFontString(mp, 14, "goldBright")
+        title:SetPoint("TOPLEFT", 16, -14)
+        title:SetText(L["Preview options"])
+        local close = Theme.CreateButton(mp, 24, 24, "")
+        close:SetPoint("TOPRIGHT", -10, -10)
+        Theme.CreateIcon(close, "cross", 12, "text"):SetPoint("CENTER")
+        close:SetScript("OnClick", function() dim:Hide() end)
+        local cog = Theme.CreateButton(panel, 24, 24, "")
+        cog:HookScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Preview options"]); GameTooltip:Show() end)
+        cog:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        cog:SetPoint("TOPRIGHT", -6, -6)
+        Theme.CreateIcon(cog, "gear", 14, "text"):SetPoint("CENTER")
+        cog:SetScript("OnClick", function() dim:SetShown(not dim:IsShown()) end)
+        panel:HookScript("OnHide", function() dim:Hide() end)
         local function cycle(label, x, y, w, get, step)
-            local b = Theme.CreateButton(rw, w, 24, "")
+            local b = Theme.CreateButton(mp, w, 24, "")
             b:SetPoint("TOPLEFT", x, y)
             b.refresh = function() b.text:SetText(label .. ": " .. get()) end
             b:SetScript("OnClick", function() step(); b.refresh(); N.PaintPreview() end)
@@ -826,21 +859,21 @@ function N.BuildEditor(B, m)
         end
         local btns = {}
         local w = 138
-        btns[1] = cycle(L["Unit"], 0, -198, w, function() return KIND_LABEL[N.KINDS[sample.kind]] end, function() sample.kind = sample.kind % #N.KINDS + 1 end)
-        btns[2] = cycle(L["Class"], w + 6, -198, w + 20, function()
+        btns[1] = cycle(L["Unit"], 16, -48, w, function() return KIND_LABEL[N.KINDS[sample.kind]] end, function() sample.kind = sample.kind % #N.KINDS + 1 end)
+        btns[2] = cycle(L["Class"], 16 + w + 6, -48, w + 20, function()
             local t = N.CLASSES[sample.class]
             return LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[t] or t
         end, function() sample.class = sample.class % #N.CLASSES + 1 end)
-        btns[3] = cycle(L["Threat"], 2 * w + 32, -198, w + 20, function() return THREAT_LABEL[sample.threat] end, function() sample.threat = (sample.threat + 1) % 4 end)
-        btns[4] = cycle(L["Health"], 0, -226, w, function() return sample.health .. "%" end, function()
+        btns[3] = cycle(L["Threat"], 16 + 2 * w + 32, -48, w + 20, function() return THREAT_LABEL[sample.threat] end, function() sample.threat = (sample.threat + 1) % 4 end)
+        btns[4] = cycle(L["Health"], 16, -78, w, function() return sample.health .. "%" end, function()
             for i, h in ipairs(HEALTHS) do if h == sample.health then sample.health = HEALTHS[i % #HEALTHS + 1] break end end
         end)
-        btns[5] = cycle(L["Target"], w + 6, -226, w + 20, function() return sample.target and L["Yes"] or L["No"] end, function() sample.target = not sample.target end)
-        btns[6] = cycle(L["Cast"], 2 * w + 32, -226, w + 20, function() return sample.cast and L["Yes"] or L["No"] end, function() sample.cast = not sample.cast end)
+        btns[5] = cycle(L["Target"], 16 + w + 6, -78, w + 20, function() return sample.target and L["Yes"] or L["No"] end, function() sample.target = not sample.target end)
+        btns[6] = cycle(L["Cast"], 16 + 2 * w + 32, -78, w + 20, function() return sample.cast and L["Yes"] or L["No"] end, function() sample.cast = not sample.cast end)
         local qlabel = { [0] = L["None"], L["Kill"], L["Loot"] }
-        btns[7] = cycle(L["Quest"], 0, -254, w, function() return qlabel[sample.quest] end, function() sample.quest = (sample.quest + 1) % 3 end)
-        btns[8] = cycle(L["Resource"], w + 6, -254, w + 20, function() return sample.resource and L["Yes"] or L["No"] end, function() sample.resource = not sample.resource end)
-        btns[9] = cycle(L["Tapped"], 2 * w + 32, -254, w + 20, function() return sample.tapped and L["Yes"] or L["No"] end, function() sample.tapped = not sample.tapped end)
+        btns[7] = cycle(L["Quest"], 16, -108, w, function() return qlabel[sample.quest] end, function() sample.quest = (sample.quest + 1) % 3 end)
+        btns[8] = cycle(L["Resource"], 16 + w + 6, -108, w + 20, function() return sample.resource and L["Yes"] or L["No"] end, function() sample.resource = not sample.resource end)
+        btns[9] = cycle(L["Tapped"], 16 + 2 * w + 32, -108, w + 20, function() return sample.tapped and L["Yes"] or L["No"] end, function() sample.tapped = not sample.tapped end)
         N.preview.buttons = btns
         N.PaintPreview()
     end)
