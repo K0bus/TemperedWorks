@@ -38,3 +38,9 @@ CREATE TABLE IF NOT EXISTS item_source (
   npc_id INTEGER, object_id INTEGER, zone TEXT, price_copper INTEGER, drop_rate REAL,
   origin TEXT NOT NULL, status TEXT NOT NULL, confidence INTEGER NOT NULL, build_id INTEGER REFERENCES build(id), fetched_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_isrc_item ON item_source(item_id);
+-- Farm data (from QuestieDB's creature / object / item tables): creatures with levels and where they spawn, world objects (nodes), and what drops what.
+-- Questie has no drop rates: rankings use spawn density (n = spawn points in the area, x/y = their centre) and level fit only.
+CREATE TABLE IF NOT EXISTS farm_creature (npc_id INTEGER PRIMARY KEY, name TEXT, min_level INTEGER, max_level INTEGER, rank INTEGER);
+CREATE TABLE IF NOT EXISTS farm_spawn (kind TEXT NOT NULL, id INTEGER NOT NULL, area INTEGER NOT NULL, n INTEGER NOT NULL, x REAL, y REAL, PRIMARY KEY (kind, id, area));
+CREATE TABLE IF NOT EXISTS farm_object (object_id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE IF NOT EXISTS farm_drop (item_id INTEGER NOT NULL, kind TEXT NOT NULL, ref_id INTEGER NOT NULL, PRIMARY KEY (item_id, kind, ref_id));

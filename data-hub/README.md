@@ -79,3 +79,11 @@ Les guides sont **calculés par l'addon**, jamais par le hub : le hub ne fournit
 (prix d'achat, compétence requise) et `hub.import_questie` remplit `item_source` (vendeurs, objets du monde, quelques créatures) et la
 faction des PNJ. `python3 -m hub.export` écrit aussi `export/ReagentSources.lua` (où acheter / récolter chaque composant), à copier dans
 `TemperedWorks/Data/ReagentSources.lua`.
+
+## Données de farm (issue #3)
+    python3 -m hub.import_farm hub.db                                  # lit snapshots/questie (après import_questie), remplit farm_*
+    python3 -m hub.export hub.db --farm-out export/Farm.lua            # écrit Farm.lua (--guide pour un autre Guide.lua)
+`Farm.lua` (`CW.Farm`, ~160 Ko, rien n'est installé) : `C` créatures (nom, niveaux, rang), `Z` par zone du Guide les créatures non élites de
+la tranche de niveau (±3), les plus denses d'abord, `E` élites et rares à part (pour les pins de la carte), `I` par composant de métier les
+créatures et objets du monde qui le lâchent, `O` noms des objets. **Questie n'a aucun taux de drop** : le classement n'utilise que la densité
+(`n` points d'apparition, centre `x`/`y`) et le niveau ; ne jamais afficher de pourcentage. Noms en anglais (comme Questie) : à localiser côté addon.
