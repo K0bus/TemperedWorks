@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.0 - Advisor: where to turn quests in
+- Advisor errand "quests ready to turn in" now says where: the NPC that gave each quest (and the zone) is remembered when you accept it. One toast per quest when it becomes complete (quests already done at login do not toast).
+- Unverified in game: `UnitName("npc")` on `QUEST_DETAIL`, the `QUEST_ACCEPTED` argument order. Quests accepted before this version show the generic text.
+
 ## 1.76.0 - Nameplate aura style
 - Nameplates, new **Aura style** options: icon frame (by kind / theme / custom colour / none), font, outline, stack-count and timer sizes, show timers, show sweep. New placement options: debuffs per row, gap between icons, horizontal and vertical offset; icon size up to 40.
 - Applied to the game's aura buttons (`CW.StyleAuraParts`, shared with our drawn icons) and to the editor's simulated plate.

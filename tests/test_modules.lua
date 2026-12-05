@@ -1992,6 +1992,9 @@ do
   -- errands
   local ch = A.Chores({ durability = 20, repairBelow = 35, free = 2, bagsLow = 4, mail = true, ready = 2 })
   assert(#ch == 4 and ch[1].id == "ready" and #A.Chores({ durability = 80, repairBelow = 35, free = 30, bagsLow = 4, ready = 0 }) == 0, "errands")
+  local gv = { [7] = { name = "Marshal Dughan", zone = "Elwynn Forest" }, [8] = { name = "Marshal Dughan", zone = "Elwynn Forest" }, [9] = { name = "Bo" } }
+  assert(A.TurnInWhere({ 7, 8, 9, 10 }, gv) == "Marshal Dughan (Elwynn Forest), Bo" and A.TurnInWhere({ 10 }, gv) == nil and A.TurnInWhere({}, nil) == nil, "turn-in: distinct known givers only")
+  assert(A.Chores({ ready = 1, readyIDs = { 7 }, givers = gv })[1].text:find("Dughan"), "the errand names the giver")
   -- the module: gatherers read the game, the widget lists the best suggestions
   local save = { C_Container = C_Container, C_QuestLog = C_QuestLog, GetInventoryItemDurability = GetInventoryItemDurability, HasNewMail = HasNewMail, UnitFactionGroup = UnitFactionGroup }
   C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerNumFreeSlots = function() return 1 end }

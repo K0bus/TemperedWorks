@@ -19,6 +19,7 @@ local A = CW.Modules.Register("Advisor", {
     default = false, -- a new module: off until chosen (the Leveling and Complete presets turn it on)
     defaults = { craft = true, profit = true, sell = true, chores = true, leveling = true, showWidget = true, rows = 3, minChance = 25, minRoi = 30,
         minProfit = 5, sellQuality = 2, bagsLow = 4, repairBelow = 35, showBackground = true, opacity = 85 },
+    charDefaults = { givers = {} }, -- questID -> { name, zone }: who gave the quest, to say where to turn it in
     options = {
         { key = "craft", basic = true, group = L["Suggestions"], type = "check", label = L["What to craft now"], hint = L["Suggests a recipe you can make from your bags that still gives skill-ups."] },
         { key = "profit", basic = true, group = L["Suggestions"], type = "check", label = L["Profitable crafts"], hint = L["A notification when a recipe you can make now becomes worth selling (needs Auctionator)."] },
@@ -80,11 +81,26 @@ function A.PickSell(items, upgradeIDs, maxQuality)
     return out, total
 end
 
---- Errands from plain state: { durability = % or nil, repairBelow, free, bagsLow, mail, ready = quests to turn in }.
+--- Where to turn in: up to 3 distinct "Giver (Zone)" among the ready quests (`ids`), from `givers` (questID -> { name, zone }); nil when none is known.
+function A.TurnInWhere(ids, givers)
+    local seen, out = {}, {}
+    for _, id in ipairs(ids or {}) do
+        local g = givers and givers[id]
+        if g and g.name then
+            local t = g.zone and g.zone ~= "" and format("%s (%s)", g.name, g.zone) or g.name
+            if not seen[t] and #out < 3 then seen[t] = true; out[#out + 1] = t end
+        end
+    end
+    return #out > 0 and table.concat(out, ", ") or nil
+end
+
+--- Errands from plain state: { durability = % or nil, repairBelow, free, bagsLow, mail, ready = quests to turn in, readyIDs, givers }.
 function A.Chores(s)
     local out = {}
     if (s.ready or 0) > 0 then
-        out[#out + 1] = { id = "ready", prio = 80, title = format(L["%d quest(s) ready to turn in"], s.ready), text = L["Go back to the quest giver."] }
+        local where = A.TurnInWhere(s.readyIDs, s.givers)
+        out[#out + 1] = { id = "ready", prio = 80, title = format(L["%d quest(s) ready to turn in"], s.ready),
+            text = where and format(L["Turn in at: %s"], where) or L["Go back to the quest giver."] }
     end
     if s.durability and s.durability < s.repairBelow then
         out[#out + 1] = { id = "repair", prio = 45, title = format(L["Gear at %d%% durability"], floor(s.durability)), text = L["Repair it at the next vendor."] }
@@ -166,12 +182,12 @@ local function freeSlots()
 end
 
 local function readyQuests()
-    local Q, n = C_QuestLog, 0
+    local Q, ids = C_QuestLog, {}
     for i = 1, Q.GetNumQuestLogEntries() or 0 do
         local info = Q.GetInfo(i)
-        if info and not info.isHeader and Q.IsComplete(info.questID) then n = n + 1 end
+        if info and not info.isHeader and Q.IsComplete(info.questID) then ids[#ids + 1] = info.questID end
     end
-    return n
+    return ids
 end
 
 ----------------------------------------------------------------------
@@ -204,8 +220,21 @@ local function suggestChores(self, list)
     local comfort = CW.Modules.Get("Comfort")
     local autoRepair = comfort and comfort.enabled and comfort.db.repair
     local cost = self.merchant and CanMerchantRepair and CanMerchantRepair() and GetRepairAllCost and GetRepairAllCost() or 0
+    local ids = readyQuests()
+    -- one toast per quest, when it becomes complete (the ones already done at login only seed the list)
+    local seen, first = self.seenReady or {}, self.seenReady == nil
+    self.seenReady = seen
+    for _, id in ipairs(ids) do
+        if not seen[id] then
+            seen[id] = true
+            if not first then
+                CW.Toast.Show({ key = "ready:" .. id, title = L["Quest ready to turn in"], duration = 8,
+                    text = A.TurnInWhere({ id }, self.cdb.givers) or L["Go back to the quest giver."] })
+            end
+        end
+    end
     for _, s in ipairs(A.Chores({ durability = durabilityPct(), repairBelow = self.db.repairBelow, free = freeSlots(),
-        bagsLow = self.db.bagsLow, mail = HasNewMail and HasNewMail(), ready = readyQuests() })) do
+        bagsLow = self.db.bagsLow, mail = HasNewMail and HasNewMail(), ready = #ids, readyIDs = ids, givers = self.cdb.givers })) do
         if s.id == "repair" and cost > 0 and not autoRepair then
             s.prio, s.text, s.act, s.label = 95, format(L["Repair everything for %s."], money(cost)), { "repair" }, L["Repair"]
         end
@@ -406,6 +435,16 @@ for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "SKILL_LINES_CHANGED", "PLAYER_LEVEL
     "UPDATE_PENDING_MAIL", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD" }) do
     A:On(ev, function(self) self:Dirty() end)
 end
+-- Remember who gave each quest (the dialog's NPC) so the errand can say where to go back.
+A:On("QUEST_DETAIL", function(self) self.giver = UnitName and UnitName("npc") or nil end)
+A:On("QUEST_ACCEPTED", function(self, ...)
+    local id = select(select("#", ...), ...) -- (questID) or (logIndex, questID) depending on the client
+    if self.giver and type(id) == "number" then self.cdb.givers[id] = { name = self.giver, zone = GetZoneText and GetZoneText() or "" } end
+    self.giver = nil
+end)
+local function forget(self, id) if id then self.cdb.givers[id] = nil; if self.seenReady then self.seenReady[id] = nil end end end
+A:On("QUEST_TURNED_IN", forget)
+A:On("QUEST_REMOVED", forget)
 A:On("MERCHANT_SHOW", function(self) self.merchant = true; self:Dirty() end)
 A:On("MERCHANT_CLOSED", function(self) self.merchant = false; self.sellList = nil; self:Dirty() end)
 A:Every(120, function(self) self:Refresh() end) -- prices move without any event
