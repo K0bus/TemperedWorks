@@ -25,10 +25,11 @@ with tempfile.TemporaryDirectory() as d:
     assert zones == {12: ("Elwynn Forest", 1, 10)}, zones
     a, st = export.build_farm(db, zones); b, _ = export.build_farm(db, zones)
     assert a == b, "deterministic"
-    assert st == dict(creatures=4, areas=1, items=1), st
+    assert st == dict(creatures=4, areas=1, node_areas=1, items=1), st
     assert "{ 31, 2, 15.0, 20.0 }, { 32, 1, 50.0, 50.0 }" in a.split("Z = {")[1].split("E = {")[0], "densest first, band only"
     assert "{ 33, 1, 5.0, 5.0 }" in a.split("E = {")[1].split("I = {")[0] and "Other Zone" not in a and "{ 34," not in a.split("E = {")[0], "out-of-band creature: not in the grind list"
     assert '[31] = { "Wolf", 2, 3, 0, 12 }' in a, a
+    assert "N = {\n        [12] = { { 900, 2, 2.0, 2.0 } }," in a, a
     assert "[600] = { c = { 31, 32, 34 }, o = { 900 } }" in a and '[900] = { "Peacebloom" }' in a and "Elite Boss" in a
     open(d + "/x.lua", "w").write(a)
     if subprocess.run(["which", "luajit"], capture_output=True).returncode == 0:

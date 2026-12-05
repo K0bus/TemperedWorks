@@ -1978,6 +1978,12 @@ do
   assert(#Fm.Pick(data, 600, 6, 1, 0).creatures == 1 and #Fm.Pick(data, 600, 7, 3, 0).creatures == 0 and Fm.Pick(data, 601, 6, 3, 2) == nil, "rows cap, level filter, nothing -> nil")
   assert(#Fm.Pick(data, 602, 6, 3, 2).nodes == 1 and Fm.Pick(data, 999, 6, 3, 2) == nil and Fm.Pick(nil, 600, 6, 3, 2) == nil, "node-only items, unknown items, no data")
   assert(CW.Farm and CW.Farm.I and next(CW.Farm.I), "Data/Farm.lua is loaded")
+  local dm = { C = data.C, Z = { [12] = { { 1, 9, 10.0, 20.0 }, { 3, 5, 1.0, 1.0 } } }, E = { [12] = { { 4, 1, 5.0, 5.0 } } }, N = { [12] = { { 900, 3, 7.0, 8.0 } } }, O = data.O }
+  local pins = Fm.MapPins(dm, 12, { mobs = true, elites = false, nodes = false, level = 6, slack = 2 })
+  assert(#pins == 1 and pins[1].kind == "mob" and pins[1].name == "Wolf" and pins[1].x == 10.0, "mob pins: level filter")
+  pins = Fm.MapPins(dm, 12, { mobs = false, elites = true, nodes = true, level = 6, slack = 2 })
+  assert(#pins == 2 and pins[1].kind == "elite" and pins[2].kind == "node" and pins[2].name == "Peacebloom", "elite and node pins")
+  assert(#Fm.MapPins(dm, 99, { mobs = true, level = 6, slack = 2 }) == 0 and #Fm.MapPins(nil, 12, {}) == 0, "unknown area / no data")
   local lines, et, sl, sf = {}, Enum.TooltipDataType, UnitLevel, CW.Farm
   Enum.TooltipDataType = { Item = 0 }; UnitLevel = function() return 6 end; CW.Farm = data
   local tip = { AddLine = function(_, t) lines[#lines + 1] = t end, Show = function() end }

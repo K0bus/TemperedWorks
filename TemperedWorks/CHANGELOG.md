@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.81.0 - Farm pins on the world map
+- Farm module: the game's world map shows approximate farm areas for the guide's zones: creatures near your level (on by default), elites and rares, herb / ore nodes (off by default). Round areas at the centre of the spawns, not exact spots; tooltips give the name and levels. `Data/Farm.lua` gains `N` (nodes per area).
+- Unverified in game: the pins' placement on the canvas (`WorldMapFrame:GetCanvas()`), the refresh when the map changes zone, the round mask. The skinned map of the Interface epic will reuse this.
+
 ## 1.80.0 - Farm tooltips
 - New module **Farm** (off by default, in the Leveling preset): item tooltips of crafting materials list the creatures near your level that drop them (densest spawns first, with levels and zone) and the nodes they come from. Data from QuestieDB (`Data/Farm.lua`, made by the Data Hub): it has no drop rates, so nothing is ever shown as a chance. Names are English (Questie's).
 - Unverified in game: the item tooltip post-call, the zone names, the tooltip layout in frFR.

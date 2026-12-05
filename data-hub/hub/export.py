@@ -103,7 +103,7 @@ def build_reagents(db):
     out.append("}")
     return "\n".join(out) + "\n", n
 
-MAX_GRIND, MAX_ELITE, MAX_DROP_NPCS, MAX_DROP_OBJS, LEVEL_SLACK = 30, 15, 10, 6, 3
+MAX_GRIND, MAX_ELITE, MAX_DROP_NPCS, MAX_DROP_OBJS, LEVEL_SLACK, MAX_NODES = 30, 15, 10, 6, 3, 12
 
 def guide_zones(guide_lua):
     """{area: (name, min, max)} for the leveling zones of Modules/Guide.lua: z("Name", map, area, min, max, ...) with known levels."""
@@ -112,7 +112,7 @@ def guide_zones(guide_lua):
 
 def build_farm(db, zones):
     """Data/Farm.lua: C = creatures { name, min, max, rank, home area }; Z = per guide area the non-elite creatures of its level band { npc, n, x, y }
-    (n = spawn points, most first); E = per area elites and rares, kept apart for map pins; I = per reagent { creatures, world objects }
+    (n = spawn points, most first); E = per area elites and rares, kept apart for map pins; N = per area the densest reagent nodes { object, n, x, y }; I = per reagent { creatures, world objects }
     that drop it (guide areas only, densest first); O = names of those world objects. Questie has no drop rates: n and the level are all we know."""
     cre = {r[0]: r[1:] for r in db.execute("SELECT npc_id, name, min_level, max_level, rank FROM farm_creature")}
     spawns = {}
@@ -164,12 +164,22 @@ def build_farm(db, zones):
         if e["object"]: parts.append("o = { %s }" % ", ".join(map(str, e["object"])))
         out.append("        [%d] = { %s }," % (item, ", ".join(parts)))
     out.append("    },")
+    N = {}   # per guide area, the densest world objects among those that drop a reagent: nodes for the map
+    nodes = {o for e in I.values() for o in e["object"]}
+    for (kind, o), sp in spawns.items():
+        if kind == "object" and o in nodes:
+            for area, n, x, y in sp: N.setdefault(area, []).append((n, o, x, y))
+    out.append("    N = {")
+    for area in sorted(N):
+        lst = sorted(N[area], key=lambda t: (-t[0], t[1]))[:MAX_NODES]
+        out.append("        [%d] = { %s }," % (area, ", ".join("{ %d, %d, %s, %s }" % (o, n, x, y) for n, o, x, y in lst)))
+    out.append("    },")
     out.append("    O = {")
     for o in sorted({o for e in I.values() for o in e["object"]}):
         out.append("        [%d] = { %s }," % (o, lua_str(objs[o])))
     out.append("    },")
     out.append("}")
-    return "\n".join(out) + "\n", dict(creatures=len(used), areas=len(Z), items=len([1 for e in I.values() if e["npc"] or e["object"]]))
+    return "\n".join(out) + "\n", dict(creatures=len(used), areas=len(Z), node_areas=len(N), items=len([1 for e in I.values() if e["npc"] or e["object"]]))
 
 if __name__ == "__main__":
     a = sys.argv[1:]
