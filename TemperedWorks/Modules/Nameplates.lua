@@ -19,7 +19,9 @@ local N = CW.Modules.Register("Nameplates", {
         showEnemies = true, showAllies = false, showPets = false, showNpcs = false, hideBlizzard = true, barTexture = "flat", nativeAuras = true,
         showDispel = true, debuffFilter = "mine", showLevel = true, showClass = true, showAbsorb = true, castIcon = true,
         colorMode = "game", customColor = { 0.8, 0.2, 0.2 }, threatTarget = "bar", borderStyle = "thin", smoothFill = true,
-        showQuest = true, tapped = true, tappedColor = { 0.6, 0.6, 0.6 }, showPower = false, powerVisible = "always", powerHeight = 4, powerWidth = 100, powerColor = "type", powerCustomColor = { 0.3, 0.5, 0.9 }, powerText = "none", font = "default", fontSize = 11, fontOutline = "none", showCC = false },
+        showQuest = true, tapped = true, tappedColor = { 0.6, 0.6, 0.6 }, showPower = false, powerVisible = "always", powerHeight = 4, powerWidth = 100, powerColor = "type", powerCustomColor = { 0.3, 0.5, 0.9 }, powerText = "none", font = "default", fontSize = 11, fontOutline = "none", showCC = false,
+        auraCount = 5, auraGap = 2, auraX = 0, auraY = 0, auraBorder = "kind", auraBorderColor = { 1, 1, 1 }, auraFont = "plate", auraOutline = "outline",
+        auraStackSize = 11, auraTimerSize = 10, auraTimer = true, auraSwipe = true },
     options = {
         { key = "width", basic = true, group = L["Bar"], type = "number", min = 60, max = 240, step = 10, label = L["Width"], hint = L["Width of the health bar, in pixels."] },
         { key = "height", basic = true, group = L["Bar"], type = "number", min = 6, max = 30, step = 1, label = L["Height"], hint = L["Height of the health bar, in pixels."] },
@@ -58,14 +60,26 @@ local N = CW.Modules.Register("Nameplates", {
         { key = "showCC", basic = true, group = L["Auras"], type = "check", label = L["Crowd control"], hint = L["Icons for the crowd control on the unit (stun, polymorph, fear...), with their timers, on a row above the debuffs."] },
         { key = "showDispel", group = L["Auras"], type = "check", label = L["Dispellable buffs"], hint = L["The buffs on the unit that you can steal or purge, in gold frames at the right of the bar."] },
         { key = "nativeAuras", group = L["Auras"], type = "check", label = L["Use the game's aura frames"], hint = L["The game's own aura display fills the icons, so they keep updating in combat and in instances, where addons cannot read auras. Turn off to draw them ourselves (they then freeze in an instance fight)."] },
-        { key = "auraSize", group = L["Auras"], type = "number", min = 10, max = 28, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
+        { key = "auraSize", group = L["Auras"], type = "number", min = 10, max = 40, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
+        { key = "auraCount", group = L["Auras"], type = "number", min = 1, max = 5, step = 1, label = L["Debuffs per row"], hint = L["The most debuffs shown at once."] },
+        { key = "auraGap", group = L["Auras"], type = "number", min = 0, max = 10, step = 1, label = L["Gap between icons"], hint = L["Space between two aura icons, in pixels."] },
+        { key = "auraX", group = L["Auras"], type = "number", min = -60, max = 60, step = 2, label = L["Horizontal offset"], hint = L["Moves the aura rows sideways (negative = left), in pixels."] },
+        { key = "auraY", group = L["Auras"], type = "number", min = -20, max = 40, step = 2, label = L["Vertical offset"], hint = L["Moves the aura rows up (negative = down), in pixels."] },
+        { key = "auraBorder", group = L["Aura style"], type = "choice", choices = { { "kind", L["By kind"] }, { "theme", L["Theme frame"] }, { "custom", L["Custom colour"] }, { "none", L["None"] } }, label = L["Icon frame"], hint = L["Red for debuffs, gold for dispellable buffs and blue for crowd control; the theme's frame; one colour of your choice; or no frame."] },
+        { key = "auraBorderColor", group = L["Aura style"], type = "color", label = L["Icon frame colour"], hint = L["The colour used when the icon frame is set to custom."] },
+        { key = "auraFont", group = L["Aura style"], type = "choice", choices = (function() local c = { { "plate", L["Same as the plate"] } } for _, f in ipairs(Theme.FontChoices()) do c[#c + 1] = f end return c end)(), label = L["Aura font"], hint = L["The font of the stack counts and timers on the aura icons."] },
+        { key = "auraOutline", group = L["Aura style"], type = "choice", choices = { { "none", L["None"] }, { "outline", L["Outline"] }, { "thick", L["Thick outline"] } }, label = L["Aura text outline"], hint = L["An outline helps reading small numbers over the icon."] },
+        { key = "auraStackSize", group = L["Aura style"], type = "number", min = 6, max = 20, step = 1, label = L["Stack count size"], hint = L["Size of the number of stacks, at the bottom right of an icon."] },
+        { key = "auraTimerSize", group = L["Aura style"], type = "number", min = 6, max = 20, step = 1, label = L["Timer size"], hint = L["Size of the countdown in the middle of an icon."] },
+        { key = "auraTimer", group = L["Aura style"], type = "check", label = L["Show the timers"], hint = L["The remaining time written on each icon."] },
+        { key = "auraSwipe", group = L["Aura style"], type = "check", label = L["Show the sweep"], hint = L["The darkening that sweeps across an icon as its time runs out."] },
         { key = "showCast", basic = true, group = L["Cast bar"], type = "check", label = L["Cast bar"], hint = L["A bar under the health bar while the unit casts or channels."] },
         { key = "castIcon", group = L["Cast bar"], type = "check", label = L["Cast icon"], hint = L["The spell's icon at the left of the cast bar."] },
     },
     subpages = {
         { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, groups = { L["Bar"], L["Colours"], L["Text"] },
             desc = L["Change the look of the plate and see it at once on a simulated plate: pick the kind of unit, its class, its threat and its health."] },
-        { title = L["Units and auras"], icon = "list", groups = { L["Units"], L["Auras"], L["Cast bar"] },
+        { title = L["Units and auras"], icon = "list", groups = { L["Units"], L["Auras"], L["Aura style"], L["Cast bar"] },
             desc = L["Which units get a plate, and the auras and cast bar on it."] },
     },
 })
@@ -215,7 +229,7 @@ end
 
 --- Vertical offsets (above the bar) of the debuff row and the crowd-control row.
 local function rowOffsets(db)
-    local y1 = db.showName and 16 or 2
+    local y1 = (db.showName and 16 or 2) + (db.auraY or 0)
     local y2 = y1 + (db.showAuras and db.auraSize + 2 or 0)
     return y1, y2
 end
@@ -228,6 +242,28 @@ function N.ShowPower(f, db, on)
     f.cast:ClearAllPoints()
     f.cast:SetPoint("TOPLEFT", under, "BOTTOMLEFT", on and (f:GetWidth() - f.power:GetWidth()) / -2 or 0, -2)
     f.cast:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", on and (f:GetWidth() - f.power:GetWidth()) / 2 or 0, -2)
+end
+
+local KIND_RGB = { debuff = { 0.8, 0.2, 0.2 }, buff = { 1, 0.82, 0.3 }, cc = { 0.35, 0.6, 1 } }
+
+--- Look of the aura icons of one kind ("debuff", "buff", "cc") from the options, for CW.StyleAuraParts.
+function N.AuraStyle(db, kind)
+    local border = false
+    if db.auraBorder == "kind" then border = KIND_RGB[kind]
+    elseif db.auraBorder == "theme" then local r, g, b = Theme.Color("border"); border = { r, g, b }
+    elseif db.auraBorder == "custom" then border = db.auraBorderColor or { 1, 1, 1 } end
+    local path = Theme.FontPath(db.auraFont == "plate" and db.font or db.auraFont) or STANDARD_TEXT_FONT
+    return { border = border, font = path, flags = FLAGS[db.auraOutline] or "", stackSize = db.auraStackSize, timerSize = db.auraTimerSize,
+        timer = db.auraTimer, swipe = db.auraSwipe }
+end
+
+--- Apply the aura look to a plate: its drawn icons and the game's aura containers.
+function N.StyleAuras(f, db)
+    for _, g in ipairs({ { "debuff", f.auras, f.debuffC }, { "buff", f.buffs, f.buffC }, { "cc", f.cc, f.ccC } }) do
+        local st = N.AuraStyle(db, g[1])
+        for _, a in ipairs(g[2]) do CW.StyleAuraParts(a, a.cd, nil, st) end
+        if g[3] then g[3].style = st end -- applied to each button as the game creates it, and to the existing ones by AuraGroupSet
+    end
 end
 
 --- Everything about a plate that is not data: size, frame, texture, fonts, power and cast bar layout. Live and simulated plates both.
@@ -249,6 +285,7 @@ function N.Style(f, db)
     f.name:SetShown(db.showName and true or false)
     f.level:SetShown(db.showLevel and true or false)
     f.absorb:SetShown(db.showAbsorb and true or false)
+    N.StyleAuras(f, db)
 end
 
 -- Quest marker: the game says whether a unit is part of one of your quests; what the quest asks (kill, or collect an item) is read from
@@ -445,20 +482,21 @@ local function nativeAuras(f, unit, db)
     local y1, y2 = rowOffsets(db)
     pcall(function()
         f.debuffC:ClearAllPoints()
-        f.debuffC:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y1 + size) -- the flow starts at the top-left of its container
+        f.debuffC:SetPoint("TOPLEFT", f, "TOPLEFT", db.auraX or 0, y1 + size) -- the flow starts at the top-left of its container
         f.buffC:ClearAllPoints()
         f.buffC:SetPoint("TOPLEFT", f, "TOPRIGHT", 3, size / 2)
         f.debuffC:SetShown(db.showAuras and true or false)
         f.buffC:SetShown(db.showDispel and true or false)
         if f.ccC then
             f.ccC:ClearAllPoints()
-            f.ccC:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y2 + size)
+            f.ccC:SetPoint("TOPLEFT", f, "TOPLEFT", db.auraX or 0, y2 + size)
             f.ccC:SetShown(db.showCC and true or false)
         end
     end)
-    CW.AuraGroupSet(f.debuffC, { filter = db.debuffFilter == "all" and "HARMFUL" or "HARMFUL|PLAYER", max = MAX_AURAS, size = size, gap = 2 })
-    CW.AuraGroupSet(f.buffC, { max = MAX_BUFFS, size = size, gap = 2 })
-    CW.AuraGroupSet(f.ccC, { max = MAX_CC, size = size, gap = 2 })
+    local gap = db.auraGap or 2
+    CW.AuraGroupSet(f.debuffC, { filter = db.debuffFilter == "all" and "HARMFUL" or "HARMFUL|PLAYER", max = db.auraCount or MAX_AURAS, size = size, gap = gap })
+    CW.AuraGroupSet(f.buffC, { max = MAX_BUFFS, size = size, gap = gap })
+    CW.AuraGroupSet(f.ccC, { max = MAX_CC, size = size, gap = gap })
     return true
 end
 
@@ -473,7 +511,7 @@ local function drawIcons(f, icons, items, unit, size, y, show)
         if data and show then
             a:SetSize(size, size)
             a:ClearAllPoints()
-            a:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (i - 1) * (size + 2), y)
+            a:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (N.db.auraX or 0) + (i - 1) * (size + (N.db.auraGap or 2)), y)
             showAura(a, unit, data)
         else
             a:Hide()
@@ -497,7 +535,7 @@ function N:UpdateAuras(unit, fresh)
     local y1, y2 = rowOffsets(db)
     local filter = db.debuffFilter == "all" and "HARMFUL" or "HARMFUL|PLAYER"
     local debuffs, readable = {}, true
-    if db.showAuras then debuffs, readable = CW.UnitAuras(unit, filter, MAX_AURAS) end
+    if db.showAuras then debuffs, readable = CW.UnitAuras(unit, filter, db.auraCount or MAX_AURAS) end
     if not readable and not fresh then return end -- unreadable in combat: keep the icons as they were
     drawIcons(f, f.auras, debuffs, unit, size, y1, db.showAuras)
     local cc = {}
@@ -515,7 +553,7 @@ function N:UpdateAuras(unit, fresh)
                 local a = f.buffs[n]
                 a:SetSize(size, size)
                 a:ClearAllPoints()
-                a:SetPoint("LEFT", f, "RIGHT", 3 + (n - 1) * (size + 2), 0)
+                a:SetPoint("LEFT", f, "RIGHT", 3 + (n - 1) * (size + (self.db.auraGap or 2)), 0)
                 showAura(a, unit, data)
             end
         end
@@ -738,7 +776,7 @@ function N.PaintSample(f, db, s)
         for i, a in ipairs(icons) do
             if show and i <= n then
                 a:SetSize(size, size); a:ClearAllPoints()
-                a:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (i - 1) * (size + 2), y)
+                a:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (db.auraX or 0) + (i - 1) * (size + (db.auraGap or 2)), y)
                 a.tex:SetTexture(tex)
                 a.cd:SetCooldown((GetTime and GetTime() or 0) - 2, 12 + i * 4)
                 a:Show()
@@ -747,7 +785,7 @@ function N.PaintSample(f, db, s)
             end
         end
     end
-    row(f.auras, 3, db.showAuras and kind == "enemy", y1, 136207)
+    row(f.auras, math.min(3, db.auraCount or 3), db.showAuras and kind == "enemy", y1, 136207)
     row(f.cc, 1, db.showCC and kind == "enemy", y2, 136071)
     for i, a in ipairs(f.buffs) do
         if i == 1 and db.showDispel and kind == "enemy" then

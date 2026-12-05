@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.76.0 - Nameplate aura style
+- Nameplates, new **Aura style** options: icon frame (by kind / theme / custom colour / none), font, outline, stack-count and timer sizes, show timers, show sweep. New placement options: debuffs per row, gap between icons, horizontal and vertical offset; icon size up to 40.
+- Applied to the game's aura buttons (`CW.StyleAuraParts`, shared with our drawn icons) and to the editor's simulated plate.
+- Unverified in game: `Cooldown:GetCountdownFontString()` on the game's aura buttons, the offsets with the flow layout.
+
 ## 1.75.1 - Nameplate auras
 - Nameplates: the debuff, crowd-control and dispellable rows now show (game `AuraContainer` enabled with `SetEnabled`/`SetAuraGroupEnabled`, buttons sized by us, as Platynator does), in the Tracker icon style (1 px frame, inset icon, themed stack count). The game's raw aura frame is only a fallback.
 - `/tw plates` reports the state of our aura containers.

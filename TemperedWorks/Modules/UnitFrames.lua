@@ -9,6 +9,24 @@ local L = CW.L
 local Theme = CW.Theme
 local format, ipairs, pairs, pcall, type, max = string.format, ipairs, pairs, pcall, type, math.max
 
+--- Look of one aura icon, shared by the game's aura buttons and our drawn icons: bd = backdrop frame, cd = cooldown, fs = stack count.
+--- st = { border = {r,g,b} | false (no frame) | nil (keep), font, flags, stackSize, timerSize, timer, swipe }. Every call in a pcall.
+function CW.StyleAuraParts(bd, cd, fs, st)
+    if not st then return end
+    if bd and st.border ~= nil then
+        local c = st.border
+        pcall(bd.SetBackdropBorderColor, bd, c and c[1] or 0, c and c[2] or 0, c and c[3] or 0, c and 1 or 0)
+    end
+    if fs and st.font then pcall(fs.SetFont, fs, st.font, st.stackSize or 12, st.flags or "") end
+    if cd then
+        pcall(function()
+            if st.font and cd.GetCountdownFontString then cd:GetCountdownFontString():SetFont(st.font, st.timerSize or 10, st.flags or "") end
+            if st.timer ~= nil then cd:SetHideCountdownNumbers(not st.timer) end
+            if st.swipe ~= nil then cd:SetDrawSwipe(st.swipe); cd:SetDrawEdge(st.swipe) end
+        end)
+    end
+end
+
 --- The game's own aura display (AuraContainer, patch 12.1): it shows the auras of a unit for a filter string in combat and in instances,
 --- where addon code is not allowed to read them. Our code only describes it (unit, filter, size, spacing) and gives each button its
 --- icon, cooldown and count regions; the game fills them. Returns the container, or nil and why (no such frame in this client...).
@@ -16,7 +34,7 @@ local format, ipairs, pairs, pcall, type, max = string.format, ipairs, pairs, pc
 function CW.AuraGroup(parent, unit, filter, o)
     local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
     if not ok or type(c) ~= "table" then return nil, tostring(c) end
-    c.size, c.btns = o.size, {}
+    c.size, c.btns, c.style = o.size, {}, o.style
     local ok2, err = pcall(function()
         c:SetEnabled(false)
         -- same order as Platynator: empty group + initializer, then the options one call at a time
@@ -42,6 +60,8 @@ function CW.AuraGroup(parent, unit, filter, o)
                     local fs = Theme.CreateFontString(btn, 12, "white", "OVERLAY")
                     fs:SetPoint("BOTTOMRIGHT", -2, 2)
                     btn:SetApplicationCount(fs, {})
+                    btn.twBd, btn.twCd, btn.twFs = bd, cd, fs
+                    CW.StyleAuraParts(bd, cd, fs, c.style)
                 end)
                 if not ok3 then CW.AuraGroupError = tostring(e3) end -- shown by /tw uf container
             end,
@@ -49,7 +69,7 @@ function CW.AuraGroup(parent, unit, filter, o)
         c:SetUnit(unit)
     end)
     if not ok2 then return nil, tostring(err) end
-    CW.AuraGroupSet(c, { filter = filter, max = o.max, size = o.size, gap = o.gap })
+    CW.AuraGroupSet(c, { filter = filter, max = o.max, size = o.size, gap = o.gap, style = o.style })
     return c
 end
 
@@ -58,7 +78,11 @@ end
 function CW.AuraGroupSet(c, o)
     if not c then return end
     c.size = o.size
-    for _, btn in ipairs(c.btns or {}) do pcall(btn.SetSize, btn, o.size, o.size) end
+    if o.style then c.style = o.style end
+    for _, btn in ipairs(c.btns or {}) do
+        pcall(btn.SetSize, btn, o.size, o.size)
+        CW.StyleAuraParts(btn.twBd, btn.twCd, btn.twFs, c.style)
+    end
     pcall(c.SetAuraGroupLayout, c, "g", { elementSpacing = o.gap, lineSpacing = o.gap })
     if o.filter then pcall(c.SetAuraGroupFilterString, c, "g", o.filter) end
     pcall(c.SetAuraGroupMaxFrameCount, c, "g", o.max)
