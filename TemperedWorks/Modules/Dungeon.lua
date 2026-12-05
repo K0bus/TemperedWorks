@@ -163,16 +163,17 @@ local function integrated()
     return D.db.inTracker and qm.enabled and qm.db.custom
 end
 
--- Section of the own quest tracker: dead = true greys a row, so the totals are plain rows.
-table.insert(CW.QuestTracker.Providers, function()
+--- Timer text and gain rows for the quest tracker section (nil without a run); the section itself is built in JournalBosses.lua.
+function D.TrackerParts()
     local s = D.enabled and D.db.showWidget and integrated() and D:Summary(time())
     if not s then return nil end
-    return { title = format("%s  %s", s.name or L["Dungeon"], fmtDuration(s.duration)), rows = {
-        { name = format("%s: %s (%s/h)", L["XP"], fmtNum(s.xp), fmtNum(s.xpRate)) },
-        { name = format("%s: %s (%s/h)", L["Gold"], money(s.gold), money(s.goldRate)) },
-        { name = format("%s: %s (%s/h)", L["Items"], money(s.items), money(s.itemsRate)) },
-    } }
-end)
+    local function rate(c) return money(floor(c / 100) * 100) end -- the tracker is narrow: hourly rates without the copper
+    return s.name, fmtDuration(s.duration), {
+        { name = format("%s: %s (%s/h)", L["XP"], fmtNum(s.xp), fmtNum(s.xpRate)), sub = true },
+        { name = format("%s: %s (%s/h)", L["Gold"], money(s.gold), rate(s.goldRate)), sub = true },
+        { name = format("%s: %s (%s/h)", L["Items"], money(s.items), rate(s.itemsRate)), sub = true },
+    }
+end
 
 function D:Update()
     local f = self.frame

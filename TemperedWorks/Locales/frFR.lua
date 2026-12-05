@@ -2449,3 +2449,6 @@ L["Put the boss list in the quest tracker"] = "Mettre la liste des boss dans le 
 L["The bosses become a section of the own quest tracker instead of a separate widget."] = "Les boss deviennent une section du suivi de quêtes de TemperedWorks au lieu d'un widget séparé."
 L["Put the run in the quest tracker"] = "Mettre la course dans le suivi de quêtes"
 L["XP, gold and items of the run become a section of the own quest tracker instead of a separate widget."] = "L'XP, l'or et les objets de la course deviennent une section du suivi de quêtes de TemperedWorks au lieu d'un widget séparé."
+L["Run"] = "Course"
+L["Time"] = "Temps"
+L["Gains"] = "Gains"

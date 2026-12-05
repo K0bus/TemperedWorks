@@ -73,11 +73,25 @@ local function integrated()
     local qm = CW.QuestTracker.mod
     return J.db.bossInTracker and qm.enabled and qm.db.custom
 end
+-- One section for the instance: its name, the run timer, the bosses, then the gains. Either half can be missing.
 table.insert(CW.QuestTracker.Providers, function()
-    if not (J.BossesShown() and integrated()) then return nil end
-    local inst = current()
-    local rows, done = J.BossRows(inst)
-    return { title = ("%s  %d/%d"):format(J.Name(inst), done, #rows), rows = rows }
+    local inst = J.BossesShown() and integrated() and current()
+    local D = CW.Modules.Get("Dungeon")
+    local runName, timer, gains = nil, nil, nil
+    if D and D.TrackerParts then runName, timer, gains = D.TrackerParts() end
+    if not (inst or gains) then return nil end
+    local rows, title = {}, inst and J.Name(inst) or runName
+    if timer then rows[#rows + 1] = { name = L["Time"] .. ": " .. timer } end
+    if inst then
+        local list, done = J.BossRows(inst)
+        rows[#rows + 1] = { name = ("%s  %d/%d"):format(L["Bosses"], done, #list), head = true }
+        for _, r in ipairs(list) do rows[#rows + 1] = { name = "- " .. r.name, dead = r.dead, sub = true } end
+    end
+    if gains then
+        rows[#rows + 1] = { name = L["Gains"], head = true }
+        for _, r in ipairs(gains) do rows[#rows + 1] = r end
+    end
+    return { title = title or L["Dungeon"], rows = rows }
 end)
 
 local frame

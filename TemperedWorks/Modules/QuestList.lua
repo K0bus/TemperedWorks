@@ -12,7 +12,7 @@ local ipairs, pairs, next, max = ipairs, pairs, next, math.max
 
 local List = {}
 Q.List = List
-Q.Providers = {} -- functions returning { title, rows = { { name, dead } } } or nil: sections drawn above the quests
+Q.Providers = {} -- functions returning { title, rows = { { name, dead, head, sub } } } or nil: sections drawn above the quests
 
 ----------------------------------------------------------------------
 -- Pure helpers (tested offline)
@@ -424,15 +424,17 @@ function List.Refresh()
         Q.SetFont(h.sign, ts); Q.SetFont(h.text, ts); Q.SetFont(h.count, os)
         h.sign:SetText(""); h.count:SetText("")
         h.text:SetText(sec.title)
+        if not (h.text:SetFont(Theme.TitleFont(), ts + 2, "")) then Q.SetFont(h.text, ts) end -- the game's serif title font
         y = y - (ts + 8)
         for _, row in ipairs(sec.rows) do
             local fs = acquire("obj", makeObj)
             fs:ClearAllPoints()
-            fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT, y)
-            fs:SetWidth(w - 2 * PAD - INDENT)
-            Q.SetFont(fs, os)
+            local ind = row.sub and INDENT * 2 or INDENT
+            fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind, y)
+            fs:SetWidth(w - 2 * PAD - ind)
+            Q.SetFont(fs, row.head and ts - 1 or os)
             fs:SetText(row.name)
-            local c = row.dead and db.doneColor or db.todoColor
+            local c = row.head and { Theme.Color("gold") } or row.dead and db.doneColor or db.todoColor
             colorText(fs, c[1], c[2], c[3])
             y = y - ((fs:GetStringHeight() or os) + 2)
         end

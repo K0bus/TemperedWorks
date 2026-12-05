@@ -294,6 +294,8 @@ function Theme.CloseOnEscape(f)
     f:HookScript("OnShow", function(self) propagate(self, true) end)
 end
 
+Theme.TitleFont = titleFont
+
 function Theme.CreateTitle(parent, size, colorKey, layer)
     local fs = Theme.CreateFontString(parent, size, colorKey or "sand", layer)
     if fs:SetFont(titleFont(), size or 18, "") == false then fs:SetFont(STANDARD_TEXT_FONT, size or 18, "") end
