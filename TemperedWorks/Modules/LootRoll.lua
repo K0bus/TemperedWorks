@@ -390,6 +390,9 @@ local function newCard()
         x = x + BTN + 6
         c.buttons[k] = b
     end
+    c.rec = c:CreateTexture(nil, "BORDER"); c.rec:SetColorTexture(Theme.Color("goldBright")); c.rec:Hide() -- rim of the advised button
+    c.advice = Theme.CreateFontString(c, 10, "muted"); c.advice:SetPoint("TOPLEFT", 10 + 4 * (BTN + 6) + 4, -HEAD - 2)
+    c.advice:SetWidth(WIDTH - 20 - 4 * (BTN + 6) - 4); c.advice:SetJustifyH("LEFT"); c.advice:SetJustifyV("TOP")
     c.chosen = Theme.CreateFontString(c, 11, "muted"); c.chosen:SetPoint("TOPLEFT", 10, -HEAD - 6)
     -- the players, in one column per choice: a title with the count, then one line per player (name, roll)
     local colW = (WIDTH - 20) / #COLUMNS
@@ -511,6 +514,20 @@ end
 ----------------------------------------------------------------------
 -- Per-frame update (called from a light ticker)
 ----------------------------------------------------------------------
+--- Pawn advice of a roll (nil until Pawn can answer; retried every second while the roll is open).
+local function advise(roll, now)
+    if roll.advice ~= nil or (roll.nextAdvice or 0) > now then return end
+    roll.nextAdvice = now + 1
+    local G = CW.Modules.Get("Gear")
+    if not (G and G.enabled and type(roll.link) == "string" and roll.link:find("|H")) then roll.advice = false; return end
+    local ok, list, rec = pcall(G.RollAdvice, G, roll.link)
+    if not ok or list == false then roll.advice = false
+    elseif list then
+        if not (roll.can and roll.can[rec]) then rec = roll.can and roll.can.greed and "greed" or nil end
+        roll.advice = { list = list, rec = rec }
+    end
+end
+
 local function refreshCard(roll, c, now, dt)
     local db = M.db
     R.Log(roll, now)
@@ -523,6 +540,20 @@ local function refreshCard(roll, c, now, dt)
     -- buttons, or my choice
     local pending = not roll.choice and not roll.done and not (roll.endsAt and now > roll.endsAt)
     for k, b in pairs(c.buttons) do b:SetShown(pending and roll.can[k] and true or false) end
+    local adv
+    if pending and db.rollAdvice then advise(roll, now); adv = roll.advice or nil end
+    c.rec:Hide(); c.advice:SetText("")
+    if adv then
+        local G, parts = CW.Modules.Get("Gear"), {}
+        for i = 1, min(3, #adv.list) do parts[i] = G:Badge(adv.list[i].scale, 12) .. " " .. G.PctText(adv.list[i].pct) end
+        local text = table.concat(parts, "  ")
+        if adv.rec then
+            text = text .. (text ~= "" and "\n" or "") .. format(L["Advised: %s"], choiceLabel(adv.rec))
+            local b = c.buttons[adv.rec]
+            c.rec:ClearAllPoints(); c.rec:SetPoint("TOPLEFT", b, -2, 2); c.rec:SetPoint("BOTTOMRIGHT", b, 2, -2); c.rec:Show()
+        end
+        c.advice:SetText(text)
+    end
     if pending then c.chosen:SetText("")
     elseif mine and mine.choice then
         c.chosen:SetText(format(L["You chose: %s"], choiceLabel(mine.choice)))

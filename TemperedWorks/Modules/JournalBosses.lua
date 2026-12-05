@@ -30,17 +30,20 @@ function J.BossKilled(inst, boss, kills, lockouts)
     return J.Killed(lockouts or {}, inst, boss) == true
 end
 
-function J.MarkKill(cdb, instId, encounterId, now)
+--- `elapsed` = seconds since the run started (stored in place of `true` so the list can show the kill time).
+function J.MarkKill(cdb, instId, encounterId, now, elapsed)
     cdb.kills = cdb.kills or {}
     local k = cdb.kills[instId] or {}
     cdb.kills[instId] = k
-    k[encounterId] = true
+    k[encounterId] = elapsed or true
     k.seen = now
 end
 
 local function onKill(self, _, id)
     local inst = current()
-    if inst and id then J.MarkKill(self.cdb, inst.id, id, time()) end
+    local D = CW.Modules.Get("Dungeon")
+    local run = D and D:Run()
+    if inst and id then J.MarkKill(self.cdb, inst.id, id, time(), run and run.start and math.max(time() - run.start, 0)) end
     J.UpdateBosses()
 end
 J:On("BOSS_KILL", onKill)
@@ -63,7 +66,9 @@ function J.BossRows(inst)
     for i, boss in ipairs(inst.bosses) do
         local dead = J.BossKilled(inst, boss, kills, lockouts)
         if dead then done = done + 1 end
-        rows[i] = { name = J.Name(boss), dead = dead }
+        local t = kills and kills[inst.id] and kills[inst.id][boss.id]
+        local stamp = type(t) == "number" and (" " .. ("%d:%02d"):format(math.floor(t / 60), math.floor(t) % 60)) or ""
+        rows[i] = { name = J.Name(boss) .. stamp, dead = dead }
     end
     return rows, done
 end

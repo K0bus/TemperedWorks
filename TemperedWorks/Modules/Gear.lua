@@ -972,6 +972,30 @@ function G:TooltipUpgrades(link, slack)
 end
 
 
+--- Advice for a group-loot roll: `list` as TooltipUpgrades (the preferred scale always there, even as a downgrade) and the
+--- advised choice ("need" when the first scale sees an upgrade, else "greed"). nil = not known yet, false = not gear.
+function G:RollAdvice(link)
+    if not (self:UsePawn() and G.pawnSeen) then return nil end
+    local d = self.ItemData(link)
+    if not d then return nil end
+    if not (d.equipLoc and d.equipLoc ~= "") then return false end
+    local list = self:TooltipUpgrades(link, 99)
+    local pref = self.db.pawnScale
+    if pref and pref ~= "all" and not self.db.scaleHidden[pref] then
+        local has
+        for _, e in ipairs(list) do if e.scale == pref then has = true end end
+        if not has then
+            local worn, slots = self:Worn(), {}
+            for _, slot in ipairs(GS.SlotsFor(d.equipLoc)) do
+                if not GS.IsWeaponSlot(slot) or (worn[slot] and worn[slot].data.equipLoc == d.equipLoc) then slots[#slots + 1] = slot end
+            end
+            local ok, pct = pcall(self.ValueDelta, self, link, pref, slots, worn)
+            if ok and pct then table.insert(list, 1, { scale = pref, pct = pct }) end
+        end
+    end
+    return list, (list[1] and list[1].pct > 0.01) and "need" or "greed"
+end
+
 ----------------------------------------------------------------------
 -- Stats block of item tooltips: one line per stat, icon + name on the left, value (and gain vs worn) on the right
 ----------------------------------------------------------------------
