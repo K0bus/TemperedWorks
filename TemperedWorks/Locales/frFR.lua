@@ -1713,6 +1713,8 @@ L["Areas where the crafting materials' nodes (herbs, ore...) are most common."] 
 L["Levels %s"] = "Niveaux %s"
 L["Elite or rare"] = "Élite ou rare"
 L["Approximate area"] = "Zone approximative"
+L["Addons doing the same job"] = "Addons qui font le même travail"
+L["%s overlap with TemperedWorks modules. Click for details."] = "%s fait doublon avec des modules de TemperedWorks. Cliquez pour le détail."
 L["Where to farm"] = "Où farmer"
 L["%s (levels %s, %s)"] = "%s (niveaux %s, %s)"
 L["%s (levels %s)"] = "%s (niveaux %s)"

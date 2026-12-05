@@ -1968,6 +1968,18 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.82: duplicate addons =====
+do
+  local D = CW.SelfTest.Duplicates
+  local d = D(function(a) return a == "Bagnon" or a == "Details" end, function(m) return m == "Bags" end)
+  assert(#d == 1 and d[1].addon == "Bagnon" and d[1].module == "Bags", "only loaded addons with the overlapping module on")
+  assert(#D(function() return false end, function() return true end) == 0 and #D(function() return true end, function() return false end) == 0, "none loaded / none enabled")
+  local e = D(function(a) return a == "ElvUI" end, function() return true end)
+  assert(#e == 8 and e[1].module == "Skin", "an addon can overlap several modules")
+  local seen = CW.db.dupesSeen; CW.db.dupesSeen = nil
+  CW.SelfTest.WarnDuplicates(); assert(CW.db.dupesSeen == "", "no duplicates: remembered as empty, no toast"); CW.db.dupesSeen = seen
+end
+
 -- ===== 1.80: Farm =====
 do
   local Fm = M.Get("Farm")

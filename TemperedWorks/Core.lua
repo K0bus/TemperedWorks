@@ -61,6 +61,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         CW.Errors.Hook()
         C_Timer.After(5, CW.Welcome.Maybe) -- the first-run assistant, once
         C_Timer.After(6, CW.Presets.CheckLayoutResult)
+        C_Timer.After(9, CW.SelfTest.WarnDuplicates)
         CW.Modules.Init() -- optional modules start once the saved variables exist
         C_Timer.After(1, CW.Theme.Preload) -- warm the textures before the window is first opened
         local naowh = CW.Takeover.IsAddOnLoaded("NaowhForever_Professions")

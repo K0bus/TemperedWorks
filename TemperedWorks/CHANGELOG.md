@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.82.0 - Duplicate addon detector
+- `/tw selftest` has a *Duplicates* section: other addons that do the job of an enabled TemperedWorks module (Bagnon, Bartender4, ElvUI, Plater, Details, Chatter... about 30 known names). At login a toast names them once (again only when the list changes); clicking opens the report.
+- Unverified in game: addon folder names of the known list (a wrong name just never matches), the toast.
+
 ## 1.81.0 - Farm pins on the world map
 - Farm module: the game's world map shows approximate farm areas for the guide's zones: creatures near your level (on by default), elites and rares, herb / ore nodes (off by default). Round areas at the centre of the spawns, not exact spots; tooltips give the name and levels. `Data/Farm.lua` gains `N` (nodes per area).
 - Unverified in game: the pins' placement on the canvas (`WorldMapFrame:GetCanvas()`), the refresh when the map changes zone, the round mask. The skinned map of the Interface epic will reuse this.

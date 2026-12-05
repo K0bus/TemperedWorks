@@ -122,6 +122,60 @@ SelfTest.Register("Integrations", function(add)
     if loaded("NaowhForever_Professions") then add("WARN", "NaowhForever_Professions is loaded: it covers the profession window like TemperedWorks does") end
 end)
 
+-- Other addons that do the job of one of our modules: addon folder -> the modules it overlaps. Both active = the two fight over the same frames.
+local OVERLAPS = {
+    Bagnon = { "Bags" }, ArkInventory = { "Bags" }, AdiBags = { "Bags" }, Baganator = { "Bags" },
+    Bartender4 = { "Skin" }, Dominos = { "Skin" },
+    ElvUI = { "Skin", "UnitFrames", "Nameplates", "Bags", "Chat", "Tooltip", "Minimap", "InfoBar" }, Tukui = { "Skin", "UnitFrames", "Nameplates", "Bags", "Chat", "Tooltip", "Minimap" },
+    Plater = { "Nameplates" }, Kui_Nameplates = { "Nameplates" }, TidyPlates_ThreatPlates = { "Nameplates" },
+    ShadowedUnitFrames = { "UnitFrames", "RaidFrames" }, ZPerl = { "UnitFrames", "RaidFrames" }, Pitbull4 = { "UnitFrames" },
+    Grid2 = { "RaidFrames" }, HealBot = { "RaidFrames" }, VuhDo = { "RaidFrames" },
+    Details = { "Meter" }, Skada = { "Meter" }, Recount = { "Meter" },
+    Prat_3 = { "Chat" }, ["Prat-3.0"] = { "Chat" }, Chatter = { "Chat" },
+    TipTac = { "Tooltip" }, XLoot = { "Loot" }, ChocolateBar = { "InfoBar" }, TitanClassic = { "InfoBar" }, Titan = { "InfoBar" },
+}
+
+--- Pure: { { addon, module } } for each overlapping addon that `isLoaded(addon)` while our module `isEnabled(module)`; stable order.
+function SelfTest.Duplicates(isLoaded, isEnabled)
+    local names, out = {}, {}
+    for addon in pairs(OVERLAPS) do names[#names + 1] = addon end
+    table.sort(names)
+    for _, addon in ipairs(names) do
+        if isLoaded(addon) then
+            for _, mod in ipairs(OVERLAPS[addon]) do if isEnabled(mod) then out[#out + 1] = { addon = addon, module = mod } end end
+        end
+    end
+    return out
+end
+
+local function duplicates()
+    return SelfTest.Duplicates(loaded, function(m) local mod = CW.Modules.Get(m); return mod and mod.enabled end)
+end
+
+SelfTest.Register("Duplicates", function(add)
+    local d = duplicates()
+    if #d == 0 then add("OK", "no other addon does the job of an enabled module") return end
+    for _, e in ipairs(d) do
+        add("WARN", format("%s is loaded and the TemperedWorks %s module is on: keep one (switch the module off in Settings > Modules, or disable %s in the game's AddOns list)", e.addon, e.module, e.addon))
+    end
+end)
+
+--- At login: one toast when addons overlap our modules; shown again only when the set changes.
+function SelfTest.WarnDuplicates()
+    local d = duplicates()
+    local key = {}
+    for _, e in ipairs(d) do key[#key + 1] = e.addon .. ">" .. e.module end
+    key = table.concat(key, ",")
+    if CW.db.dupesSeen == key then return end
+    CW.db.dupesSeen = key
+    if #d == 0 then return end
+    local addons, seen = {}, {}
+    for _, e in ipairs(d) do if not seen[e.addon] then seen[e.addon] = true; addons[#addons + 1] = e.addon end end
+    CW.Toast.Show({ key = "dupes", title = L["Addons doing the same job"], duration = 15,
+        text = format(L["%s overlap with TemperedWorks modules. Click for details."], table.concat(addons, ", ")),
+        onClick = function() SelfTest.Show() end })
+end
+
 -- Probe for presets that would carry the game's own Edit Mode layouts: which C_EditMode functions this client has, and what
 -- its layouts look like (read-only: nothing is saved or changed).
 SelfTest.Register("Edit Mode", function(add)
