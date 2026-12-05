@@ -930,8 +930,9 @@ function S:OpenPage(id)
         p.frame:SetShown(p == page)
         if p.pinFrame then p.pinFrame:SetShown(p == page) end
     end
-    self.pin:SetHeight(page.pinH or 0)
+    self.pin:SetHeight(page.pinH or 1)
     self.pin:SetShown(page.pinH and true or false)
+    self.scroll:SetPoint("TOPLEFT", self.bar, "BOTTOMLEFT", 0, -(page.pinH or 0)) -- same anchor point: replaces the previous one
     applyPage(page)
     if page.onOpen then page.onOpen() end
     for pid, b in pairs(navButtons) do b:SetActive(pid == page.id) end
@@ -1120,9 +1121,10 @@ function S:Create(parent)
     local pin = CreateFrame("Frame", nil, f) -- a preview pinned above the scrolling page (height 0 when the page has none)
     pin:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
     pin:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, 0)
-    pin:SetHeight(0)
+    pin:SetHeight(1) -- never 0: a zero-size frame has no rectangle
+    pin:Hide()
     S.pin, self.pin = pin, pin
-    scroll:SetPoint("TOPLEFT", pin, "BOTTOMLEFT", 0, 0)
+    scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0) -- moved below the pinned preview by OpenPage
     scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     self.scroll = scroll
     local thumb = f:CreateTexture(nil, "OVERLAY")
