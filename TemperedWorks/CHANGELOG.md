@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.80.0 - Farm tooltips
+- New module **Farm** (off by default, in the Leveling preset): item tooltips of crafting materials list the creatures near your level that drop them (densest spawns first, with levels and zone) and the nodes they come from. Data from QuestieDB (`Data/Farm.lua`, made by the Data Hub): it has no drop rates, so nothing is ever shown as a chance. Names are English (Questie's).
+- Unverified in game: the item tooltip post-call, the zone names, the tooltip layout in frFR.
+
 ## 1.79.0 - Advisor: a better zone for your level
 - "Where to level" now compares the zone you are in with the guide: it says when you outgrew it, when it is still too hard, and, using the XP/h measured by XP pacing, when another zone of your band gave you at least 1.5x more this session. In a good zone with no better data it stays quiet.
 - Unverified in game: the match between XP pacing's zone names and the guide's (by name; a mismatch just disables the rate comparison).

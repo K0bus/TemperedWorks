@@ -111,7 +111,7 @@ def guide_zones(guide_lua):
     return {int(m[2]): (m[0], int(m[3]), int(m[4])) for m in re.findall(r'z\("([^"]+)", (\d+), (\d+), (\d+), (\d+)', open(guide_lua, encoding="utf-8").read())}
 
 def build_farm(db, zones):
-    """Data/Farm.lua: C = creatures { name, min, max, rank }; Z = per guide area the non-elite creatures of its level band { npc, n, x, y }
+    """Data/Farm.lua: C = creatures { name, min, max, rank, home area }; Z = per guide area the non-elite creatures of its level band { npc, n, x, y }
     (n = spawn points, most first); E = per area elites and rares, kept apart for map pins; I = per reagent { creatures, world objects }
     that drop it (guide areas only, densest first); O = names of those world objects. Questie has no drop rates: n and the level are all we know."""
     cre = {r[0]: r[1:] for r in db.execute("SELECT npc_id, name, min_level, max_level, rank FROM farm_creature")}
@@ -147,7 +147,8 @@ def build_farm(db, zones):
            "local ADDON_NAME, CW = ...", "", "CW.Farm = {", "    C = {"]
     for i in sorted(used):
         name, lo, hi, rank = cre[i]
-        out.append("        [%d] = { %s, %d, %d%s }," % (i, lua_str(name), lo, hi, ", %d" % rank if rank else ""))
+        home = max(spawns[("npc", i)], key=lambda t: (t[1], -t[0]))[0]   # the guide area where it is densest
+        out.append("        [%d] = { %s, %d, %d, %d, %d }," % (i, lua_str(name), lo, hi, rank, home))
     out.append("    },")
     for key, d in (("Z", Z), ("E", E)):
         out.append("    %s = {" % key)

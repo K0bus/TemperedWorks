@@ -5,7 +5,7 @@ local L = CW.L
 -- level of the Settings window; module settings stay as they are. Presets saved in game are added as files with
 -- Tools/make_preset.py (it wraps an exported string in a file of this folder).
 local ALL = { "Pacing", "RepBar", "Flight", "Tonic", "Gear", "InfoBar", "Skin", "Chat", "Visibility", "QuestTracker", "Tooltip", "ZoneBanner",
-    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionList", "CraftCooldowns", "ProfGuide", "Comfort", "Advisor", "UnitFrames", "Nameplates", "RaidFrames", "Tracker", "Journal", "TomTomSkin", "Minimap", "ClassTrainer", "SpellBook" }
+    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionList", "CraftCooldowns", "ProfGuide", "Comfort", "Advisor", "Farm", "UnitFrames", "Nameplates", "RaidFrames", "Tracker", "Journal", "TomTomSkin", "Minimap", "ClassTrainer", "SpellBook" }
 
 local function modules(on)
     local set, t = {}, {}
@@ -23,7 +23,7 @@ CW.Presets.RegisterShipped("leveling", {
     title = L["Leveling"], desc = L["A levelling character: XP, quests, gear upgrades, loot, buffs, guide and comfort options."],
     data = { core = { settingsMode = "simple" }, mod = {}, hud = {},
         modules = modules({ "Pacing", "Flight", "Tonic", "Gear", "QuestTracker", "ZoneBanner", "Guide", "Loot", "BuffReminder",
-            "Comfort", "Dungeon", "AuctionList", "Tooltip", "Advisor", "Journal", "ProfGuide", "ClassTrainer", "SpellBook" }) },
+            "Comfort", "Dungeon", "AuctionList", "Tooltip", "Advisor", "Farm", "Journal", "ProfGuide", "ClassTrainer", "SpellBook" }) },
 })
 
 CW.Presets.RegisterShipped("full", {

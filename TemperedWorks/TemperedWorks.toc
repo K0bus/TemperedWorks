@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.79.0
+## Version: 1.80.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -28,6 +28,7 @@ Data\ApiList.lua
 Data\Recipes.lua
 Data\RecipeSources.lua
 Data\ReagentSources.lua
+Data\Farm.lua
 Craft\Recipes.lua
 Craft\Favorites.lua
 Craft\Prices.lua
@@ -73,6 +74,7 @@ Modules\LootProfit.lua
 Modules\LootRoll.lua
 Modules\Dungeon.lua
 Modules\Journal.lua
+Modules\Farm.lua
 Modules\BuffData.lua
 Modules\BuffReminder.lua
 Modules\Bags.lua

@@ -1968,6 +1968,26 @@ do
   CW.Settings:OpenPage("presets"); CW.Settings:RefreshPresets()
 end
 
+-- ===== 1.80: Farm =====
+do
+  local Fm = M.Get("Farm")
+  local data = { C = { [1] = { "Wolf", 5, 6, 0, 12 }, [2] = { "Boar", 5, 6, 0, 12 }, [3] = { "Dragon", 50, 52, 0, 12 }, [4] = { "Bear", 8, 9, 0, 12 } },
+    I = { [600] = { c = { 3, 1, 2, 4 }, o = { 900, 901, 902 } }, [601] = { c = { 3 } }, [602] = { o = { 900 } } }, O = { [900] = { "Peacebloom" }, [901] = { "Silverleaf" }, [902] = { "Mageroyal" } } }
+  local p = Fm.Pick(data, 600, 6, 3, 2)
+  assert(#p.creatures == 3 and p.creatures[1].id == 1 and p.creatures[3].id == 4 and #p.nodes == 2, "near-level creatures in data order, 2 nodes")
+  assert(#Fm.Pick(data, 600, 6, 1, 0).creatures == 1 and #Fm.Pick(data, 600, 7, 3, 0).creatures == 0 and Fm.Pick(data, 601, 6, 3, 2) == nil, "rows cap, level filter, nothing -> nil")
+  assert(#Fm.Pick(data, 602, 6, 3, 2).nodes == 1 and Fm.Pick(data, 999, 6, 3, 2) == nil and Fm.Pick(nil, 600, 6, 3, 2) == nil, "node-only items, unknown items, no data")
+  assert(CW.Farm and CW.Farm.I and next(CW.Farm.I), "Data/Farm.lua is loaded")
+  local lines, et, sl, sf = {}, Enum.TooltipDataType, UnitLevel, CW.Farm
+  Enum.TooltipDataType = { Item = 0 }; UnitLevel = function() return 6 end; CW.Farm = data
+  local tip = { AddLine = function(_, t) lines[#lines + 1] = t end, Show = function() end }
+  M.SetEnabled("Farm", true)
+  Fm.TooltipPostCall(tip, { id = 600, type = 0 }); assert(#lines == 6, "tooltip block: blank, title, 3 creatures, nodes (" .. #lines .. ")")
+  for k in pairs(lines) do lines[k] = nil end; Fm.TooltipPostCall(tip, { id = 1, type = 0 }); Fm.TooltipPostCall(tip, { id = 600, type = 1 }); assert(#lines == 0, "no block for other items / tooltips")
+  M.SetEnabled("Farm", false); Fm.TooltipPostCall(tip, { id = 600, type = 0 }); assert(#lines == 0, "module off")
+  Enum.TooltipDataType = et; UnitLevel = sl; CW.Farm = sf
+end
+
 -- ===== 1.20: Advisor =====
 do
   local A = M.Get("Advisor")
