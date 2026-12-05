@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.0 - Advisor: a better zone for your level
+- "Where to level" now compares the zone you are in with the guide: it says when you outgrew it, when it is still too hard, and, using the XP/h measured by XP pacing, when another zone of your band gave you at least 1.5x more this session. In a good zone with no better data it stays quiet.
+- Unverified in game: the match between XP pacing's zone names and the guide's (by name; a mismatch just disables the rate comparison).
+
 ## 1.78.0 - Advisor: where to turn quests in
 - Advisor errand "quests ready to turn in" now says where: the NPC that gave each quest (and the zone) is remembered when you accept it. One toast per quest when it becomes complete (quests already done at login do not toast).
 - Unverified in game: `UnitName("npc")` on `QUEST_DETAIL`, the `QUEST_ACCEPTED` argument order. Quests accepted before this version show the generic text.

@@ -1995,6 +1995,13 @@ do
   local gv = { [7] = { name = "Marshal Dughan", zone = "Elwynn Forest" }, [8] = { name = "Marshal Dughan", zone = "Elwynn Forest" }, [9] = { name = "Bo" } }
   assert(A.TurnInWhere({ 7, 8, 9, 10 }, gv) == "Marshal Dughan (Elwynn Forest), Bo" and A.TurnInWhere({ 10 }, gv) == nil and A.TurnInWhere({}, nil) == nil, "turn-in: distinct known givers only")
   assert(A.Chores({ ready = 1, readyIDs = { 7 }, givers = gv })[1].text:find("Dughan"), "the errand names the giver")
+  local Z = function(n, st, here) return { name = n, state = st, min = 10, max = 20, map = n, here = here } end
+  assert(A.PickZone({ Z("A", "now", true), Z("B", "now") }, nil) == nil, "in your band, no data: quiet")
+  assert(A.PickZone({ Z("A", "now", true), Z("B", "now") }, { A = 100, B = 120 }) == nil, "not 1.5x better: quiet")
+  local pr = A.PickZone({ Z("A", "now", true), Z("B", "now"), Z("C", "now") }, { A = 100, B = 160, C = 200 })
+  assert(pr.why == "rate" and pr.zone.name == "C", "a band zone yielding 1.5x more wins")
+  assert(A.PickZone({ Z("B", "now"), Z("A", "past", true) }, nil).why == "past" and A.PickZone({ Z("B", "now"), Z("A", "soon", true) }, nil).why == "soon"
+    and A.PickZone({ Z("B", "now"), Z("A", "past") }, nil).why == "away" and A.PickZone({ Z("A", "past", true) }, nil) == nil, "outgrown / too hard / elsewhere / nothing better")
   -- the module: gatherers read the game, the widget lists the best suggestions
   local save = { C_Container = C_Container, C_QuestLog = C_QuestLog, GetInventoryItemDurability = GetInventoryItemDurability, HasNewMail = HasNewMail, UnitFactionGroup = UnitFactionGroup }
   C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerNumFreeSlots = function() return 1 end }

@@ -94,6 +94,30 @@ function A.TurnInWhere(ids, givers)
     return #out > 0 and table.concat(out, ", ") or nil
 end
 
+--- Where to level next. zones = Guide entries { name, state = now|soon|past|unknown, min, max, map, here }, best-fitting first;
+--- rates = { [zoneName] = XP/h measured this session } or nil. Returns { zone, why = "past"|"soon"|"away"|"rate", cur, curRate } or nil.
+--- Inside a zone of your band it stays quiet, unless a band zone you also played yields at least RATE_GAIN times more.
+local RATE_GAIN = 1.5
+function A.PickZone(zones, rates)
+    local cur, best
+    for _, z in ipairs(zones) do
+        if z.here then cur = cur or z end
+        if z.state == "now" and not best then best = z end
+    end
+    if not best then return nil end
+    if cur and cur.state == "now" then
+        local cr = rates and rates[cur.name]
+        if not cr then return nil end
+        local pick
+        for _, z in ipairs(zones) do
+            local r = z.state == "now" and not z.here and rates[z.name]
+            if r and r >= cr * RATE_GAIN and (not pick or r > pick.r) then pick = { zone = z, r = r } end
+        end
+        return pick and { zone = pick.zone, why = "rate", cur = cur, rate = pick.r, curRate = cr } or nil
+    end
+    return { zone = best, why = cur and (cur.state == "past" and "past" or cur.state == "soon" and "soon") or "away", cur = cur }
+end
+
 --- Errands from plain state: { durability = % or nil, repairBelow, free, bagsLow, mail, ready = quests to turn in, readyIDs, givers }.
 function A.Chores(s)
     local out = {}
@@ -249,18 +273,29 @@ local function suggestLeveling(self, list)
         local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
         local zones, here = guide.Build(level, faction), guide.CurrentMap()
         self.zones = {}
-        local first, inBand = nil, false
+        local pacing = CW.Modules.Get("Pacing")
+        local rates
+        if pacing and pacing.enabled then -- measured XP/h per zone, matched to the guide's zones by name
+            rates = {}
+            for _, r in ipairs(pacing:ZoneRates(GetTime())) do rates[r.zone] = r.rate end
+        end
         for _, e in ipairs(zones) do
             self.zones[#self.zones + 1] = { name = guide.Name(e.zone), state = e.state, min = e.min, max = e.max, map = e.zone.map, here = here == e.zone.map }
-            if e.state == "now" then
-                first = first or e
-                if here and e.zone.map == here then inBand = true end
-            end
         end
-        if first and not inBand and here then
-            list[#list + 1] = { id = "zone", prio = 55, title = format(L["%s fits your level"], guide.Name(first.zone)),
-                text = format(L["Levels %d-%d: better quests and XP than here."], first.min or level, first.max or level),
-                act = { "map", first.zone.map }, label = L["Map"] }
+        local pick = here and A.PickZone(self.zones, rates)
+        if pick then
+            local z, text = pick.zone, nil
+            if pick.why == "rate" then
+                text = format(L["%d XP/h there against %d here this session."], floor(pick.rate), floor(pick.curRate))
+            elseif pick.why == "past" then
+                text = format(L["Levels %d-%d: you outgrew %s."], z.min or level, z.max or level, pick.cur.name)
+            elseif pick.why == "soon" then
+                text = format(L["Levels %d-%d: %s is still too hard."], z.min or level, z.max or level, pick.cur.name)
+            else
+                text = format(L["Levels %d-%d: better quests and XP than here."], z.min or level, z.max or level)
+            end
+            list[#list + 1] = { id = "zone", prio = 55, title = format(pick.why == "rate" and L["%s gives more XP"] or L["%s fits your level"], z.name),
+                text = text, act = { "map", z.map }, label = L["Map"] }
         end
     end
     if gear and gear.enabled then
