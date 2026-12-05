@@ -458,7 +458,7 @@ function N:UpdateCast(unit)
     if ok then pcall(f.castIcon.SetTexture, f.castIcon, tex) end
     f.cast:SetStatusBarColor(Theme.Color("gold"))
     -- a spell that cannot be interrupted turns the bar grey; the flag may be secret, so it is only read inside pcall
-    if ok then pcall(function() if notInt then f.cast:SetStatusBarColor(0.6, 0.6, 0.6) end end) end
+    if ok and type(notInt) == "boolean" then pcall(function() if notInt then f.cast:SetStatusBarColor(0.6, 0.6, 0.6) end end) end
     f.cast:Show()
 end
 

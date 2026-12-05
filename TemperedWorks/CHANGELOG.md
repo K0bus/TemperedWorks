@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.85.1 - Cast bars: colour and the game's bar
+- The cast bar was grey for every spell: this client returns the spell id where retail has the "cannot be interrupted" flag, and a number is always true. Only a real boolean greys the bar now (same fix for nameplate cast bars).
+- The game's own player cast bar stayed visible: its other names (`PlayerCastingBarFrame`, `CastingBarFrame`) are covered and its alpha is put back to 0 whenever the game changes it.
+
 ## 1.85.0 - Cast bars
 - New module **Cast bars** (off by default): cast and channel bars for you, your target and your focus, drawn by us as movable widgets (Edit Mode); the game's own bars are made transparent. Non-interruptible casts turn grey, an interrupted or failed cast flashes red. Options: which bars, hide the game's, icon, spell name, size.
 - Fix (Advisor): a quest turned in or abandoned is now forgotten (the event handler read the wrong argument, so remembered quest givers piled up and the "ready" toast could repeat).

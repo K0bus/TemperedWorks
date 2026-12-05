@@ -5,7 +5,7 @@ local L = CW.L
 -- are only made transparent (never hidden). The game hands out a duration object that drives the bar by itself: spell names and the
 -- "cannot be interrupted" flag may be secret values, so they are only read inside pcall and given to SetText / SetStatusBarColor.
 local Theme = CW.Theme
-local pcall = pcall
+local pcall, type = pcall, type
 
 local C = CW.Modules.Register("CastBar", {
     category = "combat",
@@ -26,7 +26,8 @@ local C = CW.Modules.Register("CastBar", {
     },
 })
 
-local UNITS = { player = { "PlayerCastingBar", 0, 200 }, target = { "TargetFrameSpellBar", 0, 240 }, focus = { "FocusFrameSpellBar", 0, 280 } }
+local UNITS = { player = { { "PlayerCastingBar", "PlayerCastingBarFrame", "CastingBarFrame" }, 0, 200 }, target = { { "TargetFrameSpellBar" }, 0, 240 },
+    focus = { { "FocusFrameSpellBar" }, 0, 280 } }
 local bars = {}
 local HOLD = 0.6 -- seconds an "Interrupted" / "Failed" bar stays
 
@@ -79,7 +80,8 @@ function C:UpdateUnit(unit)
     pcall(f.text.SetText, f.text, ok and name or "")
     if ok then pcall(f.icon.SetTexture, f.icon, tex) end
     f.bar:SetStatusBarColor(Theme.Color("gold"))
-    if ok then pcall(function() if notInt then f.bar:SetStatusBarColor(Theme.Color("grey")) end end) end
+    -- Classic clients return the spell id here (a number, always true): only a real boolean means "cannot be interrupted"
+    if ok and type(notInt) == "boolean" then pcall(function() if notInt then f.bar:SetStatusBarColor(Theme.Color("grey")) end end) end
     f:Show()
 end
 
@@ -95,11 +97,23 @@ function C:Fail(unit, word)
     C_Timer.After(HOLD + 0.05, function() self:UpdateUnit(unit) end)
 end
 
--- The game's bars made transparent (they redraw themselves, so it is re-asserted by a ticker).
+-- The game's bars made transparent. They set their own alpha when a cast starts or fades, so SetAlpha is hooked to put it back at once
+-- (a flag stops our own call from looping); the ticker covers a bar that appears later.
+local setting
 function C:HideGame()
     for unit, d in pairs(UNITS) do
-        local g = _G[d[1]]
-        if g and g.SetAlpha then g:SetAlpha(self.enabled and self.db.hideGame and self.db[unit] and 0 or 1) end
+        for _, name in ipairs(d[1]) do
+            local g = _G[name]
+            if g and g.SetAlpha then
+                local hide = self.enabled and self.db.hideGame and self.db[unit]
+                g.twHide = hide
+                if not g.twHooked and hooksecurefunc then
+                    g.twHooked = true
+                    hooksecurefunc(g, "SetAlpha", function(s, a) if s.twHide and a ~= 0 and not setting then setting = true; s:SetAlpha(0); setting = false end end)
+                end
+                setting = true; g:SetAlpha(hide and 0 or 1); setting = false
+            end
+        end
     end
 end
 
