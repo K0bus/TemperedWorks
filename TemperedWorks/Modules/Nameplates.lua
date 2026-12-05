@@ -438,21 +438,21 @@ end
 local function nativeAuras(f, unit, db)
     local on = db.nativeAuras and f.debuffC and f.buffC
     for _, c in ipairs({ f.debuffC, f.buffC, f.ccC }) do
-        pcall(function() c:SetUnit(unit); c:SetShown(on and true or false) end)
+        pcall(function() c:SetUnit(unit); c:SetEnabled(on and true or false); c:SetShown(on and true or false) end)
     end
     if not on then return false end
     local size = db.auraSize
     local y1, y2 = rowOffsets(db)
     pcall(function()
         f.debuffC:ClearAllPoints()
-        f.debuffC:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, y1)
+        f.debuffC:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y1 + size) -- the flow starts at the top-left of its container
         f.buffC:ClearAllPoints()
-        f.buffC:SetPoint("LEFT", f, "RIGHT", 3, 0)
+        f.buffC:SetPoint("TOPLEFT", f, "TOPRIGHT", 3, size / 2)
         f.debuffC:SetShown(db.showAuras and true or false)
         f.buffC:SetShown(db.showDispel and true or false)
         if f.ccC then
             f.ccC:ClearAllPoints()
-            f.ccC:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, y2)
+            f.ccC:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y2 + size)
             f.ccC:SetShown(db.showCC and true or false)
         end
     end)
@@ -488,7 +488,7 @@ function N:UpdateAuras(unit, fresh)
     if not f then return end
     local db = self.db
     if f.taken then -- the game's own aura frame is on this plate: nothing of ours
-        for _, c in ipairs({ f.debuffC, f.buffC, f.ccC }) do if c then pcall(c.SetShown, c, false) end end
+        for _, c in ipairs({ f.debuffC, f.buffC, f.ccC }) do if c then pcall(c.SetEnabled, c, false); pcall(c.SetShown, c, false) end end
         hideIcons(f)
         return
     end
@@ -623,7 +623,7 @@ local function attach(unit)
         setArt(np, db.hideBlizzard)
     end
     releaseAuras(f)
-    if db.nativeAuras then takeAuras(np, f, db) end
+    if db.nativeAuras and not f.debuffC then takeAuras(np, f, db) end -- our own styled AuraContainers first; the game's raw aura frame only as a fallback
     N:Update(unit)
     N:UpdateAuras(unit, true)
     N:UpdateCast(unit)
@@ -862,8 +862,21 @@ function N:Probe(say)
     local ok3, ptype, ptoken = pcall(UnitPowerType, unit)
     say(format("  power: UnitPowerMax ok=%s secret=%s compare ok=%s result=%s, type=%s/%s, bar shown=%s", tostring(ok),
         tostring(issecretvalue and issecretvalue(mx)), tostring(ok2), tostring(cmp), tostring(ok3 and ptype), tostring(ok3 and ptoken),
-        tostring(byUnit[unit] and byUnit[unit].power:IsShown())))
+        tostring(frames[np] and frames[np].power:IsShown())))
     say(format("  in combat: %s", tostring(InCombatLockdown and InCombatLockdown())))
+    local f = frames[np] -- byUnit is keyed by nameplateN, not "target"
+    for _, k in ipairs({ "debuffC", "buffC", "ccC" }) do
+        local c = f and f[k]
+        if not c then say(format("  our %s: none (%s)", k, tostring(CW.AuraGroupError))) else
+            local ok, info = pcall(function()
+                local w, h = c:GetSize()
+                local n = c:GetAuraGroupFrameCount("g")
+                return format("shown=%s visible=%s size=%sx%s frames=%s alpha=%s", tostring(c:IsShown()), tostring(c:IsVisible()), w, h, tostring(n), tostring(c:GetEffectiveAlpha()))
+            end)
+            say(format("  our %s: %s", k, ok and info or ("error " .. tostring(info):sub(1, 100))))
+        end
+    end
+    say(format("  plate taken=%s, nativeAuras=%s", tostring(f and f.taken ~= nil), tostring(self.db.nativeAuras)))
 end
 
 CW.Modules.RegisterCommand(N, "plates", function(self, _, _, say) self:Probe(say) end)

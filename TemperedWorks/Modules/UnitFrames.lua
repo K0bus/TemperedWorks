@@ -16,44 +16,54 @@ local format, ipairs, pairs, pcall, type, max = string.format, ipairs, pairs, pc
 function CW.AuraGroup(parent, unit, filter, o)
     local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
     if not ok or type(c) ~= "table" then return nil, tostring(c) end
+    c.size, c.btns = o.size, {}
     local ok2, err = pcall(function()
-        c:SetUnit(unit)
-        c:AddAuraGroup("g", filter, {
-            maxFrameCount = o.max,
-            layout = { elementSpacing = o.gap, elementWidth = o.size, elementHeight = o.size },
+        c:SetEnabled(false)
+        -- same order as Platynator: empty group + initializer, then the options one call at a time
+        c:AddAuraGroup("g", "", {
             initializeFrame = function(btn)
+                c.btns[#c.btns + 1] = btn
                 local ok3, e3 = pcall(function()
-                    local bd = btn:CreateTexture(nil, "BACKGROUND")
-                    bd:SetPoint("TOPLEFT", -1, 1); bd:SetPoint("BOTTOMRIGHT", 1, -1)
-                    bd:SetColorTexture(o.border[1], o.border[2], o.border[3], 1)
+                    btn:SetSize(c.size, c.size) -- the container does not size its buttons: a button without a size draws nothing
+                    -- same look as the Tracker icons: 1 px frame, inset icon, themed stack count
+                    local bd = CreateFrame("Frame", nil, btn, "BackdropTemplate")
+                    bd:SetAllPoints(btn)
+                    bd:SetFrameLevel(max(0, btn:GetFrameLevel() - 1)) -- behind the icon texture, which is drawn by the button itself
+                    Theme.ApplyBackdrop(bd, "bg", "border")
+                    bd:SetBackdropBorderColor(o.border[1], o.border[2], o.border[3])
                     local tex = btn:CreateTexture(nil, "ARTWORK")
-                    tex:SetAllPoints(btn)
+                    tex:SetPoint("TOPLEFT", 1, -1); tex:SetPoint("BOTTOMRIGHT", -1, 1)
                     tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
                     btn:SetIcon(tex)
                     local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
-                    cd:SetAllPoints(btn)
+                    cd:SetAllPoints(tex)
                     cd:SetHideCountdownNumbers(false)
                     btn:SetDurationCooldown(cd)
-                    local fs = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-                    fs:SetPoint("BOTTOMRIGHT", -1, 1)
-                    btn:SetApplicationCount(fs)
+                    local fs = Theme.CreateFontString(btn, 12, "white", "OVERLAY")
+                    fs:SetPoint("BOTTOMRIGHT", -2, 2)
+                    btn:SetApplicationCount(fs, {})
                 end)
                 if not ok3 then CW.AuraGroupError = tostring(e3) end -- shown by /tw uf container
             end,
         })
+        c:SetUnit(unit)
     end)
     if not ok2 then return nil, tostring(err) end
+    CW.AuraGroupSet(c, { filter = filter, max = o.max, size = o.size, gap = o.gap })
     return c
 end
 
---- Resize / refilter an AuraGroup container (every call in a pcall).
+--- Resize / refilter an AuraGroup container (every call in its own pcall). It also (re)enables the group and the container: a
+--- container is disabled until SetEnabled(true), which is what Platynator does after SetUnit.
 function CW.AuraGroupSet(c, o)
     if not c then return end
-    pcall(function()
-        if o.filter then c:SetAuraGroupFilterString("g", o.filter) end
-        c:SetAuraGroupMaxFrameCount("g", o.max)
-        c:SetAuraGroupLayout("g", { elementSpacing = o.gap, elementWidth = o.size, elementHeight = o.size })
-    end)
+    c.size = o.size
+    for _, btn in ipairs(c.btns or {}) do pcall(btn.SetSize, btn, o.size, o.size) end
+    pcall(c.SetAuraGroupLayout, c, "g", { elementSpacing = o.gap, lineSpacing = o.gap })
+    if o.filter then pcall(c.SetAuraGroupFilterString, c, "g", o.filter) end
+    pcall(c.SetAuraGroupMaxFrameCount, c, "g", o.max)
+    pcall(c.SetAuraGroupEnabled, c, "g", true)
+    pcall(c.SetEnabled, c, true)
 end
 
 --- The auras of `unit` for `filter`, up to `count`, as a list of the game's aura data. The list call first (it is the one the game
