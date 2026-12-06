@@ -15,7 +15,7 @@ local T = CW.Modules.Register("Tonic", {
     title = L["Food and drink"],
     desc = L["One-click best food or drink for your health and mana, low stock and vendor alerts."],
     icon = "star",
-    defaults = { showWidget = true, spareBuffFood = true, showWhen = "always", needBelow = 60, dishAlert = "off", lowStock = 10, vendorAlert = true, showBackground = true, opacity = 85 },
+    defaults = { showWidget = true, bandages = true, spareBuffFood = true, showWhen = "always", needBelow = 60, dishAlert = "off", lowStock = 10, vendorAlert = true, showBackground = true, opacity = 85 },
     options = {
         { key = "showWidget", basic = true, group = L["Button"], type = "check", label = L["Show the food and drink button"], hint = L["The click button with your best food or drink and your stock."] },
         { key = "showWhen", basic = true, group = L["Button"], type = "choice", label = L["Show the button"],
@@ -28,6 +28,8 @@ local T = CW.Modules.Register("Tonic", {
           choices = { { "off", L["Never"] }, { "dungeon", L["In dungeons"] }, { "everywhere", L["Everywhere"] } } },
         { key = "spareBuffFood", group = L["Choice of item"], type = "check", label = L["Keep \"well fed\" dishes"],
           hint = L["The button skips dishes that give a stat buff, so they are not wasted while questing. They are still used when nothing else is left."] },
+        { key = "bandages", group = L["Choice of item"], type = "check", label = L["Use bandages when out of food"],
+          hint = L["The health slot offers your best bandage (used on yourself) when you carry no food."] },
         { key = "lowStock", basic = true, group = L["Alerts"], type = "number", min = 0, max = 60, step = 5, label = L["Low stock warning"], hint = L["Warn when you carry fewer than this many (0 turns it off)."] },
         { key = "vendorAlert", group = L["Alerts"], type = "check", label = L["Alert for better vendor items"], hint = L["Notification when a vendor sells food or drink better than yours that you can use."] },
         { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text and the bar, without panel or border."] },
@@ -89,12 +91,13 @@ function T.Describe(id, lines)
     local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
     local _, _, _, _, icon, classID, subClassID = instant(id)
     if classID == nil then return nil end
-    if classID ~= 0 or subClassID ~= 5 then cache[id] = false; return false end
+    if classID ~= 0 or (subClassID ~= 5 and subClassID ~= 7) then cache[id] = false; return false end
     local name, _, _, _, level = itemInfo(id)
     if not name then return nil end
     lines = lines or T.GetLines(function(tip) tip:SetHyperlink("item:" .. id) end)
     local kind, amount = T.ParseUse(T.UseLine(lines))
     if not kind then cache[id] = false; return false end
+    if subClassID == 7 then kind = "bandage" end -- Bandage subclass: heals health, whatever the line says
     local buff = false
     local tag = L["well fed"]:lower()
     for i = 2, #lines do
@@ -135,7 +138,7 @@ end
 
 --- Scan the bags: self.inv = { food = { items }, drink = { items } } (usable ones first), totals per kind.
 function T:Rescan()
-    local inv = { food = {}, drink = {}, special = { food = {}, drink = {} }, total = { food = 0, drink = 0 }, buffTotal = 0,
+    local inv = { food = {}, drink = {}, bandage = {}, special = { food = {}, drink = {}, bandage = {} }, total = { food = 0, drink = 0, bandage = 0 }, buffTotal = 0,
         pending = false }
     local spare = self.db.spareBuffFood ~= false
     local level = UnitLevel("player") or 1
@@ -143,7 +146,7 @@ function T:Rescan()
         local d = self.Describe(it.id)
         if d == nil then
             inv.pending = true
-        elseif d then
+        elseif d and (d.kind ~= "bandage" or self.db.bandages ~= false) then
             local special = spare and d.buff
             if special then
                 inv.buffTotal = inv.buffTotal + it.count
@@ -159,7 +162,7 @@ function T:Rescan()
             end
         end
     end
-    for _, kind in ipairs({ "food", "drink" }) do
+    for _, kind in ipairs({ "food", "drink", "bandage" }) do
         table.sort(inv[kind], function(a, b) return self.Rank(a.item) > self.Rank(b.item) end)
         table.sort(inv.special[kind], function(a, b) return self.Rank(a.item) > self.Rank(b.item) end)
     end
@@ -480,6 +483,7 @@ local function stockText(self, s)
     local color = (low > 0 and n < low) and Theme.Hex("remaining") or Theme.Hex("muted")
     local text = color .. (s.kind == "food" and L["Food"] or L["Drink"]) .. " " .. n .. "|r"
     if s.kind == "food" and (inv.buffTotal or 0) > 0 then text = text .. "   " .. Theme.Hex("muted") .. L["Dishes"] .. " " .. inv.buffTotal .. "|r" end
+    if s.kind == "food" and (inv.total.bandage or 0) > 0 then text = text .. "   " .. Theme.Hex("muted") .. L["Bandages"] .. " " .. inv.total.bandage .. "|r" end
     return text
 end
 
@@ -543,11 +547,11 @@ function T:Refresh()
     if (show and true or false) ~= f:IsShown() and not inCombat then f:SetShown(show and true or false) end
     for _, s in ipairs(f.slots) do
         local item -- (not "a and b or c": a missing food item must not fall through to the drink)
-        if s.kind == "food" then item = dish or self:Best("food") elseif hasMana then item = self:Best("drink") end
+        if s.kind == "food" then item = dish or self:Best("food") or self:Best("bandage") elseif hasMana then item = self:Best("drink") end
         local b, id = s.button, item and item.id
         if id ~= b.itemID and not inCombat then -- retried on PLAYER_REGEN_ENABLED
             b.itemID = id
-            b:SetAttribute("macrotext", id and ("/use item:" .. id) or "")
+            b:SetAttribute("macrotext", id and ((item.kind == "bandage" and "/use [@player] item:" or "/use item:") .. id) or "")
             if item then
                 s.icon:SetTexture(item.icon)
                 s.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- crop the item icon's own border

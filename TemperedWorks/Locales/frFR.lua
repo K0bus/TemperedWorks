@@ -468,6 +468,9 @@ L["Keep \"well fed\" dishes"] = "Garder les plats « bien nourri »"
 L["The button skips dishes that give a stat buff, so they are not wasted while questing. They are still used when nothing else is left."] = "Le bouton ignore les plats qui donnent un bonus de stats, pour ne pas les gâcher en quêtant. Ils servent quand il ne reste rien d'autre."
 L["well fed"] = "bien nourri"
 L["Dishes"] = "Plats"
+L["Bandages"] = "Bandages"
+L["Use bandages when out of food"] = "Bandages si plus de nourriture"
+L["The health slot offers your best bandage (used on yourself) when you carry no food."] = "Le slot vie propose votre meilleur bandage (sur vous-même) quand vous n'avez plus de nourriture."
 
 -- Food and drink: show only when needed
 L["Show the button"] = "Afficher le bouton"

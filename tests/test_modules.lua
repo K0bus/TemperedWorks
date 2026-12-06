@@ -695,6 +695,11 @@ Tn.ForgetCache()
 local d = Tn.Describe(5001, { "Bread", U .. " Restores 500 health." })
 assert(d and d.kind == "food" and d.amount == 500 and d.level == 7 and d.icon == 777)
 assert(Tn.Describe(5999, {}) == false, "not a food/drink item")
+C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 5, 0, 7 end
+Tn.ForgetCache(); local bd = Tn.Describe(5700, { "Linen Bandage", U .. " Heals 66 damage over 6 sec." })
+assert(bd and bd.kind == "bandage" and bd.amount == 66, "bandage")
+C_Item.GetItemInfoInstant = function(id) if id == 5999 then return id, "", "", "", 1, 1, 0 end return id, "", "", "", 777, 0, 5 end
+Tn.ForgetCache()
 assert(Tn.Describe(5998, {}) == nil, "item data not loaded yet")
 assert(Tn.Describe(5003, { "Odd", "no use line" }) == false)
 assert(d.buff == false, "plain bread is not a dish")
