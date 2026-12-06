@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.128.0", "2026-12-07 21:00", L["Journal: banner, boss cards, upgrades"], {
+        L["Journal tab: an instance banner (bosses killed, quests done, upgrades, a portrait per boss), boss cards with their four best pieces, and the gain shown on loot that beats what you wear. The Advisor tabs no longer touch."],
+    } },
+    { "1.127.0", "2026-12-07 20:00", L["Advisor: Journal tab"], {
+        L["The dungeon and raid journal is now a tab of the Advisor window: instances, bosses, loot and quests as before, opened by /tw journal, /tj and the key binding."],
+    } },
     { "1.126.1", "2026-12-07 19:00", L["Leveling recap: quests in progress, XP left, next zone"], {
         L["Leveling Recap: only your quests in progress here with their XP and their share of the level, the XP left to earn in the zone (every quest, taken or not), and the next zone to quest in (two when their levels are close)."],
     } },

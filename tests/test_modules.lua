@@ -2653,6 +2653,7 @@ end
 -- ===== Journal: instances and bosses from the load-on-demand data addon =====
 do
   local Jn = M.Get("Journal"); assert(Jn and Jn.enabled, "Journal enabled")
+  local gear = M.Get("Gear"); local gearWas = gear.enabled; gear.enabled = false -- the upgrade marks are tested at the end
   assert(not Jn.Data() and select(2, Jn.Data()):find("TemperedWorks_Journal"), "no data addon: says how to install it")
   local sv = { C_AddOns = C_AddOns }
   C_AddOns = { IsAddOnLoaded = function() return false end, LoadAddOn = function() dofile((os.getenv("CW_ROOT") or ".") .. "/TemperedWorks_Journal/Data.lua") return true end }
@@ -2693,11 +2694,12 @@ do
   Jn:Open(409); local V = CW.JournalView
   assert(V:IsShown() and V.inst == molten and V.raid == true and V.selected == 409, "window opens on the raid")
   V:Select(33); assert(V.inst == shadowfang and V.raid == false, "select switches tab")
-  V:Hide(); assert(not V:IsShown())
-  V.selected, V.inst = nil, nil; Jn.Toggle(); assert(V:IsShown() and V.inst, "opens on the first instance when none is chosen"); Jn.Toggle(); assert(not V:IsShown())
+  local function closeJ() V:Hide() end
+  assert(CW.AdvisorView.mode == "journal", "the journal is the Advisor's Journal tab"); Jn.Toggle(); assert(not CW.MainFrame:HideAdvisor(), "toggle closes the window"); closeJ(); assert(not V:IsShown())
+  V.selected, V.inst = nil, nil; Jn.Toggle(); assert(V:IsShown() and V.inst, "opens on the first instance when none is chosen"); closeJ()
   -- the option opens the journal when entering an instance
   IsInInstance = function() return true end; GetInstanceInfo = function() return "x", "party", 1, "", 5, 0, false, 33 end
-  Jn.db.autoOpen = true; Jn:PLAYER_ENTERING_WORLD(); assert(V:IsShown() and V.selected == 33, "auto open"); V:Hide()
+  Jn.db.autoOpen = true; Jn:PLAYER_ENTERING_WORLD(); assert(V:IsShown() and V.selected == 33, "auto open"); closeJ()
   Jn.db.autoOpen = false; Jn:PLAYER_ENTERING_WORLD(); assert(not V:IsShown(), "auto open off")
   -- loot: rows of the generated data (Deadmines has some), filters, class rule, item info, price, tooltip line
   local dm; for _, inst in ipairs(data.instances) do if inst.id == 36 then dm = inst end end
@@ -2823,7 +2825,7 @@ do
   -- picking an instance must not move the list; opening the journal on an instance scrolls it into view
   Jn:Open(36); V.list.offset = 3; V:Select(34); V:Select(129); assert(V.list.offset == 3, "no jump when an instance is picked")
   V:Hide(); V.selected = nil; V.list.offset = 0; V:Show(329); assert(V.list.offset > 0 and V.selected == 329, "opened on an instance: scrolled to it")
-  Jn:Open(36); V.tab = "bosses"; V:RefreshRight(); assert(V.bossList.rows[1].name and V.bossList.rows[1].model, "boss rows carry a portrait")
+  Jn:Open(36); V.tab = "bosses"; V:RefreshRight(); assert(V.bossList.rows[1].name and V.bossList.rows[1].portrait.model, "boss rows carry a portrait")
   V:Hide()
   -- the Quests tab
   Jn:Open(33); V.tab = "quests"; V:RefreshRight()
@@ -2846,9 +2848,18 @@ do
   Jn.ApplyImported(data); assert(#grimroot.loot == 1, "applying twice adds nothing")
   Jn.ClearImported(); assert(next(Jn.db.imported) == nil, "forgotten")
   grimroot.loot, grimroot.npc = nil, nil -- put the shipped data back for the tests that follow
-  Jn.db.admin = true; Jn:Open(36); assert(#V.adminBtns == 4 and V.adminBtns[1]:IsShown(), "admin buttons follow the option")
-  for _, b in ipairs(V.adminBtns) do b:GetScript("OnClick")() end -- Import / Export / Missing open without error
-  Jn.db.admin = false; V:Hide(); Jn:Open(36); assert(not V.adminBtns[1]:IsShown(), "hidden without the option"); V:Hide()
+  -- upgrade marks (Gear module): the banner counts them, a boss card shows its best pieces first, a loot row shows the gain
+  local gdf, gw = gear.DeltaFor, gear.Worn
+  gear.enabled = true; gear.Worn = function() return {} end
+  gear.DeltaFor = function(_, link) return tonumber(link:match("%d+")) % 2 == 0 and 25 or 0, "head", {} end
+  Jn:Open(36); V.tab = "bosses"; V:RefreshRight(); V:RefreshBanner()
+  local nUp = 0; for _, b in ipairs(dm.bosses) do for _, r in ipairs(b.loot or {}) do if r[1] % 2 == 0 then nUp = nUp + 1 end end end
+  assert(nUp > 0 and V.frame and true, "data has even item ids")
+  local row1 = V.bossList.rows[1]; local shown = 0; for _, d in ipairs(row1.drops) do if d:IsShown() then shown = shown + 1 end end
+  assert(shown >= 1 and shown <= 4, "a boss card shows up to four pieces")
+  V.tab = "loot"; V:RefreshRight(); local lrow = V.lootList.rows[1]
+  assert(lrow.up:GetText() ~= nil, "loot rows carry the gain text")
+  gear.DeltaFor, gear.Worn, gear.enabled = gdf, gw, gearWas
   C_AddOns = sv.C_AddOns
 end
 print("modules ok")

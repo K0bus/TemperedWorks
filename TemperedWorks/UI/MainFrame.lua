@@ -63,6 +63,19 @@ function MainFrame:OpenGear()
     windows.advisor.frame:Show()
 end
 
+--- The dungeon and raid journal is the Advisor's Journal tab (module Journal).
+function MainFrame:OpenJournal()
+    self:Create()
+    CW.AdvisorView.mode = "journal"
+    showView("advisor")
+    windows.advisor.frame:Show()
+end
+--- Hide the Advisor window; true when it was shown.
+function MainFrame:HideAdvisor()
+    local w = windows.advisor
+    if w and w.frame:IsShown() then w.frame:Hide(); return true end
+end
+
 --- The Advisor window opens even when the module is off: it then offers to turn it on.
 function MainFrame:OpenAdvisor()
     self:Create()

@@ -1,7 +1,7 @@
 local ADDON_NAME, CW = ...
 local L = CW.L
 
--- Journal window: instances on the left (Dungeons / Raids tabs, search, count of quests still to do), the chosen
+-- Journal tab of the Advisor window: instances on the left (Dungeons / Raids tabs, search, count of quests still to do), the chosen
 -- instance on the right with two tabs: its bosses (raid bosses marked killed from the saved lockouts) and its quests
 -- (read from Questie). Only Theme widgets; built on first use.
 local Theme = CW.Theme
@@ -9,9 +9,10 @@ local V = {}
 CW.JournalView = V
 
 local CreateFrame, format = CreateFrame, string.format
-local LEFT_W, ROW_H, QROW_H, LROW_H, PAD, FILTER_H = 300, 30, 46, 44, 14, 26
+local LEFT_W, ROW_H, QROW_H, LROW_H, FILTER_H = 300, 30, 46, 44, 26
+local BANNER_H, BANNER_PORTRAIT, BANNER_MAX, DROP, DROPS = 100, 32, 9, 28, 4 -- instance banner; best drops shown on a boss card
 local BOSS_SLOT, BOSS_GAP, PORTRAIT = 62, 8, 46 -- a boss row: its slot in the list, the gap between two cards, the round portrait
-local f, tabs, search, list, bossList, questList, lootList, bossTitle, bossSub, rtabs, filters, lfilters, lhead, slotBtn, typeBtn, prog, note
+local f, banner, tabs, search, list, bossList, questList, lootList, bossTitle, bossSub, rtabs, filters, lfilters, lhead, slotBtn, typeBtn, prog, note
 V.raid, V.query, V.selected, V.tab = false, "", nil, "bosses"
 -- the game's item quality colours (grey, white, green, blue, purple, orange)
 local QUALITY = { [0] = { .62, .62, .62 }, { 1, 1, 1 }, { .12, 1, 0 }, { 0, .44, .87 }, { .64, .21, .93 }, { 1, .5, 0 } }
@@ -25,6 +26,125 @@ local function levelText(inst)
 end
 
 local function level() return UnitLevel and UnitLevel("player") or nil end
+
+--- Gain of an item over what you wear, from the Gear module: { delta, slot } when it is an upgrade, false when it is not,
+--- nil while item data is missing (or Gear is off). Cached until the next refresh (V.up).
+local function upgrade(id)
+    local G = CW.Modules.Get("Gear")
+    if not (G and G.enabled) then return nil end
+    local c = V.up[id]
+    if c ~= nil then return c end
+    if not V.worn then
+        local worn, pending = G:Worn()
+        if pending then return nil end
+        V.worn = worn
+    end
+    local delta, slot, d = G:DeltaFor("item:" .. id, V.worn, G.LOOT_SLACK)
+    if d == nil then return nil end
+    c = delta and delta > 0.01 and { delta = delta, slot = slot } or false
+    V.up[id] = c
+    return c
+end
+V.up = {}
+
+local function itemQuality(q) return QUALITY[q] or QUALITY[1] end
+
+--- A small item button: quality edge, icon, a green mark when it is an upgrade, the item tooltip on hover.
+local function newDrop(parent, size)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(size, size)
+    Theme.ApplyBackdrop(b, "bgRow", "border")
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetTexture(Theme.WHITE)
+    b.edge:SetPoint("TOPLEFT", 1, -1)
+    b.edge:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 3, -3)
+    b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b.dot = b:CreateTexture(nil, "OVERLAY")
+    b.dot:SetTexture(Theme.WHITE)
+    b.dot:SetSize(8, 8)
+    b.dot:SetPoint("TOPRIGHT", 1, 1)
+    b.dot:SetVertexColor(Theme.Color("done"))
+    b:SetScript("OnEnter", function(self)
+        if self.row then Theme.SetBorderColor(self.row.card, "gold") end
+        if self.id then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.id) else GameTooltip:SetHyperlink("item:" .. self.id) end
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self) GameTooltip:Hide(); if self.row then Theme.SetBorderColor(self.row.card, "border") end end)
+    b:SetScript("OnClick", function(self) if self.row then self.row:GetScript("OnClick")(self.row) end end)
+    return b
+end
+
+local function bindDrop(b, row)
+    local _, icon = J().ItemInfo(row.id)
+    b.id = row.id
+    b.icon:SetTexture(icon or 134400)
+    local q = itemQuality(row.q)
+    b.edge:SetVertexColor(q[1], q[2], q[3])
+    b.dot:SetShown(upgrade(row.id) and true or false)
+    b:Show()
+end
+
+--- The best pieces of a boss to show on its card: upgrades first (largest gain), then rarest; only green quality and above.
+local function topDrops(boss)
+    local out = {}
+    for _, r in ipairs(boss.loot or {}) do
+        if r[2] >= 2 then
+            local u = upgrade(r[1])
+            out[#out + 1] = { id = r[1], q = r[2], gain = u and u.delta or 0 }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.gain ~= b.gain then return a.gain > b.gain end
+        if a.q ~= b.q then return a.q > b.q end
+        return a.id < b.id
+    end)
+    while #out > DROPS do out[#out] = nil end
+    return out
+end
+
+--- Round portrait (dark disc, the creature's 3D model, the ring over it) of `size` pixels, in a frame of its own.
+local function newPortrait(parent, size)
+    local pf = CreateFrame("Frame", nil, parent)
+    pf:SetSize(size, size)
+    pf.disc = pf:CreateTexture(nil, "BACKGROUND")
+    pf.disc:SetTexture(Theme.Art.unitMask)
+    pf.disc:SetAllPoints(pf)
+    pf.disc:SetVertexColor(Theme.Color("bg"))
+    pf.model = CreateFrame("PlayerModel", nil, pf)
+    pf.model:SetSize(size * 0.68, size * 0.68)
+    pf.model:SetPoint("CENTER", pf, "CENTER", 0, 0)
+    pf.skull = Theme.CreateIcon(pf, "role_skull", size * 0.5, "muted", "ARTWORK") -- when the creature is not known
+    pf.skull:SetPoint("CENTER", pf, "CENTER", 0, 0)
+    local ringFrame = CreateFrame("Frame", nil, pf) -- the ring over the model
+    ringFrame:SetAllPoints(pf)
+    ringFrame:SetFrameLevel(pf.model:GetFrameLevel() + 2)
+    pf.ring = ringFrame:CreateTexture(nil, "OVERLAY")
+    pf.ring:SetTexture(Theme.Art.unitRing)
+    pf.ring:SetAllPoints(ringFrame)
+    return pf
+end
+
+--- Show the creature `npc` in a portrait (the model is only reset when the creature changes: a reload is not free).
+local function setCreature(pf, npc)
+    if npc then
+        if pf.npc ~= npc then
+            pf.npc = npc
+            pf.model:ClearModel()
+            pf.model:SetCreature(npc)
+            if pf.model.SetPortraitZoom then pf.model:SetPortraitZoom(1) end
+        end
+        pf.model:Show(); pf.skull:Hide()
+    else
+        pf.npc = nil
+        pf.model:Hide(); pf.skull:Show()
+    end
+end
 
 ----------------------------------------------------------------------
 -- Rows
@@ -103,39 +223,22 @@ local function newBossRow(parent)
     Theme.Surface(r.card, "bgRow", "border")
     r:SetScript("OnEnter", function(self) Theme.SetBorderColor(self.card, "gold") end)
     r:SetScript("OnLeave", function(self) Theme.SetBorderColor(self.card, "border") end)
-    r:SetScript("OnClick", function(self)
-        if not self.item then return end
-        V.bossFilter, V.slot, V.type = self.item, nil, nil
-        V.tab = "loot"; rtabs:SetActive("loot"); V:RefreshRight()
-    end)
-    -- round portrait: a dark disc, the boss's 3D model (a square inscribed in the ring, its corners hidden under the rim), the ring
-    local pf = CreateFrame("Frame", nil, r.card)
-    pf:SetSize(PORTRAIT, PORTRAIT)
+    r:SetScript("OnClick", function(self) if self.item then V.OpenBossLoot(self.item) end end)
+    local pf = newPortrait(r.card, PORTRAIT)
     pf:SetPoint("LEFT", 10, 0)
-    r.disc = pf:CreateTexture(nil, "BACKGROUND")
-    r.disc:SetTexture(Theme.Art.unitMask)
-    r.disc:SetAllPoints(pf)
-    r.disc:SetVertexColor(Theme.Color("bg"))
-    r.model = CreateFrame("PlayerModel", nil, pf)
-    r.model:SetSize(PORTRAIT * 0.68, PORTRAIT * 0.68)
-    r.model:SetPoint("CENTER", pf, "CENTER", 0, 0)
-    r.skull = Theme.CreateIcon(pf, "role_skull", PORTRAIT * 0.5, "muted", "ARTWORK") -- when the creature is not known
-    r.skull:SetPoint("CENTER", pf, "CENTER", 0, 0)
-    local ringFrame = CreateFrame("Frame", nil, pf) -- the ring over the model
-    ringFrame:SetAllPoints(pf)
-    ringFrame:SetFrameLevel(r.model:GetFrameLevel() + 2)
-    r.ring = ringFrame:CreateTexture(nil, "OVERLAY")
-    r.ring:SetTexture(Theme.Art.unitRing)
-    r.ring:SetAllPoints(ringFrame)
-    r.level = Theme.CreateFontString(r.card, 15, "goldBright")
-    r.level:SetPoint("RIGHT", -14, 0)
-    r.level:SetJustifyH("RIGHT")
+    r.portrait = pf
+    r.drops = {} -- the best pieces of the boss, right-aligned on the card
+    for i = 1, DROPS do
+        r.drops[i] = newDrop(r.card, DROP)
+        r.drops[i].row = r
+        r.drops[i]:Hide()
+    end
     r.name = Theme.CreateFontString(r.card, 15, "text")
     r.name:SetPoint("LEFT", pf, "RIGHT", 12, 6)
-    r.name:SetPoint("RIGHT", r.level, "LEFT", -10, 0)
+    r.name:SetPoint("RIGHT", r.card, "RIGHT", -(DROPS * (DROP + 4) + 18), 0)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
-    r.state = Theme.CreateFontString(r.card, 11, "done") -- Killed (raid lockout)
+    r.state = Theme.CreateFontString(r.card, 11, "muted") -- level, number of pieces, Killed (raid lockout)
     r.state:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
     r.state:SetJustifyH("LEFT")
     return r
@@ -145,27 +248,24 @@ local function bindBoss(r, boss, index)
     local j = J()
     r.name:SetText(j.Name(boss))
     local killed = j.Killed(V.lockouts or {}, V.inst, boss)
-    r.state:SetText(killed == true and L["Killed"] or "")
     r.name:SetTextColor(Theme.Color(killed == true and "muted" or "text"))
+    local bits = {}
+    if killed == true then bits[#bits + 1] = Theme.Hex("done") .. L["Killed"] .. "|r" end
     local lvl, est = j.BossLevel(boss)
-    if lvl then
-        local text, cr, cg, cb = j.LevelLabel(lvl, est)
-        r.level:SetText(text)
-        if cr then r.level:SetTextColor(cr, cg, cb) else r.level:SetTextColor(Theme.Color("goldBright")) end
-    else
-        r.level:SetText("")
-    end
-    if boss.npc then
-        if r.npc ~= boss.npc then -- reset only when the boss changes: a model reload is not free
-            r.npc = boss.npc
-            r.model:ClearModel()
-            r.model:SetCreature(boss.npc)
-            if r.model.SetPortraitZoom then r.model:SetPortraitZoom(1) end
+    if lvl then bits[#bits + 1] = L["Level"] .. " " .. (j.LevelLabel(lvl, est)) end
+    if boss.loot and #boss.loot > 0 then bits[#bits + 1] = format(L["%d pieces"], #boss.loot) end
+    r.state:SetText(table.concat(bits, "  -  "))
+    setCreature(r.portrait, boss.npc)
+    local drops = topDrops(boss)
+    for i, d in ipairs(r.drops) do
+        local row = drops[#drops - i + 1] -- the best one is leftmost
+        if row then
+            d:ClearAllPoints()
+            d:SetPoint("RIGHT", r.card, "RIGHT", -14 - (i - 1) * (DROP + 4), 0)
+            bindDrop(d, row)
+        else
+            d:Hide()
         end
-        r.model:Show(); r.skull:Hide()
-    else
-        r.npc = nil
-        r.model:Hide(); r.skull:Show()
     end
 end
 
@@ -174,13 +274,21 @@ local function newLootRow(parent)
     Theme.Surface(r, "bgRow", "border")
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(30, 30)
-    r.icon:SetPoint("LEFT", 8, 0)
+    r.icon:SetPoint("LEFT", 10, 0)
+    r.edge = r:CreateTexture(nil, "ARTWORK") -- quality colour along the left side
+    r.edge:SetTexture(Theme.WHITE)
+    r.edge:SetWidth(3)
+    r.edge:SetPoint("TOPLEFT", 1, -1)
+    r.edge:SetPoint("BOTTOMLEFT", 1, 1)
     r.price = Theme.CreateFontString(r, 11, "muted")
-    r.price:SetPoint("RIGHT", -10, 0)
+    r.price:SetPoint("BOTTOMRIGHT", -10, 7)
     r.price:SetJustifyH("RIGHT")
+    r.up = Theme.CreateFontString(r, 12, "done") -- gain over what you wear (Gear module)
+    r.up:SetPoint("TOPRIGHT", -10, -7)
+    r.up:SetJustifyH("RIGHT")
     r.name = Theme.CreateFontString(r, 13, "text")
     r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, -1)
-    r.name:SetPoint("RIGHT", r.price, "LEFT", -8, 0)
+    r.name:SetPoint("RIGHT", r.up, "LEFT", -8, 0)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r.sub = Theme.CreateFontString(r, 11, "muted")
@@ -206,7 +314,11 @@ local function bindLoot(r, row)
     r.name:SetText(name or ("#" .. row.id)) -- the name arrives later for an item the client has not seen
     local q = QUALITY[row.q] or QUALITY[1]
     r.name:SetTextColor(q[1], q[2], q[3])
+    r.edge:SetVertexColor(q[1], q[2], q[3])
     r.icon:SetTexture(icon or 134400)
+    local u = upgrade(row.id)
+    local G = u and CW.Modules.Get("Gear")
+    r.up:SetText(u and (G.PctText(u.delta) .. " " .. L["upgrade"]) or "")
     local kind = j.TypeKey({ 0, 0, row.c, row.s, row.sl }) and j.TypeLabel(row.c .. ":" .. row.s) or j.SlotLabel(j.SlotKey({ 0, 0, row.c, row.s, row.sl }))
     r.sub:SetText(j.Name(row.boss) .. "  -  " .. kind)
     local price = j.Price(row.id)
@@ -328,7 +440,12 @@ function V:RefreshRight()
     note:ClearAllPoints()
     note:SetPoint("TOPLEFT", tab == "loot" and lhead or prog, "BOTTOMLEFT", 4, -18)
     note:SetPoint("RIGHT", note:GetParent(), "RIGHT", 0, 0)
-    if not inst then bossList:SetItems({}); questList:SetItems({}); lootList:SetItems({}); return end
+    if not inst then
+        bossList:SetItems({}); questList:SetItems({}); lootList:SetItems({})
+        local _, why = j.Data()
+        note:SetText(j.enabled and (why or "") or L["The journal module is off: turn it on in the settings."])
+        return
+    end
     if tab == "bosses" then bossList:SetItems(inst.bosses, true); return end
     if tab == "loot" then V:RefreshLoot(); return end
     local state = j.QuestieState()
@@ -350,25 +467,81 @@ function V:RefreshRight()
     elseif #items == 0 then note:SetText(L["No quest to show for this instance."]) end
 end
 
+--- A click on a boss (card or banner portrait): its loot.
+function V.OpenBossLoot(boss)
+    V.bossFilter, V.slot, V.type = boss, nil, nil
+    V.tab = "loot"; rtabs:SetActive("loot"); V:RefreshRight()
+end
+
+--- Banner of the selected instance: progress figures (bosses killed, quests done, upgrades among the loot) and one round
+--- portrait per boss, dimmed once killed.
+function V:RefreshBanner()
+    local j, inst = J(), V.inst
+    if not banner then return end
+    local parts = {}
+    if inst then
+        local killed, known = 0, false
+        for _, b in ipairs(inst.bosses) do
+            local k = j.Killed(V.lockouts or {}, inst, b)
+            if k ~= nil then known = true end
+            if k then killed = killed + 1 end
+        end
+        if known then parts[#parts + 1] = Theme.Hex("goldBright") .. format(L["Bosses %d/%d"], killed, #inst.bosses) .. "|r" end
+        local done, total = j.Progress(inst.id, level())
+        if total and total > 0 then parts[#parts + 1] = Theme.Hex("goldBright") .. format(L["Quests %d/%d"], done, total) .. "|r" end
+        local G = CW.Modules.Get("Gear")
+        if G and G.enabled then
+            local n = 0
+            for _, b in ipairs(inst.bosses) do for _, r in ipairs(b.loot or {}) do if upgrade(r[1]) then n = n + 1 end end end
+            parts[#parts + 1] = Theme.Hex(n > 0 and "done" or "muted") .. format(L["Upgrades %d"], n) .. "|r"
+        end
+    end
+    banner.stats:SetText(table.concat(parts, "     "))
+    for i = 1, BANNER_MAX do
+        local p, boss = banner.portraits[i], inst and inst.bosses[i]
+        if boss then
+            if not p then
+                p = CreateFrame("Button", nil, banner)
+                p:SetSize(BANNER_PORTRAIT, BANNER_PORTRAIT)
+                p.pf = newPortrait(p, BANNER_PORTRAIT)
+                p.pf:SetAllPoints(p)
+                p.pf.model:EnableMouse(false)
+                p:SetPoint("BOTTOMLEFT", banner, "BOTTOMLEFT", 12 + (i - 1) * (BANNER_PORTRAIT + 6), 10)
+                p:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(J().Name(self.boss))
+                    if self.killed then GameTooltip:AddLine(L["Killed"], 0.4, 0.8, 0.4) end
+                    GameTooltip:AddLine(L["Click to show its loot."], 0.7, 0.7, 0.7); GameTooltip:Show()
+                end)
+                p:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                p:SetScript("OnClick", function(self) V.OpenBossLoot(self.boss) end)
+                banner.portraits[i] = p
+            end
+            p.boss = boss
+            p.killed = j.Killed(V.lockouts or {}, inst, boss) == true
+            setCreature(p.pf, boss.npc)
+            p:SetAlpha(p.killed and 0.4 or 1)
+            p:Show()
+        elseif p then
+            p:Hide()
+        end
+    end
+    local extra = inst and #inst.bosses - BANNER_MAX or 0
+    banner.more:SetText(extra > 0 and ("+" .. extra) or "")
+end
+
 --- Item names arrived: redraw the loot rows.
 function V:RefreshItems()
     if not lootList then return end
     if V.tab == "loot" then lootList:Refresh() elseif V.tab == "bosses" then bossList:Refresh() end
     list:Refresh() -- an estimated level may have become known
-end
-
-function V:Refresh()
-    if not f then return end
-    V.lockouts = J().Lockouts()
-    V:RefreshList(true)
-    V:RefreshRight()
+    V:RefreshBanner()
 end
 
 --- Show the instance `id` on the right (and put its tab and list in front).
 function V:Select(id)
     local j = J()
     local data = j.Data()
-    if not data then return end
+    if not (data and tabs) then return end
     V.selected, V.inst = id, nil
     V.bossFilter, V.slot, V.type = nil, nil, nil
     for _, inst in ipairs(data.instances) do if inst.id == id then V.inst = inst break end end
@@ -385,55 +558,10 @@ end
 
 local function build()
     local j = J()
-    f = CreateFrame("Frame", "TemperedWorksJournalFrame", UIParent, "BackdropTemplate")
-    f:SetSize(830, 520)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("HIGH")
-    f:EnableMouse(true)
-    f:SetMovable(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    Theme.Surface(f, "bgTop", "gold")
-    Theme.CloseOnEscape(f)
-    f.title = Theme.CreateTitle(f, 16, "goldBright")
-    f.title:SetPoint("TOPLEFT", PAD, -14)
-    f.title:SetText(L["Journal"])
-    f.close = Theme.CreateButton(f, 80, 24, L["Close"])
-    f.close:SetPoint("TOPRIGHT", -PAD, -10)
-    f.close:SetScript("OnClick", function() f:Hide() end)
-
-    -- admin tools (module option): paste loot copied by the browser extension, give it back, list what is missing
-    f.adminBtns = {}
-    local prev = f.close
-    for _, def in ipairs({
-        { L["Forget"], function()
-            j.ClearImported()
-            CW.ReportView.Show(L["Imported loot"], L["Forgotten. The rows already merged go away at the next /reload."])
-        end },
-        { L["Missing"], function() CW.ReportView.Show(L["Instances without loot data"], j.MissingLoot()) end },
-        { L["Export"], function()
-            CW.ReportView.Show(L["Imported loot (save it in TemperedWorks/Tools/loot/ and run Tools/build_journal.py --loot)"], j.ExportLoot(),
-                { { label = L["Forget the imported loot"], onClick = function() j.ClearImported(); CW.ReportView.Show(L["Imported loot"], L["Forgotten. The rows already merged go away at the next /reload."]) end } })
-        end },
-        { L["Import"], function()
-            CW.ReportView.Ask(L["Import loot"], function(text)
-                local report = j.ImportLoot(text)
-                V:Refresh()
-                CW.ReportView.Show(L["Import loot"], report)
-            end)
-        end },
-    }) do
-        local b = Theme.CreateButton(f, 80, 24, def[1])
-        b:SetPoint("RIGHT", prev, "LEFT", -6, 0)
-        b:SetScript("OnClick", def[2])
-        f.adminBtns[#f.adminBtns + 1] = b
-        prev = b
-    end
-
+    local right
     local left = CreateFrame("Frame", nil, f)
-    left:SetPoint("TOPLEFT", PAD, -46)
-    left:SetPoint("BOTTOMLEFT", PAD, PAD)
+    left:SetPoint("TOPLEFT", 0, 0)
+    left:SetPoint("BOTTOMLEFT", 0, 0)
     left:SetWidth(LEFT_W)
     tabs = Theme.CreateTabBar(left, { { id = "dungeon", label = L["Dungeons"] }, { id = "raid", label = L["Raids"] } }, function(id)
         V.raid = id == "raid"; tabs:SetActive(id); V:RefreshList()
@@ -461,16 +589,30 @@ local function build()
     list.frame:SetPoint("TOPLEFT", noData, "BOTTOMLEFT", 0, -8)
     list.frame:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
 
-    local right = CreateFrame("Frame", nil, f)
-    right:SetPoint("TOPLEFT", left, "TOPRIGHT", PAD, 0)
-    right:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-    bossTitle = Theme.CreateTitle(right, 18, "goldBright")
-    bossTitle:SetPoint("TOPLEFT", 0, 0)
-    bossSub = Theme.CreateFontString(right, 12, "muted")
-    bossSub:SetPoint("TOPLEFT", bossTitle, "BOTTOMLEFT", 0, -6)
+    right = CreateFrame("Frame", nil, f)
+    right:SetPoint("TOPLEFT", left, "TOPRIGHT", 14, 0)
+    right:SetPoint("BOTTOMRIGHT", 0, 0)
+    banner = CreateFrame("Frame", nil, right, "BackdropTemplate")
+    banner:SetPoint("TOPLEFT", 0, 0)
+    banner:SetPoint("TOPRIGHT", 0, 0)
+    banner:SetHeight(BANNER_H)
+    Theme.Surface(banner, "bgRow", "border")
+    bossTitle = Theme.CreateTitle(banner, 17, "goldBright")
+    bossTitle:SetPoint("TOPLEFT", 12, -10)
+    bossTitle:SetPoint("RIGHT", banner, "RIGHT", -12, 0)
+    bossTitle:SetJustifyH("LEFT")
+    bossTitle:SetWordWrap(false)
+    bossSub = Theme.CreateFontString(banner, 12, "muted")
+    bossSub:SetPoint("TOPLEFT", bossTitle, "BOTTOMLEFT", 0, -4)
+    banner.stats = Theme.CreateFontString(banner, 12, "text") -- bosses killed, quests done, upgrades
+    banner.stats:SetPoint("BOTTOMRIGHT", banner, "BOTTOMRIGHT", -12, 12)
+    banner.stats:SetJustifyH("RIGHT")
+    banner.portraits = {}
+    banner.more = Theme.CreateFontString(banner, 12, "muted") -- bosses that did not fit
+    banner.more:SetPoint("BOTTOMLEFT", banner, "BOTTOMLEFT", 12 + BANNER_MAX * (BANNER_PORTRAIT + 6), 20)
     local holder = CreateFrame("Frame", nil, right) -- the tab bar fills its parent's width
-    holder:SetPoint("TOPLEFT", 0, -50)
-    holder:SetPoint("TOPRIGHT", 0, -50)
+    holder:SetPoint("TOPLEFT", 0, -(BANNER_H + 8))
+    holder:SetPoint("TOPRIGHT", 0, -(BANNER_H + 8))
     holder:SetHeight(42)
     rtabs = Theme.CreateTabBar(holder, { { id = "bosses", label = L["Bosses"] }, { id = "loot", label = L["Loot"] }, { id = "quests", label = L["Quests"] } }, function(id)
         V.tab = id; rtabs:SetActive(id); V:RefreshRight()
@@ -532,7 +674,7 @@ local function build()
     lootList = CW.VirtualList.Create(right, LROW_H + 4, newLootRow, bindLoot)
     lootList.frame:SetPoint("TOPLEFT", lhead, "BOTTOMLEFT", 0, -8)
     lootList.frame:SetPoint("BOTTOMRIGHT", 0, 0)
-    V.bossList, V.questList, V.lootList, V.adminBtns, V.list = bossList, questList, lootList, f.adminBtns, list -- for the tests
+    V.bossList, V.questList, V.lootList, V.list = bossList, questList, lootList, list -- for the tests
     note = Theme.CreateFontString(right, 12, "muted")
     note:SetPoint("TOPLEFT", prog, "BOTTOMLEFT", 4, -18)
     note:SetPoint("RIGHT", right, "RIGHT", 0, 0)
@@ -545,14 +687,30 @@ local function build()
     end)
 end
 
+--- The view of the Advisor's Journal tab (frame created once, content built on first Refresh).
+function V:Create(parent, pad, anchorTop)
+    f = CreateFrame("Frame", nil, parent)
+    f:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, anchorTop)
+    f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
+    self.frame = f
+end
+
+--- Open the Advisor on the Journal tab (on the instance `instanceId` when given).
 function V:Show(instanceId)
-    if not f then build() end
-    for _, b in ipairs(f.adminBtns) do b:SetShown(J().db.admin) end
-    f:Show()
-    if instanceId then V.reveal = true; V:Select(instanceId); return end
-    V:Refresh()
+    CW.MainFrame:OpenJournal()
+    if instanceId then V.reveal = true; V:Select(instanceId) end
+end
+
+function V:Refresh()
+    if not f then return end
+    if not tabs then build() end
+    V.lockouts = J().Lockouts()
+    V.up, V.worn = {}, nil -- what you wear may have changed
+    V:RefreshList(true)
+    V:RefreshRight()
+    V:RefreshBanner()
     if not V.selected and V.items and V.items[1] then V:Select(V.items[1].id) end -- never open on an empty right pane
 end
 
-function V:Hide() if f then f:Hide() end end
+function V:Hide() if f then f:Hide() end; CW.MainFrame:HideAdvisor() end
 function V:IsShown() return f and f:IsShown() or false end

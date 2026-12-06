@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.128.0 - Journal tab: banner, boss cards, upgrades
+- **Instance banner**: the instance name and levels, bosses killed (raids), quests done (Questie), the number of upgrades among its loot (Gear module) and one round 3D portrait per boss (dimmed once killed, a click shows its loot).
+- **Boss cards** show the level, the number of pieces and the **four best pieces** that drop (upgrades first, then rarest), as quality-edged icons with the item tooltip and a green mark on upgrades.
+- **Loot rows** get a quality stripe on the left and, for an upgrade over what you wear, the gain (`+25% upgrade`).
+- The Advisor tab bar sizes each tab to its label: six tabs no longer touch in French.
+- Unverified in game: all of the layout (banner, portraits, drops, six-tab bar) and the Gear gain on dungeon items.
+
+## 1.127.0 - Advisor: Journal tab
+- The dungeon and raid journal is now the **Journal** tab of the Advisor window (the window of its own is gone). Same content: instances on the left (Dungeons / Raids, search), bosses, loot and quests on the right. The loot import buttons (Import / Export / Missing / Forget) and their setting are removed; the functions stay in the module.
+- `/tw journal`, `/tj`, the key binding and the auto-open on entering an instance open the Advisor on that tab; the key binding closes the window when the tab is already in front.
+- Unverified in game: the layout of the tab in the Advisor frame (two columns, six tab buttons).
+
 ## 1.126.1 - Recap: only what matters here
 - One-page layout: the character card (portrait gauge, name, level, XP, zone) is a sidebar at the left, the details are at the right.
 - The Leveling Recap no longer lists every quest of the zone nor the zones to come: it shows the quests **in progress** here with the XP each gives and its share of your level (%), their total, the **XP left to earn in the zone** (every quest not done, taken or not), and the **next zone to quest in** (two when their level bands start within 2 levels).

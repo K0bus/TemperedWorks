@@ -975,15 +975,18 @@ function Theme.CreateTabBar(parent, defs, onSelect)
         line:SetPoint("BOTTOMLEFT", 0, 0)
         line:SetPoint("BOTTOMRIGHT", 0, 0)
     end
+    local widths, total = {}, -4
     for i, def in ipairs(defs) do
         local b = CreateFrame("Button", nil, bar)
-        b:SetSize(120, H)
-        b:SetPoint("TOP", bar, "TOP", (i - (#defs + 1) / 2) * 124, 0)
         b.id = def.id
         b.text = Theme.CreateFontString(b, 13, "muted")
         b.text:SetPoint("CENTER", 0, 1)
         b.text:SetJustifyH("CENTER")
         b.text:SetText(CW.Upper(def.label))
+        local tw = b.text:GetStringWidth() -- a long label (French) widens its tab instead of touching the next one
+        widths[i] = math.max(120, (type(tw) == "number" and tw or 0) + 28)
+        b:SetSize(widths[i], H)
+        total = total + widths[i] + 4
         b.underline = b:CreateTexture(nil, "OVERLAY")
         b.underline:SetTexture(Theme.WHITE)
         b.underline:SetHeight(2)
@@ -1002,6 +1005,11 @@ function Theme.CreateTabBar(parent, defs, onSelect)
         b:SetScript("OnEnter", function(self) if bar.active ~= self.id then self.text:SetTextColor(Theme.Color("text")) end end)
         b:SetScript("OnLeave", function(self) if bar.active ~= self.id then self.text:SetTextColor(Theme.Color("muted")) end end)
         bar.tabs[def.id] = b
+    end
+    local x = -total / 2 -- centred row, one gap of 4 between two tabs
+    for i, def in ipairs(defs) do
+        bar.tabs[def.id]:SetPoint("LEFT", bar, "CENTER", x, 0)
+        x = x + widths[i] + 4
     end
     function bar:SetActive(id)
         self.active = id
