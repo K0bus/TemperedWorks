@@ -123,10 +123,6 @@ function SL.GetVendorPrice(itemID)
     end
 end
 
---- Unit price in copper: auction price, falling back to the vendor price. nil when unknown.
-function SL.GetUnitPrice(itemID)
-    return SL.GetAHPrice(itemID) or SL.GetVendorPrice(itemID)
-end
 
 --- What a reagent costs to buy: the cheaper of auction and vendor. nil when unknown.
 function SL.GetBuyPrice(itemID)

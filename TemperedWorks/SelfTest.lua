@@ -77,7 +77,7 @@ SelfTest.Register("Modules", function(add)
         if errs > 0 then status = status == "OK" and "WARN" or status; text = text .. format(", %d error(s) this session", errs) end
         add(status, text)
     end
-    local views = { "MainFrame", "HubView", "ProfessionView", "RouteView", "GatherView", "GearView", "GuideView", "AdminView",
+    local views = { "MainFrame", "HubView", "ProfessionView", "RouteView", "GatherView", "GearView", "AdminView",
         "Settings", "Minimap", "HUD", "Toast", "ReportView" }
     local bad = {}
     for _, v in ipairs(views) do if type(CW[v]) ~= "table" then bad[#bad + 1] = v end end

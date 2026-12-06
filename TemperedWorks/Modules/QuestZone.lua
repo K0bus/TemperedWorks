@@ -145,13 +145,6 @@ local function selectQuest(e)
     elseif _G.C_QuestLog and C_QuestLog.SetSelectedQuest then C_QuestLog.SetSelectedQuest(e.id) end
 end
 
---- Can the quest be shared with the group?
-function Log.Pushable(e)
-    if not (IsInGroup and IsInGroup()) then return false end
-    if GetQuestLogPushable then selectQuest(e); return GetQuestLogPushable() and true or false end
-    return _G.C_QuestLog and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(e.id) or false
-end
-
 function Log.Share(e)
     selectQuest(e)
     if QuestLogPushQuest then QuestLogPushQuest() end

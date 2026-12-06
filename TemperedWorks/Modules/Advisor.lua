@@ -95,21 +95,6 @@ function A.CrateEval(data, crate, price, bonus, cratePrice)
     return r
 end
 
---- Every crate evaluated, cheapest favor first; crates with no known reward, then those without a price, last (by id).
-function A.CrateList(data, price, bonus, cratePriceOf)
-    local out = {}
-    for _, crate in ipairs(data.crates) do
-        local e = A.CrateEval(data, crate, price, bonus, cratePriceOf and cratePriceOf(crate.id))
-        out[#out + 1] = e or { crate = crate }
-    end
-    table.sort(out, function(a, b)
-        local ka, kb = a.perFavor and 0 or (a.lot and 1 or 2), b.perFavor and 0 or (b.lot and 1 or 2)
-        if ka ~= kb then return ka < kb end
-        if ka == 0 and a.perFavor ~= b.perFavor then return a.perFavor < b.perFavor end
-        return a.crate.id < b.crate.id
-    end)
-    return out
-end
 
 --- Gear to sell: weapons and armour of quality 1..maxQuality that are not upgrades (`upgradeIDs` = set of item ids). Returns list, total.
 function A.PickSell(items, upgradeIDs, maxQuality)

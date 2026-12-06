@@ -236,7 +236,7 @@ function G:Changed()
     pending = true
     C_Timer.After(1, function() -- quest log events come in bursts: refresh once
         pending = false
-        if CW.GuideView and CW.GuideView.frame and CW.GuideView.frame:IsShown() then CW.GuideView:Refresh() end
+        if CW.LevelingView and CW.LevelingView.mode == "quests" then CW.LevelingView:Dirty() end
     end)
 end
 for _, ev in ipairs({ "PLAYER_LEVEL_UP", "QUEST_LOG_UPDATE", "ZONE_CHANGED_NEW_AREA" }) do G:On(ev, "Changed") end

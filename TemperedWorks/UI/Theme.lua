@@ -310,9 +310,6 @@ function Theme.Color(key)
     return c[1], c[2], c[3], c[4]
 end
 
-function Theme.ColorObject(key)
-    return CreateColor(Theme.Color(key))
-end
 
 --- Translucent slate backdrop with a 1px border. `frame` must inherit BackdropTemplate.
 function Theme.ApplyBackdrop(frame, bgKey, borderKey)

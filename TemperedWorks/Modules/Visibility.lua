@@ -663,7 +663,6 @@ M.def.extra = function(B, m)
     B.frame:HookScript("OnHide", function() HUD.Highlight(nil) end)
 
     local function mark(b, on) b.on = on; Theme.SetBorderColor(b, on and "gold" or "border") end
-    local function keepMark(b) b:HookScript("OnLeave", function(s) Theme.SetBorderColor(s, s.on and "gold" or "border") end) end
 
     local function outline(ids, label)
         local frames = {}
@@ -897,8 +896,6 @@ M.def.extra = function(B, m)
         cards[i] = c
         return c
     end
-
-    local function stateText(v) return v == true and L["Yes"] or v == false and L["No"] or "-" end
 
     local function buildPool()
         local p = CreateFrame("Frame", nil, B.frame, "BackdropTemplate")

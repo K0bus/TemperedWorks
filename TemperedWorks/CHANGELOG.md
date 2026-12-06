@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.125.0 - Cleanup after the Advisor integration
+- Removed the old Guide window (`UI/GuideView.lua`): `/tw guide` and the minimap entry open the Quests sub-tab of the Advisor's Leveling tab (the Guide module still feeds it); the tab refreshes on quest log changes as the window did.
+- `UI/GearView.lua` (547 -> 392 lines): the slot cards and compare panel are gone (the Recap page replaces them), it only draws the Quests and Dungeons lists.
+- The bag upgrades widget now selects the slot in the Recap page when clicked (it used to select it in the removed compare panel).
+- Unused functions removed: `Area.HasBlob`, `Log.Pushable`, `RM:SelectStep`, `SL.GetUnitPrice`, `Theme.ColorObject`, `T:ShouldShow` (Tonic), `S.Waypointable`, `J.ImportedCount`, `A.CrateList`, two unused locals of Visibility; their tests went with them. Five unused French strings removed.
+
 ## 1.124.1 - Quests: zones outside your level
 - Quests sub-tab: a tick "Show zones outside my level" lists every zone of your faction by level (with its counts and quests), to follow your progress in the rest of the world. Saved in the Guide module's settings (also an option there).
 

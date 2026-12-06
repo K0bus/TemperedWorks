@@ -482,7 +482,8 @@ function G:BuildBagWidget()
         r.skip:SetPoint("RIGHT", 0, 0)
         r.skip:SetScript("OnClick", function() if r.link then G:Ignore(r.link) end end)
         r:SetScript("OnClick", function()
-            if r.slot and CW.GearView then CW.GearView.selected = r.slot; CW.GearView.mode = "compare" end
+            if r.slot and CW.RecapView then CW.RecapView.selected = r.slot end
+            if CW.GearView then CW.GearView.mode = "compare" end -- opens the Recap page
             G:OpenView()
         end)
         r:SetScript("OnEnter", function(self_)

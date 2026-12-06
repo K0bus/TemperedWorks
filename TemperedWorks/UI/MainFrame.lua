@@ -15,8 +15,8 @@ local SIDE_W, SIDE_H, SIDE_GAP, SIDE_TUCK = 84, 70, 10, 8
 -- One real window per section: "main" (hub / professions / admin), "advisor" (with the gear views in its Equipment tab), "settings".
 local frame -- the main (professions) window; Takeover and the side tabs hang on it
 local windows, views = {}, {}
-local VIEW_WIN = { hub = "main", profession = "main", admin = "main", guide = "main", advisor = "advisor", trainer = "trainer", settings = "settings" }
-local WIN_VIEWS = { main = { "hub", "profession", "admin", "guide" }, advisor = { "advisor" }, trainer = { "trainer" }, settings = { "settings" } }
+local VIEW_WIN = { hub = "main", profession = "main", admin = "main", advisor = "advisor", trainer = "trainer", settings = "settings" }
+local WIN_VIEWS = { main = { "hub", "profession", "admin" }, advisor = { "advisor" }, trainer = { "trainer" }, settings = { "settings" } }
 local curWin -- window whose view is being shown / refreshed: SetTitle writes there
 MainFrame.currentView, MainFrame.currentKey = "hub", nil -- state of the main window
 
@@ -45,11 +45,13 @@ function MainFrame:OpenProfession(key, tab) self:Create(); showView("profession"
 
 function MainFrame:OpenSettings() self:Create(); showView("settings"); windows.settings.frame:Show() end
 function MainFrame:OpenAdmin() self:Create(); showView("admin"); frame:Show() end
+--- The leveling guide is the Quests sub-tab of the Advisor's Leveling tab (module Guide: the zones and Questie's quests).
 function MainFrame:OpenGuide()
     self:Create()
     if not CW.Modules.IsEnabled("Guide") then return end
-    showView("guide")
-    frame:Show()
+    CW.AdvisorView.mode, CW.LevelingView.mode = "level", "quests"
+    showView("advisor")
+    windows.advisor.frame:Show()
 end
 --- The gear views live in the Advisor window's Equipment tab: open it on the gear view that was last asked for (CW.GearView.mode).
 function MainFrame:OpenGear()
@@ -378,10 +380,9 @@ function MainFrame:Create()
     CW.ProfessionView:Create(main.content)
     CW.AdminView:Create(main.content)
     CW.Settings:Create(setWin.content)
-    CW.GuideView:Create(main.content)
     CW.AdvisorView:Create(advisorWin.content)
     CW.TrainerView:Create(trainerWin.content)
-    views.hub, views.profession, views.settings, views.admin, views.guide = CW.HubView, CW.ProfessionView, CW.Settings, CW.AdminView, CW.GuideView
+    views.hub, views.profession, views.settings, views.admin = CW.HubView, CW.ProfessionView, CW.Settings, CW.AdminView
     views.advisor = CW.AdvisorView
     views.trainer = CW.TrainerView
     CW.RecipePicker:Create(frame, main.content)

@@ -629,12 +629,6 @@ function J.ExportLoot()
     return '{"zones":[\n' .. table.concat(lines, ",\n") .. "\n]}\n"
 end
 
---- Number of stored zones.
-function J.ImportedCount()
-    local n = 0
-    for _ in pairs(J.db.imported or {}) do n = n + 1 end
-    return n
-end
 
 --- Forget the stored zones. The rows already merged into the data of this session go away at the next /reload.
 function J.ClearImported() J.db.imported = {} end

@@ -362,11 +362,11 @@ do
   GetMerchantItemInfo = function() return "x", 1, 12345 end
   assert(S.ScanMerchant() == 1 and S.ScanMerchant() == 0)             -- recorded once, deduplicated
   assert(#S.For(spell) == 1 and S.For(spell)[1].x == 41.2 and S.For(spell)[1].map == 1429)
-  assert(S.Line(S.For(spell)[1]):find("Vendor Bob") and S.Waypointable(spell))
+  assert(S.Line(S.For(spell)[1]):find("Vendor Bob"))
   local placed
   UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m, x, y } end }
   C_Map.SetUserWaypoint = function(p) placed = p end
-  assert(S.SetWaypoint(S.Waypointable(spell)) and placed[1] == 1429)
+  assert(S.SetWaypoint(S.For(spell)[1]) and placed[1] == 1429)
   GetNumLootItems = function() return 1 end; GetLootSlotLink = function() return "item:" .. flare end
   assert(S.ScanLoot() == 1 and #S.For(spell) == 2)
   CW.Sources.Report(function() end)

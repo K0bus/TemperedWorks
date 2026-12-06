@@ -286,13 +286,6 @@ function T:GateAlpha(hasMana, hi, lo)
     return a1, a2
 end
 
---- Should the button be visible? `needed`: health or mana under the threshold (true when the client hides them).
-function T:ShouldShow(needed, dishReady, dungeon)
-    if self.db.showWhen ~= "needed" then return true end
-    if needed then return true end
-    local mode = self.db.dishAlert
-    return dishReady and (mode == "everywhere" or (mode == "dungeon" and dungeon)) and true or false
-end
 
 --- Health and mana as fractions (0-1), or nil when the client hides them.
 local function fractions()

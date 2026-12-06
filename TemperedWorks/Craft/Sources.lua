@@ -773,13 +773,6 @@ function S.Line(e)
     return format("%s: %s", KIND_LABEL[e.kind] or e.kind, S.Describe(e))
 end
 
---- First source with coordinates (for the waypoint button).
-function S.Waypointable(spellID)
-    for _, e in ipairs(S.For(spellID)) do
-        if e.map and e.x then return e end
-    end
-end
-
 --- Mark a source on the world map: the built-in user waypoint, or TomTom when it is loaded.
 function S.SetWaypoint(e)
     if not (e and e.map and e.x) then return false end

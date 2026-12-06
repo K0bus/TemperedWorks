@@ -49,7 +49,6 @@ local function blobFn()
     local m = _G.C_Minimap
     return (m and m.IsInsideQuestBlob) or _G.IsInsideQuestBlob
 end
-function Area.HasBlob() return blobFn() ~= nil end
 
 --- Where the player is on the current map: { x, y, w, h (yards), points = { [questID] = { x, y } } }; nil without map data.
 function Area.Context()

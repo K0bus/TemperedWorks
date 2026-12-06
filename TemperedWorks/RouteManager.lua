@@ -357,11 +357,3 @@ function RM:Refresh()
     if CW.db and CW.MainFrame and CW.MainFrame:GetFrame() then CW.MainFrame:Refresh() end
 end
 
-----------------------------------------------------------------------
--- Click to select in the profession window
-----------------------------------------------------------------------
-function RM:SelectStep(step)
-    if not step or not step.recipeID or not C_TradeSkillUI then return end
-    local fn = C_TradeSkillUI.SelectRecipe or C_TradeSkillUI.OpenRecipe
-    if fn then fn(step.recipeID) end
-end
