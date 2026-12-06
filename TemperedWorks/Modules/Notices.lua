@@ -192,35 +192,59 @@ local FONTS = {
 local fontChoices = {}
 for _, k in ipairs({ "default", "serif", "skurri", "friz", "arial" }) do fontChoices[#fontChoices + 1] = { k, FONTS[k][1] } end
 
--- Sounds: choice key -> { label, SOUNDKIT name }. The game's own sounds only; a name this client lacks plays nothing.
+-- Sounds: choice key -> { label, SOUNDKIT name }. The game's own sounds; one this client lacks is not listed. "custom" plays what
+-- the user typed: a SoundKit id ("1234"), a file id ("file:567890") or a path to a sound file ("Interface\\AddOns\\Mine\\ding.ogg").
 local SOUNDS = {
     ready = { L["Ready check"], "READY_CHECK" }, raid = { L["Raid warning"], "RAID_WARNING" }, tell = { L["Whisper"], "TELL_MESSAGE" },
     levelup = { L["Level up"], "UI_LEVEL_UP" }, questdone = { L["Quest complete"], "IG_QUEST_LIST_COMPLETE" },
     ping = { L["Map ping"], "MAP_PING" }, click = { L["Soft click"], "IG_MAINMENU_OPTION_CHECKBOX_ON" },
+    toast = { L["Toast"], "UI_BNET_TOAST" }, invite = { L["Invitation"], "IG_PLAYER_INVITE" }, coin = { L["Coins"], "LOOT_WINDOW_COIN_SOUND" },
+    auction = { L["Auction house"], "AUCTION_WINDOW_OPEN" },
 }
+local SOUND_ORDER = { "ready", "raid", "tell", "levelup", "questdone", "ping", "click", "toast", "invite", "coin", "auction" }
 local soundChoices = { { "none", L["None"] } }
-for _, k in ipairs({ "ready", "raid", "tell", "levelup", "questdone", "ping", "click" }) do soundChoices[#soundChoices + 1] = { k, SOUNDS[k][1] } end
+for _, k in ipairs(SOUND_ORDER) do
+    local nm = SOUNDS[k][2]
+    if not SOUNDKIT or SOUNDKIT[nm] then soundChoices[#soundChoices + 1] = { k, SOUNDS[k][1] } end -- kept when SOUNDKIT is unknown (tests)
+end
+soundChoices[#soundChoices + 1] = { "custom", L["Custom"] }
 
---- The game's sound id for a choice key; nil for "none", an unknown key or a client without that sound.
-function N.SoundId(key)
+--- Pure: how to play a choice: "kit", SoundKit id | "file", file id or path; nil for nothing to play.
+function N.Resolve(key, custom)
+    if key == "custom" then
+        if type(custom) ~= "string" then return nil end
+        custom = custom:match("^%s*(.-)%s*$")
+        if custom:match("^%d+$") then return "kit", tonumber(custom) end
+        local id = custom:match("^file:%s*(%d+)$")
+        if id then return "file", tonumber(id) end
+        if custom:find("[\\/]") or custom:lower():match("%.ogg$") or custom:lower():match("%.mp3$") then return "file", custom end
+        return nil
+    end
     local s = SOUNDS[key]
-    return s and SOUNDKIT and SOUNDKIT[s[2]] or nil
+    local id = s and SOUNDKIT and SOUNDKIT[s[2]]
+    if id then return "kit", id end
+end
+
+local function playResolved(kind, v)
+    if kind == "kit" and PlaySound then pcall(PlaySound, v)
+    elseif kind == "file" and PlaySoundFile then pcall(PlaySoundFile, v, "Master") end
 end
 
 --- Play a choice's sound now (the settings picker's listen button): no throttle.
-function N.Preview(key)
-    local id = N.SoundId(key)
-    if id and PlaySound then pcall(PlaySound, id) end
-end
+function N.Preview(key, custom) playResolved(N.Resolve(key, custom)) end
 
 local lastSound = 0
 --- Play a choice's sound; sounds closer than 0.3 s apart are dropped.
-function N.Play(key)
-    local id, now = N.SoundId(key), GetTime()
-    if not (id and PlaySound) or now - lastSound < 0.3 then return end
+function N.Play(key, custom)
+    local kind, v = N.Resolve(key, custom)
+    local now = GetTime()
+    if not kind or now - lastSound < 0.3 then return end
     lastSound = now
-    pcall(PlaySound, id)
+    playResolved(kind, v)
 end
+
+--- Play the sound saved under db[soundKey] (and its custom text db[soundKey .. "Custom"]).
+function N.PlayKey(db, soundKey) N.Play(db[soundKey], db[soundKey .. "Custom"]) end
 
 local M = CW.Modules.Register("Notices", {
     category = "interface",
@@ -265,18 +289,19 @@ local M = CW.Modules.Register("Notices", {
         { key = "colorOther", group = L["Colours"], type = "color", label = L["Other messages"], hint = L["Colour of every other row."] },
         { key = "colorError", group = L["Colours"], type = "color", label = L["Error messages"], hint = L["Colour of error rows."] },
         { key = "colorDone", group = L["Colours"], type = "color", label = L["Completed colour"], hint = L["Colour a quest objective turns to when it is done."] },
-        { key = "soundQuest", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Quest progress"], hint = L["Sound played when a quest objective moves."] },
-        { key = "soundDone", basic = true, group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Objective completed"], hint = L["Sound played when a quest objective is done (with the green transition)."] },
-        { key = "soundSkill", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Profession skill"], hint = L["Sound played on a skill-up."] },
-        { key = "soundLearn", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Spells and recipes learned"], hint = L["Sound played when you learn a spell or recipe."] },
-        { key = "soundFlight", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Flight paths"], hint = L["Sound played when a flight path is discovered."] },
-        { key = "soundError", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Error messages"], hint = L["Sound played for an error."] },
-        { key = "soundOther", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Other messages"], hint = L["Sound played for every other message."] },
+        { key = "soundQuest", group = L["Sounds"], type = "sound", choices = soundChoices, customKey = "soundQuestCustom", play = function(k, c) N.Preview(k, c) end, label = L["Quest progress"], hint = L["Sound played when a quest objective moves."] },
+        { key = "soundDone", basic = true, group = L["Sounds"], type = "sound", choices = soundChoices, customKey = "soundDoneCustom", play = function(k, c) N.Preview(k, c) end, label = L["Objective completed"], hint = L["Sound played when a quest objective is done (with the green transition)."] },
+        { key = "soundSkill", group = L["Sounds"], type = "sound", choices = soundChoices, customKey = "soundSkillCustom", play = function(k, c) N.Preview(k, c) end, label = L["Profession skill"], hint = L["Sound played on a skill-up."] },
+        { key = "soundLearn", group = L["Sounds"], type = "sound", choices = soundChoices, customKey = "soundLearnCustom", play = function(k, c) N.Preview(k, c) end, label = L["Spells and recipes learned"], hint = L["Sound played when you learn a spell or recipe."] },
+        { key = "soundFlight", group = L["Sounds"], type = "sound", choices = soundChoices, customKey = "soundFlightCustom", play = function(k, c) N.Preview(k, c) end, label = L["Flight paths"], hint = L["Sound played when a flight path is discovered."] },
+        { key = "soundError", group = L["Sounds"], type = "sound", choices = soundChoices, customKey = "soundErrorCustom", play = function(k, c) N.Preview(k, c) end, label = L["Error messages"], hint = L["Sound played for an error."] },
+        { key = "soundOther", group = L["Sounds"], type = "sound", choices = soundChoices, customKey = "soundOtherCustom", play = function(k, c) N.Preview(k, c) end, label = L["Other messages"], hint = L["Sound played for every other message."] },
         { key = "icons", group = L["Appearance"], type = "check", label = L["Show icons"], hint = L["An icon in front of each row."] },
         { key = "bars", group = L["Appearance"], type = "check", label = L["Show progress bars"], hint = L["A bar under quest objectives that have a count."] },
     },
 })
 N.mod = M
+M.def.defaults.soundDoneCustom = ""
 
 -- Font per message type: each overrides the global font, size and outline ("same as global" by default).
 do
@@ -290,6 +315,7 @@ do
         M.def.defaults["font" .. suf], M.def.defaults["size" .. suf], M.def.defaults["outline" .. suf] = "inherit", 0, "inherit"
         local o = M.def.options
         M.def.defaults["anim" .. suf] = "inherit"
+        M.def.defaults[KINDS[kind][5] .. "Custom"] = ""
         o[#o + 1] = { key = "anim" .. suf, group = L["Animation"] .. ": " .. names[kind], type = "choice", choices = animOwnChoices, label = L["Animation"], hint = L["Overrides the global animation for this type of message."] }
         o[#o + 1] = { key = "font" .. suf, group = group, type = "choice", choices = fonts, label = L["Font"], hint = L["Overrides the global font for this type of message."] }
         o[#o + 1] = { key = "size" .. suf, group = group, type = "number", min = 0, max = 22, step = 1, label = L["Text size"], hint = L["0 = the global text size."] }
@@ -428,7 +454,7 @@ local function animateRow(r, e, db, now, dt)
         r.icon:SetVertexColor(cr, cg, cb)
     end
     if not r.hasBar then
-        if e.done and not e.doneAt then e.doneAt = now; N.Play(db.soundDone) end
+        if e.done and not e.doneAt then e.doneAt = now; N.PlayKey(db, "soundDone") end
         return
     end
     local target = min(1, e.cur / e.max)
@@ -436,7 +462,7 @@ local function animateRow(r, e, db, now, dt)
     local waiting = now - e.first < SLIDE + BAR_DELAY -- a new row shows its old value until it has fully appeared
     local moving = not waiting and math.abs(target - e.disp) > 0.002
     if not waiting then e.disp = moving and e.disp + (target - e.disp) * min(1, (dt or 0.016) * 6) or target end
-    if not waiting and not moving and e.done and not e.doneAt then e.doneAt, e.born = now, now; N.Play(db.soundDone) end -- the bar arrived: turn green, hold again
+    if not waiting and not moving and e.done and not e.doneAt then e.doneAt, e.born = now, now; N.PlayKey(db, "soundDone") end -- the bar arrived: turn green, hold again
     r.bar:SetProgress(e.disp, 1)
     local fr, fg, fb = N.Mix(db.customColors and base or Theme.Palette.gold, green, kdone)
     r.bar.fill:SetVertexColor(fr, fg, fb)
@@ -516,7 +542,7 @@ function N.Add(c)
     if not (k and M.db[k[1]]) then return end
     build()
     local now = GetTime()
-    if not c.done then N.Play(M.db[KINDS[c.kind][5]]) end -- a completed line has the "done" sound
+    if not c.done then N.PlayKey(M.db, KINDS[c.kind][5]) end -- a completed line has the "done" sound
     for _, e in ipairs(entries) do
         if e.key == c.key then
             local n = (e.count or 1) + 1

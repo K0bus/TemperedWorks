@@ -281,7 +281,7 @@ end
 ----------------------------------------------------------------------
 local sounds
 local SND_W, SND_ROW, SND_GAP = 360, 30, 4
-local function openSoundPicker(o, current, onPick)
+local function openSoundPicker(m, o, current, onPick)
     local parent = _G.TemperedWorksSettingsFrame or f or UIParent
     if not sounds then
         local dim = CreateFrame("Button", nil, parent)
@@ -307,10 +307,13 @@ local function openSoundPicker(o, current, onPick)
     local p = sounds.p
     p.title:SetText(o.label)
     p.hint:SetText(L["Click the arrow to listen, click a line to choose."])
-    p:SetSize(SND_W + 32, 70 + #o.choices * (SND_ROW + SND_GAP) + 44)
+    local listed = {}
+    for _, ch in ipairs(o.choices) do if ch[1] ~= "custom" then listed[#listed + 1] = ch end end
+    local extra = o.customKey and 78 or 0 -- room for the custom sound box
+    p:SetSize(SND_W + 32, 70 + #listed * (SND_ROW + SND_GAP) + 44 + extra)
     p.close:ClearAllPoints(); p.close:SetPoint("BOTTOMRIGHT", -16, 12)
     for _, r in ipairs(sounds.rows) do r:Hide() end
-    for i, ch in ipairs(o.choices) do
+    for i, ch in ipairs(listed) do
         local r = sounds.rows[i]
         if not r then
             r = Theme.CreateButton(p, SND_W, SND_ROW, "")
@@ -329,6 +332,33 @@ local function openSoundPicker(o, current, onPick)
         r.play:SetScript("OnClick", function() if o.play then o.play(ch[1]) end end)
         r:SetScript("OnClick", function() sounds.dim:Hide(); onPick(ch[1]) end)
         r:Show()
+    end
+    if o.customKey then
+        if not p.customLabel then
+            p.customLabel = Theme.CreateFontString(p, 11, "text")
+            p.customBox = Theme.CreateEditBox(p, SND_W - 144, 24)
+            p.customBox:SetMaxLetters(300)
+            p.customPlay = Theme.CreateButton(p, 34, 24, "")
+            p.customPlay.icon = Theme.CreateIcon(p.customPlay, "arrow", 14, "goldBright")
+            p.customPlay.icon:SetPoint("CENTER")
+            p.customUse = Theme.CreateButton(p, 90, 24, L["Use"])
+        end
+        local y = -62 - #listed * (SND_ROW + SND_GAP) - 6
+        p.customLabel:ClearAllPoints(); p.customLabel:SetPoint("TOPLEFT", 16, y)
+        p.customLabel:SetText(L["Custom sound: SoundKit id, file:id or file path"])
+        p.customBox:ClearAllPoints(); p.customBox:SetPoint("TOPLEFT", 16, y - 18)
+        p.customPlay:ClearAllPoints(); p.customPlay:SetPoint("LEFT", p.customBox, "RIGHT", 6, 0)
+        p.customUse:ClearAllPoints(); p.customUse:SetPoint("LEFT", p.customPlay, "RIGHT", 6, 0)
+        p.customBox:SetText(m.db[o.customKey] or "")
+        Theme.SetBorderColor(p.customUse, current == "custom" and "gold" or "border")
+        p.customPlay:SetScript("OnClick", function() if o.play then o.play("custom", p.customBox:GetText()) end end)
+        p.customUse:SetScript("OnClick", function()
+            m.db[o.customKey] = p.customBox:GetText()
+            sounds.dim:Hide(); onPick("custom")
+        end)
+        p.customLabel:Show(); p.customBox:Show(); p.customPlay:Show(); p.customUse:Show()
+    elseif p.customLabel then
+        p.customLabel:Hide(); p.customBox:Hide(); p.customPlay:Hide(); p.customUse:Hide()
     end
     sounds.dim:Show()
 end
@@ -668,9 +698,10 @@ local function moduleOption(B, m, o)
                 v = v or o.choices[1][1]
                 self.value = v
                 for _, ch in ipairs(o.choices) do if ch[1] == v then self.text:SetText(ch[2]) end end
+                if v == "custom" and o.customKey and (m.db[o.customKey] or "") ~= "" then self.text:SetText(L["Custom"] .. ": " .. m.db[o.customKey]) end
             end
             ctl:SetScript("OnClick", function(self_)
-                openSoundPicker(o, self_.value, function(v)
+                openSoundPicker(m, o, self_.value, function(v)
                     m.db[o.key] = v
                     self_:SetValue(v)
                     if m.OnOption then m:OnOption(o.key) end

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.112.0 - Info messages: custom sounds
+- Four more game sounds (listed only when the client has them) and a "Custom" sound per message type: type a SoundKit id (`1234`), a file id (`file:567890`) or a path to your own sound file (`Interface\\AddOns\\MySounds\\ding.ogg`), listen to it with the play button in the picker, then "Use". The picker keeps its custom box only for options that declare `customKey`.
+- Unverified in game: the new `SOUNDKIT` names, `PlaySoundFile` with a path or file id on this client, and the picker layout with the custom box.
+
 ## 1.111.0 - Info messages: animation per type
 - New appearance animations: slide from the right or the left, drop from above, rise from below, pop (a small overshoot), fade, none. The global choice stays in Appearance; each message type can override it in its own "Animation" group.
 - Unverified in game: how "pop" looks (the row is scaled from its widget corner) and the drop/rise distances.
