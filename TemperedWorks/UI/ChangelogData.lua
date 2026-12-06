@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.124.1", "2026-12-07 16:00", L["Leveling quests: zones outside your level"], {
+        L["Quests tab: a tick shows every zone of the world (by level) instead of only those of your level, to follow your progress everywhere. Also in the Guide settings."],
+    } },
+    { "1.124.0", "2026-12-07 15:00", L["Leveling: quests by zone"], {
+        L["Leveling tab: a Quests sub-tab with the zones of your level and, for each, the quests available, next, upcoming, in your log and done (from Questie, as in the old Guide). Click a zone to unfold its quests."],
+    } },
     { "1.123.0", "2026-12-07 14:00", L["Advisor: Recap page"], {
         L["Equipment tab: a menu on the left (Recap, Upgrade > Quests / Dungeons, Guide > Set 0.5) and a real Recap page: your character in 3D with every worn piece, what to upgrade, quest rewards and the Tier 0.5 progress."],
     } },

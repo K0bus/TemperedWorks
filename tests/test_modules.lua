@@ -1438,6 +1438,8 @@ do
   local h = Gd.Build(5, "H"); for _, e in ipairs(h) do assert(e.zone.faction ~= "A") end
   local hi = Gd.Build(60, "A"); assert(hi[1].zone.max == 60 and #hi < #Gd.ZONES, "high level: its band, old zones dropped")
   assert(Gd.QuestieState() == "none" and Gd.Counts(12, 5, 5) == nil, "no Questie: no counts")
+  local allA = Gd.Build(5, "A", nil, true); assert(#allA > #a and allA[1].min == 1, "all zones of the faction, by level")
+  for i = 2, #allA do assert((allA[i - 1].min or 999) <= (allA[i].min or 999), "all zones sorted by level") end
   UnitLevel = function() return 5 end; UnitFactionGroup = function() return "Alliance" end
   -- quest fields: requiredLevel / questLevel share one number here; 7 waits on quest 6 (not doable), 8 is blocked for another reason
   local lvl = { [1] = 1, [2] = 1, [3] = 1, [4] = 8, [5] = 9, [6] = 30, [7] = 6, [8] = 6 }
@@ -1463,6 +1465,9 @@ do
   assert(ql[1].status == "avail" and ql[1].starter == "Bob" and ql[2].status == "log", "sorted by status")
   assert(#ql == 5, "blocked and far quests are left out")
   CW.GuideView.open = 12; CW.MainFrame:OpenGuide(); CW.GuideView:Refresh(); assert(CW.GuideView.qrows[5], "accordion rows"); CW.GuideView.open = nil
+  local dn = Gd.DoneQuests(12); assert(#dn == 1 and dn[1].id == 1 and dn[1].name == "Quest1", "finished quests of a zone")
+  local LVv = CW.LevelingView
+  LVv.qOpen = 12; LVv.mode = "quests"; LVv.qAt = nil; CW.AdvisorView.mode = "level"; CW.AdvisorView:Refresh(); LVv.qOpen = nil; LVv.mode = "now"; CW.AdvisorView.mode = "now"
   local f = Gd.Build(5, "H"); local sawDS, sawHyjal
   for _, e in ipairs(f) do if e.zone.area == 16606 then sawDS = e end; if e.zone.area == 616 then sawHyjal = true end end
   assert(sawDS and sawDS.min and sawDS.state == "now", "Forever zone band read from Questie")
@@ -2417,9 +2422,12 @@ do
   AV.mode = "level"
   for _, f in ipairs({ "alliance", "horde" }) do
     LV.faction = f
-    for _, m in ipairs({ "now", "zones", "dungeons", "xp", "tips" }) do LV.mode = m; AV:Refresh() end
+    for _, m in ipairs({ "now", "zones", "quests", "dungeons", "xp", "tips" }) do LV.mode = m; AV:Refresh() end
   end
   LV.open[1] = true; LV.mode = "tips"; AV:Refresh(); LV.open = {}
+  assert(LV.CountsText({ avail = 3, ["next"] = 0, soon = 1, log = 0, done = 12 }):find("3") and LV.CountsText({ avail = 0, ["next"] = 0, soon = 0, log = 0, done = 0 }):find(CW.L["No quests found"], 1, true), "counts text")
+  assert(LV.QuestWho({ starter = "A", finisher = "B" }):find("A") and LV.QuestWho({ starter = "A", finisher = "A" }):find("B") == nil, "quest who")
+  assert(LV.QuestExtra({ req = 20, group = true, preq = { "X" } }, 10):find("20") and LV.QuestExtra({ req = 5 }, 10) == "", "quest conditions")
   -- the equipment tab: Tier 0.5 data, texts, helpers, every sub-tab and class
   local EV, EQ, ET = CW.EquipmentView, CW.Equipment, CW.EquipmentText
   assert(#EQ.steps == 29 and #ET.steps == 29 and #EQ.materials == 16 and #ET.materials == 16 and #ET.parts == 3, "equipment data and texts line up")

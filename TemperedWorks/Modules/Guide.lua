@@ -10,10 +10,12 @@ local G = CW.Modules.Register("Guide", {
     title = L["Guide"],
     desc = L["Leveling guide by zone: where to go for your level, with quest counts from Questie when it is installed."],
     icon = "pin",
-    defaults = { ahead = 5 },
+    defaults = { ahead = 5, showAll = false },
     options = {
         { key = "ahead", group = L["Questie"], type = "number", min = 1, max = 15, step = 1, label = L["Upcoming quests: levels ahead"],
           hint = L["A quest counts as upcoming when it needs at most this many levels more than you have."] },
+        { key = "showAll", group = L["Questie"], type = "check", label = L["Show zones outside my level"],
+          hint = L["Quests tab of the Advisor's Leveling tab: also list the zones of the rest of the world, to follow your progress there."] },
     },
 })
 
@@ -46,7 +48,8 @@ local RANK = { now = 1, soon = 2, past = 3, unknown = 4 }
 
 --- Pure: zones for a level and faction ("A" / "H"), most relevant first: your band, then ahead, then just behind.
 --- `band(zone)` gives min, max (Forever zones: from Questie); a zone without a band comes last, and only without Questie.
-function G.Build(level, faction, band)
+--- `all`: every zone of the faction (to follow progress outside your level), by level.
+function G.Build(level, faction, band, all)
     band = band or G.Band
     local out = {}
     for i, zone in ipairs(G.ZONES) do
@@ -56,12 +59,18 @@ function G.Build(level, faction, band)
             local keep = state == "now" or (state == "soon" and min - level <= SOON) or (state == "past" and level - max <= PAST)
             -- unknown band: shown only without Questie data (with it, no quest for you there means not your zone)
             if state == "unknown" then keep = G.QuestieState() ~= "ready" end
+            if all then keep = true end
             if keep then
                 out[#out + 1] = { zone = zone, state = state, i = i, min = min, max = max }
             end
         end
     end
     table.sort(out, function(a, b)
+        if all then
+            local ma, mb = a.min or 999, b.min or 999
+            if ma ~= mb then return ma < mb end
+            return a.i < b.i
+        end
         if a.state ~= b.state then return RANK[a.state] < RANK[b.state] end
         local ka, kb = a.state == "past" and -(a.max or 0) or a.min or 0, b.state == "past" and -(b.max or 0) or b.min or 0
         if ka ~= kb then return ka < kb end
@@ -169,6 +178,21 @@ function G.Quests(area, level, ahead)
         return out
     end)
     cache[area] = ok and res or false
+    return ok and res or nil
+end
+
+--- Finished quests of a zone, by level: { { id, name, level } } (read on demand, only for the zone being looked at). nil unless Questie is ready.
+function G.DoneQuests(area)
+    if G.QuestieState() ~= "ready" then return nil end
+    local ok, res = pcall(function()
+        local DB = qmod("QuestieDB")
+        local complete, out = Questie.db.char.complete or {}, {}
+        for id in pairs(qmod("QuestieJourney").zoneMap[area] or {}) do
+            if complete[id] then out[#out + 1] = { id = id, name = DB.QueryQuestSingle(id, "name") or ("#" .. id), level = DB.QueryQuestSingle(id, "questLevel") or 0 } end
+        end
+        table.sort(out, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.name < b.name end)
+        return out
+    end)
     return ok and res or nil
 end
 

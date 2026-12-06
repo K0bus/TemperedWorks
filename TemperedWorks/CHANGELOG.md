@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.124.1 - Quests: zones outside your level
+- Quests sub-tab: a tick "Show zones outside my level" lists every zone of your faction by level (with its counts and quests), to follow your progress in the rest of the world. Saved in the Guide module's settings (also an option there).
+
+## 1.124.0 - Leveling: quests by zone
+- New **Quests** sub-tab in the Advisor's Leveling tab: the zones of your level (the Guide module's list), each with its quest counts (available, next, upcoming, in your log, done). Click a zone to unfold it: quests grouped by status with level, who starts and ends them, prerequisites and conditions, a button to open the map, and the finished quests.
+- Data comes from Questie, as in the old Guide window (which stays); without Questie the tab says so. `Guide.DoneQuests(area)` lists the finished quests of a zone on demand.
+
 ## 1.123.0 - Equipment: menu tree and a real Recap page
 - The Equipment tab now has a menu tree on the left (Recap, Upgrade > Quests / Dungeons, Guide > Set 0.5) instead of stacked tab rows; the Set 0.5 sub-tabs stay on the page.
 - New Recap page (`UI/RecapView.lua`): your character in 3D with every worn piece around it (a dot marks an upgrade in your bags, an outdated or an empty piece; hover for the item tooltip), and on the right the focus, upgrades in your bags, outdated or empty pieces, quest rewards that beat your gear and the Tier 0.5 progress. Click a piece to see what in your bags fits that slot.

@@ -279,6 +279,101 @@ function LAYOUT.zones(pg)
     finish(pg, y)
 end
 
+----------------------------------------------------------------------
+-- Quests by zone (the Guide module's data: Questie when installed)
+----------------------------------------------------------------------
+local QSTATUS = { "avail", "log", "next", "soon" } -- order of the groups of an unfolded zone
+V.qOpen = nil -- area id of the unfolded zone (one at a time)
+
+--- Pure: "3 available   2 next   1 upcoming   4 in log   12 done" for the counts of a zone (Guide.Counts).
+function V.CountsText(c)
+    local parts = {}
+    local function add(n, key, text) if n > 0 then parts[#parts + 1] = Theme.Hex(key) .. format(text, n) .. "|r" end end
+    add(c.avail, "done", L["%d available"])
+    add(c["next"], "goldBright", L["%d next"])
+    add(c.soon, "remaining", L["%d upcoming"])
+    add(c.log, "text", L["%d in log"])
+    add(c.done, "muted", L["%d done"])
+    return #parts > 0 and table.concat(parts, "   ") or Theme.Hex("muted") .. L["No quests found"]
+end
+
+--- Pure: "Start Name > End Name" and the conditions line (prerequisites, level, group, dungeon) of a quest (Guide.Quests entry).
+function V.QuestWho(q)
+    local parts = {}
+    if q.starter then parts[#parts + 1] = Theme.Hex("muted") .. L["Start"] .. "|r " .. q.starter end
+    if q.finisher and q.finisher ~= q.starter then parts[#parts + 1] = Theme.Hex("muted") .. L["End"] .. "|r " .. q.finisher end
+    return table.concat(parts, Theme.Hex("muted") .. " > |r")
+end
+
+function V.QuestExtra(q, level)
+    local parts = {}
+    if q.preq then
+        local n = #q.preq
+        parts[#parts + 1] = Theme.Hex("goldBright") .. L["After"] .. "|r " .. table.concat(q.preq, ", ", 1, math.min(n, 3)) .. (n > 3 and "..." or "")
+    end
+    if q.req > level then parts[#parts + 1] = Theme.Hex("remaining") .. format(L["Requires level %d"], q.req) .. "|r" end
+    if q.group then parts[#parts + 1] = Theme.Hex("goldBright") .. L["Group"] .. "|r" end
+    if q.dungeon then parts[#parts + 1] = Theme.Hex("goldBright") .. L["Dungeon"] .. "|r" end
+    return table.concat(parts, "     ")
+end
+
+--- The "zones outside my level" tick of the Quests sub-tab (kept in the Guide module's settings).
+function V.ShowAll()
+    local G = CW.Modules.Get("Guide")
+    if G and G.db then return G.db.showAll == true end
+    return V.showAll == true
+end
+
+function LAYOUT.quests(pg)
+    local G = CW.Modules.Get("Guide")
+    if not (G and G.Build) then return finish(pg, para(pg, 0, L["Nothing to show yet: the Guide and Gear modules feed this tab."], "muted")) end
+    local lvl = playerLevel()
+    local now = GetTime and GetTime() or 0
+    if now - (V.qAt or -99) > 5 then G.Invalidate(); V.qAt = now end -- the quest log changed since the lists were read
+    local faction = UnitFactionGroup and UnitFactionGroup("player") == "Horde" and "H" or "A"
+    local state = G.QuestieState()
+    local ready = state == "ready"
+    local ahead = G.db and G.db.ahead or 5
+    local STATUS = { avail = { L["Available"], "done" }, log = { L["In log"], "text" }, ["next"] = { L["Next"], "goldBright" }, soon = { L["Upcoming"], "remaining" } }
+    local y = para(pg, 0, ready and L["Quests of the zones for your level: what you can do now, what comes next, what is done. Click a zone to unfold it."]
+        or (state == "loading" and L["Questie is still building its zone data: reopen the guide in a moment."] or L["Install Questie to see the available and upcoming quests of each zone."]), "muted")
+    local here = G.CurrentMap()
+    for _, e in ipairs(G.Build(lvl, faction, nil, V.ShowAll())) do
+        local zone = e.zone
+        local open = V.qOpen == zone.area
+        local c = ready and G.Counts(zone.area, lvl, ahead)
+        y = cell(pg, y, { badge = e.min and range(e.min, e.max) or "?", title = (open and "- " or "+ ") .. G.Name(zone), text = c and V.CountsText(c) or nil,
+            right = zone.map == here and L["You are here"] or nil, hl = open or zone.map == here, dim = e.state == "past" and not open,
+            click = ready and function() V.qOpen = (not open) and zone.area or nil; V:Layout() end or nil })
+        if open and ready then
+            local list = G.Quests(zone.area, lvl, ahead) or {}
+            y = cell(pg, y, { title = L["Open map"], chev = "right", click = function() if OpenWorldMap then pcall(OpenWorldMap, zone.map) end end })
+            if #list == 0 then y = para(pg, y, L["No quest to do here for now."], "muted") end
+            for _, st in ipairs(QSTATUS) do
+                local n = 0
+                for _, q in ipairs(list) do if q.status == st then n = n + 1 end end
+                if n > 0 then
+                    y = label(pg, y + 2, format("%s  %d", STATUS[st][1], n))
+                    for _, q in ipairs(list) do
+                        if q.status == st then
+                            local extra = V.QuestExtra(q, lvl)
+                            y = cell(pg, y, { badge = format(L["Lv %d"], q.level), title = q.name, text = V.QuestWho(q) .. (extra ~= "" and ("\n" .. extra) or ""),
+                                right = Theme.Hex(STATUS[st][2]) .. STATUS[st][1] .. "|r", dim = st == "soon" })
+                        end
+                    end
+                end
+            end
+            local done = G.DoneQuests(zone.area) or {}
+            if #done > 0 then
+                y = label(pg, y + 2, format("%s  %d", L["Done"], #done))
+                for i = 1, math.min(#done, 25) do y = cell(pg, y, { badge = format(L["Lv %d"], done[i].level), title = done[i].name, dim = true }) end
+                if #done > 25 then y = para(pg, y, format(L["... and %d more"], #done - 25), "muted") end
+            end
+        end
+    end
+    finish(pg, y)
+end
+
 --- Pure: the quest line of a dungeon for a side ("a" / "h" entry of Data/Leveling.lua): text and bar fraction.
 function V.QuestLine(q)
     if not q then return L["No quest"], nil end
@@ -393,7 +488,7 @@ function V:Create(parent, pad, anchorTop)
     f:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, anchorTop)
     f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
     self.frame = f
-    sub = Theme.CreateSubTabs(f, { { id = "now", label = L["Now"] }, { id = "zones", label = L["Zones"] }, { id = "dungeons", label = L["Dungeons"] },
+    sub = Theme.CreateSubTabs(f, { { id = "now", label = L["Now"] }, { id = "zones", label = L["Zones"] }, { id = "quests", label = L["Quests"] }, { id = "dungeons", label = L["Dungeons"] },
         { id = "xp", label = L["Experience"] }, { id = "tips", label = L["Tips"] } },
         function(id) V.mode = id; V:Refresh() end)
     status = Theme.CreateFontString(f, 11, "muted")
@@ -415,6 +510,12 @@ function V:Create(parent, pad, anchorTop)
         b:SetScript("OnClick", function() setFaction(def[1]) end)
         self.sides[def[1]] = b
     end
+    self.allBox = Theme.CreateCheckbox(f, L["Show zones outside my level"], function(on)
+        local G = CW.Modules.Get("Guide")
+        if G and G.db then G.db.showAll = on else V.showAll = on end
+        V:Layout()
+    end)
+    self.allBox:SetPoint("TOPRIGHT", -4, -(sub.height + 7))
     local top = sub.height + 30
     for id in pairs(LAYOUT) do pages[id] = newPage(f, top) end
     sub:SetActive(V.mode)
@@ -440,6 +541,8 @@ function V:Refresh(A)
         b.text:SetTextColor(Theme.Color(id == V.faction and "gold" or "muted"))
         b.line:SetShown(id == V.faction)
     end
+    self.allBox:SetShown(V.mode == "quests")
+    self.allBox:SetChecked(V.ShowAll())
     status:SetText(format(L["Level %d"], playerLevel()))
     V:Layout()
 end
