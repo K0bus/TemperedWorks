@@ -493,6 +493,12 @@ do
   local fp, fs, ff = Nt.FontFor("quest", fdb); assert(fp == "Fonts\\MORPHEUS.TTF" and fs == 16 and ff == "OUTLINE", "own font, size, outline")
   fp, fs, ff = Nt.FontFor("skill", fdb); assert(fp == STANDARD_TEXT_FONT and fs == 12 and ff == "", "falls back to the global ones")
   assert(select(2, Nt.FontFor("flight", { fontSize = 12, sizeFlight = 3 })) == 9, "size clamped")
+  local ax, ay, asc = Nt.Appear("slide", 0); assert(ax == 40 and ay == 0 and asc == 1, "slide starts to the right")
+  ax = Nt.Appear("slideleft", 0); assert(ax == -40, "slide from the left")
+  ax, ay = Nt.Appear("drop", 0); assert(ax == 0 and ay == 24, "drop from above")
+  ax, ay, asc = Nt.Appear("pop", 0); assert(asc == 0.7 and select(3, Nt.Appear("pop", 1)) == 1 and select(3, Nt.Appear("pop", 0.7)) > 1, "pop overshoots")
+  assert(select(3, Nt.Appear("fade", 0)) == 1 and Nt.Appear("none", 0) == 0, "fade and none do not move")
+  assert(Nt.AnimFor("quest", { anim = "fade", animQuest = "pop" }) == "pop" and Nt.AnimFor("skill", { anim = "fade", animSkill = "inherit" }) == "fade" and Nt.AnimFor("skill", {}) == "slide", "animation per type")
   local mr, mg, mb = Nt.Mix({ 1, 0, 0 }, { 0, 1, 0 }, 0.5); assert(mr == 0.5 and mg == 0.5 and mb == 0, "colour mix")
   CW.Modules.SetEnabled("Notices", true)
   local before = #Nt.entries

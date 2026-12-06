@@ -115,6 +115,38 @@ function N.Classify(msg, isError)
     return { kind = "info", key = "info:" .. msg, title = msg }
 end
 
+-- Appearance animations: key -> label. "none" = instant (and no fade out); the others fade in.
+local ANIMS = { slide = L["Slide"], slideleft = L["Slide from the left"], drop = L["Drop from above"], rise = L["Rise from below"],
+    pop = L["Pop"], fade = L["Fade"], none = L["None"] }
+local ANIM_ORDER = { "slide", "slideleft", "drop", "rise", "pop", "fade", "none" }
+local animChoices, animOwnChoices = {}, { { "inherit", L["Same as global"] } }
+for _, k in ipairs(ANIM_ORDER) do animChoices[#animChoices + 1] = { k, ANIMS[k] }; animOwnChoices[#animOwnChoices + 1] = { k, ANIMS[k] } end
+
+--- Pure: ease with a small overshoot (for "pop").
+function N.Back(t)
+    if t >= 1 then return 1 elseif t <= 0 then return 0 end
+    local u = t - 1
+    return 1 + 2.70158 * u * u * u + 1.70158 * u * u
+end
+
+--- Pure: offset { dx, dy } (pixels) and scale of a row `t` = 0..1 through its appearance, for animation `anim`.
+function N.Appear(anim, t)
+    local e = N.Ease(t)
+    if anim == "slide" then return (1 - e) * 40, 0, 1
+    elseif anim == "slideleft" then return -(1 - e) * 40, 0, 1
+    elseif anim == "drop" then return 0, (1 - e) * 24, 1
+    elseif anim == "rise" then return 0, -(1 - e) * 24, 1
+    elseif anim == "pop" then return 0, 0, 0.7 + 0.3 * N.Back(t) end
+    return 0, 0, 1
+end
+
+--- Pure: the animation of a message type: its own setting, else the global one.
+function N.AnimFor(kind, db)
+    local a = db["anim" .. (KINDS[kind] or KINDS.info)[6]]
+    if not ANIMS[a] then a = db.anim end
+    return ANIMS[a] and a or "slide"
+end
+
 --- Pure: slide-in progress 0..1 (ease out).
 function N.Ease(t)
     if t >= 1 then return 1 elseif t <= 0 then return 0 end
@@ -217,8 +249,8 @@ local M = CW.Modules.Register("Notices", {
         { key = "hold", basic = true, group = L["Behaviour"], type = "number", min = 2, max = 20, step = 1, label = L["Display time (seconds)"], hint = L["How long a row stays fully visible."] },
         { key = "rows", group = L["Behaviour"], type = "number", min = 1, max = MAX_ROWS, step = 1, label = L["Maximum lines"], hint = L["Older lines are removed beyond this."] },
         { key = "up", group = L["Appearance"], type = "check", label = L["New lines on top"], hint = L["Otherwise new lines are added at the bottom."] },
-        { key = "anim", group = L["Appearance"], type = "choice", label = L["Animation"], hint = L["How a row appears: sliding in, fading in or instantly."],
-            choices = { { "slide", L["Slide"] }, { "fade", L["Fade"] }, { "none", L["None"] } } },
+        { key = "anim", group = L["Appearance"], type = "choice", label = L["Animation"], hint = L["How a row appears. Each type of message can override it in its own group."],
+            choices = animChoices },
         { key = "bgAlpha", basic = true, group = L["Appearance"], type = "number", min = 0, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["0 removes the background: only the text, icon and bar remain."] },
         { key = "width", group = L["Appearance"], type = "number", min = 200, max = 500, step = 10, label = L["Width"], hint = L["Width of each row."] },
         { key = "font", group = L["Appearance"], type = "choice", choices = fontChoices, label = L["Font"], hint = L["The game's fonts; the first one follows your client's language."] },
@@ -257,6 +289,8 @@ do
         local suf, group = KINDS[kind][6], L["Fonts"] .. ": " .. names[kind]
         M.def.defaults["font" .. suf], M.def.defaults["size" .. suf], M.def.defaults["outline" .. suf] = "inherit", 0, "inherit"
         local o = M.def.options
+        M.def.defaults["anim" .. suf] = "inherit"
+        o[#o + 1] = { key = "anim" .. suf, group = L["Animation"] .. ": " .. names[kind], type = "choice", choices = animOwnChoices, label = L["Animation"], hint = L["Overrides the global animation for this type of message."] }
         o[#o + 1] = { key = "font" .. suf, group = group, type = "choice", choices = fonts, label = L["Font"], hint = L["Overrides the global font for this type of message."] }
         o[#o + 1] = { key = "size" .. suf, group = group, type = "number", min = 0, max = 22, step = 1, label = L["Text size"], hint = L["0 = the global text size."] }
         o[#o + 1] = { key = "outline" .. suf, group = group, type = "choice", choices = outlines, label = L["Text outline"], hint = L["Overrides the global outline for this type of message."] }
@@ -435,9 +469,9 @@ local function arm() if driver then driver:SetScript("OnUpdate", N.Tick) end end
 function N.Tick(_, dt)
     if not (frame and M.enabled) then return end
     local db, now = M.db, GetTime()
-    local hold, anim = db.hold or 5, db.anim or "slide"
+    local hold = db.hold or 5
     for i = #entries, 1, -1 do
-        if N.Expired(now - entries[i].born, hold, anim) then table.remove(entries, i) end
+        if N.Expired(now - entries[i].born, hold, N.AnimFor(entries[i].kind, db)) then table.remove(entries, i) end
     end
     local list = entries
     if HUD.editing and #entries == 0 then -- sample rows so the widget can be placed
@@ -458,10 +492,12 @@ function N.Tick(_, dt)
             local k = n - i -- 0 = newest
             local target = db.up and -k * (rowH + GAP) or k * (rowH + GAP)
             e.y = e.y and (e.y + (target - e.y) * min(1, (dt or 0.016) * 12)) or target
-            local slide = anim == "slide" and (1 - N.Ease((now - e.first) / SLIDE)) * 40 or 0
-            r:ClearAllPoints()
-            if db.up then r:SetPoint("TOPRIGHT", frame, "TOPRIGHT", slide, e.y)
-            else r:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", slide, e.y) end
+            local anim = N.AnimFor(e.kind, db)
+            local dx, dy, sc = N.Appear(anim, (now - e.first) / SLIDE)
+            r:SetScale(sc)
+            r:ClearAllPoints() -- offsets are in the row's own (scaled) units
+            if db.up then r:SetPoint("TOPRIGHT", frame, "TOPRIGHT", dx / sc, (e.y + dy) / sc)
+            else r:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", dx / sc, (e.y + dy) / sc) end
             r:SetAlpha(N.Alpha(now - e.first, now - e.born, hold, anim))
             animateRow(r, e, db, now, dt)
             local fa = e.pulse and max(0, 0.3 * (1 - (now - e.pulse) / 0.5)) or 0

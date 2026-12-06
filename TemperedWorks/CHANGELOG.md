@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.111.0 - Info messages: animation per type
+- New appearance animations: slide from the right or the left, drop from above, rise from below, pop (a small overshoot), fade, none. The global choice stays in Appearance; each message type can override it in its own "Animation" group.
+- Unverified in game: how "pop" looks (the row is scaled from its widget corner) and the drop/rise distances.
+
 ## 1.110.0 - Info messages: font per type
 - Each message type (quest, skill, learned, flight, other, error) can override the global font, text size and outline in its own settings group ("same as global" / 0 by default). Rows are as tall as the biggest text in use.
 - Unverified in game: row layout when sizes differ between types.
