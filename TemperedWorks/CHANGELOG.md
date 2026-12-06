@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.117.1 - Advisor: fewer tabs
+- Advisor window: the Crafts and Selling tabs are gone (crafting lives in the profession window, the sell suggestions stay in Suggestions). Tabs now: Suggestions, Leveling, Crates.
+
 ## 1.117.0 - Advisor: leveling guide
 - Advisor window, **Leveling** tab rebuilt (`UI/LevelingView.lua`) with five sub-tabs: **Now** (the live zones and dungeons with a map button, as before), **Zones** (the route 1-30 for your faction, 30-60 for both, the new zones; the row of your level is lit), **Dungeons** (all 26 from 13 to 60: best levels, quest XP for your faction with a bar, a one-line verdict, your level lit), **Experience** (1-60 bar with your level, XP sources, stacking bonuses, Legacy perks) and **Tips** (tips, time to 60, a FAQ that unfolds). Alliance / Horde switch in Zones and Dungeons, set to your faction.
 - Facts in `Data/Leveling.lua`, texts (rewritten for the addon, English and French) in `Data/LevelingGuide.lua`.

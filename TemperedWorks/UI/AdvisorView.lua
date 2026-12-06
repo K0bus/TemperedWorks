@@ -1,8 +1,7 @@
 local ADDON_NAME, CW = ...
 local L = CW.L
 
--- Advisor window (/tw advice, minimap menu): everything the Advisor knows, in four tabs: all the suggestions, the recipes you can
--- craft now, what a vendor would buy, and where to level (zones and dungeons). The on-screen widget is optional; this window is not.
+-- Advisor window (/tw advice, minimap menu): everything the Advisor knows, in three tabs: the suggestions, the leveling guide and the waylaid crates. The on-screen widget is optional; this window is not.
 local Theme = CW.Theme
 local V = {}
 CW.AdvisorView = V
@@ -12,8 +11,6 @@ local PAD, ROW_H, HEAD_H, GAP = 14, 50, 28, 4
 local f, scroll, content
 local rows = {}
 V.mode = "now"
-
-local function money(c) return CW.Loot and CW.Loot.Money and CW.Loot.Money(c) or tostring(math.floor(c or 0)) end
 
 local function newRow()
     local r = CreateFrame("Frame", nil, content, "BackdropTemplate")
@@ -52,35 +49,6 @@ function TABS.now(A)
     return out
 end
 
-function TABS.crafts(A)
-    if not (A.db.craft or A.db.profit) then return note(L["Turn on \"What to craft now\" or \"Profitable crafts\" in the settings."]) end
-    local c = {}
-    for _, e in ipairs(A.cands or {}) do c[#c + 1] = e end
-    if #c == 0 then return note(L["No recipe you know can be made from your bags and still gives skill-ups."]) end
-    table.sort(c, function(a, b)
-        if a.p ~= b.p then return a.p > b.p end
-        return (a.profit or -1e12) > (b.profit or -1e12)
-    end)
-    local out = {}
-    for _, e in ipairs(c) do
-        out[#out + 1] = { title = e.name, text = format(L["%s: %d%% chance of a skill-up, %d possible."], e.prof, math.floor(e.p * 100 + 0.5), e.n),
-            right = e.profit and format("%s (%d%%)", money(e.profit), math.floor(e.roi or 0)) or "", label = L["Craft"],
-            act = { "craft", e.id, min(e.n, 20), e.key, e.prof } }
-    end
-    return out
-end
-
-function TABS.sell(A)
-    if not A.db.sell then return note(L["Turn on \"What to sell\" in the settings."]) end
-    local g = CW.Modules.Get("Gear")
-    if not (g and g.enabled) then return note(L["The Gear module is needed to tell upgrades from the rest."]) end
-    if not A.merchant then return note(L["Open a vendor to see what it would buy."]) end
-    local out = {}
-    for _, it in ipairs(A.sellList or {}) do out[#out + 1] = { title = it.link, text = format(L["Quality %d"], it.quality), right = money(it.vendor) } end
-    if #out == 0 then return note(L["Nothing to sell: no piece of gear that is not an upgrade."]) end
-    return out
-end
-
 ----------------------------------------------------------------------
 -- Frame
 ----------------------------------------------------------------------
@@ -88,8 +56,7 @@ function V:Create(parent)
     f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints(parent)
     self.frame = f
-    f.tabBar = Theme.CreateTabBar(f, { { id = "now", label = L["Suggestions"] }, { id = "crafts", label = L["Crafts"] },
-        { id = "sell", label = L["Selling"] }, { id = "level", label = L["Leveling"] }, { id = "crates", label = L["Crates"] } },
+    f.tabBar = Theme.CreateTabBar(f, { { id = "now", label = L["Suggestions"] }, { id = "level", label = L["Leveling"] }, { id = "crates", label = L["Crates"] } },
         function(id) V.mode = id; scroll:SetVerticalScroll(0); V:Refresh() end)
     local TOP = f.tabBar.height + PAD
     f.summary = Theme.CreateFontString(f, 13, "sand")
@@ -173,11 +140,5 @@ function V:Refresh()
     local n = #(A.list or {})
     f.summary:SetText(format(L["%s%d|r suggestion(s) right now"], Theme.Hex("goldBright"), n))
     local items = TABS[V.mode](A)
-    if V.mode == "sell" and #(A.sellList or {}) > 0 then
-        f.summary:SetText(format(L["%s%d|r pieces to sell for %s"], Theme.Hex("goldBright"), #A.sellList, money(A.sellTotal or 0)))
-        f.action.text:SetText(L["Sell all"])
-        f.action:SetScript("OnClick", function() A:Act({ "sell" }) end)
-        f.action:Show()
-    end
     layout(items)
 end

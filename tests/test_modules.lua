@@ -2326,7 +2326,7 @@ do
   CW.MainFrame:OpenAdvisor()
   local AV = CW.AdvisorView
   assert(AV.frame and CW.MainFrame:GetWindow("advisor"):IsShown(), "advisor window opens")
-  for _, tab in ipairs({ "now", "crafts", "sell", "level", "crates" }) do AV.mode = tab; AV:Refresh() end
+  for _, tab in ipairs({ "now", "level", "crates" }) do AV.mode = tab; AV:Refresh() end
   -- waylaid crates: data shape, cheapest lot, favor per rank/family, refund, bonus, ordering
   local SC, ids = CW.SupplyCrates, {}
   assert(#SC.crates == 30, "30 crates")
@@ -2401,7 +2401,7 @@ do
   local list = A.CrateList(SC, function() return 1000 end, 0)
   assert(#list == 30 and list[1].perFavor and not list[30].perFavor, "priced first, unknown reward last")
   for i = 2, #list do assert(not (list[i].perFavor and list[i - 1].perFavor) or list[i - 1].perFavor <= list[i].perFavor, "sorted by cost per favor") end
-  A.merchant = true; AV.mode = "sell"; AV:Refresh(); A.merchant = false
+  A.merchant = true; AV.mode = "now"; AV:Refresh(); A.merchant = false
   M.SetEnabled("Advisor", false); AV:Refresh(); M.SetEnabled("Advisor", true) -- off: the window offers to turn it on, no error
   -- craft suggestion from real recipe data, with a stubbed profession and bags
   local rid; for id in pairs(CW.RecipeData[164]) do rid = id break end
