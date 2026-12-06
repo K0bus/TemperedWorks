@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.105.0
+## Version: 1.106.1
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -70,6 +70,7 @@ Modules\QuestProgress.lua
 Modules\QuestArea.lua
 Modules\Tooltip.lua
 Modules\ZoneBanner.lua
+Modules\Notices.lua
 Modules\Loot.lua
 Modules\LootFrame.lua
 Modules\LootFeed.lua

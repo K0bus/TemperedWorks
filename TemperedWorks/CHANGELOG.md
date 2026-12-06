@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.106.1 - Info messages: look and bar animation
+- Info messages: background opacity (0 removes it), width, font, text size and outline settings; rows grow with the text size.
+- Quest bars ease to their new value, small sparks follow the end of the bar while it moves, and when the objective is done the bar, text and icon turn from gold to green with a burst of sparks (option "Sparkles on progress bars").
+- Unverified in game: the sparks and halo textures, the row layout at other text sizes, the green transition feel.
+
+## 1.106.0 - Info messages: yellow text in rows
+- New module `Modules/Notices.lua` (off by default): the game's yellow info lines (quest objective counts with a progress bar, quests accepted/completed, skill-ups, spells and recipes learned, flight paths, anything else) appear as rows with icon and title in a movable widget (`/tw hud`). A repeated line updates its row in place and pulses. Slide / fade / none animation, display time, maximum lines, new lines on top or bottom, icons and bars on/off, one switch per message type, and an option to remove the game's own yellow line (yellow only, red errors stay). Zone discoveries are left to ZoneBanner.
+- Unverified in game: the row rendering, the animation feel, `UI_INFO_MESSAGE` arguments, the yellow colour test and `UIErrorsFrame:Clear()` on this client.
+
 ## 1.105.0 - In-game changelog
 - `/tw changelog` opens a window with the latest releases, one card per release (version, title, date and time, changes), localized (enUS, frFR); every release since 1.0.0 is listed, the oldest with their title only. A toast offers it once after an update. New entries go in `UI/ChangelogData.lua` with their frFR lines.
 - Unverified in game: the window layout and scrolling.

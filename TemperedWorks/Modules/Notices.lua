@@ -1,0 +1,379 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- Notices: takes the game's yellow info lines (quest progress, skill-ups, spells learned, flight paths...) and shows them
+-- as clean rows (icon, title, optional progress bar) in a movable HUD widget. A repeated line updates its row in place
+-- (the count moves, the row pulses) instead of stacking. Zone discoveries belong to ZoneBanner and are left alone.
+local Theme, HUD = CW.Theme, CW.HUD
+local format, max, min = string.format, math.max, math.min
+
+local N = {}
+CW.Notices = N
+
+local GAP, MAX_ROWS = 4, 10
+local rowW, rowH = 300, 38 -- from the settings (width, text size)
+local IN, OUT, SLIDE = 0.25, 0.6, 0.3 -- seconds: fade in, fade out, slide in
+
+-- kind -> { option key, icon, title colour }
+local KINDS = {
+    quest = { "showQuest", "pin", "goldBright" },
+    skill = { "showSkill", "plus", "green" },
+    learn = { "showLearn", "star", "goldBright" },
+    flight = { "showFlight", "flight", "text" },
+    info = { "showOther", "chat", "text" },
+}
+
+-- Game format strings that name a kind; `merge` = key the row on the first capture so a repeat updates it.
+local SPECS = {
+    { "ERR_QUEST_OBJECTIVE_COMPLETE_S", "quest", done = true },
+    { "ERR_QUEST_COMPLETE_S", "quest", done = true },
+    { "ERR_QUEST_ACCEPTED_S", "quest" },
+    { "ERR_SKILL_UP_SI", "skill", merge = true },
+    { "ERR_LEARN_SPELL_S", "learn" }, { "ERR_LEARN_ABILITY_S", "learn" }, { "ERR_LEARN_PASSIVE_S", "learn" },
+    { "ERR_LEARN_RECIPE_S", "learn" }, { "ERR_PET_LEARN_SPELL_S", "learn" }, { "ERR_PET_LEARN_ABILITY_S", "learn" },
+    { "ERR_NEWTAXIPATH", "flight" },
+}
+
+local pats = {}
+local function pattern(fmt)
+    local p = pats[fmt]
+    if not p then
+        p = "^" .. fmt:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)") .. "$"
+        pats[fmt] = p
+    end
+    return p
+end
+
+--- Pure: { kind, key, title, cur, max, done } for a yellow message; nil for nothing to show (empty, secret, discovery).
+function N.Classify(msg)
+    if type(msg) ~= "string" or msg == "" or (issecretvalue and issecretvalue(msg)) then return nil end
+    if CW.ZoneBanner and CW.ZoneBanner.ParseDiscovery(msg) then return nil end
+    -- "Young Wolf slain: 3/10" (any language: the game's objective lines all end in a count)
+    local label, cur, total = msg:match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)$")
+    if label and label ~= "" then
+        cur, total = tonumber(cur), tonumber(total)
+        return { kind = "quest", key = "q:" .. label, title = label, cur = cur, max = total, done = cur >= total }
+    end
+    for _, s in ipairs(SPECS) do
+        local fmt = _G[s[1]]
+        if type(fmt) == "string" then
+            local c = msg:match(pattern(fmt))
+            if c then return { kind = s[2], key = s.merge and (s[2] .. ":" .. c) or (s[2] .. ":" .. msg), title = msg, done = s.done } end
+        end
+    end
+    return { kind = "info", key = "info:" .. msg, title = msg }
+end
+
+--- Pure: slide-in progress 0..1 (ease out).
+function N.Ease(t)
+    if t >= 1 then return 1 elseif t <= 0 then return 0 end
+    local u = 1 - t
+    return 1 - u * u * u
+end
+
+--- Pure: row opacity. `first` = seconds since it appeared, `since` = seconds since its last update.
+function N.Alpha(first, since, hold, anim)
+    if anim == "none" then return since < hold and 1 or 0 end
+    local a = min(1, first / IN)
+    local o = (since - hold) / OUT
+    if o > 0 then a = a * (o >= 1 and 0 or 1 - o) end
+    return a
+end
+
+--- Pure: true once a row has finished its fade out.
+function N.Expired(since, hold, anim) return since >= hold + (anim == "none" and 0 or OUT) end
+
+--- Pure: one spark of the bar tip at time `t` (seconds), spark `i` of 5: dx, dy (pixels from the tip), alpha, size.
+function N.Spark(t, i)
+    local phase = (t * 1.5 + i / 5) % 1
+    local a = (i / 5) * 2 * math.pi + i
+    local fade = phase < 0.2 and phase / 0.2 or (1 - phase) / 0.8
+    return math.cos(a) * phase * 11, math.sin(a) * phase * 11, 0.9 * fade, 3 + 6 * (1 - phase)
+end
+local N_SPARKS = 5
+
+--- Pure: blend of two rgb triples.
+function N.Mix(c, o, t) return c[1] + (o[1] - c[1]) * t, c[2] + (o[2] - c[2]) * t, c[3] + (o[3] - c[3]) * t end
+
+local BAR_DELAY = 0.4 -- seconds between a row being fully in and its bar starting to fill
+local DONE_FADE = 0.6 -- seconds of the gold -> green transition
+
+-- Game fonts only (never a bundled one); an unknown path falls back to the client's font.
+local FONTS = {
+    default = { L["Game default"], nil },
+    serif = { L["Serif (Morpheus)"], "Fonts\\MORPHEUS.TTF" },
+    skurri = { L["Skurri"], "Fonts\\SKURRI.TTF" },
+    friz = { L["Friz Quadrata"], "Fonts\\FRIZQT__.TTF" },
+    arial = { L["Arial Narrow"], "Fonts\\ARIALN.TTF" },
+}
+local fontChoices = {}
+for _, k in ipairs({ "default", "serif", "skurri", "friz", "arial" }) do fontChoices[#fontChoices + 1] = { k, FONTS[k][1] } end
+
+local M = CW.Modules.Register("Notices", {
+    category = "interface",
+    title = L["Info messages"],
+    desc = L["Replaces the game's yellow info text (quest progress, skill-ups, spells learned...) by clean rows with icons in a movable widget."],
+    icon = "chat",
+    default = false,
+    defaults = { showQuest = true, showSkill = true, showLearn = true, showFlight = true, showOther = true,
+        hideBlizzard = true, hold = 5, rows = 6, up = false, anim = "slide", icons = true, bars = true,
+        bgAlpha = 100, width = 300, font = "default", fontSize = 12, outline = false, sparks = true },
+    options = {
+        { key = "hideBlizzard", basic = true, group = L["Behaviour"], type = "check", label = L["Hide the game's yellow text"], hint = L["Removes the game's own line for the messages shown here."] },
+        { key = "showQuest", basic = true, group = L["Messages"], type = "check", label = L["Quest progress"], hint = L["Objective counts, quests accepted and completed."] },
+        { key = "showSkill", group = L["Messages"], type = "check", label = L["Profession skill"], hint = L["Show profession skill-ups."] },
+        { key = "showLearn", group = L["Messages"], type = "check", label = L["Spells and recipes learned"], hint = L["New spells, abilities and recipes."] },
+        { key = "showFlight", group = L["Messages"], type = "check", label = L["Flight paths"], hint = L["A new flight path discovered."] },
+        { key = "showOther", group = L["Messages"], type = "check", label = L["Other messages"], hint = L["Every other yellow line."] },
+        { key = "hold", basic = true, group = L["Behaviour"], type = "number", min = 2, max = 20, step = 1, label = L["Display time (seconds)"], hint = L["How long a row stays fully visible."] },
+        { key = "rows", group = L["Behaviour"], type = "number", min = 1, max = MAX_ROWS, step = 1, label = L["Maximum lines"], hint = L["Older lines are removed beyond this."] },
+        { key = "up", group = L["Appearance"], type = "check", label = L["New lines on top"], hint = L["Otherwise new lines are added at the bottom."] },
+        { key = "anim", group = L["Appearance"], type = "choice", label = L["Animation"], hint = L["How a row appears: sliding in, fading in or instantly."],
+            choices = { { "slide", L["Slide"] }, { "fade", L["Fade"] }, { "none", L["None"] } } },
+        { key = "bgAlpha", basic = true, group = L["Appearance"], type = "number", min = 0, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["0 removes the background: only the text, icon and bar remain."] },
+        { key = "width", group = L["Appearance"], type = "number", min = 200, max = 500, step = 10, label = L["Width"], hint = L["Width of each row."] },
+        { key = "font", group = L["Appearance"], type = "choice", choices = fontChoices, label = L["Font"], hint = L["The game's fonts; the first one follows your client's language."] },
+        { key = "fontSize", basic = true, group = L["Appearance"], type = "number", min = 9, max = 22, step = 1, label = L["Text size"], hint = L["Size of the row text; rows grow with it."] },
+        { key = "outline", group = L["Appearance"], type = "check", label = L["Text outline"], hint = L["An outline that keeps the text readable without a background."] },
+        { key = "sparks", group = L["Appearance"], type = "check", label = L["Sparkles on progress bars"], hint = L["Small sparks at the end of a bar while it fills and a burst when the objective is done."] },
+        { key = "icons", group = L["Appearance"], type = "check", label = L["Show icons"], hint = L["An icon in front of each row."] },
+        { key = "bars", group = L["Appearance"], type = "check", label = L["Show progress bars"], hint = L["A bar under quest objectives that have a count."] },
+    },
+})
+N.mod = M
+
+local entries, samples, rows = {}, {}, {}
+local frame, driver, errHooked
+N.entries = entries -- exposed for tests
+
+local function newRow()
+    local r = CreateFrame("Frame", nil, frame)
+    r.bg = CreateFrame("Frame", nil, r, "BackdropTemplate") -- own frame: its opacity is a setting
+    r.bg:SetAllPoints()
+    Theme.Surface(r.bg, "bgRow", "border")
+    local fg = CreateFrame("Frame", nil, r) -- everything drawn over the background
+    fg:SetAllPoints()
+    fg:SetFrameLevel(r.bg:GetFrameLevel() + 2)
+    r.fg = fg
+    r.flash = fg:CreateTexture(nil, "OVERLAY") -- pulse when a row is updated
+    r.flash:SetAllPoints()
+    r.flash:SetTexture("Interface\\Buttons\\WHITE8X8")
+    r.flash:SetBlendMode("ADD")
+    r.flash:SetAlpha(0)
+    r.icon = fg:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(24, 24)
+    r.icon:SetPoint("LEFT", 8, 0)
+    r.title = Theme.CreateFontString(fg, 12, "text")
+    r.title:SetWordWrap(false)
+    r.title:SetJustifyH("LEFT")
+    r.count = Theme.CreateFontString(fg, 11, "muted")
+    r.bar = Theme.CreateProgressBar(fg, 8, "gold")
+    r.tip = fg:CreateTexture(nil, "OVERLAY") -- soft halo at the end of the bar
+    r.tip:SetTexture(Theme.Art.glow); r.tip:SetBlendMode("ADD"); r.tip:SetSize(26, 26); r.tip:SetAlpha(0)
+    r.sparks = {}
+    for i = 1, N_SPARKS do
+        local sp = Theme.CreateIcon(fg, "star", 8, "goldBright")
+        sp:SetBlendMode("ADD"); sp:SetAlpha(0)
+        r.sparks[i] = sp
+    end
+    r:SetSize(rowW, rowH)
+    r:Hide()
+    return r
+end
+
+local function fontPath(db) return FONTS[db.font] and FONTS[db.font][2] or STANDARD_TEXT_FONT end
+local function setFont(fs, path, size, flags)
+    if fs:SetFont(path, size, flags) == false then fs:SetFont(STANDARD_TEXT_FONT, size, flags) end
+end
+
+--- Row size and widget height from the settings (text size drives the height).
+local function applyDims()
+    local db = M.db
+    rowW, rowH = db.width or 300, (db.fontSize or 12) + 26
+    if frame then frame:SetSize(rowW, MAX_ROWS * (rowH + GAP)) end
+    for _, r in ipairs(rows) do r:SetSize(rowW, rowH) end
+end
+
+local function build()
+    if frame then return frame end
+    frame = HUD.Create("notices", { w = rowW, h = MAX_ROWS * (rowH + GAP), point = "TOP", x = 0, y = -250,
+        label = L["Info messages"], panel = false })
+    for i = 1, MAX_ROWS do rows[i] = newRow() end
+    applyDims()
+    return frame
+end
+
+local function fillRow(r, e, db)
+    local k = KINDS[e.kind] or KINDS.info
+    local path, size = fontPath(db), db.fontSize or 12
+    local flags = db.outline and "OUTLINE" or ""
+    setFont(r.title, path, size, flags); setFont(r.count, path, max(8, size - 1), flags)
+    local ba = (db.bgAlpha or 100) / 100
+    r.bg:SetShown(ba > 0); r.bg:SetAlpha(ba)
+    r.base = Theme.Palette[k[3]]
+    r.isCheck = nil
+    r.icon:SetShown(db.icons)
+    if db.icons then r.icon:SetTexture(Theme.IconPath(k[2])) end
+    r.title:SetText(e.title)
+    local left = db.icons and 40 or 10
+    local bar = db.bars and e.cur and e.max and e.max > 0
+    r.hasBar = bar and true or false
+    r.title:ClearAllPoints()
+    r.count:ClearAllPoints(); r.bar:ClearAllPoints()
+    if bar then
+        r.title:SetPoint("TOPLEFT", left, -6); r.title:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+        r.bar:SetPoint("BOTTOMLEFT", left, 6); r.bar:SetPoint("RIGHT", r, "RIGHT", -(size * 3 + 16), 0)
+        r.count:SetPoint("LEFT", r.bar, "RIGHT", 6, 0)
+        r.count:SetText(e.cur .. "/" .. e.max)
+        r.bar:Show(); r.count:Show()
+    else
+        r.title:SetPoint("LEFT", left, 0); r.title:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+        r.bar:Hide(); r.count:Hide()
+    end
+    for _, sp in ipairs(r.sparks) do sp:SetAlpha(0) end
+    r.tip:SetAlpha(0)
+    r.shown = e
+end
+
+--- Per-frame look of a row: the bar eases to its value, sparks at its tip, gold -> green once the objective is done.
+local function animateRow(r, e, db, now, dt)
+    local green, base = Theme.Palette.green, r.base or Theme.Palette.text
+    local kdone = e.doneAt and N.Ease((now - e.doneAt) / DONE_FADE) or 0
+    local cr, cg, cb = N.Mix(base, green, kdone)
+    r.title:SetTextColor(cr, cg, cb)
+    if db.icons then
+        local check = kdone >= 0.5
+        if check ~= r.isCheck then
+            r.isCheck = check
+            r.icon:SetTexture(Theme.IconPath(check and "check" or (KINDS[e.kind] or KINDS.info)[2]))
+        end
+        r.icon:SetVertexColor(cr, cg, cb)
+    end
+    if not r.hasBar then
+        if e.done and not e.doneAt then e.doneAt = now end
+        return
+    end
+    local target = min(1, e.cur / e.max)
+    e.disp = e.disp or max(0, (e.cur - 1) / e.max)
+    local waiting = now - e.first < SLIDE + BAR_DELAY -- a new row shows its old value until it has fully appeared
+    local moving = not waiting and math.abs(target - e.disp) > 0.002
+    if not waiting then e.disp = moving and e.disp + (target - e.disp) * min(1, (dt or 0.016) * 6) or target end
+    if not waiting and not moving and e.done and not e.doneAt then e.doneAt, e.born = now, now end -- the bar arrived: turn green, hold again
+    r.bar:SetProgress(e.disp, 1)
+    local fr, fg, fb = N.Mix(Theme.Palette.gold, green, kdone)
+    r.bar.fill:SetVertexColor(fr, fg, fb)
+    r.count:SetTextColor(N.Mix(Theme.Palette.muted, green, kdone))
+    local burst = e.doneAt and now - e.doneAt < 0.9
+    local live = db.sparks and (moving or burst or (e.pulse and now - e.pulse < 0.9))
+    local inner = r.bar:GetWidth() - 4
+    for i, sp in ipairs(r.sparks) do
+        if live then
+            local dx, dy, a, sz = N.Spark(now, i)
+            sp:ClearAllPoints()
+            sp:SetPoint("CENTER", r.bar, "LEFT", 2 + inner * e.disp + dx, dy)
+            sp:SetSize(sz, sz); sp:SetVertexColor(fr + (1 - fr) * 0.4, fg + (1 - fg) * 0.4, fb + (1 - fb) * 0.4)
+            sp:SetAlpha(a * (burst and 1 or 0.7))
+        else
+            sp:SetAlpha(0)
+        end
+    end
+    if live then
+        r.tip:ClearAllPoints(); r.tip:SetPoint("CENTER", r.bar, "LEFT", 2 + inner * e.disp, 0)
+        r.tip:SetVertexColor(fr, fg, fb); r.tip:SetAlpha(burst and 0.9 or 0.55)
+    else
+        r.tip:SetAlpha(0)
+    end
+end
+
+local function arm() if driver then driver:SetScript("OnUpdate", N.Tick) end end
+
+--- One animation step: expire rows, ease positions, fade, pulse. Stops itself when nothing is left to draw.
+function N.Tick(_, dt)
+    if not (frame and M.enabled) then return end
+    local db, now = M.db, GetTime()
+    local hold, anim = db.hold or 5, db.anim or "slide"
+    for i = #entries, 1, -1 do
+        if N.Expired(now - entries[i].born, hold, anim) then table.remove(entries, i) end
+    end
+    local list = entries
+    if HUD.editing and #entries == 0 then -- sample rows so the widget can be placed
+        if not samples[1] then
+            samples = { { kind = "quest", title = L["Young Wolf slain"], cur = 3, max = 10 }, { kind = "skill", title = L["Mining skill: 76"] },
+                { kind = "flight", title = L["New flight path discovered"] } }
+        end
+        for _, s in ipairs(samples) do s.first, s.born = now - 1, now - 1 end
+        list = samples
+    end
+    local n = min(#list, db.rows or 6)
+    for i, r in ipairs(rows) do
+        local e = list[i]
+        if not e or i > n then
+            r:Hide()
+        else
+            if r.shown ~= e then fillRow(r, e, db) end
+            local k = n - i -- 0 = newest
+            local target = db.up and -k * (rowH + GAP) or k * (rowH + GAP)
+            e.y = e.y and (e.y + (target - e.y) * min(1, (dt or 0.016) * 12)) or target
+            local slide = anim == "slide" and (1 - N.Ease((now - e.first) / SLIDE)) * 40 or 0
+            r:ClearAllPoints()
+            if db.up then r:SetPoint("TOPRIGHT", frame, "TOPRIGHT", slide, e.y)
+            else r:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", slide, e.y) end
+            r:SetAlpha(N.Alpha(now - e.first, now - e.born, hold, anim))
+            animateRow(r, e, db, now, dt)
+            local fa = e.pulse and max(0, 0.3 * (1 - (now - e.pulse) / 0.5)) or 0
+            r.flash:SetVertexColor(N.Mix(Theme.Palette.goldBright, Theme.Palette.green, e.doneAt and 1 or 0))
+            r.flash:SetAlpha(fa)
+            r:Show()
+        end
+    end
+    if #list == 0 and driver then driver:SetScript("OnUpdate", nil) end
+end
+
+--- Add a classified message, or update the row that has the same key.
+function N.Add(c)
+    if not (M.enabled and c) then return end
+    local k = KINDS[c.kind]
+    if not (k and M.db[k[1]]) then return end
+    build()
+    local now = GetTime()
+    for _, e in ipairs(entries) do
+        if e.key == c.key then
+            for f, v in pairs(c) do e[f] = v end
+            e.born, e.pulse = now, now
+            for _, r in ipairs(rows) do if r.shown == e then r.shown = nil end end -- redraw with the new text/count
+            arm()
+            return e
+        end
+    end
+    c.first, c.born = now, now
+    entries[#entries + 1] = c
+    while #entries > (M.db.rows or 6) do table.remove(entries, 1) end
+    arm()
+    return c
+end
+
+-- Takes the game's yellow line off the error frame right after it is added (a post-hook: nothing is replaced, no taint).
+-- shortcut: Clear() drops every line the frame holds, red errors too; fine for a one-line frame, switch to a filtered
+-- re-add if it ever annoys.
+function M:HideBlizzard()
+    if errHooked or not (UIErrorsFrame and hooksecurefunc) then return end
+    errHooked = true
+    hooksecurefunc(UIErrorsFrame, "AddMessage", function(f, msg, r, g, b)
+        if not (M.enabled and M.db.hideBlizzard and f.Clear) then return end
+        if not (r and g and b and r > 0.9 and g > 0.9 and b < 0.2) then return end -- yellow only: red errors stay
+        local c = N.Classify(msg)
+        local k = c and KINDS[c.kind]
+        if k and M.db[k[1]] then f:Clear() end
+    end)
+end
+
+function M:OnEnable() driver = driver or CreateFrame("Frame"); build(); applyDims(); self:HideBlizzard() end
+function M:OnDisable()
+    if driver then driver:SetScript("OnUpdate", nil) end
+    for _, r in ipairs(rows) do r:Hide(); r.shown = nil end
+    for i = #entries, 1, -1 do entries[i] = nil end
+end
+function M:OnOption() applyDims(); for _, r in ipairs(rows) do r.shown = nil end arm() end
+
+M:On("UI_INFO_MESSAGE", function(self, _, _, msg) N.Add(N.Classify(msg)) end)
+M:Every(0.25, function() if HUD.editing then arm() end end)

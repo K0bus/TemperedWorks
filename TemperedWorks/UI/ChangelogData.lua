@@ -5,6 +5,13 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.106.1", "2026-12-06 18:00", L["Info messages: look and bar animation"], {
+        L["Info messages: background opacity, width, font, text size and outline settings."],
+        L["Quest bars ease to their value with sparks at the tip, and turn from gold to green when the objective is done."],
+    } },
+    { "1.106.0", "2026-12-06 17:00", L["Info messages: yellow text in rows"], {
+        L["Info messages: the game's yellow text (quest progress, skill-ups, spells learned...) becomes rows with icons, progress bars and animations in a movable widget (off by default)."],
+    } },
     { "1.105.0", "2026-12-06 15:39", L["In-game changelog"], {
         L["/tw changelog opens this window; a notification offers it once after each update."],
     } },

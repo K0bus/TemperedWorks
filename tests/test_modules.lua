@@ -460,6 +460,31 @@ do
   assert(Zb.Alpha(0, 3) == 0 and Zb.Alpha(1, 3) == 1 and Zb.Alpha(10, 3) == 0 and Zb.Alpha(3.4 + 0.6, 3) < 1, "fade in, hold, fade out")
 end
 
+-- Notices: classification, merge, animation curves
+do
+  local Nt = CW.Notices
+  ERR_SKILL_UP_SI, ERR_NEWTAXIPATH, ERR_LEARN_SPELL_S = "Your skill in %s has increased to %d.", "New flight path discovered.", "You have learned a new spell: %s."
+  local c = Nt.Classify("Young Wolf slain: 3/10"); assert(c.kind == "quest" and c.cur == 3 and c.max == 10 and not c.done and c.title == "Young Wolf slain", "objective count")
+  c = Nt.Classify("Wolf pelt : 8/8"); assert(c.done and c.key == "q:Wolf pelt", "complete, space before colon (frFR)")
+  assert(Nt.Classify("Your skill in Mining has increased to 76.").key == "skill:Mining", "skill-ups merge by profession")
+  assert(Nt.Classify("New flight path discovered.").kind == "flight" and Nt.Classify("You have learned a new spell: Fireball.").kind == "learn", "flight, learn")
+  assert(Nt.Classify("Something odd").kind == "info" and Nt.Classify("") == nil and Nt.Classify(nil) == nil, "fallback and empty")
+  ERR_SKILL_UP_SI, ERR_NEWTAXIPATH, ERR_LEARN_SPELL_S = nil
+  assert(Nt.Ease(0) == 0 and Nt.Ease(1) == 1 and Nt.Ease(0.5) > 0.5, "ease out")
+  assert(Nt.Alpha(0, 0, 5, "fade") == 0 and Nt.Alpha(1, 1, 5, "fade") == 1 and Nt.Alpha(9, 5.7, 5, "fade") == 0 and Nt.Alpha(9, 9, 5, "none") == 0, "alpha curve")
+  assert(not Nt.Expired(5, 5, "fade") and Nt.Expired(5.7, 5, "fade") and Nt.Expired(5, 5, "none"), "expiry")
+  local dx, dy, al, sz = Nt.Spark(0.3, 2); assert(al >= 0 and al <= 1 and sz >= 3 and sz <= 9, "spark in range")
+  local mr, mg, mb = Nt.Mix({ 1, 0, 0 }, { 0, 1, 0 }, 0.5); assert(mr == 0.5 and mg == 0.5 and mb == 0, "colour mix")
+  CW.Modules.SetEnabled("Notices", true)
+  local before = #Nt.entries
+  Nt.Add(Nt.Classify("Young Wolf slain: 4/10")); Nt.Add(Nt.Classify("Young Wolf slain: 5/10"))
+  assert(#Nt.entries == before + 1 and Nt.entries[#Nt.entries].cur == 5, "a repeated count updates its row")
+  Nt.Add(Nt.Classify("Young Wolf slain: 10/10")); Nt.Add(Nt.Classify("Quest accepted: Wolves")); Nt.Add(Nt.Classify("Quest done (Complete)"))
+  for _ = 1, 3 do Nt.Tick(nil, 0.5) end -- draws rows, bar easing and the green transition without error
+  assert(Nt.entries[#Nt.entries - 2].disp and Nt.entries[#Nt.entries - 2].disp > 0.5, "bar eases toward its value")
+  CW.Modules.SetEnabled("Notices", false)
+end
+
 -- Chat: pure text helpers, history buffer, replay, enable/disable
 do
   local Ch = CW.Chat
