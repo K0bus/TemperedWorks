@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.109.1 - Info messages: ignored errors list
+- No pulse flash behind a red error row.
+- "Ignored errors" opens a modal (new settings control `type = "blacklist"`): ten common errors to tick (range, cooldown, not enough mana/rage/energy, facing, line of sight, no target, moving ticked by default; busy, dead target, inventory full not) matched on the game's own strings so they work in every language, plus a box for custom words. Option "Ignored errors are": shown by the game (default) or removed completely (its red line is cleared too).
+- Option "Mute the character's error voice" (only with errors removed completely): turns the game's `Sound_EnableErrorSpeech` setting off while the module is on and restores the previous value afterwards.
+- Unverified in game: the `Sound_EnableErrorSpeech` setting name on this client, the modal layout and whether each `ERR_`/`SPELL_FAILED_` string exists on this client (a missing one is skipped).
+
+## 1.109.0 - Info messages: red errors
+- Info messages can show the game's red error lines (`UI_ERROR_MESSAGE`), off by default: a red row with a cross, a repeat counter ("Out of range. x3") instead of stacking, an "Ignored errors" word list (those keep the game's own line), a colour and a sound. "Hide the game's text" now removes the red line too for errors shown here.
+- Unverified in game: the `UI_ERROR_MESSAGE` argument order, the red colour test on the error frame, and the Comfort module's error silencing (it unregisters the frame's event, ours is separate).
+
 ## 1.108.1 - Info messages: sound picker
 - New settings control `type = "sound"`: a button showing the chosen sound opens a modal list; each line has a play arrow to hear the sound first and a click on the line chooses it (`play = function(key)` in the option). Used by the Info messages sounds.
 - Unverified in game: the modal layout and the play buttons.

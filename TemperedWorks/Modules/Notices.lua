@@ -21,6 +21,7 @@ local KINDS = {
     learn = { "showLearn", "star", "goldBright", "colorLearn", "soundLearn" },
     flight = { "showFlight", "flight", "text", "colorFlight", "soundFlight" },
     info = { "showOther", "chat", "text", "colorOther", "soundOther" },
+    error = { "showErrors", "cross", "remaining", "colorError", "soundError" },
 }
 
 -- Game format strings that name a kind; `merge` = key the row on the first capture so a repeat updates it.
@@ -44,9 +45,59 @@ local function pattern(fmt)
     return p
 end
 
---- Pure: { kind, key, title, cur, max, done } for a yellow message; nil for nothing to show (empty, secret, discovery).
-function N.Classify(msg)
+--- Pure: true when `msg` contains one of the comma-separated fragments of `list` (case ignored).
+function N.Filtered(msg, list)
+    if type(list) ~= "string" or list == "" then return false end
+    local m = msg:lower()
+    for frag in list:gmatch("[^,]+") do
+        frag = frag:match("^%s*(.-)%s*$"):lower()
+        if frag ~= "" and m:find(frag, 1, true) then return true end
+    end
+    return false
+end
+
+-- Ignored-error presets: the game's own message strings (so they match in every language). `default` = ignored out of the box.
+local PRESETS = {
+    { "range", L["Out of range"], true, { "ERR_OUT_OF_RANGE", "SPELL_FAILED_OUT_OF_RANGE", "ERR_USE_TOO_FAR", "SPELL_FAILED_TOO_CLOSE" } },
+    { "cooldown", L["Spell or ability not ready"], true, { "ERR_SPELL_COOLDOWN", "ERR_ABILITY_COOLDOWN", "ERR_ITEM_COOLDOWN", "SPELL_FAILED_NOT_READY" } },
+    { "power", L["Not enough mana, rage or energy"], true, { "ERR_OUT_OF_MANA", "ERR_OUT_OF_RAGE", "ERR_OUT_OF_ENERGY", "ERR_OUT_OF_FOCUS", "ERR_OUT_OF_RUNIC_POWER", "SPELL_FAILED_NO_POWER" } },
+    { "facing", L["Wrong facing or position"], true, { "ERR_BADATTACKFACING", "ERR_BADATTACKPOS", "SPELL_FAILED_UNIT_NOT_INFRONT", "SPELL_FAILED_NOT_BEHIND" } },
+    { "los", L["Target not in line of sight"], true, { "SPELL_FAILED_LINE_OF_SIGHT" } },
+    { "notarget", L["No target or invalid target"], true, { "ERR_GENERIC_NO_TARGET", "SPELL_FAILED_BAD_TARGETS", "SPELL_FAILED_BAD_IMPLICIT_TARGETS", "SPELL_FAILED_NO_VALID_TARGETS" } },
+    { "moving", L["Can't do that while moving"], true, { "SPELL_FAILED_MOVING", "ERR_NOT_WHILE_MOVING" } },
+    { "busy", L["Another action in progress"], false, { "SPELL_FAILED_SPELL_IN_PROGRESS", "ERR_ALREADY_CASTING", "SPELL_FAILED_NOT_READY" } },
+    { "dead", L["Target is dead"], false, { "SPELL_FAILED_TARGETS_DEAD", "ERR_PLAYER_DEAD", "SPELL_FAILED_CASTER_DEAD" } },
+    { "inventory", L["Inventory is full"], false, { "ERR_INV_FULL", "ERR_BAG_FULL" } },
+}
+N.PRESETS = PRESETS
+local presetItems = {}
+for _, pr in ipairs(PRESETS) do presetItems[#presetItems + 1] = { pr[1], pr[2], pr[3] } end
+
+--- Pure: true when `msg` is an ignored error: a ticked preset (the game's string of it) or one of the custom words.
+function N.Ignored(msg, db)
+    if type(msg) ~= "string" then return false end
+    local m, on = msg:lower(), db.errorPresets or {}
+    for _, pr in ipairs(PRESETS) do
+        local v = on[pr[1]]
+        if v == nil then v = pr[3] end
+        if v then
+            for _, g in ipairs(pr[4]) do
+                local str = _G[g]
+                if type(str) == "string" and not str:find("%%") and str ~= "" and m:find(str:lower(), 1, true) then return true end
+            end
+        end
+    end
+    return N.Filtered(msg, db.errorWords)
+end
+
+--- Pure: the displayed title of a row: repeats of the same message show a count.
+function N.Title(e) return (e.count or 1) > 1 and (e.title .. " x" .. e.count) or e.title end
+
+--- Pure: { kind, key, title, cur, max, done } for a game message; nil for nothing to show (empty, secret, discovery).
+--- `isError`: a red error line (UI_ERROR_MESSAGE) instead of a yellow info line.
+function N.Classify(msg, isError)
     if type(msg) ~= "string" or msg == "" or (issecretvalue and issecretvalue(msg)) then return nil end
+    if isError then return { kind = "error", key = "error:" .. msg, title = msg } end
     if CW.ZoneBanner and CW.ZoneBanner.ParseDiscovery(msg) then return nil end
     -- "Young Wolf slain: 3/10" (any language: the game's objective lines all end in a count)
     local label, cur, total = msg:match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)$")
@@ -148,8 +199,8 @@ local M = CW.Modules.Register("Notices", {
     defaults = { showQuest = true, showSkill = true, showLearn = true, showFlight = true, showOther = true,
         hideBlizzard = true, hold = 5, rows = 6, up = false, anim = "slide", icons = true, bars = true,
         customColors = false, colorQuest = { 1, 0.69, 0 }, colorSkill = { 0.25, 0.75, 0.25 }, colorLearn = { 1, 0.69, 0 },
-        colorFlight = { 0.91, 0.87, 0.78 }, colorOther = { 0.91, 0.87, 0.78 }, colorDone = { 0.25, 0.75, 0.25 },
-        soundQuest = "none", soundSkill = "none", soundLearn = "none", soundFlight = "none", soundOther = "none", soundDone = "questdone",
+        colorFlight = { 0.91, 0.87, 0.78 }, colorOther = { 0.91, 0.87, 0.78 }, colorError = { 0.88, 0.39, 0.36 }, colorDone = { 0.25, 0.75, 0.25 },
+        soundQuest = "none", soundSkill = "none", soundLearn = "none", soundFlight = "none", soundOther = "none", soundError = "none", showErrors = false, errorPresets = {}, errorWords = "", ignoredMode = "vanilla", muteErrorSpeech = false, savedErrorSpeech = nil, soundDone = "questdone",
         bgAlpha = 100, width = 300, font = "default", fontSize = 12, outline = false, sparks = true },
     options = {
         { key = "hideBlizzard", basic = true, group = L["Behaviour"], type = "check", label = L["Hide the game's yellow text"], hint = L["Removes the game's own line for the messages shown here."] },
@@ -158,6 +209,11 @@ local M = CW.Modules.Register("Notices", {
         { key = "showLearn", group = L["Messages"], type = "check", label = L["Spells and recipes learned"], hint = L["New spells, abilities and recipes."] },
         { key = "showFlight", group = L["Messages"], type = "check", label = L["Flight paths"], hint = L["A new flight path discovered."] },
         { key = "showOther", group = L["Messages"], type = "check", label = L["Other messages"], hint = L["Every other yellow line."] },
+        { key = "showErrors", basic = true, group = L["Messages"], type = "check", label = L["Error messages"], hint = L["The game's red error lines (\"Out of range\", \"Not enough mana\"...); repeats show a count instead of stacking."] },
+        { key = "errorPresets", group = L["Messages"], type = "blacklist", items = presetItems, wordsKey = "errorWords", label = L["Ignored errors"], hint = L["Choose which common errors are never shown here, and add your own words."] },
+        { key = "ignoredMode", group = L["Messages"], type = "choice", label = L["Ignored errors are"], hint = L["Back to the game's red line, or removed completely."],
+            choices = { { "vanilla", L["Shown by the game"] }, { "hide", L["Removed completely"] } } },
+        { key = "muteErrorSpeech", group = L["Messages"], type = "check", label = L["Mute the character's error voice"], hint = L["With errors removed completely: also silences the voice line (\"I can't do that yet\"). It switches off the game's \"Error speech\" sound setting while the module is on, then puts it back."] },
         { key = "hold", basic = true, group = L["Behaviour"], type = "number", min = 2, max = 20, step = 1, label = L["Display time (seconds)"], hint = L["How long a row stays fully visible."] },
         { key = "rows", group = L["Behaviour"], type = "number", min = 1, max = MAX_ROWS, step = 1, label = L["Maximum lines"], hint = L["Older lines are removed beyond this."] },
         { key = "up", group = L["Appearance"], type = "check", label = L["New lines on top"], hint = L["Otherwise new lines are added at the bottom."] },
@@ -175,12 +231,14 @@ local M = CW.Modules.Register("Notices", {
         { key = "colorLearn", group = L["Colours"], type = "color", label = L["Spells and recipes learned"], hint = L["Colour of rows for new spells and recipes."] },
         { key = "colorFlight", group = L["Colours"], type = "color", label = L["Flight paths"], hint = L["Colour of flight path rows."] },
         { key = "colorOther", group = L["Colours"], type = "color", label = L["Other messages"], hint = L["Colour of every other row."] },
+        { key = "colorError", group = L["Colours"], type = "color", label = L["Error messages"], hint = L["Colour of error rows."] },
         { key = "colorDone", group = L["Colours"], type = "color", label = L["Completed colour"], hint = L["Colour a quest objective turns to when it is done."] },
         { key = "soundQuest", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Quest progress"], hint = L["Sound played when a quest objective moves."] },
         { key = "soundDone", basic = true, group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Objective completed"], hint = L["Sound played when a quest objective is done (with the green transition)."] },
         { key = "soundSkill", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Profession skill"], hint = L["Sound played on a skill-up."] },
         { key = "soundLearn", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Spells and recipes learned"], hint = L["Sound played when you learn a spell or recipe."] },
         { key = "soundFlight", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Flight paths"], hint = L["Sound played when a flight path is discovered."] },
+        { key = "soundError", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Error messages"], hint = L["Sound played for an error."] },
         { key = "soundOther", group = L["Sounds"], type = "sound", choices = soundChoices, play = function(k) N.Preview(k) end, label = L["Other messages"], hint = L["Sound played for every other message."] },
         { key = "icons", group = L["Appearance"], type = "check", label = L["Show icons"], hint = L["An icon in front of each row."] },
         { key = "bars", group = L["Appearance"], type = "check", label = L["Show progress bars"], hint = L["A bar under quest objectives that have a count."] },
@@ -271,7 +329,7 @@ local function fillRow(r, e, db)
     r.isCheck = nil
     r.icon:SetShown(db.icons)
     if db.icons then r.icon:SetTexture(Theme.IconPath(k[2])) end
-    r.title:SetText(e.title)
+    r.title:SetText(N.Title(e))
     local left = db.icons and 40 or 10
     local bar = db.bars and e.cur and e.max and e.max > 0
     r.hasBar = bar and true or false
@@ -379,7 +437,7 @@ function N.Tick(_, dt)
             animateRow(r, e, db, now, dt)
             local fa = e.pulse and max(0, 0.3 * (1 - (now - e.pulse) / 0.5)) or 0
             r.flash:SetVertexColor(N.Mix(r.base or Theme.Palette.goldBright, N.DoneColor(db), e.doneAt and 1 or 0))
-            r.flash:SetAlpha(fa)
+            r.flash:SetAlpha(e.kind == "error" and 0 or fa) -- no flash behind a red error
             r:Show()
         end
     end
@@ -396,14 +454,16 @@ function N.Add(c)
     if not c.done then N.Play(M.db[KINDS[c.kind][5]]) end -- a completed line has the "done" sound
     for _, e in ipairs(entries) do
         if e.key == c.key then
+            local n = (e.count or 1) + 1
             for f, v in pairs(c) do e[f] = v end
+            e.count = n
             e.born, e.pulse = now, now
             for _, r in ipairs(rows) do if r.shown == e then r.shown = nil end end -- redraw with the new text/count
             arm()
             return e
         end
     end
-    c.first, c.born = now, now
+    c.first, c.born, c.count = now, now, 1
     entries[#entries + 1] = c
     while #entries > (M.db.rows or 6) do table.remove(entries, 1) end
     arm()
@@ -418,20 +478,47 @@ function M:HideBlizzard()
     errHooked = true
     hooksecurefunc(UIErrorsFrame, "AddMessage", function(f, msg, r, g, b)
         if not (M.enabled and M.db.hideBlizzard and f.Clear) then return end
-        if not (r and g and b and r > 0.9 and g > 0.9 and b < 0.2) then return end -- yellow only: red errors stay
-        local c = N.Classify(msg)
+        if not (r and g and b) then return end
+        local red = r > 0.9 and g < 0.3 and b < 0.3
+        if not (red or (r > 0.9 and g > 0.9 and b < 0.2)) then return end -- yellow info or red error only
+        if red and N.Ignored(msg, M.db) then if M.db.ignoredMode == "hide" and f.Clear then f:Clear() end return end
+        local c = N.Classify(msg, red)
         local k = c and KINDS[c.kind]
         if k and M.db[k[1]] then f:Clear() end
     end)
 end
 
-function M:OnEnable() driver = driver or CreateFrame("Frame"); build(); applyDims(); self:HideBlizzard() end
+--- The game's "Error speech" sound setting is turned off while errors are removed completely and the option is on;
+--- the previous value is kept in the settings and restored as soon as it no longer applies.
+function M:ApplyErrorSpeech()
+    local db = self.db
+    local want = self.enabled and db.ignoredMode == "hide" and db.muteErrorSpeech
+    if want and db.savedErrorSpeech == nil then
+        local ok, cur = pcall(GetCVar, "Sound_EnableErrorSpeech")
+        if ok and cur ~= nil then
+            db.savedErrorSpeech = cur
+            pcall(SetCVar, "Sound_EnableErrorSpeech", "0")
+        end
+    elseif not want and db.savedErrorSpeech ~= nil then
+        pcall(SetCVar, "Sound_EnableErrorSpeech", db.savedErrorSpeech)
+        db.savedErrorSpeech = nil
+    end
+end
+
+function M:OnEnable() driver = driver or CreateFrame("Frame"); build(); applyDims(); self:HideBlizzard(); self:ApplyErrorSpeech() end
 function M:OnDisable()
+    self.enabled = false -- the restore below reads it before the framework sets it
+    self:ApplyErrorSpeech()
     if driver then driver:SetScript("OnUpdate", nil) end
     for _, r in ipairs(rows) do r:Hide(); r.shown = nil end
     for i = #entries, 1, -1 do entries[i] = nil end
 end
-function M:OnOption() applyDims(); for _, r in ipairs(rows) do r.shown = nil end arm() end
+function M:OnOption() self:ApplyErrorSpeech(); applyDims(); for _, r in ipairs(rows) do r.shown = nil end arm() end
 
 M:On("UI_INFO_MESSAGE", function(self, _, _, msg) N.Add(N.Classify(msg)) end)
+-- the message is the last argument whatever the client's argument order (id, message)
+M:On("UI_ERROR_MESSAGE", function(self, _, a, b)
+    local msg = type(b) == "string" and b or a
+    if type(msg) == "string" and not N.Ignored(msg, self.db) then N.Add(N.Classify(msg, true)) end
+end)
 M:Every(0.25, function() if HUD.editing then arm() end end)

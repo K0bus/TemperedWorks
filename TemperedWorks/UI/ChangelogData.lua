@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.109.1", "2026-12-06 22:00", L["Info messages: ignored errors"], {
+        L["Info messages: a list of common errors to ignore (ticked by default) and custom words, in a modal; no flash behind error rows."],
+    } },
+    { "1.109.0", "2026-12-06 21:00", L["Info messages: red errors"], {
+        L["Info messages: the game's red error lines can be shown here too, with a repeat counter, a filter, colour and sound."],
+    } },
     { "1.108.1", "2026-12-06 20:30", L["Info messages: sound picker"], {
         L["Info messages: a sound picker that lets you listen before choosing."],
     } },

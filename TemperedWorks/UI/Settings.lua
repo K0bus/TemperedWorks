@@ -334,6 +334,82 @@ local function openSoundPicker(o, current, onPick)
 end
 
 ----------------------------------------------------------------------
+-- Blacklist: a modal of ticked presets plus a box for custom words
+----------------------------------------------------------------------
+local blacklist
+local BL_W, BL_ROW = 380, 26
+local function openBlacklist(m, o)
+    local parent = _G.TemperedWorksSettingsFrame or f or UIParent
+    if not blacklist then
+        local dim = CreateFrame("Button", nil, parent)
+        dim:SetAllPoints(parent)
+        dim:SetFrameLevel(parent:GetFrameLevel() + 40)
+        dim.bg = dim:CreateTexture(nil, "BACKGROUND")
+        dim.bg:SetAllPoints(); dim.bg:SetTexture(Theme.WHITE); dim.bg:SetVertexColor(0, 0, 0, 0.6)
+        dim:EnableMouse(true)
+        dim:SetScript("OnClick", function() dim:Hide() end)
+        local p = CreateFrame("Frame", nil, dim, "BackdropTemplate")
+        p:SetPoint("CENTER")
+        p:SetFrameLevel(dim:GetFrameLevel() + 2)
+        p:EnableMouse(true)
+        Theme.Surface(p, "bg", "gold")
+        p.title = Theme.CreateFontString(p, 14, "goldBright")
+        p.title:SetPoint("TOPLEFT", 16, -14)
+        p.hint = Theme.CreateFontString(p, 11, "muted")
+        p.hint:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -4)
+        p.wordsLabel = Theme.CreateFontString(p, 11, "text")
+        p.words = Theme.CreateEditBox(p, BL_W, 24)
+        p.words:SetMaxLetters(500)
+        p.close = Theme.CreateButton(p, 90, 24, CLOSE or "Close")
+        p.close:SetScript("OnClick", function() dim:Hide() end)
+        blacklist = { dim = dim, p = p, rows = {} }
+    end
+    local p = blacklist.p
+    local n = #o.items
+    p.title:SetText(o.label)
+    p.hint:SetText(L["Tick the errors you never want to see here."])
+    p:SetSize(BL_W + 32, 64 + n * BL_ROW + 96)
+    for _, r in ipairs(blacklist.rows) do r:Hide() end
+    m.db[o.key] = m.db[o.key] or {}
+    for i, it in ipairs(o.items) do
+        local r = blacklist.rows[i]
+        if not r then
+            r = CreateFrame("Frame", nil, p)
+            r:SetSize(BL_W, BL_ROW)
+            r.cb = Theme.CreateCheckbox(r)
+            r.cb:SetPoint("LEFT", 0, 0)
+            r.text = Theme.CreateFontString(r, 12, "text")
+            r.text:SetPoint("LEFT", 26, 0)
+            blacklist.rows[i] = r
+        end
+        r:ClearAllPoints(); r:SetPoint("TOPLEFT", 16, -56 - (i - 1) * BL_ROW)
+        r.text:SetText(it[2])
+        local v = m.db[o.key][it[1]]
+        if v == nil then v = it[3] end
+        r.cb:SetChecked(v)
+        r.cb.onChange = nil
+        r.cb:SetScript("OnClick", function(self)
+            self:SetChecked(not self.checked)
+            m.db[o.key][it[1]] = self.checked
+            if m.OnOption then m:OnOption(o.key) end
+        end)
+        r:Show()
+    end
+    p.wordsLabel:ClearAllPoints(); p.wordsLabel:SetPoint("TOPLEFT", 16, -64 - n * BL_ROW)
+    p.wordsLabel:SetText(L["Custom words (comma-separated)"])
+    p.words:ClearAllPoints(); p.words:SetPoint("TOPLEFT", p.wordsLabel, "BOTTOMLEFT", 0, -4)
+    p.words:SetText(m.db[o.wordsKey] or "")
+    local function commit(self)
+        m.db[o.wordsKey] = self:GetText()
+        if m.OnOption then m:OnOption(o.wordsKey) end
+    end
+    p.words:SetScript("OnEditFocusLost", function(self) Theme.SetBorderColor(self, "border"); commit(self) end)
+    p.words:SetScript("OnEnterPressed", function(self) commit(self); self:ClearFocus() end)
+    p.close:ClearAllPoints(); p.close:SetPoint("BOTTOMRIGHT", -16, 12)
+    blacklist.dim:Show()
+end
+
+----------------------------------------------------------------------
 -- Design presets: apply a ready-made look to the bars and cooldowns, save the current one
 ----------------------------------------------------------------------
 local styles
@@ -580,6 +656,11 @@ local function moduleOption(B, m, o)
                     if m.OnOption then m:OnOption(o.key) end
                 end)
             end)
+        elseif o.type == "blacklist" then
+            -- a button opening a modal: ticked presets (o.items = { id, label, default }) and custom words (db[o.wordsKey])
+            ctl = Theme.CreateButton(rw, 220, 26, L["Configure..."])
+            function ctl:SetValue() end
+            ctl:SetScript("OnClick", function() openBlacklist(m, o) end)
         elseif o.type == "sound" then
             -- one button showing the chosen sound; it opens a modal list where each sound can be played first
             ctl = Theme.CreateButton(rw, 220, 26, "")
@@ -643,7 +724,7 @@ local function moduleOption(B, m, o)
         ctl:SetPoint("RIGHT", 0, 0)
         moduleOptions[#moduleOptions + 1] = { mod = m, opt = o, ctl = ctl }
         return ctl
-    end, (o.type == "choice" or o.type == "shape" or o.type == "action" or o.type == "text" or o.type == "texture" or o.type == "sound") and 224 or nil)
+    end, (o.type == "choice" or o.type == "shape" or o.type == "action" or o.type == "text" or o.type == "texture" or o.type == "sound" or o.type == "blacklist") and 224 or nil)
     r.opt, r.mod = o, m
     return r
 end
@@ -1608,7 +1689,7 @@ function S:Refresh()
         local v = mo.mod.db and mo.mod.db[mo.opt.key]
         if mo.ctl.GetChecked then mo.ctl:SetChecked(v)
         elseif mo.opt.type == "choice" then mo.ctl:SetValue(v or mo.opt.choices[1][1])
-        elseif mo.opt.type == "color" or mo.opt.type == "text" or mo.opt.type == "texture" or mo.opt.type == "shape" or mo.opt.type == "sound" then mo.ctl:SetValue(v)
+        elseif mo.opt.type == "color" or mo.opt.type == "text" or mo.opt.type == "texture" or mo.opt.type == "shape" or mo.opt.type == "sound" or mo.opt.type == "blacklist" then mo.ctl:SetValue(v)
         else mo.ctl:SetValue(v or mo.opt.min) end
     end
     for key, c in pairs(controls) do

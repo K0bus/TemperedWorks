@@ -474,6 +474,15 @@ do
   assert(Nt.Alpha(0, 0, 5, "fade") == 0 and Nt.Alpha(1, 1, 5, "fade") == 1 and Nt.Alpha(9, 5.7, 5, "fade") == 0 and Nt.Alpha(9, 9, 5, "none") == 0, "alpha curve")
   assert(not Nt.Expired(5, 5, "fade") and Nt.Expired(5.7, 5, "fade") and Nt.Expired(5, 5, "none"), "expiry")
   local dx, dy, al, sz = Nt.Spark(0.3, 2); assert(al >= 0 and al <= 1 and sz >= 3 and sz <= 9, "spark in range")
+  local ce = Nt.Classify("Out of range.", true); assert(ce.kind == "error" and ce.key == "error:Out of range." and Nt.Classify("12/15", true).kind == "error", "red error")
+  ERR_OUT_OF_RANGE, ERR_INV_FULL = "Out of range.", "Your inventory is full."
+  local idb = { errorPresets = {}, errorWords = "grr" }
+  assert(Nt.Ignored("Out of range.", idb) and not Nt.Ignored("Your inventory is full.", idb) and Nt.Ignored("a grr b", idb), "default presets ignored, extras not, custom words")
+  idb.errorPresets = { inventory = true, range = false }
+  assert(Nt.Ignored("Your inventory is full.", idb) and not Nt.Ignored("Out of range.", idb), "ticking changes the list")
+  ERR_OUT_OF_RANGE, ERR_INV_FULL = nil
+  assert(Nt.Filtered("Spell is not ready yet.", " not ready , range") and not Nt.Filtered("Out of mana", "range") and not Nt.Filtered("x", ""), "error filter")
+  assert(Nt.Title({ title = "A", count = 3 }) == "A x3" and Nt.Title({ title = "A" }) == "A", "repeat count in the title")
   local dbc = { customColors = true, colorQuest = { 1, 0, 0 }, colorDone = { 0, 0, 1 } }
   assert(Nt.KindColor("quest", dbc)[1] == 1 and Nt.DoneColor(dbc)[3] == 1, "custom colours")
   assert(Nt.KindColor("quest", { customColors = false, colorQuest = { 1, 0, 0 } }) ~= dbc.colorQuest, "theme colours when custom is off")
@@ -485,9 +494,18 @@ do
   local before = #Nt.entries
   Nt.Add(Nt.Classify("Young Wolf slain: 4/10")); Nt.Add(Nt.Classify("Young Wolf slain: 5/10"))
   assert(#Nt.entries == before + 1 and Nt.entries[#Nt.entries].cur == 5, "a repeated count updates its row")
+  Nt.mod.db.showErrors = true; Nt.Add(Nt.Classify("Out of range.", true)); Nt.Add(Nt.Classify("Out of range.", true))
+  assert(Nt.entries[#Nt.entries].count == 2, "a repeated error counts instead of stacking")
   Nt.Add(Nt.Classify("Young Wolf slain: 10/10")); Nt.Add(Nt.Classify("Quest accepted: Wolves")); Nt.Add(Nt.Classify("Quest done (Complete)"))
   for _ = 1, 3 do Nt.Tick(nil, 0.5) end -- draws rows, bar easing and the green transition without error
-  assert(Nt.entries[#Nt.entries - 2].disp and Nt.entries[#Nt.entries - 2].disp > 0.5, "bar eases toward its value")
+  assert(Nt.entries[#Nt.entries - 3].disp and Nt.entries[#Nt.entries - 3].disp > 0.5, "bar eases toward its value")
+  local cv = { Sound_EnableErrorSpeech = "1" }
+  GetCVar = function(k) return cv[k] end; SetCVar = function(k, v) cv[k] = v end
+  Nt.mod.db.ignoredMode, Nt.mod.db.muteErrorSpeech = "hide", true; Nt.mod:ApplyErrorSpeech()
+  assert(cv.Sound_EnableErrorSpeech == "0" and Nt.mod.db.savedErrorSpeech == "1", "error speech muted, previous value kept")
+  Nt.mod.db.ignoredMode = "vanilla"; Nt.mod:ApplyErrorSpeech()
+  assert(cv.Sound_EnableErrorSpeech == "1" and Nt.mod.db.savedErrorSpeech == nil, "error speech restored")
+  Nt.mod.db.ignoredMode, Nt.mod.db.muteErrorSpeech = "vanilla", false; GetCVar, SetCVar = nil
   CW.Modules.SetEnabled("Notices", false)
 end
 
