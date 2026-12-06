@@ -182,17 +182,14 @@ local function newCell()
     end)
     b:HookScript("OnLeave", function() if ResetCursor then ResetCursor() end end)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- the template does it in OnLoad; repeated in case this client's does not
-    b:HookScript("OnMouseUp", function(self, button)
-        if Bags.debug then print("TW bags mouse up", button, "bag", tostring(self:GetBagID()), "slot", self:GetID(), "enabled", tostring(self:IsEnabled())) end
-    end)
-    -- /tw bags debug: what the game's click handler saw (post-hook: runs after it, changes nothing)
-    b:HookScript("OnClick", function(self, button)
-        if not Bags.debug then return end
-        local info = C_Container.GetContainerItemInfo(self:GetBagID(), self:GetID())
-        print("TW bags click", button, "bag", tostring(self:GetBagID()), "slot", self:GetID(), "readonly", tostring(self.readonly),
-            "item", tostring(info and info.hyperlink), "merchant", tostring(MerchantFrame and MerchantFrame:IsShown()),
-            "tab", tostring(MerchantFrame and MerchantFrame.selectedTab), "modified", tostring(IsModifiedClick and IsModifiedClick()))
-    end)
+    b:RegisterForDrag("LeftButton") -- same: drag an item out, drop one on a slot (full or empty) to move / swap / merge
+    -- the template's drag handlers when it has them; otherwise pick up / put down the slot's item ourselves
+    local function pickup(self)
+        if self.readonly or not (C_Container and C_Container.PickupContainerItem) then return end
+        C_Container.PickupContainerItem(self:GetBagID(), self:GetID())
+    end
+    if not b:GetScript("OnDragStart") then b:SetScript("OnDragStart", pickup) end
+    if not b:GetScript("OnReceiveDrag") then b:SetScript("OnReceiveDrag", pickup) end
     return b
 end
 
@@ -695,15 +692,6 @@ local function closeBlizzard()
     closing = false
 end
 
---- /tw bags state: what is visible, for debugging.
-function V.State()
-    print("TW bags: ours shown=" .. tostring(V.IsShown()) .. " muted=" .. tostring(muted) .. " combat=" .. tostring(InCombatLockdown and InCombatLockdown()))
-    for _, name in ipairs(CONTAINERS) do
-        local f = _G[name]
-        if f and f:IsShown() then print(string.format("  %s shown visible=%s", name, tostring(f:IsVisible()))) end
-    end
-end
-
 function V.SyncBlizzard() if M.enabled and M.db.replace then closeBlizzard() end end
 
 local function hookBlizzard()
@@ -714,14 +702,12 @@ local function hookBlizzard()
     local before
     local function on(name, kind)
         return function(...)
-            if Bags.debug then print("TW bags hook", name, "shown", tostring(V.IsShown())) end
             if closing or kind == "ignore" or not (M.enabled and M.db.replace) then return end
             if before == nil then
                 before = V.IsShown() and true or false
                 if C_Timer and C_Timer.After then C_Timer.After(0, function() before = nil end) else before = nil end
             end
             if kind == "toggle" then kind = before and "close" or "open" end
-            if Bags.debug then print("TW bags decision", kind, "before", tostring(before)) end
             if kind == "open" then
                 V.Show(); muteAll()
             else
@@ -731,7 +717,6 @@ local function hookBlizzard()
                 if C_Timer and C_Timer.After then
                     C_Timer.After(0.1, function()
                         if V.IsShown() then -- something showed it again: the game asked for a close, so close it for good
-                            if Bags.debug then print("TW bags: window was shown again, hiding") end
                             V.noSync = true; V.Hide(); V.noSync = false
                         end
                         closeBlizzard()

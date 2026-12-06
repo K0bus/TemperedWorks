@@ -15,7 +15,7 @@ local T = CW.Modules.Register("Tonic", {
     title = L["Food and drink"],
     desc = L["One-click best food or drink for your health and mana, low stock and vendor alerts."],
     icon = "star",
-    defaults = { showWidget = true, bandages = true, spareBuffFood = true, showWhen = "always", needBelow = 60, dishAlert = "off", lowStock = 10, vendorAlert = true, showBackground = true, opacity = 85 },
+    defaults = { showWidget = true, bandages = true, bandagePriority = false, spareBuffFood = true, showWhen = "always", needBelow = 60, dishAlert = "off", lowStock = 10, vendorAlert = true, showBackground = true, opacity = 85 },
     options = {
         { key = "showWidget", basic = true, group = L["Button"], type = "check", label = L["Show the food and drink button"], hint = L["The click button with your best food or drink and your stock."] },
         { key = "showWhen", basic = true, group = L["Button"], type = "choice", label = L["Show the button"],
@@ -30,6 +30,8 @@ local T = CW.Modules.Register("Tonic", {
           hint = L["The button skips dishes that give a stat buff, so they are not wasted while questing. They are still used when nothing else is left."] },
         { key = "bandages", group = L["Choice of item"], type = "check", label = L["Use bandages when out of food"],
           hint = L["The health slot offers your best bandage (used on yourself) when you carry no food."] },
+        { key = "bandagePriority", group = L["Choice of item"], type = "check", label = L["Bandages before food"],
+          hint = L["The health slot offers your bandages first and keeps food for when you have no bandage left."] },
         { key = "lowStock", basic = true, group = L["Alerts"], type = "number", min = 0, max = 60, step = 5, label = L["Low stock warning"], hint = L["Warn when you carry fewer than this many (0 turns it off)."] },
         { key = "vendorAlert", group = L["Alerts"], type = "check", label = L["Alert for better vendor items"], hint = L["Notification when a vendor sells food or drink better than yours that you can use."] },
         { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text and the bar, without panel or border."] },
@@ -232,6 +234,15 @@ function T.WellFed()
         end
     end
     return false
+end
+
+--- Do you carry the "Recently Bandaged" debuff (11196)? A new bandage would be refused. (false when the client hides auras)
+function T.RecentlyBandaged()
+    local ok, found = pcall(function()
+        if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then return C_UnitAuras.GetPlayerAuraBySpellID(11196) end
+        if AuraUtil and AuraUtil.FindAuraByName then return GetSpellInfo and AuraUtil.FindAuraByName(GetSpellInfo(11196), "player", "HARMFUL") end
+    end)
+    return ok and found and true or false
 end
 
 local function inDungeon()
@@ -547,7 +558,15 @@ function T:Refresh()
     if (show and true or false) ~= f:IsShown() and not inCombat then f:SetShown(show and true or false) end
     for _, s in ipairs(f.slots) do
         local item -- (not "a and b or c": a missing food item must not fall through to the drink)
-        if s.kind == "food" then item = dish or self:Best("food") or self:Best("bandage") elseif hasMana then item = self:Best("drink") end
+        if s.kind == "food" then 
+            local first, second = "food", "bandage"
+            if self.db.bandagePriority then first, second = second, first end
+            if self.RecentlyBandaged() then -- no bandage while the debuff is up
+                if first == "bandage" then first = second end
+                if second == "bandage" then second = nil end
+            end
+            item = dish or self:Best(first) or (second and self:Best(second))
+        elseif hasMana then item = self:Best("drink") end
         local b, id = s.button, item and item.id
         if id ~= b.itemID and not inCombat then -- retried on PLAYER_REGEN_ENABLED
             b.itemID = id

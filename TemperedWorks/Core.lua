@@ -59,6 +59,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         CW.Sources.Setup()
         CW.HUD.HookEditMode() -- widgets follow the game's Edit Mode
         CW.Errors.Hook()
+        C_Timer.After(8, CW.Changelog.Maybe)
         C_Timer.After(5, CW.Welcome.Maybe) -- the first-run assistant, once
         C_Timer.After(6, CW.Presets.CheckLayoutResult)
         C_Timer.After(9, CW.SelfTest.WarnDuplicates)
@@ -208,6 +209,8 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
     elseif cmd == "mem" then -- memory audit over time, see MemAudit.lua
         local sub, rest = (msg or ""):match("^mem%s*(%S*)%s*(.-)%s*$")
         CW.MemAudit.Command(sub, rest, say)
+    elseif cmd == "changelog" or cmd == "news" then
+        CW.Changelog.Show()
     elseif cmd == "welcome" then
         CW.Welcome.Show()
     elseif cmd == "advice" then
@@ -269,7 +272,7 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
             say(format(L["Unknown module: %s"], arg))
         end
     elseif cmd == "help" or cmd == "?" then
-        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw accent   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw presets   /tw layout   /tw advice   /tw trainer [CLASS]   /tw journal"])
+        say(L["/tw  toggle the window   /tw settings   /tw replace on|off   /tw hud   /tw theme   /tw accent   /tw modules   /tw toast   /tw session   /tw flights [reset]   /tw tonic   /tw gear   /tw guide   /tw infobar   /tw skin   /tw vis   /tw zone   /tw chat copy   /tw lootreset   /tw rolls   /tw bags   /tw bank [item]   /tw spells   /tw owner   /tw sources   /tw admin   /tw dump [recipeID]   /tw ahdebug   /tw errors   /tw selftest   /tw welcome   /tw changelog   /tw presets   /tw layout   /tw advice   /tw trainer [CLASS]   /tw journal"])
     elseif cmd == "replace" then
         CW.Takeover.SetReplacing(arg ~= "off")
         say(arg ~= "off" and L["Blizzard profession window replacement: on"] or L["Blizzard profession window replacement: off"])

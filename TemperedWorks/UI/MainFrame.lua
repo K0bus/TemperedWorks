@@ -301,6 +301,11 @@ local function makeWindow(id, globalName)
         ci:SetPoint("CENTER")
     end
     close:SetScript("OnClick", function() f:Hide() end)
+    if id == "settings" then -- the changelog sits next to the close button
+        local news = Theme.CreateButton(header, 110, 22, L["What's new"])
+        news:SetPoint("RIGHT", close, "LEFT", -8, 0)
+        news:SetScript("OnClick", function() CW.Changelog.Show() end)
+    end
 
     if art then
         local dfr = CreateFrame("Frame", nil, f) -- above the content so the seam stays visible

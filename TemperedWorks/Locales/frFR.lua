@@ -469,6 +469,8 @@ L["The button skips dishes that give a stat buff, so they are not wasted while q
 L["well fed"] = "bien nourri"
 L["Dishes"] = "Plats"
 L["Bandages"] = "Bandages"
+L["Bandages before food"] = "Bandages avant la nourriture"
+L["The health slot offers your bandages first and keeps food for when you have no bandage left."] = "Le slot vie propose d'abord vos bandages et garde la nourriture pour quand il n'y a plus de bandage."
 L["Use bandages when out of food"] = "Bandages si plus de nourriture"
 L["The health slot offers your best bandage (used on yourself) when you carry no food."] = "Le slot vie propose votre meilleur bandage (sur vous-même) quand vous n'avez plus de nourriture."
 

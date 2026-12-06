@@ -533,20 +533,6 @@ end
 
 -- /tw bags toggles the window; /tw bank opens the cached banks, or lists who holds an item: /tw bank <text>
 CW.Modules.RegisterCommand(M, "bags", function(self, arg)
-    if arg == "debug" then Bags.debug = not Bags.debug; print("TW bags debug: " .. tostring(Bags.debug)) return end -- prints each game bag function called
-    if arg == "extra" then -- why each quest item with a use effect is shown or hidden
-        for _, c in ipairs(Bags.Scan(Bags.BagIDs())) do for _, e in pairs(c.items) do
-            if e.link and e.itemID and Bags.ExtraCheck then
-                local class = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(e.itemID))
-                if class == 12 or Bags.QuestKind(e) then
-                    local ok, why = Bags.ExtraCheck(e)
-                    print("TW extra", e.link, tostring(ok), why)
-                end
-            end
-        end end
-        return
-    end
-    if arg == "state" then if Bags.View then Bags.View.State() end return end
     if Bags.Toggle then Bags.Toggle() end
 end)
 CW.Modules.RegisterCommand(M, "bank", function(self, arg, _, say)
