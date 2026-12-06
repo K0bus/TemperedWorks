@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.98.2 - Bags: extra button filter
+- Only items of a quest in the log (its special items) get a button, whatever their item class; a leftover quest item with a use effect no longer shows everywhere.
+- Finished quests hide their item; items are listed once; ordered area first, zone next, quest starters last.
+- Quest starters only while usable and their quest is not already done. New options: starters on/off, tracked quests only, hide what the tracker already shows.
+- Unverified in game.
+
 ## 1.98.1 - Bags: first toggle after a reload
 - The window's first Hide (when it is built, at the first open) closed the game's bags while ours opened: the second press of the bag key then did nothing. That Hide no longer syncs the game's bags.
 - Unverified in game.

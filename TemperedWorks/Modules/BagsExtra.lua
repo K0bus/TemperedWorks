@@ -1,11 +1,10 @@
 local ADDON_NAME, CW = ...
 local L = CW.L
 
--- "Extra button": items that start a quest, and quest items with a "Use:" effect, get a big button of their own (movable with /tw hud), shown only while
--- they can be used: the target is in range of the item, or (no range rule) the game says the item is usable here.
--- A quest item is shown only inside its quest's area (the blue zone of the minimap, with the quest tracker's margin) when the client
--- can tell (Bags option "extraArea"); otherwise only in the quest's zone.
--- shortcut: other zone-bound items rely on IsUsableItem; upgrade if the client reports them usable in the wrong zone.
+-- "Extra button": the items of the quests in your log that have a "Use:" effect (the quest log's special items), and items that start a
+-- quest, get a big button of their own (movable with /tw hud), shown only while they can be used: the target is in range of the item, or
+-- you are inside the quest's area (the blue zone of the minimap, with the quest tracker's margin; Bags option "extraArea"), or else in
+-- its zone. Finished quests, and items the log does not list, never show.
 local Theme, Bags, HUD = CW.Theme, CW.Bags, CW.HUD
 local M = Bags.mod
 local MAXB, SIZE, GAP = 3, 48, 6
@@ -39,30 +38,47 @@ end
 local function logEntry(i)
     if C_QuestLog and C_QuestLog.GetInfo then
         local q = C_QuestLog.GetInfo(i)
-        if q then return q.title, q.isHeader, q.questID end
+        if q then return q.title, q.isHeader, q.questID, q.isComplete end
         return
     end
-    if GetQuestLogTitle then local title, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(i); return title, isHeader, questID end
+    if GetQuestLogTitle then
+        local title, _, _, isHeader, _, complete, _, questID = GetQuestLogTitle(i)
+        return title, isHeader, questID, complete == 1
+    end
 end
 
---- The quest log's special-item entry for this item: its zone heading, its range answer (1 in, 0 out, nil none) and its quest id.
---- Returns nil when the log does not list the item.
-local function questEntry(id)
+--- Whether the quest is tracked (true / false); nil when the client cannot tell (then nothing is filtered on it).
+local function watchedOf(i, qid)
+    if C_QuestLog and C_QuestLog.GetQuestWatchType and qid then return C_QuestLog.GetQuestWatchType(qid) ~= nil end
+    if IsQuestWatched then return IsQuestWatched(i) and true or false end
+end
+
+local function questDone(qid, logComplete)
+    if logComplete then return true end
+    local f = C_QuestLog and C_QuestLog.IsComplete
+    return (f and qid and f(qid)) and true or false
+end
+
+--- The quest log's special items, the one source of truth for "this item belongs to a quest I am on":
+--- { [itemID] = { zone = heading, range = 1 in / 0 out / nil none, id = quest id, complete, watched } }.
+local function questMap()
     local info = (C_QuestLog and C_QuestLog.GetQuestLogSpecialItemInfo) or GetQuestLogSpecialItemInfo
     local inRange = (C_QuestLog and C_QuestLog.IsQuestLogSpecialItemInRange) or IsQuestLogSpecialItemInRange
     local n = (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries()) or (GetNumQuestLogEntries and GetNumQuestLogEntries())
-    if not (info and n and type(n) == "number") then return end
-    local zone
+    local map, zone = {}, nil
+    if not (info and type(n) == "number") then return map end
     for i = 1, n do
-        local title, isHeader, questID = logEntry(i)
+        local title, isHeader, qid, complete = logEntry(i)
         if isHeader then zone = title
         else
             local link = info(i)
-            if type(link) == "string" and tonumber(link:match("item:(%d+)")) == id then
-                return zone, inRange and inRange(i) or nil, questID
+            local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+            if id and not map[id] then
+                map[id] = { zone = zone, range = inRange and inRange(i) or nil, id = qid, complete = questDone(qid, complete), watched = watchedOf(i, qid) }
             end
         end
     end
+    return map
 end
 
 local function inZone(zone)
@@ -82,48 +98,64 @@ local function inQuestArea(qid)
     return Q.Area.Held(qid, t and t.areaMargin, t and t.areaLinger)
 end
 
---- Shown when the item has a use effect and either the target is in its range or the game says it is usable here.
---- Returns shown, and the raw answers (for /tw bags extra).
-function Bags.ExtraCheck(e)
+--- The quest tracker already draws a button for tracked quests' items.
+local function trackerShows()
+    local Q = CW.QuestTracker
+    return Q and Q.mod and Q.mod.enabled and Q.mod.db and Q.mod.db.custom and true or false
+end
+
+--- A quest-starting item is worth a button while it can be used and its quest is not already done.
+local function starterOk(e)
+    if M.db.extraStarter == false or not itemUsable(e.itemID) then return false end
+    local q = C_Container and C_Container.GetContainerItemQuestInfo and e.bag and e.slot and C_Container.GetContainerItemQuestInfo(e.bag, e.slot)
+    local done = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+    return not (q and q.questID and done and done(q.questID))
+end
+
+--- Whether the item gets a button. Returns shown, the raw answers (for /tw bags extra) and a rank (1 in the quest's area or a target in
+--- range, 2 usable in the quest's zone, 3 quest starter; lower comes first). `map` = questMap(), passed when checking many items.
+--- Only items of a quest in the log qualify (plus starters): a leftover quest item with a use effect never shows.
+function Bags.ExtraCheck(e, map)
+    local q = (map or questMap())[e.itemID]
+    if not q then
+        if Bags.QuestKind(e) == "starter" then
+            local ok = starterOk(e)
+            return ok, "starter, usable and not done: " .. tostring(ok), 3
+        end
+        return false, "not an item of a quest in the log", 0
+    end
     local name = spellOf(e.itemID)
     local range = hasRange(e.itemID)
     local inr = (C_Item and C_Item.IsItemInRange or IsItemInRange)(e.itemID, "target")
     local iu, su = itemUsable(e.itemID), spellUsable(e.itemID)
-    local zone, qr, qid = questEntry(e.itemID)
-    local area
-    if zone ~= nil then area = inQuestArea(qid) end -- (not `and ... or nil`: that would turn false into nil)
-    local ok
-    if range and inr then ok = true -- a target in range of the item: always
-    elseif area ~= nil then ok = area and iu and su and qr ~= 0 -- a quest item: only inside its quest's area (the blue zone, with a margin)
-    elseif zone ~= nil then ok = inZone(zone) and iu and su and qr ~= 0 -- no area data: the quest's zone
-    else ok = iu and su end
-    return (name ~= nil and ok) and true or false, string.format("spell=%s hasRange=%s inRange=%s itemUsable=%s spellUsable=%s questZone=%s questRange=%s questArea=%s here=%s",
-        tostring(name), tostring(range), tostring(inr), tostring(iu), tostring(su), tostring(zone), tostring(qr), tostring(area), tostring(GetRealZoneText and GetRealZoneText()))
+    local area = inQuestArea(q.id) -- true / false / nil
+    local why = string.format("spell=%s hasRange=%s inRange=%s itemUsable=%s spellUsable=%s questZone=%s questRange=%s questArea=%s complete=%s watched=%s here=%s",
+        tostring(name), tostring(range), tostring(inr), tostring(iu), tostring(su), tostring(q.zone), tostring(q.range), tostring(area),
+        tostring(q.complete), tostring(q.watched), tostring(GetRealZoneText and GetRealZoneText()))
+    if name == nil or q.complete then return false, why, 0 end
+    if M.db.extraWatched and q.watched == false then return false, why, 0 end
+    if M.db.extraSkipTracked and q.watched ~= false and trackerShows() then return false, why, 0 end
+    local ok, rank
+    if range and inr then ok, rank = true, 1 -- a target in range of the item
+    elseif area ~= nil then ok, rank = area and iu and su and q.range ~= 0, 1 -- inside its quest's area (the blue zone, with a margin)
+    else ok, rank = inZone(q.zone) and iu and su and q.range ~= 0, 2 end -- no area data: the quest's zone
+    return ok and true or false, why, rank
 end
 
-local function usableNow(e) return (Bags.ExtraCheck(e)) end
-
---- Items that start a quest (always) then quest items with a use effect that can be used now; first MAXB of them.
+--- Quest items to show: those usable now, one per item, nearest-to-the-quest first, starters last; first MAXB of them.
 function Bags.ExtraItems()
-    local starters, others = {}, {}
+    local map, seen, list = questMap(), {}, {}
     for _, c in ipairs(Bags.Scan(Bags.BagIDs())) do
         for _, e in ipairs(c.items) do
-            if e.link and e.itemID then
-                if Bags.QuestKind(e) == "starter" then starters[#starters + 1] = e
-                else
-                    local class = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(e.itemID))
-                    if class == 12 and spellOf(e.itemID) and usableNow(e) then others[#others + 1] = e end
-                end
+            if e.link and e.itemID and not seen[e.itemID] then
+                local ok, _, rank = Bags.ExtraCheck(e, map)
+                if ok then seen[e.itemID] = true; list[#list + 1] = { e = e, rank = rank, n = #list } end
             end
         end
     end
+    table.sort(list, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.n < b.n end)
     local out = {}
-    for _, list in ipairs({ starters, others }) do
-        for _, e in ipairs(list) do
-            if #out >= MAXB then return out end
-            out[#out + 1] = e
-        end
-    end
+    for i = 1, math.min(#list, MAXB) do out[i] = list[i].e end
     return out
 end
 

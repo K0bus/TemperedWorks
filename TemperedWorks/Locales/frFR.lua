@@ -1295,6 +1295,12 @@ L["A gold ring around the item button while you are in the quest's area."] = "Un
 -- Extra button and quest area
 L["Extra button only in the quest area"] = "Bouton supplémentaire seulement dans la zone de quête"
 L["A quest item's extra button appears only while you are in its quest's area (the blue zone on the minimap), with the margin set in the quest tracker. Without area data it falls back to the quest's zone."] = "Le bouton supplémentaire d'un objet de quête n'apparaît que lorsque vous êtes dans la zone de sa quête (la zone bleue de la minicarte), avec la marge réglée dans le suivi de quêtes. Sans donnée de zone, il se rabat sur la zone de la quête."
+L["Extra button: quest starters"] = "Bouton extra : objets qui lancent une quête"
+L["Also shows items that start a quest, while you can use them and the quest is not already done."] = "Affiche aussi les objets qui lancent une quête, tant que vous pouvez les utiliser et que la quête n'est pas déjà faite."
+L["Extra button: tracked quests only"] = "Bouton extra : quêtes suivies seulement"
+L["Hides the items of quests you do not track."] = "Masque les objets des quêtes que vous ne suivez pas."
+L["Extra button: not what the tracker shows"] = "Bouton extra : pas ce que le suivi affiche"
+L["Hides the items the quest tracker already shows a button for."] = "Masque les objets pour lesquels le suivi de quêtes affiche déjà un bouton."
 
 -- Chat module
 L["12 hours"] = "12 heures"

@@ -1654,6 +1654,17 @@ do
     ok = B.ExtraCheck({ itemID = 777 }); assert(ok == true, "option off: the zone rule")
     CW.Bags.mod.db.extraArea = true
     C_Minimap = nil; ok = B.ExtraCheck({ itemID = 777 }); assert(ok == true, "no area data: the zone rule")
+    -- an item the log does not list never shows (leftover quest item); a finished quest hides its item; one button per item
+    ok = B.ExtraCheck({ itemID = 888 }); assert(ok == false, "orphan quest item: hidden")
+    inside = true; GetTime = function() return 5200 end
+    assert(#B.ExtraItems() == 0, "no bag scan items here")
+    local done = true
+    C_QuestLog = { IsComplete = function() return done end }
+    ok = B.ExtraCheck({ itemID = 777 }); assert(ok == false, "finished quest: hidden")
+    done = false; ok = B.ExtraCheck({ itemID = 777 }); assert(ok == true, "unfinished again: shown")
+    CW.Bags.mod.db.extraWatched = true; IsQuestWatched = function() return false end
+    ok = B.ExtraCheck({ itemID = 777 }); assert(ok == false, "untracked quest, option on: hidden")
+    CW.Bags.mod.db.extraWatched = false; IsQuestWatched = nil; C_QuestLog = nil
     GetQuestLogSpecialItemInfo, C_Item, IsUsableSpell = nil, nil, nil
   end
   Q.mod.db.custom = false; Q.mod:OnOption(); Q.mod.db.custom = true; Q.mod:OnOption()

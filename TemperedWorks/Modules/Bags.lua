@@ -487,7 +487,7 @@ local M = CW.Modules.Register("Bags", {
     desc = L["A bag window in three layouts (merged, per bag, by category), a button to replace your bags, and a cache of every character's bank you can browse from anywhere."],
     icon = "bag",
     default = false,
-    defaults = { mode = "merged", view = "bags", columns = 10, size = 36, qualityBorder = true, extraButton = true, extraArea = true, replace = true, cache = true, pos = false },
+    defaults = { mode = "merged", view = "bags", columns = 10, size = 36, qualityBorder = true, extraButton = true, extraArea = true, extraStarter = true, extraWatched = false, extraSkipTracked = false, replace = true, cache = true, pos = false },
     presetSkip = { pos = true },
     options = {
         { key = "replace", basic = true, group = L["Window"], type = "check", label = L["Replace the game's bags"], hint = L["Opening bags (B, the bag buttons, vendors, the bank) shows this window instead of the game's."] },
@@ -498,6 +498,9 @@ local M = CW.Modules.Register("Bags", {
         { key = "qualityBorder", basic = true, group = L["Window"], type = "check", label = L["Quality borders"], hint = L["Colours the border of each item by its quality."] },
         { key = "extraButton", group = L["Window"], type = "check", label = L["Extra button"], hint = L["Shows a button for quest items you must use on a target or in a zone, even with the bags closed. Move it with /tw hud."] },
         { key = "extraArea", group = L["Window"], type = "check", label = L["Extra button only in the quest area"], hint = L["A quest item's extra button appears only while you are in its quest's area (the blue zone on the minimap), with the margin set in the quest tracker. Without area data it falls back to the quest's zone."] },
+        { key = "extraStarter", group = L["Window"], type = "check", label = L["Extra button: quest starters"], hint = L["Also shows items that start a quest, while you can use them and the quest is not already done."] },
+        { key = "extraWatched", group = L["Window"], type = "check", label = L["Extra button: tracked quests only"], hint = L["Hides the items of quests you do not track."] },
+        { key = "extraSkipTracked", group = L["Window"], type = "check", label = L["Extra button: not what the tracker shows"], hint = L["Hides the items the quest tracker already shows a button for."] },
         { key = "cache", basic = true, group = L["Bank"], type = "check", label = L["Remember the bank"], hint = L["Saves what your bank holds each time you close it, to browse it from anywhere with /tw bank."] },
     },
 })
@@ -535,7 +538,7 @@ CW.Modules.RegisterCommand(M, "bags", function(self, arg)
         for _, c in ipairs(Bags.Scan(Bags.BagIDs())) do for _, e in pairs(c.items) do
             if e.link and e.itemID and Bags.ExtraCheck then
                 local class = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(e.itemID))
-                if class == 12 then
+                if class == 12 or Bags.QuestKind(e) then
                     local ok, why = Bags.ExtraCheck(e)
                     print("TW extra", e.link, tostring(ok), why)
                 end
