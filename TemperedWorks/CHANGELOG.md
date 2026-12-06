@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.115.0 - Buff reminder: faded icon edge
+- Buff reminder: the same icon edge picker as the action buttons (six faded shapes); the missing-buff icons lose their frame and castable ones get a glow in their shape and colour instead of the square halo.
+- Unverified in game: the shaped icons and glow on the secure buff buttons.
+
 ## 1.114.0 - Cooldown text format
 - Cooldowns: choose how the time left is written (the game's text, short `2m`, clock `1:30`, seconds `90`) and show tenths of a second under a chosen time. Other formats are drawn by us over the game's cooldown (same font, size, colours and place); the game's own number is hidden for them.
 - In combat the game may hide the times from addons: the game's own number then comes back until the times are readable again.

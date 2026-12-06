@@ -7,12 +7,15 @@ local L = CW.L
 local Theme, D = CW.Theme, CW.BuffData
 local format, pcall, ipairs, type = string.format, pcall, ipairs, type
 
+local Btn = CW.Modules.Get("Buttons")
+local SHAPE_ART, SHAPES = Btn.SHAPE_ART, Btn.SHAPES
+
 local B = CW.Modules.Register("BuffReminder", {
     category = "combat",
     title = L["Buff reminder"],
     desc = L["Icons for your missing buffs and for the group buffs missing on your party or raid."],
     icon = "check",
-    defaults = { imbueMain = "windfury", imbueOff = "flametongue", selfEnabled = true, groupEnabled = true, weapons = true, soundOnCombat = false, effects = true, hideInCombat = true, hideDead = true, hideResting = true, hideMounted = true, hideTaxi = true, hideEating = true, iconSize = 32 },
+    defaults = { imbueMain = "windfury", imbueOff = "flametongue", selfEnabled = true, groupEnabled = true, weapons = true, soundOnCombat = false, effects = true, hideInCombat = true, hideDead = true, hideResting = true, hideMounted = true, hideTaxi = true, hideEating = true, iconSize = 32, shape = "none" },
     options = {
         { key = "selfEnabled", basic = true, group = L["Reminders"], type = "check", label = L["Your own buffs"], hint = L["Class auras, shields and armors you have learned but do not have up."] },
         { key = "weapons", basic = true, group = L["Reminders"], type = "check", label = L["Weapon enchants"], hint = L["Shaman imbues, rogue poisons and warrior sharpening stones."] },
@@ -29,6 +32,8 @@ local B = CW.Modules.Register("BuffReminder", {
         { key = "hideEating", group = L["Hide when"], type = "check", label = L["Eating or drinking"], hint = L["No reminders while you eat or drink."] },
         { key = "soundOnCombat", basic = true, group = L["Display"], type = "check", label = L["Sound when combat starts"], hint = L["A discreet alert if a buff is missing as you enter combat."] },
         { key = "effects", group = L["Display"], type = "check", label = L["Glow on castable buffs"], hint = L["A pulsing glow, in the colour of each buff, on the icons you can click to cast."] },
+        { key = "shape", basic = true, group = L["Display"], type = "shape", label = L["Icon edge"], art = SHAPE_ART, choices = SHAPES,
+          hint = L["Replaces the frame: the buff icon itself fades out towards its edge, with a glow in the buff's colour on castable ones."] },
         { key = "iconSize", basic = true, group = L["Display"], type = "number", min = 20, max = 64, step = 4, label = L["Icon size"], hint = L["Size of the buff icons in pixels."] },
     },
 })
@@ -249,6 +254,39 @@ end
 
 B.last = {} -- buff name -> unit last clicked
 
+--- Frame (shape "none") or a faded icon edge: the same masks as the action buttons; a shaped castable icon gets a glow in its shape.
+local function shapeIcon(b, shape, size, castable, color)
+    local art = SHAPE_ART[shape]
+    if art and not b.twMask and b.CreateMaskTexture then
+        b.twMask = b:CreateMaskTexture(); b.twMask:SetAllPoints(b.tex)
+        b.twGlow = b:CreateTexture(nil, "BACKGROUND", nil, -2); b.twGlow:SetTexture(Theme.WHITE)
+        b.twGlowMask = b:CreateMaskTexture(); pcall(b.twGlow.AddMaskTexture, b.twGlow, b.twGlowMask)
+    end
+    if b.twMask then
+        if art then
+            b.twMask:SetTexture(Theme.Art[art], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            if not b.twMasked then b.twMasked = true; pcall(b.tex.AddMaskTexture, b.tex, b.twMask) end
+        elseif b.twMasked then
+            b.twMasked = nil; pcall(b.tex.RemoveMaskTexture, b.tex, b.twMask)
+        end
+    end
+    b.tex:ClearAllPoints()
+    if art then b.tex:SetAllPoints(b) else b.tex:SetPoint("TOPLEFT", 2, -2); b.tex:SetPoint("BOTTOMRIGHT", -2, 2) end
+    if art then b:SetBackdropColor(0, 0, 0, 0); b:SetBackdropBorderColor(0, 0, 0, 0) else Theme.ApplyBackdrop(b, "bg", "border") end
+    if b.twGlow then
+        if art and castable and color then
+            local pad = math.max(3, math.floor(size * 0.12))
+            for _, r in ipairs({ b.twGlow, b.twGlowMask }) do
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", b.tex, "TOPLEFT", -pad, pad); r:SetPoint("BOTTOMRIGHT", b.tex, "BOTTOMRIGHT", pad, -pad)
+            end
+            b.twGlowMask:SetTexture(Theme.Art[art], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            b.twGlow:SetVertexColor(color[1], color[2], color[3], 0.8); b.twGlow:Show()
+        else
+            b.twGlow:Hide()
+        end
+    end
+end
+
 --- First missing unit after the one last clicked (it is still missing if the cast failed or is pending), else the first.
 local function nextUnit(g)
     local last = B.last[g.def.name]
@@ -295,6 +333,8 @@ function B:Render()
         b:SetAttribute("spell", e.spell)
         b:SetAttribute("unit", e.unit)
         local on = self.db.effects and e.spell and e.color
+        shapeIcon(b, self.db.shape, size, on, e.color)
+        if SHAPE_ART[self.db.shape] then on = false end -- the square halo and ring do not suit a faded edge: the shaped glow replaces them
         for _, fx in ipairs(b.fx) do
             if on then
                 fx.tex:SetSize(size * fx.tex.scale, size * fx.tex.scale)
