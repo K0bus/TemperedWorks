@@ -1451,6 +1451,7 @@ do
       QueryNPCSingle = function() return "Bob" end,
       IsDoable = function(id) return id ~= 7 and id ~= 8 end } end
     if n == "ActiveQuests" then return { GetAll = function() return { [3] = true } end } end
+    if n == "QuestXP" then return { db = { [2] = { 5, 200 }, [3] = { 5, 300 }, [4] = { 1, 100 } } } end
     if n == "QuestieJourney" then return journey end end }
   Questie = { db = { char = { complete = { [1] = true } } } }
   assert(Gd.QuestieState() == "loading"); journey.zoneMap = zoneMap; assert(Gd.QuestieState() == "ready"); Gd.Invalidate()
@@ -1460,6 +1461,10 @@ do
   assert(ql[1].status == "avail" and ql[1].starter == "Bob" and ql[2].status == "log", "sorted by status")
   assert(#ql == 5, "blocked and far quests are left out")
   CW.LevelingView.qOpen = 12; CW.MainFrame:OpenGuide(); assert(CW.LevelingView.mode == "quests" and CW.AdvisorView.mode == "level", "the guide opens the Quests sub-tab"); CW.LevelingView.qOpen = nil; CW.LevelingView.mode = "now"; CW.AdvisorView.mode = "now"
+  assert(Gd.QuestXP(2, 5) == 200 and Gd.QuestXP(4, 5) == 100 and Gd.QuestXP(4, 15) == 10, "quest XP from Questie's data, scaled to the level (a level 1 quest at level 15 gives 10%)")
+  assert(Gd.QuestXP(99, 5) == nil, "unknown quest XP")
+  assert(Gd.ScaleXP(1000, 10, 15) == 1000 and Gd.ScaleXP(1000, 10, 16) == 800 and Gd.ScaleXP(1000, 10, 25) == 100, "XP scaling past the quest level")
+  local zxp = Gd.ZoneXP(12, 5); assert(zxp.n == 7 and zxp.xp == 200 + 300 + 100 and zxp.unknown == 4, "XP left in a zone: every quest not done")
   local dn = Gd.DoneQuests(12); assert(#dn == 1 and dn[1].id == 1 and dn[1].name == "Quest1", "finished quests of a zone")
   local LVv = CW.LevelingView
   LVv.qOpen = 12; LVv.mode = "quests"; LVv.qAt = nil; CW.AdvisorView.mode = "level"; CW.AdvisorView:Refresh(); LVv.qOpen = nil; LVv.mode = "now"; CW.AdvisorView.mode = "now"
@@ -2418,6 +2423,18 @@ do
     for _, m in ipairs({ "now", "zones", "quests", "dungeons", "xp", "tips" }) do LV.mode = m; AV:Refresh() end
   end
   LV.open[1] = true; LV.mode = "tips"; AV:Refresh(); LV.open = {}
+  assert(math.abs(LV.LevelPct(500, 1000) - 50) < 1e-9 and LV.LevelPct(5, 0) == 0, "level percentage")
+  local ents = { { min = 40, max = 50, state = "past", zone = { area = 1 }, i = 1 }, { min = 50, max = 58, state = "now", zone = { area = 2 }, i = 2 }, { min = 51, max = 58, state = "now", zone = { area = 3 }, i = 3 },
+    { min = 53, max = 60, state = "soon", zone = { area = 4 }, i = 4 }, { state = "unknown", zone = { area = 5 }, i = 5 } }
+  local nz = LV.NextZones(ents, 9, 48); assert(#nz == 2 and nz[1].zone.area == 2 and nz[2].zone.area == 3, "two similar zones are both proposed")
+  nz = LV.NextZones(ents, 2, 48); assert(#nz == 2 and nz[1].zone.area == 3 and nz[2].zone.area == 4, "the zone you are in is left out")
+  nz = LV.NextZones(ents, 9, 48, function(e) return e.zone.area == 3 end); assert(#nz == 1 or nz[2] == nil or nz[2].min - nz[1].min <= 2, "zones with nothing left are skipped")
+  assert(#LV.NextZones({}, nil, nil) == 0, "nothing to propose")
+  local lit, rest = LV.RingCounts(0.5, 0.1); assert(lit == 35 and rest == 42, "ring: lit segments and rested part")
+  assert(LV.RingCounts(2, 2) == 70 and select(2, LV.RingCounts(2, 2)) == 70 and LV.RingCounts(-1) == 0, "ring is clamped")
+  local x1, y1 = LV.RingSegment(1, 70, 58); local x2, y2 = LV.RingSegment(70, 70, 58)
+  assert(x1 < 0 and y1 < 0 and x2 > 0 and y2 < 0, "the gauge starts lower left and ends lower right, open at the bottom")
+  local xm, ym = LV.RingSegment(35, 70, 58); assert(math.abs(xm) < 5 and ym > 55, "the middle of the gauge is at the top")
   assert(LV.CountsText({ avail = 3, ["next"] = 0, soon = 1, log = 0, done = 12 }):find("3") and LV.CountsText({ avail = 0, ["next"] = 0, soon = 0, log = 0, done = 0 }):find(CW.L["No quests found"], 1, true), "counts text")
   assert(LV.QuestWho({ starter = "A", finisher = "B" }):find("A") and LV.QuestWho({ starter = "A", finisher = "A" }):find("B") == nil, "quest who")
   assert(LV.QuestExtra({ req = 20, group = true, preq = { "X" } }, 10):find("20") and LV.QuestExtra({ req = 5 }, 10) == "", "quest conditions")

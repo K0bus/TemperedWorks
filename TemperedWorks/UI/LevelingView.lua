@@ -226,31 +226,210 @@ local function range(a, b) return format("%d-%d", a, b) end
 
 local LAYOUT = {}
 
+----------------------------------------------------------------------
+-- Recap: who you are (portrait in a round XP gauge), where you are, the quests here, then where to go next
+----------------------------------------------------------------------
+local RING_N, RING_SWEEP, RING_START = 70, 252, 216 -- segments, degrees of the gauge (70% of the circle), angle of the first one (lower left, going clockwise over the top)
+
+--- Pure: how many gauge segments are lit for an XP fraction, and where the rested part ends (both 0..RING_N).
+function V.RingCounts(frac, rested, n)
+    n = n or RING_N
+    local lit = math.floor(math.max(0, math.min(1, frac or 0)) * n + 0.5)
+    local rest = math.min(n, lit + math.floor(math.max(0, math.min(1, rested or 0)) * n + 0.5))
+    return lit, rest
+end
+
+--- Pure: position (x, y from the centre, y up) and rotation (radians) of gauge segment i (1..n) at radius r.
+function V.RingSegment(i, n, r)
+    local a = math.rad(RING_START - RING_SWEEP * (i - 0.5) / n)
+    return r * math.cos(a), r * math.sin(a), a
+end
+
+--- The character card: the left sidebar of the Recap page (portrait in the gauge, name, level, XP, and the zone you are in).
+local SIDE_PANEL = 232
+local function buildHero()
+    local h = CreateFrame("Frame", nil, V.side, "BackdropTemplate")
+    Theme.Surface(h, "bgRow", "border")
+    h:SetAllPoints(V.side)
+    local ring = CreateFrame("Frame", nil, h)
+    ring:SetSize(132, 132)
+    ring:SetPoint("TOP", 0, -14)
+    ring.segs = {}
+    for i = 1, RING_N do
+        local t = ring:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(Theme.WHITE)
+        t:SetSize(8, 3)
+        local x, y, a = V.RingSegment(i, RING_N, 58)
+        t:SetPoint("CENTER", ring, "CENTER", x, y)
+        if t.SetRotation then t:SetRotation(a) end
+        ring.segs[i] = t
+    end
+    ring.portrait = ring:CreateTexture(nil, "BACKGROUND")
+    ring.portrait:SetSize(78, 78)
+    ring.portrait:SetPoint("CENTER")
+    if ring.CreateMaskTexture then
+        local ok, mask = pcall(ring.CreateMaskTexture, ring)
+        if ok and mask then
+            mask:SetTexture(Theme.Art.unitMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(ring.portrait)
+            pcall(ring.portrait.AddMaskTexture, ring.portrait, mask)
+        end
+    end
+    ring.rim = ring:CreateTexture(nil, "OVERLAY")
+    ring.rim:SetTexture(Theme.Art.recapRing)
+    Theme.Tint(ring.rim, "recapRing")
+    ring.rim:SetSize(96, 96)
+    ring.rim:SetPoint("CENTER")
+    ring.badge = ring:CreateTexture(nil, "OVERLAY", nil, 2)
+    ring.badge:SetTexture(Theme.Art.unitLevel)
+    Theme.Tint(ring.badge, "unitLevel")
+    ring.badge:SetSize(26, 26)
+    ring.badge:SetPoint("CENTER", ring, "CENTER", 0, -58)
+    ring.level = Theme.CreateFontString(ring, 11, "sand", "OVERLAY")
+    ring.level:SetPoint("CENTER", ring.badge, "CENTER", 0, 0)
+    h.ring = ring
+    local W = SIDE_PANEL - 24
+    local function line(fs, anchor, gap)
+        fs:SetPoint("TOP", anchor, "BOTTOM", 0, -gap)
+        fs:SetWidth(W)
+        fs:SetJustifyH("CENTER")
+        fs:SetWordWrap(true)
+        return fs
+    end
+    h.name = line(Theme.CreateTitle(h, 20, "sand"), ring, 12)
+    h.sub = line(Theme.CreateFontString(h, 12, "muted"), h.name, 3)
+    h.xp = line(Theme.CreateFontString(h, 12, "text"), h.sub, 10)
+    h.rest = line(Theme.CreateFontString(h, 11, "restedText"), h.xp, 2)
+    h.sep = h:CreateTexture(nil, "ARTWORK")
+    h.sep:SetTexture(Theme.WHITE)
+    h.sep:SetHeight(1)
+    h.sep:SetVertexColor(Theme.Color("border"))
+    h.sep:SetPoint("TOP", h.rest, "BOTTOM", 0, -14)
+    h.sep:SetWidth(W)
+    h.where = line(Theme.CreateFontString(h, 10, "goldBright"), h.sep, 12)
+    h.zone = line(Theme.CreateFontString(h, 16, "sand"), h.where, 4)
+    h.counts = line(Theme.CreateFontString(h, 11, "text"), h.zone, 6)
+    V.hero = h
+    return h
+end
+
+local function paintHero(h, G, zone, c)
+    local lvl = playerLevel()
+    local xp, xpMax = UnitXP and UnitXP("player") or 0, UnitXPMax and UnitXPMax("player") or 0
+    local rested = GetXPExhaustion and GetXPExhaustion() or 0
+    local frac = lvl >= 60 and 1 or (xpMax > 0 and xp / xpMax or 0)
+    local lit, restTo = V.RingCounts(frac, lvl >= 60 and 0 or (xpMax > 0 and rested / xpMax or 0))
+    for i, t in ipairs(h.ring.segs) do
+        if i <= lit then t:SetVertexColor(Theme.Color("gold")); t:SetAlpha(1)
+        elseif i <= restTo then t:SetVertexColor(Theme.Color("rested")); t:SetAlpha(0.9)
+        else t:SetVertexColor(Theme.Color("border")); t:SetAlpha(0.55) end
+    end
+    if SetPortraitTexture then pcall(SetPortraitTexture, h.ring.portrait, "player") end
+    h.ring.level:SetText(tostring(lvl))
+    local class, token = "", nil
+    if UnitClass then class, token = UnitClass("player") end
+    local col = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    h.name:SetText(UnitName and UnitName("player") or "")
+    if col then h.name:SetTextColor(col.r, col.g, col.b) end
+    h.sub:SetText(format(L["Level %d %s %s"], lvl, (UnitRace and UnitRace("player")) or "", class or ""))
+    h.xp:SetText(lvl >= 60 and L["Maximum level"] or format(L["%s / %s XP (%d%%)"], xp, xpMax, floor(frac * 100 + 0.5)))
+    h.rest:SetText(rested > 0 and lvl < 60 and format(L["%s XP of rest"], rested) or "")
+    h.where:SetText(CW.Upper(L["You are here"]))
+    h.zone:SetText(zone and CW.Modules.Get("Guide").Name(zone) or (GetRealZoneText and GetRealZoneText()) or "")
+    h.counts:SetText(c and V.CountsText(c) or "")
+end
+
+--- The player's zone when the Guide knows it (its list and Questie's quests), else nil.
+local function hereZone(G)
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    for _, z in ipairs(G.ZONES) do if z.map == map then return z end end
+end
+
+--- Pure: the part of the level an XP amount is, as a percentage of the XP the level needs.
+function V.LevelPct(xp, xpMax) return xpMax and xpMax > 0 and xp / xpMax * 100 or 0 end
+
+--- Pure: the zones to suggest next among Guide.Build entries: not behind you, not the one you are in, by level band; the second one
+--- only when its band starts within 2 levels of the first (two similar zones). `skip(entry)` drops zones with nothing left to do.
+function V.NextZones(entries, hereArea, hereMin, skip)
+    local c = {}
+    for _, e in ipairs(entries) do
+        if e.min and e.state ~= "past" and e.zone.area ~= hereArea and (not hereMin or e.min >= hereMin) and not (skip and skip(e)) then c[#c + 1] = e end
+    end
+    table.sort(c, function(a, b) if a.min ~= b.min then return a.min < b.min end if a.max ~= b.max then return a.max < b.max end return a.i < b.i end)
+    local out = { c[1] }
+    if c[2] and c[1] and c[2].min - c[1].min <= 2 then out[2] = c[2] end
+    return out
+end
+
 function LAYOUT.now(pg, A)
+    local G = CW.Modules.Get("Guide")
+    local hasGuide = G and G.Build
+    local zone = hasGuide and hereZone(G) or nil
+    local lvl = playerLevel()
+    local ahead = hasGuide and G.db and G.db.ahead or 5
+    local ready = hasGuide and G.QuestieState() == "ready"
+    if ready then
+        local now = GetTime and GetTime() or 0
+        if now - (V.nowAt or -99) > 5 then G.Invalidate(); V.nowAt = now end -- the quest log changed since the lists were read
+    end
+    local counts = zone and ready and G.Counts(zone.area, lvl, ahead) or nil
+    local h = V.hero or buildHero()
+    paintHero(h, G, zone, counts)
+    local xpMax = UnitXPMax and UnitXPMax("player") or 0
     local y = 0
-    if not (A and A.enabled) then
-        return finish(pg, para(pg, y, L["The Advisor module is turned off."], "muted"))
-    end
-    if not A.db.leveling then return finish(pg, para(pg, y, L["Turn on \"Where to level\" in the settings."], "muted")) end
-    local STATE = { now = L["Your level"], soon = L["Soon"], past = L["Behind you"] }
-    if A.zones and #A.zones > 0 then
-        y = label(pg, y, L["Zones"])
-        for _, z in ipairs(A.zones) do
-            y = cell(pg, y, { title = z.name, text = z.min and format(L["Levels %d-%d"], z.min, z.max) or "",
-                right = z.here and L["You are here"] or STATE[z.state], right2 = L["Map"], hl = z.here, dim = z.state == "past",
-                click = function() A:Act({ "map", z.map }) end })
+    local function msg(text) y = para(pg, y, text, "muted") end
+
+    -- the quests in progress here, with what they give
+    y = label(pg, y, L["Quests in progress here"])
+    if not hasGuide then
+        msg(L["Nothing to show yet: the Guide and Gear modules feed this tab."])
+    elseif not zone then
+        msg(L["No quest list for this area: the guide lists the open-world zones."])
+    elseif not ready then
+        msg(G.QuestieState() == "loading" and L["Questie is still building its zone data: reopen the guide in a moment."] or L["Install Questie to see the available and upcoming quests of each zone."])
+    else
+        local log = {}
+        for _, q in ipairs(G.Quests(zone.area, lvl, ahead) or {}) do if q.status == "log" then log[#log + 1] = q end end
+        if #log == 0 then msg(L["No quest in progress here."]) end
+        local total = 0
+        for _, q in ipairs(log) do
+            local xp = G.QuestXP(q.id, lvl)
+            total = total + (xp or 0)
+            local extra = V.QuestExtra(q, lvl)
+            y = cell(pg, y, { badge = format(L["Lv %d"], q.level), title = q.name, text = V.QuestWho(q) .. (extra ~= "" and ("\n" .. extra) or ""),
+                right = xp and format(L["+%s XP"], xp) or nil, right2 = xp and format("%.1f%%", V.LevelPct(xp, xpMax)) or nil })
+        end
+        if #log > 1 and total > 0 then
+            y = cell(pg, y, { title = L["Total of your quests here"], right = format(L["+%s XP"], total), right2 = format("%.1f%%", V.LevelPct(total, xpMax)), hl = true })
+        end
+        -- what is left in the zone, taken or not
+        local zx = G.ZoneXP(zone.area, lvl)
+        if zx then
+            y = label(pg, y + 4, L["Left to earn in this zone"])
+            y = cell(pg, y, { title = format(L["%d quests not done yet"], zx.n), text = zx.unknown > 0 and format(L["XP unknown for %d of them"], zx.unknown) or nil,
+                right = format(L["%s XP"], zx.xp), right2 = format(L["%.0f%% of your level"], V.LevelPct(zx.xp, xpMax)) })
         end
     end
-    if A.dungeons and #A.dungeons > 0 then
-        y = label(pg, y, L["Dungeons"])
-        table.sort(A.dungeons, function(a, b) return a.total > b.total end)
-        for _, d in ipairs(A.dungeons) do
-            y = cell(pg, y, { title = d.name, text = format(L["Levels %d-%d"], d.min, d.max),
-                right = format(L["%d upgrades (~%d%%)"], d.pieces, floor(d.total + 0.5)), right2 = L["Gear"],
-                click = function() A:Act({ "gear" }) end })
+
+    -- the next zone to quest in (two when their levels are close)
+    if hasGuide then
+        local faction = UnitFactionGroup and UnitFactionGroup("player") == "Horde" and "H" or "A"
+        local hmin = zone and select(1, G.Band(zone)) or nil
+        local list = V.NextZones(G.Build(lvl, faction), zone and zone.area, hmin, function(e)
+            local c = ready and G.Counts(e.zone.area, lvl, ahead)
+            return c and c.avail + c["next"] + c.soon + c.log == 0
+        end)
+        if #list > 0 then
+            y = label(pg, y + 4, #list > 1 and L["Next zones to quest in"] or L["Next zone to quest in"])
+            for _, e in ipairs(list) do
+                local c = ready and G.Counts(e.zone.area, lvl, ahead)
+                local zx = ready and G.ZoneXP(e.zone.area, lvl)
+                y = cell(pg, y, { badge = range(e.min, e.max), title = G.Name(e.zone), text = c and V.CountsText(c) or nil,
+                    right = zx and zx.xp > 0 and format(L["%s XP"], zx.xp) or nil, right2 = L["Map"],
+                    click = function() if OpenWorldMap then pcall(OpenWorldMap, e.zone.map) end end })
+            end
         end
     end
-    if y == 0 then y = para(pg, y, L["Nothing to show yet: the Guide and Gear modules feed this tab."], "muted") end
     finish(pg, y)
 end
 
@@ -317,6 +496,14 @@ function V.QuestExtra(q, level)
     return table.concat(parts, "     ")
 end
 
+--- One quest card (a Guide.Quests entry): level, name, who starts and ends it, conditions, its status on the right.
+function V.QuestCell(pg, y, q, lvl)
+    local st = ({ avail = { L["Available"], "done" }, log = { L["In log"], "text" }, ["next"] = { L["Next"], "goldBright" }, soon = { L["Upcoming"], "remaining" } })[q.status]
+    local extra = V.QuestExtra(q, lvl)
+    return cell(pg, y, { badge = format(L["Lv %d"], q.level), title = q.name, text = V.QuestWho(q) .. (extra ~= "" and ("\n" .. extra) or ""),
+        right = Theme.Hex(st[2]) .. st[1] .. "|r", dim = q.status == "soon" })
+end
+
 --- The "zones outside my level" tick of the Quests sub-tab (kept in the Guide module's settings).
 function V.ShowAll()
     local G = CW.Modules.Get("Guide")
@@ -354,13 +541,7 @@ function LAYOUT.quests(pg)
                 for _, q in ipairs(list) do if q.status == st then n = n + 1 end end
                 if n > 0 then
                     y = label(pg, y + 2, format("%s  %d", STATUS[st][1], n))
-                    for _, q in ipairs(list) do
-                        if q.status == st then
-                            local extra = V.QuestExtra(q, lvl)
-                            y = cell(pg, y, { badge = format(L["Lv %d"], q.level), title = q.name, text = V.QuestWho(q) .. (extra ~= "" and ("\n" .. extra) or ""),
-                                right = Theme.Hex(STATUS[st][2]) .. STATUS[st][1] .. "|r", dim = st == "soon" })
-                        end
-                    end
+                    for _, q in ipairs(list) do if q.status == st then y = V.QuestCell(pg, y, q, lvl) end end
                 end
             end
             local done = G.DoneQuests(zone.area) or {}
@@ -488,7 +669,7 @@ function V:Create(parent, pad, anchorTop)
     f:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, anchorTop)
     f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
     self.frame = f
-    sub = Theme.CreateSubTabs(f, { { id = "now", label = L["Now"] }, { id = "zones", label = L["Zones"] }, { id = "quests", label = L["Quests"] }, { id = "dungeons", label = L["Dungeons"] },
+    sub = Theme.CreateSubTabs(f, { { id = "now", label = L["Recap"] }, { id = "zones", label = L["Zones"] }, { id = "quests", label = L["Quests"] }, { id = "dungeons", label = L["Dungeons"] },
         { id = "xp", label = L["Experience"] }, { id = "tips", label = L["Tips"] } },
         function(id) V.mode = id; V:Refresh() end)
     status = Theme.CreateFontString(f, 11, "muted")
@@ -518,6 +699,15 @@ function V:Create(parent, pad, anchorTop)
     self.allBox:SetPoint("TOPRIGHT", -4, -(sub.height + 7))
     local top = sub.height + 30
     for id in pairs(LAYOUT) do pages[id] = newPage(f, top) end
+    -- Recap is one page: the character on a sidebar at the left, the details at the right
+    self.side = CreateFrame("Frame", nil, f)
+    V.side = self.side
+    self.side:SetPoint("TOPLEFT", 0, -top)
+    self.side:SetPoint("BOTTOMLEFT", 0, 0)
+    self.side:SetWidth(SIDE_PANEL)
+    pages.now.scroll:ClearAllPoints()
+    pages.now.scroll:SetPoint("TOPLEFT", SIDE_PANEL + 10, -top)
+    pages.now.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
     sub:SetActive(V.mode)
     return f
 end
@@ -541,6 +731,7 @@ function V:Refresh(A)
         b.text:SetTextColor(Theme.Color(id == V.faction and "gold" or "muted"))
         b.line:SetShown(id == V.faction)
     end
+    self.side:SetShown(V.mode == "now")
     self.allBox:SetShown(V.mode == "quests")
     self.allBox:SetChecked(V.ShowAll())
     status:SetText(format(L["Level %d"], playerLevel()))

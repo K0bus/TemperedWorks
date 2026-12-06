@@ -44,7 +44,7 @@ def to_steel(img):
 ACCENT_ART = ("frame", "panel", "panel_hover", "button", "button_hover", "button_primary", "button_primary_hover",
               "side_tab", "side_tab_hover", "side_tab_active", "card_frame", "card_frame_hover", "hud_border",
               "divider", "logo", "logo_small", "wordmark", "minimap", "tab_glow", "skin_forge_ring", "hearth_badge",
-              "skin_forge_unit", "skin_forge_bar", "skin_forge_chat", "unit_ring", "unit_ring_elite", "unit_level")
+              "skin_forge_unit", "skin_forge_bar", "skin_forge_chat", "unit_ring", "unit_ring_elite", "unit_level", "recap_ring")
 
 
 def to_mono(img):
@@ -60,7 +60,7 @@ THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hu
              "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
              "minimap", "card_frame", "card_frame_hover", "tab_glow", "book_medallion",
              "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
-             "unit_bar", "unit_mask", "unit_mask_inv", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level", "unit_dragon",
+             "unit_bar", "unit_mask", "unit_mask_inv", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level", "unit_dragon", "recap_ring",
              "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed", "die20",
              "feather_disc", "feather_square", "feather_ink", "feather_side", "feather_octagon", "feather_soft")
 
@@ -1590,6 +1590,7 @@ def main():
     art["unit_bar"], art["unit_mask"], art["unit_mask_inv"] = make_unit_bar(), make_unit_mask(), make_unit_mask_inv()
     art["unit_ring"], art["unit_ring_elite"], art["unit_ring_rare"] = make_unit_ring("normal"), make_unit_crown("elite"), make_unit_crown("rare")
     art["unit_dragon"] = make_unit_dragon()
+    art["recap_ring"] = make_unit_ring("elite", 96)  # the Leveling recap portrait: gold studded rim, shown 1:1 at 96 px
     art["unit_level"] = make_hearth_badge(22)
     art["die20"] = make_die20()
     for shape in FEATHER_SHAPES:

@@ -25,7 +25,7 @@ local ART_FILES = {
     minimap = "minimap", logoSmall = "logo_small", tabGlow = "tab_glow",
     cardFrame = "card_frame", cardFrameHover = "card_frame_hover",
     hudBg = "hud_bg", hudBorder = "hud_border",
-    unitBar = "unit_bar", unitMask = "unit_mask", unitMaskInv = "unit_mask_inv", unitRing = "unit_ring", unitRingElite = "unit_ring_elite", unitRingRare = "unit_ring_rare", unitLevel = "unit_level", unitDragon = "unit_dragon",
+    unitBar = "unit_bar", unitMask = "unit_mask", unitMaskInv = "unit_mask_inv", unitRing = "unit_ring", unitRingElite = "unit_ring_elite", unitRingRare = "unit_ring_rare", unitLevel = "unit_level", unitDragon = "unit_dragon", recapRing = "recap_ring",
     featherDisc = "feather_disc", featherSquare = "feather_square", featherInk = "feather_ink", featherSide = "feather_side", featherOctagon = "feather_octagon", featherSoft = "feather_soft",
     die20 = "die20", barSmooth = "bar_smooth", barGlass = "bar_glass", barStripe = "bar_stripe", barBrushed = "bar_brushed",
     skinForgeBar = "skin_forge_bar", skinForgeUnit = "skin_forge_unit", skinForgeChat = "skin_forge_chat", skinForgeRing = "skin_forge_ring",
@@ -193,7 +193,7 @@ Theme.Palette = {}
 local ACCENT_ART = { frame = true, panel = true, panelHover = true, button = true, buttonHover = true, buttonPrimary = true,
     buttonPrimaryHover = true, sideTab = true, sideTabHover = true, sideTabActive = true, cardFrame = true, cardFrameHover = true,
     hudBorder = true, divider = true, logo = true, logoSmall = true, minimap = true, tabGlow = true, wordmark = true, skinForgeRing = true, hearthBadge = true,
-    skinForgeUnit = true, skinForgeBar = true, skinForgeChat = true, unitRing = true, unitRingElite = true, unitLevel = true }
+    skinForgeUnit = true, skinForgeBar = true, skinForgeChat = true, unitRing = true, unitRingElite = true, unitLevel = true, recapRing = true }
 local CLASS_HEX = { WARRIOR = "C69B6D", PALADIN = "F48CBA", HUNTER = "AAD372", ROGUE = "FFF468", PRIEST = "FFFFFF", DEATHKNIGHT = "C41E3A",
     SHAMAN = "0070DD", MAGE = "3FC7EB", WARLOCK = "8788EE", MONK = "00FF98", DRUID = "FF7C0A", DEMONHUNTER = "A330C9", EVOKER = "33937F" }
 Theme.CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK", "MONK", "DRUID", "DEMONHUNTER", "EVOKER" }

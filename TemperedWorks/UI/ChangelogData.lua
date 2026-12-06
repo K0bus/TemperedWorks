@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.126.1", "2026-12-07 19:00", L["Leveling recap: quests in progress, XP left, next zone"], {
+        L["Leveling Recap: only your quests in progress here with their XP and their share of the level, the XP left to earn in the zone (every quest, taken or not), and the next zone to quest in (two when their levels are close)."],
+    } },
+    { "1.126.0", "2026-12-07 18:00", L["Leveling: recap"], {
+        L["Leveling tab: Now becomes Recap: your portrait in a round XP gauge, your level, the zone you are in with its quests (in log, available, next) and the zones and dungeons to go to."],
+    } },
     { "1.125.0", "2026-12-07 17:00", L["Cleanup after the Advisor integration"], {
         L["The old Guide window is gone: the guide opens the Quests sub-tab of the Advisor. The gear lists lost their unused compare panel, and a dozen unused functions were removed."],
     } },

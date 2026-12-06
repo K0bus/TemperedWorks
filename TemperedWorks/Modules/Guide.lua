@@ -112,7 +112,8 @@ end
 
 local cache, bands = {}, {}
 --- Quest data changed (level up, quest log): lists are computed again on next request.
-function G.Invalidate() cache = {} end
+local zoneXP = {}
+function G.Invalidate() cache = {}; zoneXP = {} end
 
 local STATUS_RANK = { avail = 1, log = 2, ["next"] = 3, soon = 4 }
 
@@ -178,6 +179,55 @@ function G.Quests(area, level, ahead)
         return out
     end)
     cache[area] = ok and res or false
+    return ok and res or nil
+end
+
+--- XP of a quest once the player's level is past it: Classic takes 20% off per level beyond 5 above the quest's level (10% left at the end).
+function G.ScaleXP(base, questLevel, level)
+    local d = (level or 1) - (questLevel or 1)
+    if d <= 5 then return base end
+    return math.floor(base * (({ [6] = 0.8, [7] = 0.6, [8] = 0.4, [9] = 0.2 })[d] or 0.1))
+end
+
+--- XP a quest gives at a level: the game's own number when it knows the quest (your log), else Questie's quest XP data (module QuestXP:
+--- its own function, or its { questLevel, xp } rows scaled to your level). nil when nothing knows it.
+function G.QuestXP(id, level)
+    level = level or (UnitLevel and UnitLevel("player")) or 1
+    local ok, v = pcall(function()
+        if GetQuestLogRewardXP then
+            local x = GetQuestLogRewardXP(id)
+            if type(x) == "number" and x > 0 then return x end
+        end
+        local m = qmod("QuestXP")
+        if not m then return nil end
+        if m.GetQuestLogRewardXP then
+            local x = m.GetQuestLogRewardXP(id, level)
+            if type(x) == "number" and x > 0 then return x end
+        end
+        local row = m.db and m.db[id]
+        if row and row[2] then return G.ScaleXP(row[2], row[1] or level, level) end
+    end)
+    return ok and type(v) == "number" and v or nil
+end
+
+--- What is left to earn in a zone: { xp (sum over every quest not done, taken or not), n (those quests), unknown (without XP data) }. nil unless Questie is ready.
+function G.ZoneXP(area, level)
+    if G.QuestieState() ~= "ready" then return nil end
+    local key = area .. ":" .. level
+    if zoneXP[key] ~= nil then return zoneXP[key] or nil end
+    local ok, res = pcall(function()
+        local complete = Questie.db.char.complete or {}
+        local out = { xp = 0, n = 0, unknown = 0 }
+        for id in pairs(qmod("QuestieJourney").zoneMap[area] or {}) do
+            if not complete[id] then
+                out.n = out.n + 1
+                local x = G.QuestXP(id, level)
+                if x then out.xp = out.xp + x else out.unknown = out.unknown + 1 end
+            end
+        end
+        return out
+    end)
+    zoneXP[key] = ok and res or false
     return ok and res or nil
 end
 

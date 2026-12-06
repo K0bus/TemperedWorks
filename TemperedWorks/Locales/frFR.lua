@@ -1931,16 +1931,12 @@ L["Where to level"] = "Où monter de niveau"
 L["You have mail"] = "Vous avez du courrier"
 
 -- Advisor window (1.20)
-L["%d upgrades (~%d%%)"] = "%d améliorations (~%d %%)"
-L["Behind you"] = "Derrière vous"
 L["Levels %d-%d"] = "Niveaux %d-%d"
 L["Nothing to show yet: the Guide and Gear modules feed this tab."] = "Rien à montrer pour l'instant : les modules Guide et Équipement alimentent cet onglet."
 L["Show the on-screen widget"] = "Afficher le widget à l'écran"
-L["Soon"] = "Bientôt"
 L["The Advisor module is turned off."] = "Le module Conseiller est désactivé."
 L["The short list on your screen. Turn it off to read the suggestions in the Advisor window only (/tw advice); notifications stay."] = "La courte liste affichée à l'écran. Désactivez-la pour ne lire les suggestions que dans la fenêtre du Conseiller (/tw advice) ; les notifications restent."
 L["Turn on"] = "Activer"
-L["Turn on \"Where to level\" in the settings."] = "Activez « Où monter de niveau » dans les réglages."
 L["Your level"] = "Votre niveau"
 L["Zones"] = "Zones"
 
@@ -3148,7 +3144,6 @@ L["You get your first mount at level 40, when you pay 100 gold for Apprentice Ri
 L["Can Horde players run The Hall of Thanes?"] = "Les joueurs de la Horde peuvent-ils faire Le Hall des Thanes ?"
 L["They can, but it sits beneath Ironforge, so a Horde player has to cross Alliance territory for only two quests. Horde players usually run Ragefire Chasm and Ruins of Lordaeron at the same levels."] = "Oui, mais il se trouve sous Forgefer : un joueur de la Horde doit traverser le territoire de l'Alliance pour seulement deux quêtes. Les joueurs de la Horde font en général le Gouffre de Ragefeu et les Ruines de Lordaeron aux mêmes niveaux."
 
-L["Now"] = "Maintenant"
 L["Tips"] = "Conseils"
 L["Dungeons: %s"] = "Donjons : %s"
 L["No dungeon on the way."] = "Aucun donjon sur le chemin."
@@ -3929,3 +3924,23 @@ L["Quests tab: a tick shows every zone of the world (by level) instead of only t
 
 L["Cleanup after the Advisor integration"] = "Nettoyage après l'intégration au conseiller"
 L["The old Guide window is gone: the guide opens the Quests sub-tab of the Advisor. The gear lists lost their unused compare panel, and a dozen unused functions were removed."] = "L'ancienne fenêtre du guide a disparu : le guide ouvre le sous-onglet Quêtes du conseiller. Les listes d'équipement perdent leur panneau de comparaison inutilisé, et une dizaine de fonctions inutilisées ont été supprimées."
+
+L["No quest list for this area: the guide lists the open-world zones."] = "Pas de liste de quêtes pour cette zone : le guide liste les zones du monde ouvert."
+L["%s / %s XP (%d%%)"] = "%s / %s XP (%d %%)"
+L["%s XP of rest"] = "%s XP de repos"
+L["Leveling: recap"] = "Montée de niveau : récap"
+L["Leveling tab: Now becomes Recap: your portrait in a round XP gauge, your level, the zone you are in with its quests (in log, available, next) and the zones and dungeons to go to."] = "Onglet Montée de niveau : Maintenant devient Récap : votre portrait dans une jauge d'XP ronde, votre niveau, la zone où vous êtes avec ses quêtes (en cours, disponibles, suivantes) et les zones et donjons où aller."
+
+L["Quests in progress here"] = "Quêtes en cours ici"
+L["No quest in progress here."] = "Aucune quête en cours ici."
+L["Total of your quests here"] = "Total de vos quêtes ici"
+L["+%s XP"] = "+%s XP"
+L["%s XP"] = "%s XP"
+L["Left to earn in this zone"] = "Reste à gagner dans cette zone"
+L["%d quests not done yet"] = "%d quêtes pas encore faites"
+L["XP unknown for %d of them"] = "XP inconnue pour %d d'entre elles"
+L["%.0f%% of your level"] = "%.0f %% de votre niveau"
+L["Next zones to quest in"] = "Prochaines zones de quêtes"
+L["Next zone to quest in"] = "Prochaine zone de quêtes"
+L["Leveling recap: quests in progress, XP left, next zone"] = "Récap : quêtes en cours, XP restante, prochaine zone"
+L["Leveling Recap: only your quests in progress here with their XP and their share of the level, the XP left to earn in the zone (every quest, taken or not), and the next zone to quest in (two when their levels are close)."] = "Récap : seulement vos quêtes en cours ici avec leur XP et leur part du niveau, l'XP restant à gagner dans la zone (toutes les quêtes, prises ou non) et la prochaine zone de quêtes (deux quand leurs niveaux sont proches)."
