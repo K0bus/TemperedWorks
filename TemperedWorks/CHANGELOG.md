@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.120.0 - Fixed guide routes in the profession window
+- Each crafting profession now has a **Guide route** (from `Data/ProfRoutes.lua`) in the route list of the profession window, always first. It is rebuilt from the data each session, cannot be deleted, edited or overwritten (the add, delete, reorder, split, stepper and start-skill controls are hidden and the route manager refuses those calls), and no other route can take its name. A profession with no current route offers a "Use the guide route" button.
+- `Data/ProfRoutes.lua` steps carry the recipe (spell) id as 9th field. Steps without one, or that start inside the previous range, are folded into the previous step.
+- Known gap: Engineering's last step (Thorium Shells, 285-300) has no recipe id in our data, so its guide route stops at 285. Enchanting rods and enchants are mapped from the guide's spell links.
+
 ## 1.119.1 - Guides: items from the game
 - Professions and Leveling guides: items named in the texts, the route crafts, materials, shopping list and gathered materials are now the game's own item names (localized, in their quality colour) read from the item id, with a tooltip on route and material cards. Until the client has loaded an item, its English name shows. `Data/ProfRoutes.lua` now carries the item ids.
 - Not covered: enchants and mining veins (no item id), and item names Haiku translated into French in the texts (only English names were matched).

@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.120.0", "2026-12-07 09:00", L["Guide routes in the profession window"], {
+        L["Profession window: a fixed Guide route for each crafting profession, always first in the route list, that cannot be edited or deleted."],
+    } },
     { "1.119.1", "2026-12-07 08:00", L["Guides: items from the game"], {
         L["Professions and Leveling guides: item names come from the game (localized, quality colour) via the item id, with tooltips on the route cards."],
     } },

@@ -52,6 +52,23 @@ for _, r in pairs(CW.charDB.routeLib[171].store) do assert(r ~= CW.charDB.routes
 local solo = { routes = {}, recipeCache = {} }; CW.charDB = solo
 RM:CreateRoute(129); RM:DeleteRoute(129); assert(RM:GetRoute(129) == nil)
 assert(RM:AddRoute(129, "A") == "A" and #RM:GetRouteNames(129) == 1)
+-- the guide route: built from Data/ProfRoutes.lua, first in the list, read-only, never deleted
+CW.ProfRoutes = { [164] = { steps = {
+  { 1, 55, 54, "X", {}, {}, 1, 5997, 3101 }, { 55, 65, 10, "Y", {}, {}, 1, 2455, 3171 },
+  { 60, 65, 1, "Inside the previous range", {}, {}, 1, 1, 9 }, { 65, 90, 27, "No recipe id", {}, {}, 1, 3 }, { 90, 120, 30, "W", {}, {}, 2, 2458, 3172 } } } }
+CW.charDB = { routes = {}, recipeCache = {} }
+local fnames, fcur = RM:GetRouteNames(164)
+assert(#fnames == 2 and fnames[1] == "Guide route" and fcur == "Main route", "guide route listed first")
+assert(RM:HasFixed(164) and not RM:HasFixed(129) and not RM:IsFixed(164))
+RM:UseFixed(164)
+local fr = RM:GetRoute(164)
+assert(RM:IsFixed(164) and #fr.steps == 3 and fr.steps[2].targetSkill == 65 and fr.steps[3].recipeID == 3172, "folded steps, recipe ids")
+RM:DeleteRoute(164); RM:AddStep(164, { id = 1 }); RM:SetStepTarget(164, 1, 99); RM:RemoveStep(164, 1); RM:SplitStep(164, 1); RM:SwapRecipes(164, 1, 2); RM:SetStartSkill(164, 50)
+fr = RM:GetRoute(164)
+assert(#fr.steps == 3 and fr.steps[1].targetSkill == 55 and fr.startSkill == 1 and #RM:GetRouteNames(164) == 2, "the guide route cannot be changed or deleted")
+RM:SetAutoRoute(164, "Guide route", { { id = 5, to = 10 } })
+assert(#RM:GetRoute(164).steps == 3, "an auto route never overwrites it")
+assert(RM:AddRoute(164, "Guide route") == "Guide route 2" and not RM:IsFixed(164), "no second route can take its name")
 print("autoroute ok")
 
 -- Questie provider (fake LibQuestieDB): vendors, drops, quest rewards; other faction's NPCs left out

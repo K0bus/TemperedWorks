@@ -65,6 +65,39 @@ function RM:GetRoute(key) return CW.charDB.routes[key] end
 -- Several routes per profession: charDB.routeLib[key] = { names = { ordered }, current = name, store = { name = route } }.
 -- routes[key] always holds the CURRENT route (every other function keeps working on it); the others sit in
 -- store. Never the same table in both places: saved variables would duplicate it.
+-- The guide route: one fixed route per crafting profession, built from Data/ProfRoutes.lua, always first in the list. It is rebuilt
+-- from the data once per session (never trusted from the saved variables), cannot be edited or deleted.
+local function buildFixed(key)
+    local data = CW.ProfRoutes and CW.ProfRoutes[key]
+    if not (data and data.steps) then return end
+    local route, last = { startSkill = 1, steps = {}, fixed = true }, 0
+    for _, st in ipairs(data.steps) do -- st[9] = recipe id; a step with none, or starting inside the previous range, is folded into it
+        if st[9] and st[2] > last then
+            route.steps[#route.steps + 1] = { recipeID = st[9], targetSkill = st[2] }
+            last = st[2]
+        end
+    end
+    return #route.steps > 0 and route or nil
+end
+
+local ensured = {}
+local function ensureFixed(key, l)
+    local route = buildFixed(key)
+    if not route then return end
+    local name = L["Guide route"]
+    local old = l.fixedName
+    if old and old ~= name then -- the client language changed: rename the entry
+        for i, v in ipairs(l.names) do if v == old then l.names[i] = name end end
+        if l.current == old then l.current = name end
+        l.store[name], l.store[old] = l.store[old], nil
+    end
+    local present
+    for _, v in ipairs(l.names) do if v == name then present = true end end
+    if not present then table.insert(l.names, 1, name) end
+    l.fixedName = name
+    if l.current == name then CW.charDB.routes[key] = route else l.store[name] = route end
+end
+
 local function lib(key)
     CW.charDB.routeLib = CW.charDB.routeLib or {}
     local l = CW.charDB.routeLib[key]
@@ -72,7 +105,23 @@ local function lib(key)
         l = { names = { L["Main route"] }, current = L["Main route"], store = {} }
         CW.charDB.routeLib[key] = l
     end
+    if not ensured[key] then ensured[key] = true; ensureFixed(key, l) end
     return l
+end
+
+--- Does this profession have a guide route (the eight crafting professions)?
+function RM:HasFixed(key) return lib(key).fixedName ~= nil end
+
+--- Make the guide route the current one.
+function RM:UseFixed(key)
+    local l = lib(key)
+    if l.fixedName then self:SwitchRoute(key, l.fixedName) end
+end
+
+--- Is the current route of this profession the addon's fixed guide route (read-only)?
+function RM:IsFixed(key)
+    local l = lib(key)
+    return l.fixedName ~= nil and l.current == l.fixedName
 end
 
 function RM:GetRouteNames(key)
@@ -115,6 +164,7 @@ end
 --- Fill route `name` (created when missing, replaced when present) with auto-route steps and switch to it.
 function RM:SetAutoRoute(key, name, steps)
     local l = lib(key)
+    if name == l.fixedName then return end -- the guide route is never overwritten
     local exists
     for _, v in ipairs(l.names) do if v == name then exists = true end end
     if not exists then self:AddRoute(key, name) else self:SwitchRoute(key, name) end
@@ -133,6 +183,7 @@ end
 
 --- Delete the current route; another one (if any) becomes current.
 function RM:DeleteRoute(key)
+    if self:IsFixed(key) then return false end
     local l = lib(key)
     CW.charDB.routes[key] = nil
     if #l.names <= 1 then return end
@@ -143,6 +194,7 @@ function RM:DeleteRoute(key)
 end
 
 function RM:SetStartSkill(key, v)
+    if self:IsFixed(key) then return end
     local route = self:GetRoute(key)
     if not route or not v then return end
     route.startSkill = math_max(1, math_floor(v))
@@ -159,6 +211,7 @@ function RM:Normalize(route)
 end
 
 function RM:AddStep(key, entry)
+    if self:IsFixed(key) then return end
     local route = self:GetRoute(key)
     if not route or not entry then return end
     local last = route.steps[#route.steps]
@@ -169,11 +222,13 @@ function RM:AddStep(key, entry)
 end
 
 function RM:SetStepRecipe(key, i, entry)
+    if self:IsFixed(key) then return end
     local s = self:GetRoute(key) and self:GetRoute(key).steps[i]
     if s and entry then s.recipeID, s.name, s.icon, s.thresholds = entry.id, entry.name, entry.icon, nil end
 end
 
 function RM:SetStepTarget(key, i, to)
+    if self:IsFixed(key) then return end
     local route = self:GetRoute(key)
     local s = route and route.steps[i]
     if not s or not to then return end
@@ -186,6 +241,7 @@ end
 
 --- Swap the recipes of two adjacent ranges (ranges themselves stay in place).
 function RM:SwapRecipes(key, i, j)
+    if self:IsFixed(key) then return end
     local steps = self:GetRoute(key).steps
     if not steps[i] or not steps[j] then return end
     for _, f in ipairs({ "recipeID", "name", "icon", "thresholds", "skillGain" }) do
@@ -195,6 +251,7 @@ end
 
 --- Split a range in two; the new second half starts with the same recipe.
 function RM:SplitStep(key, i)
+    if self:IsFixed(key) then return end
     local route = self:GetRoute(key)
     local s = route and route.steps[i]
     if not s then return end
@@ -207,6 +264,7 @@ function RM:SplitStep(key, i)
 end
 
 function RM:RemoveStep(key, i)
+    if self:IsFixed(key) then return end
     local route = self:GetRoute(key)
     if route and route.steps[i] then table_remove(route.steps, i) end
 end

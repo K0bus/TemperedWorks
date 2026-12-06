@@ -3658,3 +3658,8 @@ L["Advisor window: a Professions tab with a guide for each of the twelve profess
 
 L["Guides: items from the game"] = "Guides : objets du jeu"
 L["Professions and Leveling guides: item names come from the game (localized, quality colour) via the item id, with tooltips on the route cards."] = "Guides des métiers et de montée de niveau : les noms d'objets viennent du jeu (traduits, couleur de qualité) via l'identifiant, avec des infobulles sur les cartes de la route."
+L["Guide route"] = "Route du guide"
+L["Use the guide route"] = "Utiliser la route du guide"
+L["Fixed route of the addon: it cannot be edited or deleted."] = "Route fixe de l'addon : elle ne peut être ni modifiée ni supprimée."
+L["Guide routes in the profession window"] = "Routes du guide dans la fenêtre des métiers"
+L["Profession window: a fixed Guide route for each crafting profession, always first in the route list, that cannot be edited or deleted."] = "Fenêtre des métiers : une route du guide fixe pour chaque métier de craft, toujours en tête de la liste, impossible à modifier ou supprimer."
