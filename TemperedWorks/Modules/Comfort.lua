@@ -11,7 +11,7 @@ local format = string.format
 local M = CW.Modules.Register("Comfort", {
     category = "interface",
     subpages = {
-        { title = L["Interface"], icon = "list", groups = { L["Text"], L["Frames"] }, desc = L["Hide clutter: error text, keybind labels, game frames and alerts."] },
+        { title = L["Clutter"], icon = "list", groups = { L["Text"], L["Frames"] }, desc = L["Hide clutter: error text, keybind labels, game frames and alerts."] },
         { title = L["System"], icon = "list", groups = { L["System"] }, desc = L["Game behaviour tweaks."] },
     },
     title = L["Comfort"],

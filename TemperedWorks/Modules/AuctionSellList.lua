@@ -10,19 +10,7 @@ CW.AuctionSellList = SL
 local pcall, format, floor = pcall, string.format, math.floor
 local ROW_H = 24
 
-local M = CW.Modules.Register("AuctionSellList", {
-    category = "economy",
-    title = L["Auction house sell list"],
-    desc = L["Adds a To sell tab to the auction house: your commodities by category, auction vs vendor, sold in two clicks."],
-    default = false,
-    defaults = { duration = 2, minGain = 0 },
-    options = {
-        { key = "duration", basic = true, group = L["Sale"], type = "choice", choices = { { 1, L["12 hours"] }, { 2, L["24 hours"] }, { 3, L["48 hours"] } },
-          label = L["Duration"], hint = L["How long the auction lasts."] },
-        { key = "minGain", group = L["Sale"], type = "number", min = 0, max = 100, step = 1, label = L["Minimum gain over the vendor (%)"],
-          hint = L["The auction is advised only when it nets at least this much more than the vendor pays."] },
-    },
-})
+local M = CW.AuctionHouse:Part("sell")
 
 --- Pure: where an item sells best. market / vendor in copper per item (nil = unknown), cut = the auction house's share, minGain in percent.
 --- Returns { verdict = "auction" | "vendor" | "unknown", net = per item after the cut, gain = net - vendor (nil without a vendor price) }.
@@ -259,7 +247,7 @@ local function buildModal()
         local ok, err
         if it.isItem then ok, err = pcall(C.PostItem, it.loc, M.db.duration, 1, nil, prices[it.itemID]) -- buyout only
         else ok, err = pcall(C.PostCommodity, it.loc, M.db.duration, cur.qty, prices[it.itemID]) end
-        if not ok then CW.Errors.Note(M, err) end
+        if not ok then CW.Errors.Note(CW.AuctionHouse, err) end
         CW.Toast.Show({ key = "ahSellList", title = "TemperedWorks", text = format(L["Posted %dx at %s each."], cur.qty, money(prices[it.itemID])), duration = 6 })
         prices[it.itemID] = nil
         closeModal(); redraw()

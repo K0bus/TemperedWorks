@@ -5,21 +5,8 @@ local L = CW.L
 -- Data/Farm.lua comes from QuestieDB, which has no drop rates: creatures are ordered by how densely they spawn, never by a chance.
 local format, min, abs = string.format, math.min, math.abs
 
-local F = CW.Modules.Register("Farm", {
-    category = "world",
-    title = L["Farm"],
-    desc = L["Item tooltips tell where to farm a crafting material: creatures near your level that drop it and the nodes it comes from."],
-    icon = "pin",
-    default = false,
-    defaults = { rows = 3, slack = 4, pinMobs = true, pinElites = false, pinNodes = false },
-    options = {
-        { key = "rows", basic = true, group = L["Tooltip"], type = "number", min = 1, max = 6, step = 1, label = L["Creatures listed"], hint = L["How many creatures the item tooltip lists."] },
-        { key = "pinMobs", basic = true, group = L["World map"], type = "check", label = L["Creatures at your level"], hint = L["Areas of the world map where creatures near your level spawn (approximate centre, not exact spots)."] },
-        { key = "pinElites", group = L["World map"], type = "check", label = L["Elites and rares"], hint = L["Areas where elites and rare creatures of the zone's level band spawn."] },
-        { key = "pinNodes", group = L["World map"], type = "check", label = L["Herbs and ore"], hint = L["Areas where the crafting materials' nodes (herbs, ore...) are most common."] },
-        { key = "slack", group = L["Tooltip"], type = "number", min = 0, max = 10, step = 1, label = L["Level margin"], hint = L["A creature is listed when its level is at most this far from yours."] },
-    },
-})
+local F = CW.TooltipSkin.mod:Part("farm") -- a part of the Tooltip module (its Farm options)
+CW.FarmHints = F -- (CW.Farm is the creature data, Data/Farm.lua)
 
 --- Pure: where to farm `item` at `level`. Returns { creatures = { { id, name, lo, hi, area } }, nodes = { names } } or nil.
 --- Creatures whose level is within `slack` of yours, in the data's order (densest first), at most `rows`; up to 2 node names.

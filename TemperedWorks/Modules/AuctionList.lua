@@ -11,11 +11,7 @@ CW.AuctionList = AL
 local ipairs, pcall, format, math_min = ipairs, pcall, string.format, math.min
 local ROW_H = 46
 
-local mod = CW.Modules.Register("AuctionList", {
-    category = "economy",
-    title = L["Auction house shopping list"],
-    desc = L["Adds a Shopping list tab to the auction house to search and buy the missing materials of your list."],
-})
+local mod = CW.AuctionHouse:Part("shopping")
 
 local AH = function() return _G.C_AuctionHouse end
 local panel, list, summary, empty, searchBox, qtyBox, backBtn

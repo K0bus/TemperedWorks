@@ -245,16 +245,21 @@ end
 -- Module
 ----------------------------------------------------------------------
 local M = CW.Modules.Register("ClassTrainer", {
-    category = "world",
+    category = "advisor", order = 5,
     title = L["Class trainer"],
-    desc = L["Every spell and rank your class trainer sells, with level, price and where the trainers are (/tw trainer)."],
+    desc = L["Every spell and rank your class trainer sells, with level, price and where the trainers are (/tw trainer), and a Trainer tab and an optional reskin for the game's spell book."],
     icon = "list",
-    defaults = { remind = false, ranks = true },
+    defaults = { remind = false, ranks = true, book = true, skin = false, tab = true }, -- book/skin/tab: the spell book part (SpellBook.lua)
     options = {
         { key = "remind", basic = true, group = L["Class trainer"], type = "check", label = L["Remind me on level up"], hint = L["A notification when your new level lets you learn spells at the trainer, with their total price. Click it to open the list."] },
         { key = "ranks", basic = true, group = L["Class trainer"], type = "check", label = L["Offer to replace lower ranks on the bars"], hint = L["When you learn a higher rank, a notification offers to replace the lower ranks still on your action bars; click it to do so (never in combat, never macros)."] },
+        { key = "book", basic = true, group = L["Spell book"], type = "check", label = L["Spell book features"], hint = L["The Trainer tab and the reskin below, in the game's spell book."] },
+        { key = "tab", basic = true, group = L["Spell book"], type = "check", label = L["Trainer tab in the spell book"], hint = L["A tab next to the book's own tabs that shows what your class trainer sells."] },
+        { key = "skin", basic = true, group = L["Spell book"], type = "check", label = L["Reskin the spell book frame"], hint = L["Replaces the frame, the parchment and the dark text with the current theme. The spells and tabs stay the game's; turn it off if it looks wrong."] },
     },
 })
+
+CT.mod = M
 
 function M:Open(class)
     CW.MainFrame:OpenTrainer(class)

@@ -13,17 +13,8 @@ local L = CW.L
 local Theme = CW.Theme
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 
-local F = CW.Modules.Register("Flight", {
-    category = "world",
-    title = L["Flight timer"],
-    desc = L["Flight path time left from route lengths and the speed learned on your own flights, shown as a winged mark riding a bar."],
-    icon = "flight",
-    defaults = { width = 260, routes = {} },
-    presetSkip = { routes = true }, -- learned flight times belong to the account, not to a look
-    options = {
-        { key = "width", group = L["Widget"], type = "number", min = 160, max = 480, step = 20, label = L["Flight timer width"], hint = L["Width of the flight timer in pixels."] },
-    },
-})
+local F = CW.Modules.Get("Navigation"):Part("flight") -- a part of the Navigation module (its Flight timer options)
+CW.Flight = F
 
 local DEFAULT_SPEED = 30.4 -- yards per second
 local KEEP = 10            -- samples that weigh in a route's average: older flights fade out

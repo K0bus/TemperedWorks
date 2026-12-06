@@ -9,17 +9,7 @@ local Theme = CW.Theme
 local SB = {}
 CW.SpellBook = SB
 
-local M = CW.Modules.Register("SpellBook", {
-    category = "interface",
-    title = L["Spell book"],
-    desc = L["Adds a Trainer tab to the game's spell book (the spells and ranks your trainer sells, inside the book) and can reskin the book's frame with the TemperedWorks theme."],
-    icon = "list",
-    defaults = { skin = false, tab = true },
-    options = {
-        { key = "tab", basic = true, group = L["Spell book"], type = "check", label = L["Trainer tab in the spell book"], hint = L["A tab next to the book's own tabs that shows what your class trainer sells (needs the Class trainer module)."] },
-        { key = "skin", basic = true, group = L["Spell book"], type = "check", label = L["Reskin the spell book frame"], hint = L["Replaces the frame, the parchment and the dark text with the current theme. The spells and tabs stay the game's; turn it off if it looks wrong."] },
-    },
-})
+local M = CW.ClassTrainer.mod:Part("book") -- a part of the Class trainer module (its Spell book options)
 
 local format = string.format
 local psf, book, pane, tabBtn, deco, inner
@@ -318,7 +308,7 @@ function SB:Apply()
     build()
     if not book then return end
     if M.enabled and M.db.skin then skinOn() else skinOff() end
-    local wantTab = M.enabled and M.db.tab and CW.Modules.IsEnabled("ClassTrainer")
+    local wantTab = M.enabled and M.db.tab
     tabBtn:SetShown(wantTab and true or false)
     if wantTab then placeTab() else setOpen(false) end
     placeInner()

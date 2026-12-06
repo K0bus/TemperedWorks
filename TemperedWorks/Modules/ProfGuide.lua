@@ -10,7 +10,7 @@ local PG = CW.ProfGuide
 local format, ipairs = string.format, ipairs
 
 local M = CW.Modules.Register("ProfGuide", {
-    category = "economy",
+    category = "advisor", order = 4,
     title = L["Profession guide"],
     desc = L["Step-by-step profession levelling guide, built from your route: what to learn, buy, gather and craft, with a waypoint to the nearest NPC."],
     icon = "list",

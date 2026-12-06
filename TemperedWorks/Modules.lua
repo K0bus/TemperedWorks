@@ -149,6 +149,7 @@ function Module:Enable()
     for event, fn in pairs(self.events) do bind(self, event, fn) end
     for _, t in ipairs(self.timers) do self:StartTimer(t) end
     if self.OnEnable and not safe(self, self.OnEnable, self) then M.AutoDisable(self, "start") end
+    for _, p in ipairs(self.parts) do if p.enabled and p.OnEnable then safe(self, p.OnEnable, p) end end
 end
 
 function Module:Disable()
@@ -159,6 +160,64 @@ function Module:Disable()
         if t.handle then t.handle:Cancel(); t.handle = nil end
     end
     if self.OnDisable then safe(self, self.OnDisable, self) end
+    for _, p in ipairs(self.parts) do if self.db and self.db[p.key] and p.OnDisable then safe(self, p.OnDisable, p) end end
+end
+
+--- A setting of this module changed (Settings calls this, not OnOption): a part's own switch starts or stops that part, any other
+--- key goes to the parts that are on, then to the module's OnOption.
+function Module:Changed(key)
+    for _, p in ipairs(self.parts) do
+        if p.key == key then
+            local fn = p.enabled and p.OnEnable or p.OnDisable
+            if fn then safe(self, fn, p) end
+        elseif p.enabled and p.OnOption then
+            safe(self, p.OnOption, p, key)
+        end
+    end
+    if self.OnOption then self:OnOption(key) end
+end
+
+--- A feature of this module with its own on/off switch, the boolean `db[key]` (put it in the module's `defaults` and `options`).
+--- It stands where a module would: `part:On(event, fn)`, `part:Every(sec, fn)`, optional `part:OnEnable()` / `OnDisable()` /
+--- `OnOption(key)`, and `part.db`, `part.cdb`, `part.enabled` (module on AND switch on) read the module's own. Several parts and the
+--- module itself can listen to one event: one bus handler fans it out (the module's own handler first), so register the module's
+--- own handlers BEFORE its parts load. An error in one part does not starve the others; the first is re-raised for safe mode.
+function Module:Part(key)
+    local mod = self
+    local p = { key = key, name = mod.name, events = {} }
+    setmetatable(p, { __index = function(_, k)
+        if k == "db" then return mod.db elseif k == "cdb" then return mod.cdb
+        elseif k == "enabled" then return (mod.enabled and mod.db and mod.db[key]) and true or false end
+    end })
+    function p:On(event, fn)
+        fn = fn or event
+        if type(fn) == "string" then
+            local name = fn
+            fn = function(s, ...) local m = s[name]; if m then return m(s, ...) end end
+        end
+        self.events[event] = fn
+        if mod.fanned[event] then return end
+        mod.fanned[event] = true
+        local direct = mod.events[event]
+        mod:On(event, function(m, ev, ...)
+            local failed
+            if direct then
+                local ok, err = pcall(direct, m, ev, ...)
+                if not ok then failed = err end
+            end
+            for _, q in ipairs(mod.parts) do
+                local f = q.enabled and q.events[ev]
+                if f then
+                    local ok, err = pcall(f, q, ev, ...)
+                    if not ok and not failed then failed = err end
+                end
+            end
+            if failed then error(failed, 0) end
+        end)
+    end
+    function p:Every(sec, fn) mod:Every(sec, function() if p.enabled then fn(p) end end) end
+    mod.parts[#mod.parts + 1] = p
+    return p
 end
 
 ----------------------------------------------------------------------
@@ -168,7 +227,7 @@ function M.Register(name, def)
     assert(not byName[name], "module registered twice: " .. tostring(name))
     def = def or {}
     local mod = setmetatable({ name = name, title = def.title or name, desc = def.desc, def = def,
-        events = {}, timers = {}, enabled = false }, Module)
+        events = {}, timers = {}, parts = {}, fanned = {}, enabled = false }, Module)
     list[#list + 1] = mod
     byName[name] = mod
     if M.ready then M.InitModule(mod) end -- registered after login (should not happen, but stay safe)

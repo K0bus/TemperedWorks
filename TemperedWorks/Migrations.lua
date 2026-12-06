@@ -98,6 +98,69 @@ local steps = {
         end
         if next(mm) then db.mod.Minimap = mm end
     end,
+    -- 8: the three auction house modules become one, AuctionHouse, with a switch per part. Each part keeps the state it had (a module
+    -- never touched counts as its default: shopping list on, the others off); the sale duration and minimum gain move over.
+    function(db)
+        db.mod, db.modules = db.mod or {}, db.modules or {}
+        local old = { { "AuctionList", "shopping" }, { "AuctionSellList", "sell" }, { "AuctionSell", "quick" } }
+        local seen
+        for _, o in ipairs(old) do if db.modules[o[1]] ~= nil or db.mod[o[1]] ~= nil then seen = true end end
+        if not seen then return end
+        local ah, any = db.mod.AuctionHouse or {}, false
+        for _, o in ipairs(old) do
+            local name, key = o[1], o[2]
+            local on = db.modules[name]
+            if on == nil then on = (name == "AuctionList") end
+            ah[key], any = on and true or false, any or on
+            for _, k in ipairs({ "duration", "minGain" }) do
+                if ah[k] == nil and type(db.mod[name]) == "table" then ah[k] = db.mod[name][k] end
+            end
+            db.modules[name], db.mod[name] = nil, nil
+            if db.autoDisabled then db.autoDisabled[name] = nil end
+        end
+        db.modules.AuctionHouse, db.mod.AuctionHouse = any, ah
+    end,
+    -- 9: four more merges. PriceTip and Farm become parts of Tooltip (switches price, farm; Tooltip's own look is the switch look), SpellBook a
+    -- part of ClassTrainer (switch book), Flight a part of Navigation (switch flight). A part keeps the state it had (a module never touched
+    -- counts as its default) and brings its settings; the module is on when any of its old pieces was. A reskin-only spell book (trainer off)
+    -- starts with the trainer notifications off; a Flight-only setup now also has Navigation on.
+    function(db)
+        db.mod, db.modules = db.mod or {}, db.modules or {}
+        local function state(name, default)
+            local v = db.modules[name]
+            if v == nil then v = default end
+            return v and true or false
+        end
+        -- into: the module that stays; baseSwitch: the switch standing for the stay-behind module's own feature (nil: it is the module itself)
+        local function fold(into, intoDefault, baseSwitch, parts)
+            local seen = db.modules[into] ~= nil or db.mod[into] ~= nil
+            for _, p in ipairs(parts) do if db.modules[p[1]] ~= nil or db.mod[p[1]] ~= nil then seen = true end end
+            if not seen then return end
+            local t = db.mod[into] or {}
+            local baseOn = state(into, intoDefault)
+            local any = baseOn
+            if baseSwitch then t[baseSwitch] = baseOn end
+            for _, p in ipairs(parts) do
+                local name, switch, default = p[1], p[2], p[3]
+                local on = state(name, default)
+                t[switch], any = on, any or on
+                local src = db.mod[name]
+                if type(src) == "table" then
+                    for i = 4, #p do if src[p[i]] ~= nil then t[p[i]] = src[p[i]] end end
+                end
+                db.modules[name], db.mod[name] = nil, nil
+                if db.autoDisabled then db.autoDisabled[name] = nil end
+            end
+            db.modules[into], db.mod[into] = any, t
+            return t, baseOn
+        end
+        fold("Tooltip", false, "look", {
+            { "PriceTip", "price", false, "auction", "vendor", "best" },
+            { "Farm", "farm", false, "rows", "slack", "pinMobs", "pinElites", "pinNodes" } })
+        local ct, ctOn = fold("ClassTrainer", true, nil, { { "SpellBook", "book", true, "skin", "tab" } })
+        if ct and not ctOn then ct.remind, ct.ranks = false, false end
+        fold("Navigation", true, nil, { { "Flight", "flight", true, "width", "routes", "speed" } })
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

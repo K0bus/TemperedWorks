@@ -20,8 +20,8 @@ S.controls = controls
 
 -- Sidebar groups, in display order. A module picks one with `category = <key>` in its definition (none: "other").
 S.GROUPS = {
-    { "addon", L["Addon"] }, { "economy", L["Crafting and economy"] }, { "world", L["Quests and exploration"] },
-    { "combat", L["Combat and group"] }, { "items", L["Loot and inventory"] }, { "interface", L["Interface"] }, { "other", L["Other"] },
+    { "addon", L["Addon"] }, { "advisor", L["Advisor and guides"] }, { "economy", L["Crafting and economy"] }, { "world", L["Quests and exploration"] },
+    { "combat", L["Combat and group"] }, { "items", L["Loot and inventory"] }, { "interface", L["Appearance"] }, { "other", L["Other"] },
 }
 local groupTitle = {}
 for _, g in ipairs(S.GROUPS) do groupTitle[g[1]] = g[2] end
@@ -421,7 +421,7 @@ local function openBlacklist(m, o)
         r.cb:SetScript("OnClick", function(self)
             self:SetChecked(not self.checked)
             m.db[o.key][it[1]] = self.checked
-            if m.OnOption then m:OnOption(o.key) end
+            m:Changed(o.key)
         end)
         r:Show()
     end
@@ -431,7 +431,7 @@ local function openBlacklist(m, o)
     p.words:SetText(m.db[o.wordsKey] or "")
     local function commit(self)
         m.db[o.wordsKey] = self:GetText()
-        if m.OnOption then m:OnOption(o.wordsKey) end
+        m:Changed(o.wordsKey)
     end
     p.words:SetScript("OnEditFocusLost", function(self) Theme.SetBorderColor(self, "border"); commit(self) end)
     p.words:SetScript("OnEnterPressed", function(self) commit(self); self:ClearFocus() end)
@@ -620,7 +620,7 @@ local function moduleOption(B, m, o)
         if o.type == "check" then
             ctl = Theme.CreateCheckbox(rw, nil, function(on)
                 m.db[o.key] = on
-                if m.OnOption then m:OnOption(o.key) end
+                m:Changed(o.key)
             end)
         elseif o.type == "choice" then
             ctl = Theme.CreateButton(rw, 200, 22, "")
@@ -633,7 +633,7 @@ local function moduleOption(B, m, o)
                 for i, ch in ipairs(o.choices) do if ch[1] == self_.value then nextIdx = i % #o.choices + 1 end end
                 self_:SetValue(o.choices[nextIdx][1])
                 m.db[o.key] = self_.value
-                if m.OnOption then m:OnOption(o.key) end
+                m:Changed(o.key)
             end)
         elseif o.type == "texture" then
             -- a row of bar swatches (the real textures, in the module's neutral grey), the chosen one framed in gold
@@ -651,7 +651,7 @@ local function moduleOption(B, m, o)
                 sw:SetScript("OnClick", function(self_)
                     m.db[o.key] = self_.id
                     ctl:SetValue(self_.id)
-                    if m.OnOption then m:OnOption(o.key) end
+                    m:Changed(o.key)
                 end)
                 sw:SetScript("OnEnter", function(self_)
                     GameTooltip:SetOwner(self_, "ANCHOR_TOP"); GameTooltip:SetText(t[2]); GameTooltip:Show()
@@ -683,7 +683,7 @@ local function moduleOption(B, m, o)
                 openShapePicker(o, self_.value, function(v)
                     m.db[o.key] = v
                     self_:SetValue(v)
-                    if m.OnOption then m:OnOption(o.key) end
+                    m:Changed(o.key)
                 end)
             end)
         elseif o.type == "blacklist" then
@@ -704,7 +704,7 @@ local function moduleOption(B, m, o)
                 openSoundPicker(m, o, self_.value, function(v)
                     m.db[o.key] = v
                     self_:SetValue(v)
-                    if m.OnOption then m:OnOption(o.key) end
+                    m:Changed(o.key)
                 end)
             end)
         elseif o.type == "text" then
@@ -714,7 +714,7 @@ local function moduleOption(B, m, o)
             function ctl:SetValue(v) self:SetText(v or "") end
             local function commit(self_)
                 m.db[o.key] = self_:GetText()
-                if m.OnOption then m:OnOption(o.key) end
+                m:Changed(o.key)
             end
             ctl:HookScript("OnEditFocusLost", commit)
             ctl:HookScript("OnEnterPressed", commit)
@@ -733,7 +733,7 @@ local function moduleOption(B, m, o)
                 local function set(r, g, b)
                     m.db[o.key] = { r, g, b }
                     self_:SetValue(m.db[o.key])
-                    if m.OnOption then m:OnOption(o.key) end
+                    m:Changed(o.key)
                 end
                 if not ColorPickerFrame then return end
                 local function pick() set(ColorPickerFrame:GetColorRGB()) end
@@ -749,7 +749,7 @@ local function moduleOption(B, m, o)
         else
             ctl = Theme.CreateStepper(rw, o.min, o.max, function(n)
                 m.db[o.key] = n
-                if m.OnOption then m:OnOption(o.key) end
+                m:Changed(o.key)
             end, o.step)
         end
         ctl:SetPoint("RIGHT", 0, 0)
@@ -1132,7 +1132,7 @@ end
 function S.SetModule(m, on)
     CW.Modules.SetEnabled(m.name, on)
     if CW.MainFrame.UpdateNav then CW.MainFrame:UpdateNav() end
-    if m.OnOption then m:OnOption() end
+    m:Changed()
     S:Refresh()
 end
 
@@ -1281,7 +1281,7 @@ function S:ResetPage(page)
             end
         end
     end
-    for m in pairs(touched) do if m.OnOption then pcall(m.OnOption, m) end end
+    for m in pairs(touched) do pcall(m.Changed, m) end
     if core then refreshAll() end
     self:Refresh()
     self:ApplyFilters()
@@ -1675,7 +1675,15 @@ function S:Create(parent)
         desc = L["Save, share and restore your whole setup: modules, settings, widget positions and theme."] })
     addPage({ id = "layout", group = "addon", title = L["Layout"], icon = "list", build = buildLayout, lazy = true,
         desc = L["Every movable widget and window: scale and reset. Drag them while the game's Edit Mode is open."] })
-    for _, g in ipairs(S.GROUPS) do for _, m in ipairs(CW.Modules.List()) do
+    local sorted = {} -- `order` in a module's definition puts it first in its group (default 100, then load order)
+    for i, m in ipairs(CW.Modules.List()) do sorted[i] = { m = m, i = i } end
+    table.sort(sorted, function(x, y)
+        local ox, oy = x.m.def.order or 100, y.m.def.order or 100
+        if ox ~= oy then return ox < oy end
+        return x.i < y.i
+    end)
+    for i, e in ipairs(sorted) do sorted[i] = e.m end
+    for _, g in ipairs(S.GROUPS) do for _, m in ipairs(sorted) do
         local cat = groupTitle[m.def.category] and m.def.category or "other"
         if cat == g[1] and g[1] ~= "addon" then
             local main = { id = "mod:" .. m.name, title = m.title, icon = m.def.icon or "star", group = cat,

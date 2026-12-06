@@ -4,18 +4,8 @@ local L = CW.L
 -- PriceTip: item tooltips show what the item is worth: the auction price (Auctionator's estimate), the vendor's price, and what selling it
 -- nets after the auction house's cut, with the better of the two. Auctionator keeps its price history to itself (no public API), so only the
 -- current estimate is shown. Without Auctionator the vendor price still shows.
-local P = CW.Modules.Register("PriceTip", {
-    category = "economy",
-    title = L["Price tooltips"],
-    desc = L["Item tooltips show the auction price, the vendor price and what selling nets after the cut."],
-    default = false,
-    defaults = { auction = true, vendor = true, best = true },
-    options = {
-        { key = "auction", basic = true, group = L["Lines"], type = "check", label = L["Auction price"], hint = L["The auction price estimate (needs Auctionator)."] },
-        { key = "vendor", basic = true, group = L["Lines"], type = "check", label = L["Vendor price"], hint = L["What a vendor pays for one."] },
-        { key = "best", basic = true, group = L["Lines"], type = "check", label = L["Best way to sell"], hint = L["Auction (after the cut) or vendor, whichever pays more."] },
-    },
-})
+local P = CW.TooltipSkin.mod:Part("price") -- a part of the Tooltip module (its Prices options)
+CW.PriceTip = P
 
 --- Pure: the lines for one item. ah / vendor in copper (nil when unknown); cut = the auction house's share. Returns { { kind, copper, src } }.
 function P.Lines(ah, vendor, cut, db)

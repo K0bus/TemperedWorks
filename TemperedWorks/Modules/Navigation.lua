@@ -7,10 +7,14 @@ local Theme = CW.Theme
 local N = CW.Modules.Register("Navigation", {
     category = "world",
     title = L["Navigation"],
-    desc = L["Plans a route through your TomTom points by flight path, boat and foot: /tw nav go. Needs the flight maps opened once to learn your flight paths."],
+    desc = L["Plans a route through your TomTom points by flight path, boat and foot: /tw nav go. Needs the flight maps opened once to learn your flight paths. Also times your flights."],
     icon = "arrow",
     charDefaults = { known = {} }, -- known: discovered flight nodes { [nodeID] = true }
+    presetSkip = { routes = true }, -- learned flight times belong to the account, not to a look
+    subpages = { { title = L["Flight timer"], icon = "flight", groups = { L["Flight timer"] },
+        desc = L["A bar on screen while you fly, with the time left from route lengths and the speed learned on your own flights."] } },
     defaults = {
+        flight = true, width = 260, routes = {}, -- the flight timer part (Flight.lua); `speed` is learned and stored here too
         arrival = 25, detour = 130, reverse = false,
         background = true, panelOpacity = 100, arrowSize = 40, themeColors = true,
         arrowColor = { 1, 0.69, 0 }, titleColor = { 1, 0.69, 0 }, textColor = { 0.93, 0.84, 0.65 },
@@ -18,6 +22,8 @@ local N = CW.Modules.Register("Navigation", {
         rideColor = { 0.36, 0.58, 0.84 }, magicColor = { 0.25, 0.75, 0.25 },
     },
     options = {
+        { key = "flight", basic = true, group = L["Flight timer"], type = "check", label = L["Flight timer"], hint = L["A winged mark riding a bar towards the destination, with the remaining time, and the time of each destination on the flight map."] },
+        { key = "width", group = L["Flight timer"], type = "number", min = 160, max = 480, step = 20, label = L["Flight timer width"], hint = L["Width of the flight timer in pixels."] },
         { key = "arrival", group = L["Navigation"], type = "number", min = 5, max = 100, step = 5, label = L["Arrival distance"], hint = L["Distance in yards at which a step of the route counts as reached."] },
         { key = "detour", group = L["Navigation"], type = "number", min = 100, max = 200, step = 5, label = L["Walking detour (%)"], hint = L["Walking distance is the straight line plus this much, since roads and hills are not known."] },
         { key = "reverse", group = L["Navigation"], type = "check", label = L["Reverse the rotation"], hint = L["Turn this on if the arrow turns the wrong way."] },
@@ -151,7 +157,7 @@ function N.BoundInn(inns)
 end
 
 local function flightSecs(key, yards)
-    local F = CW.Modules.Get("Flight")
+    local F = CW.Flight
     local secs = F and F.db and F.Estimate(F.db, key, yards)
     return secs or yards / 30.4
 end
@@ -240,7 +246,7 @@ function N:Go(opts, say)
     if not r then say(err); return end
     r.i = 0
     self.route = r
-    local F = CW.Modules.Get("Flight")
+    local F = CW.Flight
     say(format(L["Navigation: route of %d step(s), about %s."], #r.steps, F and F.Format and F.Format(r.total) or floor(r.total) .. "s"))
     for i, st in ipairs(r.steps) do say(format("%d. %s", i, stepText(r, st))) end
     self:Advance()

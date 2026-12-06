@@ -25,14 +25,21 @@ local A, TX, U, P = L["Appearance"], L["Text"], L["Unit tooltips"], L["Position"
 local M = CW.Modules.Register("Tooltip", {
     category = "interface",
     title = L["Tooltips"],
-    desc = L["TemperedWorks look for the game's tooltips (same fill and amber border as the widgets), with many display options."],
+    desc = L["TemperedWorks look for the game's tooltips (same fill and amber border as the widgets), with many display options, and price and farm lines on item tooltips."],
     icon = "star",
     default = false,
-    defaults = { skin = true, bgOpacity = 90, quality = true, unitColor = "class", scale = 100,
+    -- three parts, each with its switch: look (this file), price (PriceTip.lua), farm (Farm.lua)
+    subpages = {
+        { title = L["Prices"], icon = "coin_gold", groups = { L["Lines"] }, desc = L["Item tooltips show the auction price, the vendor price and what selling nets after the cut."] },
+        { title = L["Farm"], icon = "pin", groups = { L["Tooltip"], L["World map"] }, desc = L["Item tooltips tell where to farm a crafting material: creatures near your level that drop it and the nodes it comes from."] },
+    },
+    defaults = { look = true, price = false, farm = false, auction = true, vendor = true, best = true, rows = 3, slack = 4,
+        pinMobs = true, pinElites = false, pinNodes = false, skin = true, bgOpacity = 90, quality = true, unitColor = "class", scale = 100,
         customFont = false, font = "default", headerSize = 14, textSize = 12, outline = false, colorName = true,
         hideHealthBar = false, hideInCombat = false, ids = false,
         anchor = "default", offsetX = 0, offsetY = 0 },
     options = {
+        { key = "look", basic = true, group = A, type = "check", label = L["Restyle the tooltips"], hint = L["The style, text, unit and position options of this page apply only while this is on."] },
         { key = "skin", basic = true, group = A, type = "check", label = L["TemperedWorks style"], hint = L["Dark rounded background and amber hairline border instead of the game's default."] },
         { key = "bgOpacity", basic = true, group = A, type = "number", min = 30, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["How opaque the tooltip background is."] },
         { key = "quality", basic = true, group = A, type = "check", label = L["Item quality border"], hint = L["Border in the item's quality colour."] },
@@ -52,9 +59,21 @@ local M = CW.Modules.Register("Tooltip", {
             choices = { { "default", L["Screen corner"] }, { "cursor", L["On the cursor"] }, { "cursorRight", L["Beside the cursor"] } } },
         { key = "offsetX", group = P, type = "number", min = -200, max = 200, step = 5, label = L["Horizontal offset"], hint = L["Shift from the cursor (cursor anchors only)."] },
         { key = "offsetY", group = P, type = "number", min = -200, max = 200, step = 5, label = L["Vertical offset"], hint = L["Shift from the cursor (cursor anchors only)."] },
+        { key = "price", basic = true, group = L["Lines"], type = "check", label = L["Price lines"], hint = L["Add the prices to item tooltips."] },
+        { key = "auction", basic = true, group = L["Lines"], type = "check", label = L["Auction price"], hint = L["The auction price estimate (needs Auctionator)."] },
+        { key = "vendor", basic = true, group = L["Lines"], type = "check", label = L["Vendor price"], hint = L["What a vendor pays for one."] },
+        { key = "best", basic = true, group = L["Lines"], type = "check", label = L["Best way to sell"], hint = L["Auction (after the cut) or vendor, whichever pays more."] },
+        { key = "farm", basic = true, group = L["Tooltip"], type = "check", label = L["Farm hints"], hint = L["Item tooltips and the world map tell where to farm crafting materials."] },
+        { key = "rows", basic = true, group = L["Tooltip"], type = "number", min = 1, max = 6, step = 1, label = L["Creatures listed"], hint = L["How many creatures the item tooltip lists."] },
+        { key = "slack", group = L["Tooltip"], type = "number", min = 0, max = 10, step = 1, label = L["Level margin"], hint = L["A creature is listed when its level is at most this far from yours."] },
+        { key = "pinMobs", basic = true, group = L["World map"], type = "check", label = L["Creatures at your level"], hint = L["Areas of the world map where creatures near your level spawn (approximate centre, not exact spots)."] },
+        { key = "pinElites", group = L["World map"], type = "check", label = L["Elites and rares"], hint = L["Areas where elites and rare creatures of the zone's level band spawn."] },
+        { key = "pinNodes", group = L["World map"], type = "check", label = L["Herbs and ore"], hint = L["Areas where the crafting materials' nodes (herbs, ore...) are most common."] },
     },
 })
 T.mod = M
+local look = M:Part("look") -- the restyle: every handler below runs while the module AND this switch are on
+T.look = look
 
 local function rgb(c, d1, d2, d3)
     if type(c) ~= "table" then return d1, d2, d3 end
@@ -153,7 +172,7 @@ local function showSkin(s, on)
 end
 
 function T.Style(tip, data)
-    if not (M.enabled and tip) then return end
+    if not (look.enabled and tip) then return end
     local db = M.db
     local ok, err = pcall(function()
         local br, bg, bb = T.BorderFor(tip, db, data)
@@ -192,7 +211,7 @@ end
 local FONT_OBJ = { GameTooltipHeaderText = "headerSize", GameTooltipText = "textSize", GameTooltipTextSmall = "textSize" }
 local orig = {}
 function T.ApplyFonts()
-    local db, on = M.db, M.enabled and M.db.customFont
+    local db, on = M.db, look.enabled and M.db.customFont
     for name, key in pairs(FONT_OBJ) do
         local o = _G[name]
         if o and o.GetFont and o.SetFont then
@@ -219,7 +238,7 @@ end
 local function worldTip(tip) return tip.GetOwner and tip:GetOwner() == UIParent end
 
 local function onShow(tip)
-    if not M.enabled then return end
+    if not look.enabled then return end
     if tip == _G.GameTooltip then
         if M.db.hideInCombat and UnitAffectingCombat and UnitAffectingCombat("player") and worldTip(tip) then tip:Hide(); return end
         local bar = healthBar()
@@ -228,7 +247,7 @@ local function onShow(tip)
     T.Style(tip)
 end
 
-function M:Apply()
+function look:Apply()
     T.ApplyFonts()
     for _, name in ipairs(NAMES) do
         local t = _G[name]
@@ -240,10 +259,10 @@ function M:Apply()
     local bar = healthBar()
     if self.enabled and self.db.hideHealthBar and bar then bar:Hide() end
 end
-M.OnOption = M.Apply
-M.OnEnable = M.Apply
+look.OnOption = look.Apply
+look.OnEnable = look.Apply
 
-function M:OnDisable()
+function look:OnDisable()
     self:Apply()
     for _, name in ipairs(NAMES) do
         local t = _G[name]
@@ -260,12 +279,12 @@ for _, name in ipairs(NAMES) do
 end
 do
     local bar = healthBar()
-    if bar and bar.HookScript then bar:HookScript("OnShow", function(b) if M.enabled and M.db.hideHealthBar then b:Hide() end end) end
+    if bar and bar.HookScript then bar:HookScript("OnShow", function(b) if look.enabled and M.db.hideHealthBar then b:Hide() end end) end
 end
 
 -- After the client fills the tooltip (item, unit, spell...): the item/unit is known now.
 local function postCall(tip, data)
-    if not M.enabled then return end
+    if not look.enabled then return end
     T.postCalls = (T.postCalls or 0) + 1
     local idTypes = Enum and Enum.TooltipDataType
     if M.db.ids and data and data.id and idTypes and (data.type == idTypes.Item or data.type == idTypes.Spell) then
@@ -284,7 +303,7 @@ end
 
 if hooksecurefunc and _G.GameTooltip_SetDefaultAnchor then
     hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tip, parent)
-        if not (M.enabled and parent) then return end
+        if not (look.enabled and parent) then return end
         local a = M.db.anchor
         if a == "cursor" then tip:SetOwner(parent, "ANCHOR_CURSOR", M.db.offsetX or 0, M.db.offsetY or 0)
         elseif a == "cursorRight" then tip:SetOwner(parent, "ANCHOR_CURSOR_RIGHT", M.db.offsetX or 0, M.db.offsetY or 0) end

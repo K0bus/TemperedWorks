@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.131.1 - Sidebar names
+- frFR: the two cooldown modules are now "Recharges" (action buttons) and "Délais métiers" (craft cooldowns), short enough not to be cut in the sidebar.
+
+## 1.131.0 - Settings: four more modules merged, nicer sidebar names and order
+- **Merged** (one sidebar entry each, a switch per part): **Tooltips** now holds the look (switch "Restyle the tooltips"), the price lines (was Price tooltips) and the farm hints (was Farm), on sub-pages Prices and Farm; **Class trainer** holds the spell book Trainer tab and reskin (was Spell book); **Navigation** holds the flight timer (was Flight timer, sub-page Flight timer). Migration 9 carries over each part's state and settings, learned flight times included, also for saved presets; shipped presets set the parts as before.
+- `Modules.lua`: `mod:Part(key)` and `mod:Changed(key)` (see README); the Auction house module now uses them too.
+- **Sidebar**: "Advisor and guides" lists the Advisor first (`order` in a module's definition); shorter French names that no longer get cut (Instructeur, Réputation, Incantation, Vivres, Messages, Barre d'info) and distinct ones for the two cooldown modules (Recharges boutons / Recharges métiers); Tracker is Suivi d'icônes.
+- Edge cases of the merge: a spell book skin kept without the trainer starts with the trainer notifications off; a flight timer kept without Navigation now has Navigation on too (it only acts on TomTom points and /tw nav).
+- Unverified in game: the merged pages, the part switches, the migration on a real account (tests use the fake API).
+
+## 1.130.0 - Settings: clearer groups, Simple by default, one auction house module
+- **New sidebar group "Advisor and guides"** (Advisor, Journal, Guide, Profession guide, Class trainer): they were scattered between Crafting and Quests. The group "Interface" is now **"Appearance"** (it no longer shares its name with the Interface section of General), and the Comfort sub-page "Interface" is **"Clutter"**.
+- **New accounts open Settings in Simple mode.** An account that already ran a previous version keeps its mode (Core: only an account without a saved mode and with a `dbVersion` is set to Advanced).
+- **Auction house: one module instead of three.** `AuctionList`, `AuctionSellList` and `AuctionSell` become `AuctionHouse` (`Modules/AuctionHouse.lua`) with a switch per part: Shopping list tab (on by default), To sell tab and Quick sale panel (off). The sale duration and minimum gain are shared. Migration 8 carries each part's old state and settings over, also for saved and imported presets; the shipped presets turn the parts on as before. A part is switched on or off at the next auction house visit (the tabs already built stay until /reload).
+- Unverified in game: the Settings sidebar and the three auction house parts with the new switches (tests use the fake API).
+
 ## 1.129.0 - Journal tab: grouped lists, lighter tabs
 - **Instance list**: grouped under a header per level band (10-19, 20-29... then the level cap), a thin quest progress bar under each name, and the instance you are standing in pinned on top under "You are here" (its name in gold).
 - **Quests** are grouped under a header per status (In log, Available, Too high, Done). Each card has a status stripe, its level, the quest giver, the **XP** it gives (Guide module's number) and a chevron when its giver can be shown on the map. The Done group is folded: click its header to unfold it.

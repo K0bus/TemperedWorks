@@ -9,17 +9,7 @@ local AS = {}
 CW.AuctionSell = AS
 local pcall, format, floor = pcall, string.format, math.floor
 
-local M = CW.Modules.Register("AuctionSell", {
-    category = "economy",
-    title = L["Auction house quick sale"],
-    desc = L["Next to the auction house's Sell tab: the current lowest price, the total and deposit, and one Confirm click to post a commodity."],
-    default = false,
-    defaults = { duration = 2 },
-    options = {
-        { key = "duration", basic = true, group = L["Sale"], type = "choice", choices = { { 1, L["12 hours"] }, { 2, L["24 hours"] }, { 3, L["48 hours"] } },
-          label = L["Duration"], hint = L["How long the auction lasts."] },
-    },
-})
+local M = CW.AuctionHouse:Part("quick")
 
 --- Pure: how far the lowest listing is from the usual price (Auctionator's estimate), in whole percent (negative = cheaper than usual); nil when unknown.
 function AS.VsUsual(unit, usual)
@@ -112,7 +102,7 @@ function AS.Post()
     local loc, id = selected()
     if not (loc and id == state.itemID and state.unit and state.qty) then return end
     local ok, err = pcall(AH().PostCommodity, loc, M.db.duration, state.qty, state.unit)
-    if not ok then CW.Errors.Note(M, err) return end
+    if not ok then CW.Errors.Note(CW.AuctionHouse, err) return end
     CW.Toast.Show({ key = "ahSell", title = "TemperedWorks", text = format(L["Posted %dx at %s each."], state.qty, money(state.unit)), duration = 6 })
     state.itemID = nil
 end

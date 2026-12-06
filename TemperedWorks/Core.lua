@@ -4,7 +4,7 @@ local L = CW.L
 local DEFAULTS = {
     drawerExpanded = true, ahCut = 0.05, replaceBlizzard = true, listProfit = true,
     roiGreyBelow = 10, roiGreenFrom = 30, useSafeEstimate = false, showMinimap = true, minimapAngle = 215,
-    windowOpacity = 0.7, theme = "forge", accent = "", accentColor = "C88E23", settingsMode = "advanced", hudLockCombat = true, onboarded = false,
+    windowOpacity = 0.7, theme = "forge", accent = "", accentColor = "C88E23", settingsMode = "simple", hudLockCombat = true, onboarded = false,
 }
 CW.DEFAULTS = DEFAULTS
 local print, C_Timer = print, C_Timer
@@ -46,6 +46,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
     if event == "PLAYER_REGEN_DISABLED" and CW.db and CW.SelfTest then CW.SelfTest.CombatSample() end -- one sample per session, for the unit-frame probe
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then return end
+        -- Settings open in Simple mode on a new account; an account that already ran migrations keeps the full list it knew
+        if TemperedWorksDB and TemperedWorksDB.dbVersion and TemperedWorksDB.settingsMode == nil then TemperedWorksDB.settingsMode = "advanced" end
         TemperedWorksDB = mergeDefaults(TemperedWorksDB or {}, DEFAULTS)
         TemperedWorksCharDB = TemperedWorksCharDB or {}
         CW.db, CW.charDB = TemperedWorksDB, TemperedWorksCharDB

@@ -6,7 +6,7 @@ local L = CW.L
 local format = string.format
 
 local G = CW.Modules.Register("Guide", {
-    category = "world",
+    category = "advisor", order = 3,
     title = L["Guide"],
     desc = L["Leveling guide by zone: where to go for your level, with quest counts from Questie when it is installed."],
     icon = "pin",

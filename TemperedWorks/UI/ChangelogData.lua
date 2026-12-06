@@ -5,6 +5,17 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.131.1", "2026-12-08 01:00", L["Sidebar names"], {
+        L["The two cooldown modules get shorter French names that are no longer cut in the sidebar."],
+    } },
+    { "1.131.0", "2026-12-08 00:00", L["Settings: four more modules merged"], {
+        L["Tooltips now includes the price lines and the farm hints, Class trainer the spell book tab and skin, Navigation the flight timer: one page each, a switch per part, your choices carried over."],
+        L["Shorter sidebar names, the Advisor first in its group, and distinct names for the two cooldown modules."],
+    } },
+    { "1.130.0", "2026-12-07 23:00", L["Settings: clearer groups, one auction house module"], {
+        L["Settings: a new Advisor and guides group, Interface renamed Appearance, and Simple mode by default on a new account."],
+        L["The three auction house modules are now one, Auction house, with a switch for each tab or panel; your choices carry over."],
+    } },
     { "1.129.0", "2026-12-07 22:00", L["Journal: grouped lists, lighter tabs"], {
         L["Journal tab: instances grouped by level band with a quest progress bar and your current instance pinned on top, quests grouped by status with their XP and a foldable Done group, and lighter sub-tabs."],
     } },

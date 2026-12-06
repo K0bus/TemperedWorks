@@ -720,7 +720,7 @@ do
 end
 
 -- ===== Flight: route data, aggregator, estimates =====
-local Fl2 = M.Get("Flight"); assert(Fl2 and Fl2.enabled and Fl2.frame)
+M.SetEnabled("Navigation", true); local Fl2 = CW.Flight; assert(Fl2 and Fl2.enabled and Fl2.frame)
 assert(CW.FlightRoutes[20004] == 2357 and Fl2.RouteYards({ { 2, 4 }, { 4, 5 } }, CW.FlightRoutes) == 2357 + 3916)
 assert(Fl2.RouteYards({ { 2, 4 }, { 9, 9 } }, CW.FlightRoutes) == nil, "missing hop: no length")
 local fdb = { routes = {} }
@@ -2022,10 +2022,10 @@ do
   assert(not P.Decode(str:sub(1, -5)) and not P.Decode(str:gsub("TW1:%x", "TW1:0", 1)) , "damaged text refused")
   assert(P.Decode("  \n" .. str .. " \n"), "surrounding whitespace is ignored")
   -- capture: only declared settings, never learned data
-  local Fl, Bg = M.Get("Flight"), M.Get("Bags")
+  local Fl, Bg = CW.Flight, M.Get("Bags")
   Fl.db.routes = { ["1:2"] = { n = 3 } }
   local cap = P.Capture()
-  assert(cap.mod.Flight.routes == nil and cap.mod.Flight.width == Fl.db.width and cap.mod.Bags.pos == nil, "learned data and dead keys stay out")
+  assert(cap.mod.Navigation.routes == nil and cap.mod.Navigation.width == Fl.db.width and cap.mod.Bags.pos == nil, "learned data and dead keys stay out")
   for _, m in ipairs(M.List()) do assert(cap.modules[m.name] ~= nil and cap.mod[m.name], m.name) end
   -- sanitize: unknown modules, wrong types, newer version
   local dirty = { v = Mig.LATEST, data = { core = { theme = "steel", windowOpacity = "bad", evil = 1 }, modules = { Tonic = true, Nope = true, Pacing = "yes" },
@@ -2129,7 +2129,43 @@ do
   local rows = SL.Group({ { name = "B", count = 1, category = "Reagent", order = 5, gain = 10 }, { name = "A", count = 2, category = "Trade Goods", order = 0, gain = 5 },
     { name = "C", count = 1, category = "Trade Goods", order = 0, gain = 50 }, { name = "D", count = 1, category = "Trade Goods", order = 0 } })
   assert(rows[1].header == "Trade Goods" and rows[1].n == 3 and rows[2].name == "A" and rows[3].name == "C" and rows[4].name == "D" and rows[5].header == "Reagent" and rows[6].name == "B", "grouped by category, alphabetical inside")
-  M.SetEnabled("AuctionSellList", true); M.SetEnabled("AuctionSellList", false)
+  M.SetEnabled("AuctionHouse", true); M.SetEnabled("AuctionHouse", false)
+end
+
+-- ===== 1.130: auction house modules merged (migration 8) =====
+do
+  local db = { dbVersion = 7, modules = { AuctionSellList = true }, mod = { AuctionList = {}, AuctionSellList = { duration = 3, minGain = 10 }, AuctionSell = { duration = 1 } }, autoDisabled = { AuctionSell = {} } }
+  assert(CW.Migrations.Run(db, { mod = {} }) and db.dbVersion == CW.Migrations.LATEST)
+  local ah = db.mod.AuctionHouse
+  assert(ah.shopping == true and ah.sell == true and ah.quick == false and ah.duration == 3 and ah.minGain == 10, "each part keeps its old state, sell list settings win")
+  assert(db.modules.AuctionHouse == true and db.modules.AuctionSellList == nil and db.mod.AuctionList == nil and db.mod.AuctionSell == nil and db.autoDisabled.AuctionSell == nil, "old entries gone")
+  local fresh = { dbVersion = 7 }; CW.Migrations.Run(fresh, { mod = {} }); assert(fresh.modules.AuctionHouse == nil and fresh.mod.AuctionHouse == nil, "nothing to carry over: untouched")
+  local ahm = M.Get("AuctionHouse"); M.SetEnabled("AuctionHouse", true); ahm.db.sell = true; ahm:Changed("sell")
+  assert(CW.AuctionSellList and M.IsEnabled("AuctionHouse"), "module on"); M.SetEnabled("AuctionHouse", false)
+end
+
+-- ===== 1.131: module parts and the four merges (migration 9) =====
+do
+  local db = { dbVersion = 8, modules = { PriceTip = true, SpellBook = false, Flight = false }, mod = { PriceTip = { auction = false }, Farm = { rows = 5 },
+    Flight = { width = 300, routes = { a = 1 }, speed = 31 }, SpellBook = { skin = true } } }
+  assert(CW.Migrations.Run(db, { mod = {} }) and db.dbVersion == CW.Migrations.LATEST)
+  local t, c, n = db.mod.Tooltip, db.mod.ClassTrainer, db.mod.Navigation
+  assert(t.price == true and t.farm == false and t.look == false and t.auction == false and t.rows == 5 and db.modules.Tooltip == true, "Tooltip: parts keep their state, look = old Tooltip (off)")
+  assert(c.book == false and c.skin == true and db.modules.ClassTrainer == true and c.ranks == nil, "SpellBook folded into ClassTrainer")
+  assert(n.flight == false and n.width == 300 and n.routes.a == 1 and n.speed == 31 and db.modules.Navigation == true, "Flight folded into Navigation, learned data moves")
+  assert(db.modules.PriceTip == nil and db.mod.Farm == nil and db.mod.Flight == nil and db.mod.SpellBook == nil, "old entries gone")
+  local pm = M.Register("PartTest", { defaults = { a = true, b = false } })
+  local log = {}
+  pm:On("PLAYER_LOGOUT", function() log[#log + 1] = "own" end)
+  local pa, pb = pm:Part("a"), pm:Part("b")
+  pa:On("PLAYER_LOGOUT", function() log[#log + 1] = "a" end); pb:On("PLAYER_LOGOUT", function() log[#log + 1] = "b" end)
+  pa.OnEnable = function() log[#log + 1] = "a+" end; pa.OnDisable = function() log[#log + 1] = "a-" end
+  M.SetEnabled("PartTest", false); log = {}; M.SetEnabled("PartTest", true) -- (a module registered after login starts on)
+  pm.events.PLAYER_LOGOUT(pm, "PLAYER_LOGOUT")
+  assert(table.concat(log, ",") == "a+,own,a", "own handler first, then the parts that are on: " .. table.concat(log, ","))
+  pm.db.b = true; log = {}; pm.events.PLAYER_LOGOUT(pm, "PLAYER_LOGOUT"); assert(table.concat(log, ",") == "own,a,b", "a switch turned on")
+  pm.db.a = false; log = {}; pm:Changed("a"); assert(table.concat(log, ",") == "a-" and not pa.enabled, "switching a part off stops it")
+  M.SetEnabled("PartTest", false); assert(not pb.enabled, "module off: every part off")
 end
 
 -- ===== 1.88: auction free search =====
@@ -2144,14 +2180,14 @@ end
 
 -- ===== 1.87: price tooltips =====
 do
-  local PT = M.Get("PriceTip")
+  local PT = CW.PriceTip
   local all = { auction = true, vendor = true, best = true }
   local l = PT.Lines(1000, 400, 0.05, all)
   assert(#l == 3 and l[3].kind == "best" and l[3].src == "auction" and l[3].copper == 950, "auction beats vendor after the cut")
   l = PT.Lines(410, 400, 0.05, all); assert(l[3].src == "vendor" and l[3].copper == 400, "vendor beats auction after the cut")
   assert(#PT.Lines(nil, nil, 0.05, all) == 0 and #PT.Lines(nil, 300, 0.05, all) == 2 and #PT.Lines(1000, 400, 0.05, { vendor = true }) == 1, "unknown prices, options")
   assert(CW.AuctionSell.VsUsual(900, 1000) == -10 and CW.AuctionSell.VsUsual(1250, 1000) == 25 and CW.AuctionSell.VsUsual(900, nil) == nil and CW.AuctionSell.VsUsual(900, 0) == nil, "vs the usual price")
-  M.SetEnabled("PriceTip", true); PT.TooltipPostCall({ AddLine = function() end, AddDoubleLine = function() end, Show = function() end }, { id = 6948, type = 0 }); M.SetEnabled("PriceTip", false)
+  M.Get("Tooltip").db.look = false; M.SetEnabled("Tooltip", true); M.Get("Tooltip").db.price = true; PT.TooltipPostCall({ AddLine = function() end, AddDoubleLine = function() end, Show = function() end }, { id = 6948, type = 0 }); M.Get("Tooltip").db.price = false; M.SetEnabled("Tooltip", false)
 end
 
 -- ===== 1.86: quick sale =====
@@ -2160,7 +2196,7 @@ do
   local p = AS.Plan(1000, 5, 40, 800, 0.05)
   assert(p.total == 5000 and p.net == 4750 and p.deposit == 40 and not p.belowVendor, "sale plan")
   assert(AS.Plan(700, 1, nil, 800, 0).belowVendor and not AS.Plan(700, 1, 0, nil, 0).belowVendor and AS.Plan(700, 1).deposit == 0, "below the vendor price, unknown vendor, defaults")
-  M.SetEnabled("AuctionSell", true); M.SetEnabled("AuctionSell", false)
+  M.SetEnabled("AuctionHouse", true); M.SetEnabled("AuctionHouse", false)
 end
 
 -- ===== 1.85: Cast bars =====
@@ -2253,7 +2289,7 @@ end
 
 -- ===== 1.80: Farm =====
 do
-  local Fm = M.Get("Farm")
+  local Fm = CW.FarmHints; local TT = M.Get("Tooltip")
   local data = { C = { [1] = { "Wolf", 5, 6, 0, 12 }, [2] = { "Boar", 5, 6, 0, 12 }, [3] = { "Dragon", 50, 52, 0, 12 }, [4] = { "Bear", 8, 9, 0, 12 } },
     I = { [600] = { c = { 3, 1, 2, 4 }, o = { 900, 901, 902 } }, [601] = { c = { 3 } }, [602] = { o = { 900 } } }, O = { [900] = { "Peacebloom" }, [901] = { "Silverleaf" }, [902] = { "Mageroyal" } } }
   local p = Fm.Pick(data, 600, 6, 3, 2)
@@ -2270,10 +2306,10 @@ do
   local lines, et, sl, sf = {}, Enum.TooltipDataType, UnitLevel, CW.Farm
   Enum.TooltipDataType = { Item = 0 }; UnitLevel = function() return 6 end; CW.Farm = data
   local tip = { AddLine = function(_, t) lines[#lines + 1] = t end, Show = function() end }
-  M.SetEnabled("Farm", true)
+  TT.db.look = false; M.SetEnabled("Tooltip", true); TT.db.farm = true
   Fm.TooltipPostCall(tip, { id = 600, type = 0 }); assert(#lines == 6, "tooltip block: blank, title, 3 creatures, nodes (" .. #lines .. ")")
   for k in pairs(lines) do lines[k] = nil end; Fm.TooltipPostCall(tip, { id = 1, type = 0 }); Fm.TooltipPostCall(tip, { id = 600, type = 1 }); assert(#lines == 0, "no block for other items / tooltips")
-  M.SetEnabled("Farm", false); Fm.TooltipPostCall(tip, { id = 600, type = 0 }); assert(#lines == 0, "module off")
+  TT.db.farm = false; M.SetEnabled("Tooltip", false); Fm.TooltipPostCall(tip, { id = 600, type = 0 }); assert(#lines == 0, "module off")
   Enum.TooltipDataType = et; UnitLevel = sl; CW.Farm = sf
 end
 
