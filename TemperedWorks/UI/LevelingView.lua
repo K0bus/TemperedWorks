@@ -29,6 +29,26 @@ local function thousands(n)
     end
 end
 
+-- the game's item quality colours (grey, white, green, blue, purple, orange): fixed by the game, not by our theme
+local QUALITY_HEX = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
+
+--- The game's own name of an item (localized, in its quality colour) from its id; `fallback` until the client has loaded the item
+--- (GET_ITEM_INFO_RECEIVED then redraws the views).
+function CW.GameItem(id, fallback)
+    local name, _, q = C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)
+    if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+    local hex = QUALITY_HEX[tonumber(q) or -1]
+    name = name or fallback or ("#" .. id)
+    return hex and ("|cff" .. hex .. name .. "|r") or name
+end
+
+--- Texts mark items as {i:ID|English name}: show the game's name instead.
+function CW.ExpandItems(s)
+    if not (s and s:find("{i:", 1, true)) then return s end
+    return (s:gsub("{i:(%d+)|([^}]*)}", function(id, fb) return CW.GameItem(tonumber(id), fb) end))
+end
+local expand = CW.ExpandItems
+
 local function playerLevel() return UnitLevel and UnitLevel("player") or 1 end
 
 --- Pure: XP progress (0..1 of the 1-60 total) at a level, interpolated between the known marks (level 1 = 0, then 30, 40, 48, 60 = 100%).
@@ -44,7 +64,7 @@ end
 ----------------------------------------------------------------------
 -- Page and card pools
 ----------------------------------------------------------------------
-local function newPage(parent, top)
+local function newPage(parent, top, relayout)
     local s = CreateFrame("ScrollFrame", nil, parent)
     s:SetPoint("TOPLEFT", 0, -top)
     s:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -54,7 +74,7 @@ local function newPage(parent, top)
     s:EnableMouseWheel(true)
     Theme.SmoothScroll(s, c, 70)
     local pg = { scroll = s, content = c, cells = {}, paras = {}, labels = {} }
-    s:SetScript("OnSizeChanged", function(_, w) c:SetWidth(w); V:Layout() end)
+    s:SetScript("OnSizeChanged", function(_, w) c:SetWidth(w); if relayout then relayout() else V:Layout() end end)
     return pg
 end
 
@@ -91,6 +111,13 @@ local function newCell(pg)
     c.fill:SetVertexColor(Theme.Color("gold"))
     c.chev = Theme.CreateIcon(c, "chevron_right", 12, "gold")
     c.chev:SetPoint("RIGHT", -14, 0)
+    c:SetScript("OnEnter", function(self)
+        if not self.tip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink("item:" .. self.tip)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return c
 end
 
@@ -104,9 +131,9 @@ local function cell(pg, y, s)
     local tw = max(120, pg.W - left - side - 16)
     c.badge:SetText(s.badge or "")
     c.title:SetWidth(tw)
-    c.title:SetText(s.title or "")
+    c.title:SetText(expand(s.title) or "")
     c.text:SetWidth(tw)
-    c.text:SetText(s.text or "")
+    c.text:SetText(expand(s.text) or "")
     local th = s.title and max(15, c.title:GetStringHeight() or 15) or 0
     local xh = (s.text and s.text ~= "") and max(14, c.text:GetStringHeight() or 14) or 0
     local h = max(40, 10 + th + ((th > 0 and xh > 0) and 3 or 0) + xh + 10)
@@ -127,7 +154,8 @@ local function cell(pg, y, s)
     if s.chev then c.chev:SetTexture(Theme.IconPath(s.chev == "down" and "chevron_down" or "chevron_right")) end
     c.hl:SetShown(s.hl == true)
     c:SetAlpha(s.dim and 0.55 or 1)
-    c:EnableMouse(s.click ~= nil)
+    c.tip = s.tip
+    c:EnableMouse(s.click ~= nil or s.tip ~= nil)
     c:SetScript("OnClick", s.click)
     c:SetHeight(h)
     c:ClearAllPoints()
@@ -148,7 +176,7 @@ local function para(pg, y, text, hex)
         pg.paras[pg.np] = fs
     end
     fs:SetWidth(pg.W - 4)
-    fs:SetText(text)
+    fs:SetText(expand(text))
     if hex then fs:SetTextColor(Theme.Color(hex)) else fs:SetTextColor(Theme.Color("text")) end
     fs:ClearAllPoints()
     fs:SetPoint("TOPLEFT", 2, -y)
@@ -171,12 +199,12 @@ local function label(pg, y, text)
     return y + 22
 end
 
-local function begin(id)
-    local pg = pages[id]
+local function reset(pg)
     pg.nc, pg.np, pg.nl = 0, 0, 0
     pg.W = max(300, pg.content:GetWidth() or 0)
     return pg
 end
+local function begin(id) return reset(pages[id]) end
 
 local function finish(pg, y)
     for i = pg.nc + 1, #pg.cells do pg.cells[i]:Hide() end
@@ -184,6 +212,9 @@ local function finish(pg, y)
     for i = pg.nl + 1, #pg.labels do pg.labels[i].fs:Hide(); pg.labels[i].line:Hide() end
     pg.content:SetHeight(max(1, y))
 end
+
+-- the card-page kit, shared with the professions guide (UI/ProfsView.lua)
+V.Page = { new = newPage, cell = cell, para = para, label = label, begin = reset, finish = finish }
 
 ----------------------------------------------------------------------
 -- Sub-tabs
@@ -388,6 +419,13 @@ function V:Create(parent, pad, anchorTop)
     for id in pairs(LAYOUT) do pages[id] = newPage(f, top) end
     sub:SetActive(V.mode)
     return f
+end
+
+--- Item names arrive late: redraw once they have.
+function V:Dirty()
+    if not (self.frame and self.frame:IsShown()) or V.pending then return end
+    V.pending = true
+    C_Timer.After(0.3, function() V.pending = false; V:Layout() end)
 end
 
 --- Redraw the visible sub-tab; `A` = the Advisor module (the live zones and dungeons of "Now").

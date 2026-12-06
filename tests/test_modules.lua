@@ -2394,6 +2394,26 @@ do
   assert(b2 == nil and n2 and n2.b1 > 5, "advice: next dungeon when none fits")
   local own = HV.OwnedCrates(SC, function(id) return id == SC.crates[2].id and 3 or 0 end)
   assert(#own == 1 and own[1].n == 3 and own[1].crate == SC.crates[2], "owned crates")
+  -- the professions guide: data for the twelve, every line and sub-tab builds, pure helpers
+  local PV, PR, PGs = CW.ProfsView, CW.ProfRoutes, CW.ProfGuides
+  assert(#PV.ORDER == 12, "twelve professions")
+  for _, line in ipairs(PV.ORDER) do
+    assert(PR[line] and #PR[line].ranks == 4, "ranks for " .. line)
+    local g = PGs[line]
+    assert(g and g.intro and #g.bullets >= 3 and #g.brackets >= 3 and #g.tips >= 3 and #g.faq >= 3, "texts for " .. line)
+  end
+  assert(#PR[171].steps == 14 and PR[171].steps[1][3] == 54 and PR[171].steps[1][4] == "Elixir of Minor Defense", "alchemy route")
+  assert(PV.Zones("Elwynn Forest, Westfall") ~= "" and PV.BracketOf({ { min = 1 }, { min = 75 }, { min = 150 } }, 90) == 2, "helpers")
+  assert(PV.NoteText({ "keep", 30 }):find("30") and PV.NoteText({ "alt", 20, "X" }):find("20"), "note text")
+  assert(CW.ExpandItems("a {i:5997|Elixir of Minor Defense} b") == "a Elixir of Minor Defense b" or CW.ExpandItems("a {i:5997|Elixir of Minor Defense} b"):find("Elixir of Minor Defense"), "item tokens expand to a name")
+  assert(CW.ExpandItems("no item") == "no item", "plain text untouched")
+  assert(PR[171].steps[1][8] == 5997 and PR[171].steps[1][6][1][3] == 765, "route item ids")
+  AV.mode = "profs"
+  for _, line in ipairs(PV.ORDER) do
+    PV.line = line
+    for _, m in ipairs({ "overview", "route", "tips" }) do PV.mode = m; AV:Refresh() end
+  end
+  PV.open[171 * 100 + 1] = true; PV.line, PV.mode = 171, "tips"; AV:Refresh(); PV.open = {}
   AV.mode = "level"
   for _, f in ipairs({ "alliance", "horde" }) do
     LV.faction = f

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.119.1 - Guides: items from the game
+- Professions and Leveling guides: items named in the texts, the route crafts, materials, shopping list and gathered materials are now the game's own item names (localized, in their quality colour) read from the item id, with a tooltip on route and material cards. Until the client has loaded an item, its English name shows. `Data/ProfRoutes.lua` now carries the item ids.
+- Not covered: enchants and mining veins (no item id), and item names Haiku translated into French in the texts (only English names were matched).
+
+## 1.119.0 - Advisor: professions guide
+- Advisor window: new **Professions** tab (`UI/ProfsView.lua`): the twelve professions as chips, then **Overview** (your skill and rank, the ranks, the route in short, good to know), **Route** (bracket by bracket: the crafts with their materials or the zones to gather in, the step of your skill lit, the shopping list) and **Tips** (tips and an unfolding FAQ). Texts rewritten for the addon (`Data/ProfGuides.lua`, English and French).
+- `Data/ProfRoutes.lua`: the craft routes of the eight crafting professions (steps, counts, materials, notes, shopping list, ranks) and the gathering tables, kept in structured form to join the profession window later. Recipe and material names are the game's English names: they still need mapping to recipe ids.
+- Unverified in game: layout and card heights; French names of some zones, items and Legacy perks (Haiku kept some in English).
+
 ## 1.118.1 - Home: layout fixes
 - Home tab: the Where to go card lists the zones of one level range only, and the crates Open button no longer overflows its card.
 

@@ -1,8 +1,8 @@
 local ADDON_NAME, CW = ...
 local L = CW.L
 
--- Advisor window (/tw advice, minimap menu), three tabs, each its own view: Home (UI/HomeView.lua: your character, where to go,
--- crates in your bags, suggestions), Leveling (UI/LevelingView.lua) and Crates (UI/CratesView.lua). The on-screen widget is optional; this window is not.
+-- Advisor window (/tw advice, minimap menu), four tabs, each its own view: Home (UI/HomeView.lua: your character, where to go,
+-- crates in your bags, suggestions), Leveling (UI/LevelingView.lua), Professions (UI/ProfsView.lua) and Crates (UI/CratesView.lua). The on-screen widget is optional; this window is not.
 local Theme = CW.Theme
 local V = {}
 CW.AdvisorView = V
@@ -12,13 +12,13 @@ local PAD = 14
 local f
 V.mode = "now"
 
-local function views() return { now = CW.HomeView, level = CW.LevelingView, crates = CW.CratesView } end
+local function views() return { now = CW.HomeView, level = CW.LevelingView, profs = CW.ProfsView, crates = CW.CratesView } end
 
 function V:Create(parent)
     f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints(parent)
     self.frame = f
-    f.tabBar = Theme.CreateTabBar(f, { { id = "now", label = L["Home"] }, { id = "level", label = L["Leveling"] }, { id = "crates", label = L["Crates"] } },
+    f.tabBar = Theme.CreateTabBar(f, { { id = "now", label = L["Home"] }, { id = "level", label = L["Leveling"] }, { id = "profs", label = L["Professions"] }, { id = "crates", label = L["Crates"] } },
         function(id) V.mode = id; V:Refresh() end)
     local top = -(f.tabBar.height + 4)
     f.summary = Theme.CreateFontString(f, 13, "sand")
@@ -33,6 +33,7 @@ function V:Create(parent)
     end)
     CW.CratesView:Create(f, PAD, top) -- right under the tab bar: its sub-tabs belong to it
     CW.LevelingView:Create(f, PAD, top)
+    CW.ProfsView:Create(f, PAD, top - 4)
     f.tabBar:SetActive(V.mode)
     return f
 end
