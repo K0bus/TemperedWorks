@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.108.1 - Info messages: sound picker
+- New settings control `type = "sound"`: a button showing the chosen sound opens a modal list; each line has a play arrow to hear the sound first and a click on the line chooses it (`play = function(key)` in the option). Used by the Info messages sounds.
+- Unverified in game: the modal layout and the play buttons.
+
+## 1.108.0 - Info messages: sounds per type
+- Info messages: a game sound per message type (none by default) and one for a completed objective (quest-complete sound by default), played with the green transition; sounds closer than 0.3 s apart are dropped.
+- Unverified in game: the `SOUNDKIT` names on this client (`UI_LEVEL_UP`, `IG_QUEST_LIST_COMPLETE`, `MAP_PING`, `IG_MAINMENU_OPTION_CHECKBOX_ON`); a missing one plays nothing.
+
 ## 1.107.0 - Info messages: colours per type
 - Info messages: "Custom colours" switch, then a colour per message type (quest, skill, learned, flight, other) and the colour a finished objective turns to; the bar, icon, sparks and pulse follow. Off by default: the theme's colours.
 - Unverified in game: the colour pickers in the settings window and the result on rows.

@@ -477,6 +477,9 @@ do
   local dbc = { customColors = true, colorQuest = { 1, 0, 0 }, colorDone = { 0, 0, 1 } }
   assert(Nt.KindColor("quest", dbc)[1] == 1 and Nt.DoneColor(dbc)[3] == 1, "custom colours")
   assert(Nt.KindColor("quest", { customColors = false, colorQuest = { 1, 0, 0 } }) ~= dbc.colorQuest, "theme colours when custom is off")
+  SOUNDKIT = { READY_CHECK = 77 }; local played = {}; PlaySound = function(id) played[#played + 1] = id end
+  assert(Nt.SoundId("ready") == 77 and Nt.SoundId("none") == nil and Nt.SoundId("raid") == nil, "sound ids; unknown on this client = none")
+  Nt.Play("ready"); assert(#played == 1 and played[1] == 77, "sound plays"); Nt.Preview("ready"); Nt.Preview("none"); assert(#played == 2, "preview ignores the throttle and none"); SOUNDKIT, PlaySound = nil
   local mr, mg, mb = Nt.Mix({ 1, 0, 0 }, { 0, 1, 0 }, 0.5); assert(mr == 0.5 and mg == 0.5 and mb == 0, "colour mix")
   CW.Modules.SetEnabled("Notices", true)
   local before = #Nt.entries

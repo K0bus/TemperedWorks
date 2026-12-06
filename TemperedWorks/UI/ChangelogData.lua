@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.108.1", "2026-12-06 20:30", L["Info messages: sound picker"], {
+        L["Info messages: a sound picker that lets you listen before choosing."],
+    } },
+    { "1.108.0", "2026-12-06 20:00", L["Info messages: sounds per type"], {
+        L["Info messages: pick a game sound for each type of message and for a completed objective."],
+    } },
     { "1.107.0", "2026-12-06 19:00", L["Info messages: colours per type"], {
         L["Info messages: choose a colour for each type of message and for a completed objective."],
     } },

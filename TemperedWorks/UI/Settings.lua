@@ -277,6 +277,63 @@ local function openShapePicker(o, current, onPick)
 end
 
 ----------------------------------------------------------------------
+-- Sound picker: a modal list of sounds, each with a play button to hear it before choosing
+----------------------------------------------------------------------
+local sounds
+local SND_W, SND_ROW, SND_GAP = 360, 30, 4
+local function openSoundPicker(o, current, onPick)
+    local parent = _G.TemperedWorksSettingsFrame or f or UIParent
+    if not sounds then
+        local dim = CreateFrame("Button", nil, parent)
+        dim:SetAllPoints(parent)
+        dim:SetFrameLevel(parent:GetFrameLevel() + 40)
+        dim.bg = dim:CreateTexture(nil, "BACKGROUND")
+        dim.bg:SetAllPoints(); dim.bg:SetTexture(Theme.WHITE); dim.bg:SetVertexColor(0, 0, 0, 0.6)
+        dim:EnableMouse(true)
+        dim:SetScript("OnClick", function() dim:Hide() end)
+        local p = CreateFrame("Frame", nil, dim, "BackdropTemplate")
+        p:SetPoint("CENTER")
+        p:SetFrameLevel(dim:GetFrameLevel() + 2)
+        p:EnableMouse(true)
+        Theme.Surface(p, "bg", "gold")
+        p.title = Theme.CreateFontString(p, 14, "goldBright")
+        p.title:SetPoint("TOPLEFT", 16, -14)
+        p.hint = Theme.CreateFontString(p, 11, "muted")
+        p.hint:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -4)
+        p.close = Theme.CreateButton(p, 90, 24, CLOSE or "Close")
+        p.close:SetScript("OnClick", function() dim:Hide() end)
+        sounds = { dim = dim, p = p, rows = {} }
+    end
+    local p = sounds.p
+    p.title:SetText(o.label)
+    p.hint:SetText(L["Click the arrow to listen, click a line to choose."])
+    p:SetSize(SND_W + 32, 70 + #o.choices * (SND_ROW + SND_GAP) + 44)
+    p.close:ClearAllPoints(); p.close:SetPoint("BOTTOMRIGHT", -16, 12)
+    for _, r in ipairs(sounds.rows) do r:Hide() end
+    for i, ch in ipairs(o.choices) do
+        local r = sounds.rows[i]
+        if not r then
+            r = Theme.CreateButton(p, SND_W, SND_ROW, "")
+            r.text:ClearAllPoints(); r.text:SetPoint("LEFT", 14, 0); r.text:SetJustifyH("LEFT")
+            r.play = Theme.CreateButton(r, 34, SND_ROW - 6, "")
+            r.play:SetPoint("RIGHT", -3, 0)
+            r.play.icon = Theme.CreateIcon(r.play, "arrow", 14, "goldBright")
+            r.play.icon:SetPoint("CENTER")
+            sounds.rows[i] = r
+        end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 16, -62 - (i - 1) * (SND_ROW + SND_GAP))
+        r.text:SetText(ch[2])
+        Theme.SetBorderColor(r, ch[1] == current and "gold" or "border")
+        r.play:SetShown(ch[1] ~= "none")
+        r.play:SetScript("OnClick", function() if o.play then o.play(ch[1]) end end)
+        r:SetScript("OnClick", function() sounds.dim:Hide(); onPick(ch[1]) end)
+        r:Show()
+    end
+    sounds.dim:Show()
+end
+
+----------------------------------------------------------------------
 -- Design presets: apply a ready-made look to the bars and cooldowns, save the current one
 ----------------------------------------------------------------------
 local styles
@@ -523,6 +580,21 @@ local function moduleOption(B, m, o)
                     if m.OnOption then m:OnOption(o.key) end
                 end)
             end)
+        elseif o.type == "sound" then
+            -- one button showing the chosen sound; it opens a modal list where each sound can be played first
+            ctl = Theme.CreateButton(rw, 220, 26, "")
+            function ctl:SetValue(v)
+                v = v or o.choices[1][1]
+                self.value = v
+                for _, ch in ipairs(o.choices) do if ch[1] == v then self.text:SetText(ch[2]) end end
+            end
+            ctl:SetScript("OnClick", function(self_)
+                openSoundPicker(o, self_.value, function(v)
+                    m.db[o.key] = v
+                    self_:SetValue(v)
+                    if m.OnOption then m:OnOption(o.key) end
+                end)
+            end)
         elseif o.type == "text" then
             -- free text (e.g. a comma-separated list), saved when the box loses focus or Enter is pressed
             ctl = Theme.CreateEditBox(rw, 220, 22)
@@ -571,7 +643,7 @@ local function moduleOption(B, m, o)
         ctl:SetPoint("RIGHT", 0, 0)
         moduleOptions[#moduleOptions + 1] = { mod = m, opt = o, ctl = ctl }
         return ctl
-    end, (o.type == "choice" or o.type == "shape" or o.type == "action" or o.type == "text" or o.type == "texture") and 224 or nil)
+    end, (o.type == "choice" or o.type == "shape" or o.type == "action" or o.type == "text" or o.type == "texture" or o.type == "sound") and 224 or nil)
     r.opt, r.mod = o, m
     return r
 end
@@ -1536,7 +1608,7 @@ function S:Refresh()
         local v = mo.mod.db and mo.mod.db[mo.opt.key]
         if mo.ctl.GetChecked then mo.ctl:SetChecked(v)
         elseif mo.opt.type == "choice" then mo.ctl:SetValue(v or mo.opt.choices[1][1])
-        elseif mo.opt.type == "color" or mo.opt.type == "text" or mo.opt.type == "texture" or mo.opt.type == "shape" then mo.ctl:SetValue(v)
+        elseif mo.opt.type == "color" or mo.opt.type == "text" or mo.opt.type == "texture" or mo.opt.type == "shape" or mo.opt.type == "sound" then mo.ctl:SetValue(v)
         else mo.ctl:SetValue(v or mo.opt.min) end
     end
     for key, c in pairs(controls) do
