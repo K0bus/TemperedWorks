@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.117.0", "2026-12-07 03:00", L["Advisor: leveling guide"], {
+        L["Advisor window, Leveling tab: five sub-tabs (now, zones, dungeons, experience, tips) with the route by level, the quest XP of every dungeon from 13 to 60, the bonuses and a FAQ."],
+    } },
+    { "1.116.1", "2026-12-07 02:00", L["Crates: learned recipes"], {
+        L["Crates, Rewards tab: the recipes you already know are checked and dimmed, and each profession counts them."],
+    } },
     { "1.116.0", "2026-12-07 01:00", L["Advisor: waylaid crates"], {
         L["Advisor window: a Crates tab with the cheapest lot to fill each waylaid crate and the cost per favor, plus a Performance Bonus setting."],
     } },

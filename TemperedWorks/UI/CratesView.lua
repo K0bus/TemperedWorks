@@ -61,6 +61,28 @@ local function gameName(id, fallback, quality)
     return hex and ("|cff" .. hex .. name .. "|r") or name
 end
 
+--- Pure: is the recipe known, from the lines of the item's tooltip? The game writes "Already known" (ITEM_SPELL_KNOWN) on a
+--- recipe you have learned. nil when the tooltip has no lines (item not loaded): we cannot tell.
+function V.KnownFromLines(lines, knownText)
+    if not (lines and #lines > 1 and knownText) then return nil end
+    for _, ln in ipairs(lines) do
+        if ln.leftText == knownText then return true end
+    end
+    return false
+end
+
+local knownCache = {} -- itemID -> true/false, cleared each time the window is opened
+function V.IsKnown(itemID)
+    local c = knownCache[itemID]
+    if c ~= nil then return c end
+    local T = C_TooltipInfo and C_TooltipInfo.GetItemByID
+    if not T then return nil end
+    local ok, data = pcall(T, itemID)
+    local known = ok and data and V.KnownFromLines(data.lines, ITEM_SPELL_KNOWN)
+    if known ~= nil then knownCache[itemID] = known end
+    return known
+end
+
 local function itemIcon(id)
     return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
@@ -410,7 +432,7 @@ local function newRecipeHead()
     h.skill:SetWidth(84)
     h.skill:SetJustifyH("RIGHT")
     h.name = Theme.CreateFontString(h, 10, "muted")
-    h.name:SetPoint("LEFT", 12, 0)
+    h.name:SetPoint("LEFT", 28, 0)
     h.skill:SetText(CW.Upper(L["Skill"]))
     h.rank:SetText(CW.Upper(L["Rank"]))
     h.cost:SetText(CW.Upper(L["Favor"]))
@@ -437,8 +459,11 @@ local function newRecipeRow()
     r.skill:SetPoint("RIGHT", r.rank, "LEFT", -8, 0)
     r.skill:SetWidth(84)
     r.skill:SetJustifyH("RIGHT")
+    r.check = Theme.CreateIcon(r, "check", 11, "done")
+    r.check:SetPoint("LEFT", 10, 0)
+    r.check:Hide()
     r.name = Theme.CreateFontString(r, 11, "text")
-    r.name:SetPoint("LEFT", 12, 0)
+    r.name:SetPoint("LEFT", 28, 0)
     r.name:SetPoint("RIGHT", r.skill, "LEFT", -8, 0)
     r.name:SetWordWrap(false)
     r:SetScript("OnEnter", lotTip)
@@ -560,7 +585,14 @@ function layoutRewards()
         h:SetHeight(HEAD_H + 6)
         if h.banner then Theme.SetBanner(h, p.line) end
         h.title:SetText(p.name)
-        h.sub:SetText(format(L["%d recipes - sold by %s"], p.count, p.vendor[horde() and 2 or 1]))
+        local nKnown, canTell = 0, false
+        for _, rc in ipairs(CW.SupplyCratesRecipes and CW.SupplyCratesRecipes[p.line] or {}) do
+            local kn = V.IsKnown(rc[1])
+            if kn ~= nil then canTell = true end
+            if kn then nKnown = nKnown + 1 end
+        end
+        h.sub:SetText(canTell and format(L["%d recipes, %d learned - sold by %s"], p.count, nKnown, p.vendor[horde() and 2 or 1])
+            or format(L["%d recipes - sold by %s"], p.count, p.vendor[horde() and 2 or 1]))
         local parts = {}
         for ti, costs in ipairs(p.tiers) do
             parts[#parts + 1] = format("%s%s|r %s%s|r", Theme.Hex("muted"), ranks[ti], Theme.Hex("goldBright"), table.concat(costs, ", "))
@@ -590,6 +622,9 @@ function layoutRewards()
                 r.itemID = rc[1]
                 r.bg:SetShown(i % 2 == 0)
                 r.name:SetText(gameName(rc[1], rc[5], rc[7]))
+                local kn = V.IsKnown(rc[1])
+                r.check:SetShown(kn == true)
+                r.rank:SetAlpha(kn and 0.5 or 1); r.skill:SetAlpha(kn and 0.5 or 1); r.cost:SetAlpha(kn and 0.5 or 1)
                 r.skill:SetText(tostring(rc[4]))
                 r.rank:SetText(ranks[rc[3]])
                 r.cost:SetText(rc[2] > 0 and thousands(rc[2]) or money(rc[6]))
@@ -751,6 +786,7 @@ end
 --- Redraw the visible sub-tab; `A` = the Advisor module (settings and evaluation).
 function V:Refresh(A)
     if not self.frame then return end
+    if A then knownCache = {} end -- opened or redrawn by the Advisor window: read what you know again
     V.A = A or V.A
     sub:SetActive(V.mode)
     local hub, tbl = V.mode == "hub", V.mode == "table"

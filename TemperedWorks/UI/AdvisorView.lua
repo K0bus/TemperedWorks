@@ -81,30 +81,6 @@ function TABS.sell(A)
     return out
 end
 
-local STATE = { now = L["Your level"], soon = L["Soon"], past = L["Behind you"], unknown = "" }
-
-function TABS.level(A)
-    if not A.db.leveling then return note(L["Turn on \"Where to level\" in the settings."]) end
-    local out = {}
-    if A.zones and #A.zones > 0 then
-        out[#out + 1] = { header = true, title = CW.Upper(L["Zones"]) }
-        for _, z in ipairs(A.zones) do
-            out[#out + 1] = { title = z.name, text = z.min and format(L["Levels %d-%d"], z.min, z.max) or "",
-                right = z.here and L["You are here"] or (STATE[z.state] or ""), label = L["Map"], act = { "map", z.map } }
-        end
-    end
-    if A.dungeons and #A.dungeons > 0 then
-        table.sort(A.dungeons, function(a, b) return a.total > b.total end)
-        out[#out + 1] = { header = true, title = CW.Upper(L["Dungeons"]) }
-        for _, d in ipairs(A.dungeons) do
-            out[#out + 1] = { title = d.name, text = format(L["Levels %d-%d"], d.min, d.max),
-                right = format(L["%d upgrades (~%d%%)"], d.pieces, math.floor(d.total + 0.5)), label = L["Gear"], act = { "gear" } }
-        end
-    end
-    if #out == 0 then return note(L["Nothing to show yet: the Guide and Gear modules feed this tab."]) end
-    return out
-end
-
 ----------------------------------------------------------------------
 -- Frame
 ----------------------------------------------------------------------
@@ -132,6 +108,7 @@ function V:Create(parent)
     Theme.SmoothScroll(scroll, content, ROW_H)
     scroll:SetScript("OnSizeChanged", function(_, w) content:SetWidth(w) end)
     CW.CratesView:Create(f, PAD, -(f.tabBar.height + 4)) -- right under the tab bar: its sub-tabs belong to it
+    CW.LevelingView:Create(f, PAD, -(f.tabBar.height + 4))
     f.tabBar:SetActive(V.mode)
     return f
 end
@@ -177,17 +154,20 @@ function V:Refresh()
         f.action:SetScript("OnClick", function() CW.Modules.SetEnabled("Advisor", true); V:Show() end)
         f.action:Show()
         CW.CratesView.frame:Hide()
+        CW.LevelingView.frame:Hide()
         scroll:Show()
         layout({})
         return
     end
     f.action:Hide()
-    local crates = V.mode == "crates" -- its own sub-tabs and scrolling (UI/CratesView.lua)
-    scroll:SetShown(not crates)
+    local crates, level = V.mode == "crates", V.mode == "level" -- their own sub-tabs and scrolling (UI/CratesView.lua, UI/LevelingView.lua)
+    scroll:SetShown(not (crates or level))
     CW.CratesView.frame:SetShown(crates)
-    if crates then
+    CW.LevelingView.frame:SetShown(level)
+    if crates or level then
         f.summary:SetText("")
-        CW.CratesView:Refresh(A)
+        local sub = crates and CW.CratesView or CW.LevelingView
+        sub:Refresh(A)
         return
     end
     local n = #(A.list or {})

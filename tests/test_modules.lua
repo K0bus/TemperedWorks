@@ -2356,6 +2356,10 @@ do
   for _, p in ipairs(R.professions) do CW.CratesView.open[p.line] = true end -- unfold every list once
   CW.CratesView.mode = "rewards"; AV.mode = "crates"; AV:Refresh()
   CW.CratesView.open = {}
+  local KL = CW.CratesView.KnownFromLines
+  assert(KL({ { leftText = "x" }, { leftText = "Already known" } }, "Already known") == true, "known recipe")
+  assert(KL({ { leftText = "x" }, { leftText = "y" } }, "Already known") == false, "unknown recipe")
+  assert(KL({ { leftText = "x" } }, "Already known") == nil and KL(nil, "Already known") == nil and KL({ {}, {} }, nil) == nil, "cannot tell")
   local lin = SC.crates[1]
   assert(lin.id == 248682 and lin.fam == "raw" and lin.rank == 1)
   local px = { [2447] = 100, [765] = 10, [2449] = 1000, [785] = 20, [2450] = 50 } -- cheapest lot: 20 x 765 = 200
@@ -2375,6 +2379,19 @@ do
     for _, d in ipairs({ false, true }) do CV.desc = d; AV:Refresh() end
   end
   CV.mode, CV.sort, CV.desc = "hub", "pf", false; AV.mode = "now"; AV:Refresh()
+  -- the leveling window: every sub-tab builds, for both factions; data and texts are complete
+  local LV, LG, LT = CW.LevelingView, CW.LevelingGuide, CW.LevelingText
+  assert(#LG.dungeons == 26 and #LG.zones.alliance == 6 and #LG.zones.horde == 6 and #LG.zones.both == 6, "leveling data shape")
+  for _, d in ipairs(LG.dungeons) do assert(LT.verdicts[d.id], "verdict for " .. d.id) end
+  assert(#LT.faq == 10 and #LT.tips == 6 and #LT.bonuses == 5 and #LT.xpSources == 4 and #LT.newZones == 3, "leveling texts")
+  assert(LV.XPFraction(1, LG.xp.marks) == 0 and LV.XPFraction(30, LG.xp.marks) == 0.12 and LV.XPFraction(60, LG.xp.marks) == 1, "xp curve marks")
+  AV.mode = "level"
+  for _, f in ipairs({ "alliance", "horde" }) do
+    LV.faction = f
+    for _, m in ipairs({ "now", "zones", "dungeons", "xp", "tips" }) do LV.mode = m; AV:Refresh() end
+  end
+  LV.open[1] = true; LV.mode = "tips"; AV:Refresh(); LV.open = {}
+  AV.mode = "now"; AV:Refresh()
   local ents = CV.Build(A, SC, function(i) return px[i] end, 0, nil)
   assert(#ents == 30 and ents[1].cat == 1 and ents[1].favor == 5, "build: one entry per crate, category and favor")
   local nbest = 0
