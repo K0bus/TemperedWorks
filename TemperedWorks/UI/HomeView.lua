@@ -202,7 +202,7 @@ function V:Layout()
         wc.zones:SetText(L["You are at the top: dungeons and raids await."]); wc.range:SetText(""); wc.dungeon:SetText("")
     else
         local names = {}
-        for _, r in ipairs(rows) do for _, n in ipairs(r[3]) do names[#names + 1] = n end end
+        for _, n in ipairs(rows[1] and rows[1][3] or {}) do names[#names + 1] = n end -- the first row only: the others overlap it
         wc.zones:SetText(#names > 0 and table.concat(names, ", ") or L["Keep questing where you are."])
         wc.range:SetText(rows[1] and format(L["Levels %d-%d"], rows[1][1], rows[1][2]) or "")
         local d, side2 = best or nextUp, side and "h" or "a"
@@ -266,7 +266,7 @@ function V:Layout()
             ky = ky + ROW
         end
     end
-    kc.btn:ClearAllPoints(); kc.btn:SetPoint("TOPRIGHT", -14, 6)
+    kc.btn:ClearAllPoints(); kc.btn:SetPoint("TOPRIGHT", -14, -7)
     kc.btn:SetScript("OnClick", function() if V.go then V.go("crates") end end)
     place(kc, ky + 12)
 

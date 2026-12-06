@@ -3198,3 +3198,5 @@ L["No waylaid crate in your bags. Open the Crates tab to find the cheapest ones 
 L["Cheapest lot: %d x %s for %s"] = "Lot le moins cher : %d x %s pour %s"
 L["Level 60 reached."] = "Niveau 60 atteint."
 L["%d%% of the road to 60 done, %d levels to go."] = "%d %% de la route vers le 60 faits, encore %d niveaux."
+L["Home: layout fixes"] = "Accueil : corrections de mise en page"
+L["Home tab: a shorter zone list in Where to go, and the crates button back inside its card."] = "Onglet Accueil : une liste de zones plus courte dans Où aller, et le bouton des caisses de nouveau dans sa carte."

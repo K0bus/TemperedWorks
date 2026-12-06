@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.118.1", "2026-12-07 06:00", L["Home: layout fixes"], {
+        L["Home tab: a shorter zone list in Where to go, and the crates button back inside its card."],
+    } },
     { "1.118.0", "2026-12-07 05:00", L["Advisor: home tab"], {
         L["Advisor window: a Home tab replaces Suggestions: your character in 3D, where to go, your progress, the crates in your bags and the top suggestions."],
     } },
