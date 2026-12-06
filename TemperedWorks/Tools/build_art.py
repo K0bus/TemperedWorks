@@ -60,7 +60,7 @@ THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hu
              "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
              "minimap", "card_frame", "card_frame_hover", "tab_glow", "book_medallion",
              "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
-             "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level", "unit_dragon",
+             "unit_bar", "unit_mask", "unit_mask_inv", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level", "unit_dragon",
              "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed", "die20")
 
 
@@ -1132,6 +1132,17 @@ def make_unit_mask(size=64):
     return down(Image.fromarray(img, "RGBA"), (size, size))
 
 
+def make_unit_mask_inv(size=64):
+    """Inverse of the portrait mask: opaque everywhere except a soft-edged disc (94 % of the size). Applied to the unit plate so the
+    plate has a round hole behind the portrait (wrap mode CLAMP in game: outside the picture stays opaque)."""
+    S = size * SS
+    ys, xs = np.mgrid[0:S, 0:S]
+    d = np.hypot(xs - S / 2 + 0.5, ys - S / 2 + 0.5) / (S / 2 * 0.94)
+    a = (1 - np.clip((1.0 - d) * (S / 2) / SS * 2, 0, 1)) * 255
+    img = np.dstack([np.full((S, S), 255)] * 3 + [a]).astype(np.uint8)
+    return down(Image.fromarray(img, "RGBA"), (size, size))
+
+
 UNIT_RINGS = {
     # kind: (outer top RGB, outer bottom RGB, line RGB, rim width in 0-1 radius, studs)
     "normal": ((196, 142, 56), (110, 76, 34), (240, 196, 96), 0.12, 0),
@@ -1539,7 +1550,7 @@ def main():
     for kind in SKIN_PANELS:
         art["skin_forge_" + kind] = make_skin_panel(kind)
     art["skin_forge_ring"] = make_skin_ring()
-    art["unit_bar"], art["unit_mask"] = make_unit_bar(), make_unit_mask()
+    art["unit_bar"], art["unit_mask"], art["unit_mask_inv"] = make_unit_bar(), make_unit_mask(), make_unit_mask_inv()
     art["unit_ring"], art["unit_ring_elite"], art["unit_ring_rare"] = make_unit_ring("normal"), make_unit_crown("elite"), make_unit_crown("rare")
     art["unit_dragon"] = make_unit_dragon()
     art["unit_level"] = make_hearth_badge(22)

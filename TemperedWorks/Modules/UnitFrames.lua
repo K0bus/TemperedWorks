@@ -351,7 +351,7 @@ local function build(unit)
     b.plate:SetFrameLevel(lvl + 1)
     if Theme.CanSlice() then
         b.plate:SetBackdrop(nil)
-        Theme.Slice(b.plate, Theme.Art.skinForgeUnit, 16, "BACKGROUND", 0)
+        b.plateTex = Theme.Slice(b.plate, Theme.Art.skinForgeUnit, 16, "BACKGROUND", 0)
     else
         Theme.ApplyBackdrop(b.plate, "bgRow", "border")
     end
@@ -375,6 +375,14 @@ local function build(unit)
     -- portrait ring: round portrait, ring art over it, level badge on the ring
     b.rf = CreateFrame("Frame", nil, b)
     b.rf:SetFrameLevel(lvl + 10)
+    if b.plateTex then -- the plate's round hole behind the portrait (applied in the layout only when there is a portrait)
+        local ok, mask = pcall(b.plate.CreateMaskTexture, b.plate)
+        if ok and mask then
+            mask:SetTexture(Theme.Art.unitMaskInv, "CLAMP", "CLAMP")
+            mask:SetAllPoints(b.rf)
+            b.plateMask = mask
+        end
+    end
     b.portrait = b.rf:CreateTexture(nil, "ARTWORK")
     if b.rf.CreateMaskTexture then
         local ok, mask = pcall(b.rf.CreateMaskTexture, b.rf)
@@ -501,14 +509,16 @@ function U:Layout()
         b.pvp:SetPoint(mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", b.rf, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", mirror and 4 or -4, -4)
         b.badge:SetShown(db.showLevel)
         b.level:SetShown(db.showLevel)
-        -- plate: starts under the middle of the portrait
+        -- plate: starts under the middle of the portrait; its round hole (mask) keeps it from showing through the picture when the frame fades
         b.plate:ClearAllPoints()
         if portrait then
             b.plate:SetPoint("TOPLEFT", mirror and 0 or H / 2, -PAD)
             b.plate:SetPoint("BOTTOMRIGHT", mirror and -H / 2 or 0, PAD)
+            if b.plateMask then pcall(b.plateTex.AddMaskTexture, b.plateTex, b.plateMask) end
         else
             b.plate:SetPoint("TOPLEFT", 0, -PAD)
             b.plate:SetPoint("BOTTOMRIGHT", 0, PAD)
+            if b.plateMask then pcall(b.plateTex.RemoveMaskTexture, b.plateTex, b.plateMask) end
         end
         -- content between the portrait and the far edge
         local left, right = mirror and PAD or (lead + 4), mirror and (lead + 4) or PAD

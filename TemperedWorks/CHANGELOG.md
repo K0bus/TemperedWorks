@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.96.1 - Unit frame plate: no ghost behind the portrait
+- Unit frames: the plate behind the bars used to run under the middle of the portrait, so it showed through the picture when the Visibility module faded the frame. The plate now has a round hole (inverse mask `unit_mask_inv`, wrap mode CLAMP) behind the portrait, hidden under the ring's rim; with no portrait the plate stays whole. The flat fallback is unchanged.
+- Unverified in game: that the mask leaves the rest of the plate visible, and the look of the join at full and at reduced opacity, portrait on the left and on the right.
+
 ## 1.96.0 - Painted dragon on unit frames
 - Unit frames: the *Dragon for rare and elite* option now draws a painted dragon coiled around the portrait ring instead of the game's own art, gold for elites and bosses, silver for rares. Its inner edge is straightened (partial polar remap in `Tools/build_art.py`) so it hugs the ring. The art is one grayscale texture (`unit_dragon`, source in `Tools/src/unit_dragon.webp`) tinted at runtime by the `dragonElite` / `dragonRare` palette colours.
 - The dragon sits under the name and health texts, so it never hides them; it is hidden when the portrait is off, and mirrored with the portrait.
