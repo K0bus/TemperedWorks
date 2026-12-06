@@ -71,7 +71,8 @@ function Bags.Scan(ids)
                 local info = C_Container.GetContainerItemInfo(bag, slot)
                 if info and info.hyperlink then
                     c.items[slot] = { bag = bag, slot = slot, link = info.hyperlink, itemID = info.itemID or Bags.ItemID(info.hyperlink),
-                        count = info.stackCount or 1, quality = info.quality or 1, icon = info.iconFileID, locked = info.isLocked }
+                        count = info.stackCount or 1, quality = info.quality or 1, icon = info.iconFileID, locked = info.isLocked,
+                        readable = info.isReadable, noValue = info.hasNoValue }
                 else
                     c.free = c.free + 1
                 end
@@ -123,9 +124,15 @@ function Bags.QuestKind(e, readonly)
     return class == 12 and "quest" or nil
 end
 
+--- Name, item type ("Armor") or subtype ("Herb"), case-insensitive, in the client's language.
 function Bags.Match(e, text)
     if not text or text == "" then return true end
-    return e.link ~= nil and Bags.NameOf(e.link):lower():find(text:lower(), 1, true) ~= nil
+    if not e.link then return false end
+    local t = text:lower()
+    if Bags.NameOf(e.link):lower():find(t, 1, true) then return true end
+    if not (e.itemID and C_Item and C_Item.GetItemInfoInstant) then return false end
+    local _, kind, sub = C_Item.GetItemInfoInstant(e.itemID)
+    return (type(kind) == "string" and kind:lower():find(t, 1, true) ~= nil) or (type(sub) == "string" and sub:lower():find(t, 1, true) ~= nil)
 end
 
 --- Sections to draw: { { title, right, cells = { entry | { bag, slot, empty = true } } } }.
@@ -195,6 +202,13 @@ function Bags.Layout(containers, mode)
     return sections
 end
 
+--- "bag:size,..." of a scan: equal signatures mean the same slots in the same places (a repaint is enough).
+function Bags.Signature(containers)
+    local t = {}
+    for i, c in ipairs(containers) do t[i] = c.bag .. ":" .. c.size end
+    return table.concat(t, ",")
+end
+
 function Bags.Totals(containers)
     local free, total = 0, 0
     for _, c in ipairs(containers) do free, total = free + c.free, total + c.size end
@@ -219,8 +233,15 @@ local function before(a, b)
     return a.link < b.link
 end
 
+local function stackSize(id)
+    if not (id and C_Item) then return 1 end
+    if C_Item.GetItemMaxStackSizeByID then return C_Item.GetItemMaxStackSizeByID(id) or 1 end
+    return C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(id)) or 1
+end
+
 --- Pure: the next move { src, dst } (each { bag, slot }) towards the sorted order, or nil when sorted.
---- Order: category, quality (best first), name, stack size. Each move fixes one position for good, so it ends.
+--- First partial stacks of the same item merge (later onto earlier), then the order: category, quality (best first),
+--- name, stack size. Each move fills a stack or fixes one position for good, so it ends.
 function Bags.NextMove(containers)
     local slots, items = {}, {}
     for _, c in ipairs(containers) do
@@ -229,6 +250,15 @@ function Bags.NextMove(containers)
                 local e = c.items[s]
                 slots[#slots + 1] = { bag = c.bag, slot = s, e = e }
                 if e then e.cat, e.name = catIndex(e), Bags.NameOf(e.link); items[#items + 1] = e end
+            end
+        end
+    end
+    for i, a in ipairs(slots) do
+        local e = a.e
+        if e and e.itemID and e.count < stackSize(e.itemID) then
+            for j = i + 1, #slots do
+                local o = slots[j].e
+                if o and o.itemID == e.itemID and o.count < stackSize(o.itemID) then return slots[j], a end
             end
         end
     end
@@ -277,6 +307,7 @@ function Bags.Sort()
     local calls = 0
     local function step()
         if not Bags.sorting then return end
+        if (InCombatLockdown and InCombatLockdown()) or (UnitIsDead and UnitIsDead("player")) then setSorting(false) return end
         calls = calls + 1
         local cont = Bags.Scan(Bags.BagIDs())
         for _, c in ipairs(cont) do
@@ -299,7 +330,8 @@ function Bags.Sort()
 end
 
 ----------------------------------------------------------------------
--- Cache: TemperedWorksDB.bankCache[key] = { t, name, class, bank = { [bag] = { n = size, [slot] = { link, count } } } }
+-- Cache: TemperedWorksDB.bankCache[key] = { t, name, class, bank = { [bag] = { n = size, [slot] = { link, count } } }, bags = same shape }
+-- (bags are saved on every bag change: other characters' bags count in the search and in the holders' tooltip)
 ----------------------------------------------------------------------
 function Bags.CharKey()
     return (GetRealmName and GetRealmName() or "?") .. "-" .. (UnitName and UnitName("player") or "?")
@@ -325,8 +357,18 @@ function Bags.Snapshot()
     local containers = Bags.Scan(Bags.BankIDs())
     if #containers == 0 then return false end
     local _, class = UnitClass("player")
-    cacheTable()[Bags.CharKey()] = { t = time(), name = UnitName("player"), class = class, bank = pack(containers) }
+    local c = cacheTable()
+    c[Bags.CharKey()] = { t = time(), name = UnitName("player"), class = class, bank = pack(containers), bags = c[Bags.CharKey()] and c[Bags.CharKey()].bags }
     return true
+end
+
+--- Store this character's bags (the bank stays as it was last seen).
+function Bags.SnapshotBags()
+    local c, key = cacheTable(), Bags.CharKey()
+    local _, class = UnitClass("player")
+    local data = c[key] or { t = time(), bank = {} }
+    data.name, data.class, data.bags = UnitName("player"), class, pack(Bags.Scan(Bags.BagIDs()))
+    c[key] = data
 end
 
 --- Sorted keys of the characters with a cached bank.
@@ -371,16 +413,17 @@ function Bags.Worth(containers)
     return w
 end
 
---- A cached bank in the same shape as Scan, or nil.
-function Bags.FromCache(key)
+--- A cached bank (or, with what = "bags", the cached bags) in the same shape as Scan, or nil.
+function Bags.FromCache(key, what)
     local data = cacheTable()[key]
     if not data then return nil end
+    local src = data[what or "bank"] or {}
     local ids = {}
-    for bag in pairs(data.bank) do ids[#ids + 1] = bag end
+    for bag in pairs(src) do ids[#ids + 1] = bag end
     table.sort(ids)
     local out = {}
     for _, bag in ipairs(ids) do
-        local p = data.bank[bag]
+        local p = src[bag]
         local c = { bag = bag, size = p.n, items = {}, free = 0, readonly = true, name = Bags.BagName(bag) }
         for slot = 1, p.n do
             local s = p[slot]
@@ -399,29 +442,33 @@ function Bags.FromCache(key)
     return out, data
 end
 
---- Everyone's bank rows holding something that matches `text`: { { char, link, count } }.
+--- Everyone's bank and bag rows holding something that matches `text`: { { char, link, count } }.
 function Bags.Find(text)
     local out = {}
     for _, key in ipairs(Bags.Characters()) do
-        for _, c in ipairs(Bags.FromCache(key) or {}) do
-            for _, e in pairs(c.items) do
-                if Bags.Match(e, text) then out[#out + 1] = { char = cacheTable()[key].name or key, link = e.link, count = e.count } end
+        for _, what in ipairs({ "bags", "bank" }) do
+            for _, c in ipairs(Bags.FromCache(key, what) or {}) do
+                for _, e in pairs(c.items) do
+                    if Bags.Match(e, text) then out[#out + 1] = { char = cacheTable()[key].name or key, link = e.link, count = e.count } end
+                end
             end
         end
     end
     return out
 end
 
---- Other characters' cached banks holding `itemID`: { { name, count } } by count, biggest first (this character is already in the game's own count).
+--- Other characters' cached banks and bags holding `itemID`: { { name, count } } by count, biggest first (this character is already in the game's own count).
 function Bags.Holders(itemID)
     local out, me = {}, Bags.CharKey()
     for key, data in pairs(cacheTable()) do
         if key ~= me then
             local n = 0
-            for _, p in pairs(data.bank) do
-                for slot = 1, p.n or 0 do
-                    local s = p[slot]
-                    if s and Bags.ItemID(s[1]) == itemID then n = n + (s[2] or 1) end
+            for _, src in ipairs({ data.bank or {}, data.bags or {} }) do
+                for _, p in pairs(src) do
+                    for slot = 1, p.n or 0 do
+                        local s = p[slot]
+                        if s and Bags.ItemID(s[1]) == itemID then n = n + (s[2] or 1) end
+                    end
                 end
             end
             if n > 0 then out[#out + 1] = { name = data.name or key, count = n } end
@@ -459,7 +506,7 @@ Bags.mod = M
 local hooks = { enable = {}, disable = {}, option = {}, refresh = {} }
 function Bags.Hook(kind, fn) local l = hooks[kind]; l[#l + 1] = fn end
 local function run(kind, ...) for _, fn in ipairs(hooks[kind]) do local ok, err = pcall(fn, ...); if not ok then geterrorhandler()(err) end end end
-function Bags.Refresh(ev) run("refresh", ev) end
+function Bags.Refresh(ev, ...) run("refresh", ev, ...) end
 function M:OnEnable() Bags.SaveMoney(); run("enable") end
 function M:OnDisable() run("disable") end
 function M:OnOption(key) run("option", key) end
@@ -472,12 +519,12 @@ local function save() if bankOpen and M.db.cache then Bags.Snapshot() end end
 M:On("BANKFRAME_OPENED", function() bankOpen = true; save(); run("refresh") end)
 M:On("BANKFRAME_CLOSED", function() save(); bankOpen = false; run("refresh") end)
 M:On("PLAYERBANKSLOTS_CHANGED", function() save(); run("refresh") end)
-for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
-    M:On(ev, function()
-        if ev == "BAG_UPDATE_DELAYED" then save() elseif ev == "PLAYER_MONEY" then Bags.SaveMoney() end
+for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "BAG_NEW_ITEMS_UPDATED", "BAG_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
+    M:On(ev, function(_, ...)
+        if ev == "BAG_UPDATE_DELAYED" then save(); if M.db.cache then Bags.SnapshotBags() end elseif ev == "PLAYER_MONEY" then Bags.SaveMoney() end
         -- each sort move fires several lock/update events: a full relayout per event is the freeze; Sort redraws once at the end
         if Bags.sorting and ev ~= "PLAYER_MONEY" then Bags.Quiet() return end
-        run("refresh", ev)
+        run("refresh", ev, ...)
     end)
 end
 
@@ -485,7 +532,7 @@ end
 CW.Modules.RegisterCommand(M, "bags", function(self, arg)
     if arg == "debug" then Bags.debug = not Bags.debug; print("TW bags debug: " .. tostring(Bags.debug)) return end -- prints each game bag function called
     if arg == "extra" then -- why each quest item with a use effect is shown or hidden
-        for _, c in ipairs(Bags.Scan(Bags.BagIDs())) do for _, e in ipairs(c.items) do
+        for _, c in ipairs(Bags.Scan(Bags.BagIDs())) do for _, e in pairs(c.items) do
             if e.link and e.itemID and Bags.ExtraCheck then
                 local class = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(e.itemID))
                 if class == 12 then

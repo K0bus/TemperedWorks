@@ -2,9 +2,10 @@ local ADDON_NAME, CW = ...
 local L = CW.L
 
 -- Bag window: toolbar (layout, search), grid of item slots, footer (money, free slots, bag slots, bank, sort).
--- Item slots are secure buttons: right-click uses the item through the secure "item" action, so nothing can taint in combat;
--- secure buttons cannot be moved or re-assigned in combat, so a refresh then only repaints what is already there and the
--- real layout is redone when combat ends (PLAYER_REGEN_ENABLED reaches Refresh through the module).
+-- Item slots are Blizzard's ContainerFrameItemButtonTemplate (like Bagnon): the game's own code does every click.
+-- They are created before combat (PLAYER_REGEN_DISABLED) so none is made in lockdown. If the window ever turns out
+-- protected (frame:IsProtected()), a refresh in combat only repaints and the layout waits for PLAYER_REGEN_ENABLED.
+-- Events repaint what changed; only a change of the bags' sizes (or the category layout) redoes the whole layout.
 local Theme, Bags = CW.Theme, CW.Bags
 local M = Bags.mod
 local floor, ceil, max = math.floor, math.ceil, math.max
@@ -15,9 +16,11 @@ Bags.View = V
 local GAP, PAD, TOP, FOOT, MINW, HEAD_H, STRIP_H = 4, 16, 90, 38, 440, 18, 46
 local frame, grid
 local cells, heads = {}, {}
-local state = { text = "", used = 0, live = nil }
+local state = { text = "", used = 0, live = nil, pos = {} }
 
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
+-- in combat AND the window is protected: nothing may move, show or hide (the template is not protected, so normally false)
+local function locked() return inCombat() and frame ~= nil and frame.IsProtected ~= nil and frame:IsProtected() and true or false end
 
 ----------------------------------------------------------------------
 -- Item slot
@@ -35,8 +38,11 @@ local function bagTexture(bag)
     return t or nil
 end
 
+local function shown(t, on) if type(t) == "table" and t.SetShown then t:SetShown(on and true or false) end end
+
 local function paintCell(b, e)
     b.entry = e
+    b.hasItem, b.readable = e.link and true or nil, e.readable -- read by Blizzard's template (clicks, cursor)
     local db = M.db
     local wm = ((db.mode == "merged" or db.mode == "bags") and not b.readonly) and bagTexture(b.bag)
     b.bagbg:SetTexture(wm)
@@ -50,6 +56,13 @@ local function paintCell(b, e)
         if s and d and d > 0 and en ~= 0 then b.cd:SetCooldown(s, d) else b.cd:Clear() end
         local qk = Bags.QuestKind(e, b.readonly)
         b.mark:SetText(qk == "starter" and "!" or "")
+        shown(b.JunkIcon, (e.quality or 1) == 0 and not e.noValue)
+        local new = not b.readonly and C_NewItems and C_NewItems.IsNewItem and C_NewItems.IsNewItem(b.bag, b.slot)
+        shown(b.NewItemTexture, new)
+        if new and type(b.NewItemTexture) == "table" then
+            b.NewItemTexture:SetAtlas((NEW_ITEM_ATLAS_BY_QUALITY and NEW_ITEM_ATLAS_BY_QUALITY[e.quality]) or "bags-glow-white")
+            if type(b.newitemglowAnim) == "table" then b.newitemglowAnim:Play() end
+        end
         local col = db.qualityBorder and (e.quality or 1) >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.quality]
         if qk == "starter" then Theme.SetBorderColor(b, "goldBright")   -- quest items stand out whatever their quality
         elseif qk == "quest" then Theme.SetBorderColor(b, "orange")
@@ -59,20 +72,79 @@ local function paintCell(b, e)
         b.mark:SetText("")
         b.cd:Clear()
         b.count:SetText("")
+        shown(b.JunkIcon, false); shown(b.NewItemTexture, false)
         Theme.SetBorderColor(b, "border")
     end
     b:SetAlpha((state.text ~= "" and not Bags.Match(e, state.text)) and 0.25 or 1) -- search: what does not match fades
 end
 
-local function pickup(b)
-    if not b.readonly and C_Container and C_Container.PickupContainerItem then C_Container.PickupContainerItem(b.bag, b.slot) end
+-- One parent frame per bag: Blizzard's ContainerFrameItemButtonTemplate reads the bag from its parent's ID and the slot from its own ID.
+-- The template does all the clicking (pick up, use, sell, spell targeting such as Disenchant, split, links), the way Bagnon/Baganator do.
+local bagParents = {}
+local function bagParent(bag)
+    local p = bagParents[bag]
+    if not p then
+        p = CreateFrame("Frame", nil, grid)
+        p:SetAllPoints(grid); p:SetID(bag)
+        bagParents[bag] = p
+    end
+    return p
+end
+
+-- Cached items (another character, a closed bank): a plain button laid over the slot takes the hover and the clicks,
+-- so the template never acts on a bag that is not there (Bagnon's Item.Dummy).
+local dummy
+local function cachedTip(d)
+    local b = d:GetParent()
+    local link = b and b.entry and b.entry.link
+    if not link then return end
+    GameTooltip:SetOwner(d, "ANCHOR_RIGHT")
+    GameTooltip:SetHyperlink(link)
+    GameTooltip:Show()
+end
+local function attachDummy(b)
+    if not dummy then
+        dummy = CreateFrame("Button")
+        dummy:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        dummy:SetScript("OnEnter", cachedTip)
+        dummy:SetScript("OnShow", cachedTip)
+        dummy:SetScript("OnClick", function(d)
+            local e = d:GetParent() and d:GetParent().entry
+            if e and e.link and HandleModifiedItemClick then HandleModifiedItemClick(e.link) end
+        end)
+        dummy:SetScript("OnLeave", function(d) GameTooltip:Hide(); d:Hide() end)
+    end
+    dummy:Hide()
+    dummy:SetParent(b)
+    dummy:SetAllPoints(b)
+    dummy:SetFrameLevel(b:GetFrameLevel() + 10)
+    dummy:Show()
+end
+
+--- Hover on a live slot: the game's own item tooltip (compare with Shift, sell cursor at a vendor...), as Bagnon does.
+local function liveTip(b)
+    if b.bag == (BANK_CONTAINER or -1) and BankButtonIDToInvSlotID then -- the bank's main slots are inventory slots
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetInventoryItem("player", BankButtonIDToInvSlotID(b.slot))
+        GameTooltip:Show()
+        return
+    end
+    local blizz = (ContainerFrameItemButtonMixin and ContainerFrameItemButtonMixin.OnUpdate) or ContainerFrameItemButton_OnEnter
+    if blizz and b:GetRight() then blizz(b) return end -- GetRight: Blizzard's code breaks on an unplaced button
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    GameTooltip:SetBagItem(b.bag, b.slot)
+    GameTooltip:Show()
 end
 
 local function newCell()
-    local b = CreateFrame("Button", nil, grid, "SecureActionButtonTemplate,BackdropTemplate")
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetAttribute("useOnKeyDown", false) -- the secure right-click must fire on release like the registered clicks
-    b:RegisterForDrag("LeftButton")
+    local b = CreateFrame("Button", nil, bagParent(0), "ContainerFrameItemButtonTemplate,BackdropTemplate")
+    -- hide the template's own art: the skin below replaces it
+    for _, t in ipairs({ b.GetNormalTexture and b:GetNormalTexture(), b.GetPushedTexture and b:GetPushedTexture() }) do
+        if type(t) == "table" then t:SetAlpha(0) end
+    end
+    for _, k in ipairs({ "Count", "Highlight", "IconQuestTexture", "JunkIcon", "UpgradeIcon", "BattlepayItemTexture", "NewItemTexture", "flash", "ExtendedSlot", "BagIndicator", "EmptyBagIcon", "Cooldown", "IconBorder" }) do
+        if type(b[k]) == "table" and b[k].Hide then b[k]:Hide() end
+    end
     Theme.ApplyBackdrop(b, "bgRow", "border")
     b.bagbg = b:CreateTexture(nil, "BACKGROUND", nil, 1)
     b.bagbg:SetPoint("TOPLEFT", 3, -3); b.bagbg:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -80,7 +152,7 @@ local function newCell()
     b.bagbg:SetDesaturated(true)                       -- grayscale, then tinted by the theme accent (amber / steel blue)
     b.bagbg:SetVertexColor(Theme.Color("gold"))
     b.bagbg:SetAlpha(0.16)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
+    if type(b.icon) ~= "table" then b.icon = b:CreateTexture(nil, "ARTWORK") end
     b.icon:SetPoint("TOPLEFT", 1, -1); b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
     b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     b.glow = b:CreateTexture(nil, "OVERLAY")
@@ -97,37 +169,16 @@ local function newCell()
     b.hl = b:CreateTexture(nil, "HIGHLIGHT")
     b.hl:SetAllPoints()
     b.hl:SetColorTexture(Theme.Color("goldDim"))
-    -- right-click is the secure "item" action (set in assign); left-click and drags are ours
-    b:SetScript("PreClick", function(self, button)
-        local e = self.entry
-        -- at a vendor a right-click sells: done here, and the secure "item" action is muted for this click (restored in PostClick)
-        if button == "RightButton" and not self.readonly and e and e.link and MerchantFrame and MerchantFrame:IsShown()
-            and C_Container and C_Container.UseContainerItem and not InCombatLockdown() then
-            self:SetAttribute("type2", nil); self.muted = true
-            C_Container.UseContainerItem(self.bag, self.slot)
-            return
-        end
-        if button ~= "LeftButton" then return end
-        if e and e.link and HandleModifiedItemClick and (IsShiftKeyDown() or IsControlKeyDown()) and HandleModifiedItemClick(e.link) then return end
-        pickup(self)
-    end)
-    b:SetScript("PostClick", function(self)
-        if self.muted then self.muted = nil; self:SetAttribute("type2", "item") end
-    end)
-    b:SetScript("OnDragStart", pickup)
-    b:SetScript("OnReceiveDrag", pickup)
     CW.Tooltip.Bind(b, function(self)
         local e = self.entry
         if not (e and e.link and GameTooltip) then return false end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if self.readonly then GameTooltip:SetHyperlink(e.link) else GameTooltip:SetBagItem(self.bag, self.slot) end
-        GameTooltip:Show()
+        if self.readonly then attachDummy(self) return true end
+        liveTip(self)
+        -- hovered: no longer new (the glow goes)
+        if C_NewItems and C_NewItems.IsNewItem and C_NewItems.IsNewItem(self.bag, self.slot) and C_NewItems.RemoveNewItem then
+            C_NewItems.RemoveNewItem(self.bag, self.slot); shown(self.NewItemTexture, false)
+        end
         return true
-    end)
-    -- vendor open: the sell cursor (coin) tells that a right-click sells (once on entering, not on every refresh)
-    b:HookScript("OnEnter", function(self)
-        local sell = (C_Container and C_Container.ShowContainerSellCursor) or ShowContainerSellCursor
-        if sell and self.entry and self.entry.link and not self.readonly and MerchantFrame and MerchantFrame:IsShown() then sell(self.bag, self.slot) end
     end)
     b:HookScript("OnLeave", function() if ResetCursor then ResetCursor() end end)
     return b
@@ -143,11 +194,22 @@ local function assign(i, e, x, y, readonly)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", grid, "TOPLEFT", x, -y)
     b.bag, b.slot, b.readonly = e.bag, e.slot, readonly
-    b:SetAttribute("type2", (not readonly) and "item" or nil)
-    b:SetAttribute("item", (not readonly) and (e.bag .. " " .. e.slot) or nil)
+    b:SetParent(bagParent(readonly and 99 or e.bag)) -- 99: no such bag (the dummy takes the clicks anyway)
+    b:SetID(e.slot)
     b.glow:Hide()
     paintCell(b, e)
     b:Show()
+end
+
+--- Create (hidden) every slot the bags and the open bank can need, so none is created in combat (Bagnon's EnsureButtons).
+function V.EnsureCells()
+    if not grid and V.Build then V.Build() end
+    if not grid then return end
+    local n = 0
+    for _, ids in ipairs({ Bags.BagIDs(), Bags.IsBankOpen() and Bags.BankIDs() or {} }) do
+        for _, bag in ipairs(ids) do n = n + ((C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bag)) or 0) end
+    end
+    for i = #cells + 1, n do cells[i] = newCell(); cells[i]:Hide() end
 end
 
 --- Light up every slot of one bag (hovering its bag slot); nil clears.
@@ -170,16 +232,24 @@ local function head(i)
     return h
 end
 
+--- What the window shows: kind "bags" (live), "bank" (live: this character at the banker) or "cache" (read only).
+local function liveBank() return Bags.IsBankOpen() and (state.char or Bags.CharKey()) == Bags.CharKey() end
 local function containers()
-    local live = M.db.view ~= "bank"
-    if live then return Bags.Scan(Bags.BagIDs()), nil, true end
+    if M.db.view ~= "bank" then return Bags.Scan(Bags.BagIDs()), nil, "bags" end
+    if liveBank() then return Bags.Scan(Bags.BankIDs()), nil, "bank" end
     local c, data = Bags.FromCache(state.char or Bags.CharKey())
-    return c or {}, data, false
+    return c or {}, data, "cache"
 end
 
-local function updateFooter(cont, data, live)
+local function updateFooter(cont, data, kind)
     local f = frame
-    if live then
+    local live = kind == "bags"
+    if kind == "bank" then
+        f.title:SetText(string.format(L["%s's bank"], UnitName("player") or "?"))
+        f.money:SetText(CW.Loot.Money(GetMoney and GetMoney() or 0))
+        local free, total = Bags.Totals(cont)
+        f.info:SetText(string.format(L["Free: %d/%d"], free, total))
+    elseif live then
         f.title:SetText(L["Bags"])
         f.money:SetText(CW.Loot.Money(GetMoney and GetMoney() or 0))
         local free, total = Bags.Totals(cont)
@@ -189,9 +259,9 @@ local function updateFooter(cont, data, live)
         f.money:SetText("")
         f.info:SetText(data and string.format(L["Data from %s"], date("%Y-%m-%d %H:%M", data.t)) or L["No bank data yet: open your bank once."])
     end
-    f.char:SetShown(not live)
+    f.char:SetShown(kind == "cache")
     f.char.text:SetText(data and data.name or "?")
-    f.money:SetShown(live); f.moneyHit:SetShown(live); f.bank.text:SetText(live and L["Bank"] or L["Bags"])
+    f.money:SetShown(kind ~= "cache"); f.moneyHit:SetShown(kind ~= "cache"); f.bank.text:SetText(live and L["Bank"] or L["Bags"])
     f.sort:SetShown(live)
     f.bagbtn:SetShown(live)
 end
@@ -209,7 +279,7 @@ local function bagSlotButtons()
         b:SetSize(size, size)
         b:SetPoint("LEFT", frame.strip, "LEFT", x, 0)
         x = x + size + DOCK_GAP
-        b.icon = b:CreateTexture(nil, "ARTWORK")
+        if type(b.icon) ~= "table" then b.icon = b:CreateTexture(nil, "ARTWORK") end
         b.icon:SetAllPoints()
         if b.CreateMaskTexture then
             local mask = b:CreateMaskTexture()
@@ -259,9 +329,11 @@ end
 local function relayout()
     bagTex = {}
     local db = M.db
-    local cont, data, live = containers()
-    state.live = live
+    local cont, data, kind = containers()
+    local live = kind ~= "cache"
+    state.live, state.kind, state.sig = live, kind, nil
     local sections = Bags.Layout(cont, db.mode)
+    state.pos = {}
     local cols, step = db.columns, db.size + GAP
     local y, used, nh = 0, 0, 0
     for _, s in ipairs(sections) do
@@ -277,6 +349,7 @@ local function relayout()
         for i, e in ipairs(s.cells) do
             used = used + 1
             assign(used, e, ((i - 1) % cols) * step, y + floor((i - 1) / cols) * step, not live)
+            state.pos[e.bag .. ":" .. e.slot] = cells[used]
         end
         y = y + ceil(#s.cells / cols) * step + (s.title and 6 or 0)
     end
@@ -287,18 +360,19 @@ local function relayout()
     if used == 0 then y = 24 end
     local gw = cols * step - GAP
     grid:SetSize(gw, max(y, 1))
-    local strip = frame.strip:IsShown() and live
+    local strip = frame.strip:IsShown() and kind == "bags"
     frame.strip:SetShown(strip)
     frame:SetSize(max(MINW, gw + 2 * PAD), TOP + y + FOOT + PAD + (strip and STRIP_H or 0))
     paintStrip()
-    updateFooter(cont, data, live)
+    updateFooter(cont, data, kind)
+    state.sig = Bags.Signature(cont)
 end
 
---- In combat: repaint the existing slots from a fresh scan, nothing moves.
-local function paint()
+--- Repaint the existing slots from a fresh scan, nothing moves (positions are stable unless the sizes change).
+local function paint(cont)
     bagTex = {}
     local lookup = {}
-    for _, c in ipairs(Bags.Scan(Bags.BagIDs())) do
+    for _, c in ipairs(cont) do
         for slot = 1, c.size do lookup[c.bag .. ":" .. slot] = c.items[slot] end
     end
     for i = 1, state.used do
@@ -306,17 +380,40 @@ local function paint()
         if b and not b.readonly then paintCell(b, lookup[b.bag .. ":" .. b.slot] or { bag = b.bag, slot = b.slot, empty = true }) end
     end
     paintStrip()
+    local free, total = Bags.Totals(cont)
+    frame.info:SetText(string.format(L["Free: %d/%d"], free, total))
 end
 
-function V.Refresh(event)
-    if not (frame and frame:IsShown()) then return end
+-- events that only touch the extra button (BagsExtra.lua), never this window
+local IGNORE = { PLAYER_TARGET_CHANGED = true, ZONE_CHANGED = true, ZONE_CHANGED_NEW_AREA = true, ZONE_CHANGED_INDOORS = true,
+    PLAYER_REGEN_DISABLED = true }
+-- events that change how slots look, not what is where
+local REPAINT = { BAG_UPDATE_COOLDOWN = true, QUEST_ACCEPTED = true, QUEST_LOG_UPDATE = true, QUEST_REMOVED = true, QUEST_TURNED_IN = true,
+    BAG_NEW_ITEMS_UPDATED = true }
+
+function V.Refresh(event, arg1, arg2)
+    if event == "PLAYER_REGEN_DISABLED" then V.EnsureCells() end
+    if not (frame and frame:IsShown()) or IGNORE[event] then return end
     if event == "PLAYER_MONEY" then
         if state.live then frame.money:SetText(CW.Loot.Money(GetMoney and GetMoney() or 0)) end
-    elseif inCombat() and state.used > 0 and state.live and M.db.view ~= "bank" then
-        paint()
-    else
-        relayout()
+        return
     end
+    if event == "ITEM_LOCK_CHANGED" and arg1 and arg2 then -- one slot (a bag slot itself has no slot number)
+        local b = state.pos and state.pos[arg1 .. ":" .. arg2]
+        if b and b.entry and b.entry.link and not b.readonly then
+            local info = C_Container.GetContainerItemInfo(arg1, arg2)
+            b.entry.locked = info and info.isLocked
+            b.icon:SetAlpha(b.entry.locked and 0.4 or 1)
+        end
+        return
+    end
+    if event and state.live and state.used > 0 then
+        local cont = containers()
+        -- same containers and sizes: repaint in place (no relayout: the category layout moves items, so it always relayouts)
+        if locked() or REPAINT[event] or (M.db.mode ~= "category" and Bags.Signature(cont) == state.sig) then return paint(cont) end
+    end
+    if locked() then return end
+    relayout()
 end
 
 ----------------------------------------------------------------------
@@ -514,15 +611,17 @@ local function build()
     return f
 end
 
--- The window holds secure item buttons, so Show/Hide are blocked in combat: fake it with alpha, finish when combat ends.
+V.Build = build
+
+-- Should the window be protected after all, Show/Hide are blocked in combat: fake it with alpha, finish when combat ends.
 local pendingShown
 function V.Show()
     local f = build()
-    if inCombat() then pendingShown = true; f:SetAlpha(1) else f:Show() end
+    if locked() then pendingShown = true; f:SetAlpha(1) else f:Show() end
 end
 function V.Hide()
     if not frame then return end
-    if inCombat() then pendingShown = false; frame:SetAlpha(0) else frame:Hide() end
+    if locked() then pendingShown = false; frame:SetAlpha(0) else frame:Hide() end
 end
 function V.Toggle() if V.IsShown() then V.Hide() else V.Show() end end
 function V.EndCombat()
@@ -549,34 +648,28 @@ local hooked, closing, muted
 local CONTAINERS = { "ContainerFrameCombinedBags" }
 for i = 1, 13 do CONTAINERS[#CONTAINERS + 1] = "ContainerFrame" .. i end
 
--- The game's own frames are never closed while we replace them: they stay open but invisible (alpha 0, tiny), so the game
--- believes its bags are open and the next press of the bag key makes it CLOSE them, which closes ours. Closed instead,
--- the game would just open them again at every press. Protected frames cannot be changed in combat: skipped then.
+-- The game's own frames are never closed while we replace them: they stay open (IsShown) under a hidden parent, so the
+-- game believes its bags are open and the next press of the bag key makes it CLOSE them, which closes ours. Closed
+-- instead, the game would just open them again at every press. Reparenting is what Bagnon does; it also works in combat
+-- (these frames are not protected; one that is would be skipped until the next open).
+local hiddenParent
 local function mute(f)
-    if not f or (InCombatLockdown and InCombatLockdown()) then return end
-    f:SetAlpha(0); f:SetScale(0.001)
+    if not f or (f.IsProtected and f:IsProtected() and inCombat()) then return end
+    hiddenParent = hiddenParent or CreateFrame("Frame")
+    hiddenParent:Hide()
+    if f:GetParent() ~= hiddenParent then f.twParent = f:GetParent(); f:SetParent(hiddenParent) end
 end
 
 local function muteAll()
     muted = true
-    for _, name in ipairs(CONTAINERS) do
-        local f = _G[name]
-        if f then
-            if not f.cwHooked and f.HookScript then
-                f.cwHooked = true
-                f:HookScript("OnShow", function(self) if muted then mute(self) end end)
-            end
-            if f:IsShown() then mute(f) end
-        end
-    end
+    for _, name in ipairs(CONTAINERS) do mute(_G[name]) end
 end
 
 local function unmuteAll()
     muted = false
-    if InCombatLockdown and InCombatLockdown() then return end
     for _, name in ipairs(CONTAINERS) do
         local f = _G[name]
-        if f then f:SetAlpha(1); f:SetScale(1) end
+        if f and f.twParent and not (f.IsProtected and f:IsProtected() and inCombat()) then f:SetParent(f.twParent); f.twParent = nil end
     end
 end
 
@@ -593,7 +686,7 @@ function V.State()
     print("TW bags: ours shown=" .. tostring(V.IsShown()) .. " muted=" .. tostring(muted) .. " combat=" .. tostring(InCombatLockdown and InCombatLockdown()))
     for _, name in ipairs(CONTAINERS) do
         local f = _G[name]
-        if f and f:IsShown() then print(string.format("  %s shown alpha=%.2f scale=%.3f", name, f:GetAlpha(), f:GetScale())) end
+        if f and f:IsShown() then print(string.format("  %s shown visible=%s", name, tostring(f:IsVisible()))) end
     end
 end
 

@@ -1321,6 +1321,14 @@ do
   end
   assert(tid(0, 1) == 912 and tid(0, 2) == 102 and tid(0, 3) == 100 and tid(0, 4) == 103 and tid(1, 1) == nil, "sorted: weapon, armor, consumable, junk")
   assert(Bg.NextMove(Bg.Scan(Bg.BagIDs())) == nil)
+  -- partial stacks merge first (later onto earlier)
+  local oldMax = C_Item.GetItemMaxStackSizeByID
+  C_Item.GetItemMaxStackSizeByID = function() return 20 end
+  local st = { { bag = 0, size = 3, free = 1, items = { { bag = 0, slot = 1, itemID = 7, link = "[x]", count = 5, quality = 1 }, nil, { bag = 0, slot = 3, itemID = 7, link = "[x]", count = 4, quality = 1 } } } }
+  local ms, md = Bg.NextMove(st); assert(ms.slot == 3 and md.slot == 1, "merge stacks")
+  C_Item.GetItemMaxStackSizeByID = oldMax
+  assert(Bg.Match(e, "T") and not Bg.Match(e, "zzz"), "search by item type")
+  assert(Bg.Signature(cont) == "0:4,1:2")
   local fam = { { bag = 0, size = 2, free = 0, family = 1024, items = { { bag = 0, slot = 1, link = "[b]", count = 1, quality = 1 }, { bag = 0, slot = 2, link = "[a]", count = 1, quality = 1 } } } }
   assert(Bg.NextMove(fam) == nil, "special bag untouched")
 
@@ -1341,8 +1349,10 @@ do
   hooks.CloseAllBags(); assert(not V.IsShown())
   Bm.db.view = "bags"
   local out = {}
-  M.commands.bank.fn(Bm, "item912", "", function(t) out[#out + 1] = t end); assert(#out == 1 and out[1]:find("Me"))
-  M.commands.bank.fn(Bm, "nothing", "", function(t) out[#out + 1] = t end); assert(#out == 2)
+  M.commands.bank.fn(Bm, "item912", "", function(t) out[#out + 1] = t end); assert(#out == 2 and out[1]:find("Me"), "found in the cached bags and bank")
+  M.commands.bank.fn(Bm, "nothing", "", function(t) out[#out + 1] = t end); assert(#out == 3)
+  local cb = Bg.FromCache("R-Me", "bags"); assert(cb and #cb == 2, "bags cached on bag change")
+  fire(M.bus, "PLAYER_TARGET_CHANGED"); fire(M.bus, "QUEST_LOG_UPDATE"); fire(M.bus, "ITEM_LOCK_CHANGED", 0, 1); fire(M.bus, "PLAYER_REGEN_DISABLED"); fire(M.bus, "PLAYER_REGEN_ENABLED")
   Bg.Forget("R-Me"); assert(#Bg.Characters() == 0)
   M.SetEnabled("Bags", false); assert(not V.IsShown())
   C_Container, C_Item.GetItemInfoInstant = oldC, oldI

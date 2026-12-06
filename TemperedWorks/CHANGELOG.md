@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.98.0 - Bags: audit against Bagnon
+- Item slots use the game's `ContainerFrameItemButtonTemplate` (as Bagnon): left-click with a spell waiting for a target (Disenchant, Arcane Intellect...) now hands the item to the spell.
+- Events: target, zone and quest events no longer rebuild the window; cooldowns, quests and new items repaint, a lock repaints one slot, bag changes repaint in place unless the bag sizes changed (or the category layout is on).
+- Combat: slots are created before combat; the window moves and opens freely in combat unless `IsProtected()` says otherwise (old alpha path kept for that case).
+- Tooltip: the game's own item tooltip (Shift compare, sell cursor); new-item glow (cleared on hover) and junk icon from the template; `hasItem`/`readable` filled for the template.
+- Cached items (other characters, closed bank) get an overlay button for the tooltip and link clicks, as Bagnon's dummy.
+- Bank: live at the banker (items can be moved); bags of every character cached too, used by `/tw bank <text>` and the holders' counts.
+- The game's bag frames are hidden by reparenting (also in combat) instead of alpha/scale.
+- Sort (own algorithm): merges partial stacks first, stops in combat or when dead. Search also matches item type and subtype.
+- Fix: `/tw bags extra` skipped items after the first empty slot.
+- Unverified in game: all of it.
+
 ## 1.97.1 - Chat: Up/Down recall in Lua
 - The client does not recall sent lines on plain Up/Down: the edit box now browses its own list (sent lines, saved ones reloaded). Secure commands never enter it; Alt+Up/Down stays the game's recall.
 - Unverified in game.
