@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.120.1 - Engineering guide route complete
+- The Engineering guide route now reaches 300: Thorium Shells (spell 19800) was missing its recipe id.
+
 ## 1.120.0 - Fixed guide routes in the profession window
 - Each crafting profession now has a **Guide route** (from `Data/ProfRoutes.lua`) in the route list of the profession window, always first. It is rebuilt from the data each session, cannot be deleted, edited or overwritten (the add, delete, reorder, split, stepper and start-skill controls are hidden and the route manager refuses those calls), and no other route can take its name. A profession with no current route offers a "Use the guide route" button.
 - `Data/ProfRoutes.lua` steps carry the recipe (spell) id as 9th field. Steps without one, or that start inside the previous range, are folded into the previous step.

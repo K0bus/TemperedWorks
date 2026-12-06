@@ -161,7 +161,7 @@ CW.ProfRoutes = {
             { 238, 250, 20, "Hi-Explosive Bomb", {  }, { { "Mithril Casing", 40, 10561 }, { "Unstable Trigger", 20, 10560 }, { "Solid Blasting Powder", 40, 10505 } }, 4, 10562, 12619 },
             { 250, 260, 37, "Dense Blasting Powder", { { "keep", 15 } }, { { "Dense Stone", 74, 12365 } }, 4, 15992, 19788 },
             { 260, 285, 35, "Thorium Widget", { { "vendor" } }, { { "Thorium Bar", 105, 12359 }, { "Runecloth", 35, 14047 } }, 4, 15994, 19791 },
-            { 285, 300, 15, "Thorium Shells", { { "ah" } }, { { "Thorium Bar", 30, 12359 }, { "Dense Blasting Powder", 15, 15992 } }, 4, 15997, nil },
+            { 285, 300, 15, "Thorium Shells", { { "ah" } }, { { "Thorium Bar", 30, 12359 }, { "Dense Blasting Powder", 15, 15992 } }, 4, 15997, 19800 },
         },
         shopping = {
             { "Rough Stone", 64, "Auction House", 2835 },
