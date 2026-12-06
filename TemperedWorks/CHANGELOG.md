@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.129.0 - Journal tab: grouped lists, lighter tabs
+- **Instance list**: grouped under a header per level band (10-19, 20-29... then the level cap), a thin quest progress bar under each name, and the instance you are standing in pinned on top under "You are here" (its name in gold).
+- **Quests** are grouped under a header per status (In log, Available, Too high, Done). Each card has a status stripe, its level, the quest giver, the **XP** it gives (Guide module's number) and a chevron when its giver can be shown on the map. The Done group is folded: click its header to unfold it.
+- **Lighter tabs**: Dungeons / Raids and Bosses / Loot / Quests use the small sub-tab style of the Equipment tab instead of two big tab bars.
+- The quest progress row of the Quests tab is gone (the banner shows it), the item icons on boss cards have a softer edge, and a boss whose 3D model does not load (creature not cached) shows the skull instead of an empty ring.
+- Unverified in game: all the layout, the quest XP (Questie QuestXP, see 1.126.1), the thin progress bars and the model-loaded check (`GetModelFileID`).
+
 ## 1.128.0 - Journal tab: banner, boss cards, upgrades
 - **Instance banner**: the instance name and levels, bosses killed (raids), quests done (Questie), the number of upgrades among its loot (Gear module) and one round 3D portrait per boss (dimmed once killed, a click shows its loot).
 - **Boss cards** show the level, the number of pieces and the **four best pieces** that drop (upgrades first, then rarest), as quality-edged icons with the item tooltip and a green mark on upgrades.

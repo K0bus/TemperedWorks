@@ -9,10 +9,10 @@ local V = {}
 CW.JournalView = V
 
 local CreateFrame, format = CreateFrame, string.format
-local LEFT_W, ROW_H, QROW_H, LROW_H, FILTER_H = 300, 30, 46, 44, 26
+local LEFT_W, ROW_H, QROW_H, LROW_H, FILTER_H = 300, 30, 36, 44, 26
 local BANNER_H, BANNER_PORTRAIT, BANNER_MAX, DROP, DROPS = 100, 32, 9, 28, 4 -- instance banner; best drops shown on a boss card
 local BOSS_SLOT, BOSS_GAP, PORTRAIT = 62, 8, 46 -- a boss row: its slot in the list, the gap between two cards, the round portrait
-local f, banner, tabs, search, list, bossList, questList, lootList, bossTitle, bossSub, rtabs, filters, lfilters, lhead, slotBtn, typeBtn, prog, note
+local f, banner, tabs, search, list, bossList, questList, lootList, bossTitle, bossSub, rtabs, filters, lfilters, lhead, slotBtn, typeBtn, note
 V.raid, V.query, V.selected, V.tab = false, "", nil, "bosses"
 -- the game's item quality colours (grey, white, green, blue, purple, orange)
 local QUALITY = { [0] = { .62, .62, .62 }, { 1, 1, 1 }, { .12, 1, 0 }, { 0, .44, .87 }, { .64, .21, .93 }, { 1, .5, 0 } }
@@ -85,7 +85,7 @@ local function bindDrop(b, row)
     b.id = row.id
     b.icon:SetTexture(icon or 134400)
     local q = itemQuality(row.q)
-    b.edge:SetVertexColor(q[1], q[2], q[3])
+    b.edge:SetVertexColor(q[1], q[2], q[3], 0.55) -- a softer edge than the loot stripe
     b.dot:SetShown(upgrade(row.id) and true or false)
     b:Show()
 end
@@ -130,6 +130,17 @@ local function newPortrait(parent, size)
     return pf
 end
 
+--- Models of creatures the client has not cached stay empty: after a moment, show the skull instead of an empty ring
+--- (and the model again when it did load, later).
+local function checkModel(pf, npc, wait)
+    C_Timer.After(wait, function()
+        if pf.npc ~= npc then return end
+        local m = pf.model.GetModelFileID and pf.model:GetModelFileID() or (pf.model.GetModel and pf.model:GetModel())
+        local loaded = m ~= nil and m ~= 0 and m ~= ""
+        pf.model:SetShown(loaded); pf.skull:SetShown(not loaded)
+    end)
+end
+
 --- Show the creature `npc` in a portrait (the model is only reset when the creature changes: a reload is not free).
 local function setCreature(pf, npc)
     if npc then
@@ -138,6 +149,7 @@ local function setCreature(pf, npc)
             pf.model:ClearModel()
             pf.model:SetCreature(npc)
             if pf.model.SetPortraitZoom then pf.model:SetPortraitZoom(1) end
+            checkModel(pf, npc, 1.5); checkModel(pf, npc, 6)
         end
         pf.model:Show(); pf.skull:Hide()
     else
@@ -149,20 +161,32 @@ end
 ----------------------------------------------------------------------
 -- Rows
 ----------------------------------------------------------------------
+--- Row of the instance list: a section header ({ header = text }) or an instance card with a thin quest progress bar.
 local function newInstanceRow(parent)
-    local r = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    Theme.Surface(r, "bgRow", "border")
-    r.level = Theme.CreateFontString(r, 12, "goldBright")
-    r.level:SetPoint("RIGHT", -8, 0)
+    local r = CreateFrame("Button", nil, parent)
+    local c = CreateFrame("Frame", nil, r, "BackdropTemplate") -- the card (hidden for a header)
+    c:SetAllPoints(r)
+    Theme.Surface(c, "bgRow", "border")
+    r.card = c
+    r.hdr = Theme.CreateFontString(r, 11, "gold")
+    r.hdr:SetPoint("BOTTOMLEFT", 4, 8)
+    r.hline = r:CreateTexture(nil, "ARTWORK")
+    r.hline:SetTexture(Theme.WHITE)
+    r.hline:SetHeight(1)
+    r.hline:SetPoint("BOTTOMLEFT", 0, 4)
+    r.hline:SetPoint("BOTTOMRIGHT", 0, 4)
+    r.hline:SetVertexColor(Theme.Color("goldDim"))
+    r.level = Theme.CreateFontString(c, 12, "goldBright")
+    r.level:SetPoint("RIGHT", -8, 3)
     r.level:SetJustifyH("RIGHT")
-    r.badge = Theme.CreateFontString(r, 11, "remaining") -- quests still to do (the check mark beside it is green)
+    r.badge = Theme.CreateFontString(c, 11, "remaining") -- quests still to do (the check mark beside it is green)
     r.badge:SetPoint("RIGHT", r.level, "LEFT", -8, 0)
     r.badge:SetJustifyH("RIGHT")
-    r.check = Theme.CreateIcon(r, "check", 14, "done") -- every quest of the instance is done
+    r.check = Theme.CreateIcon(c, "check", 14, "done") -- every quest of the instance is done
     r.check:SetPoint("RIGHT", r.badge, "RIGHT", 0, 0)
     r.check:Hide()
     -- future content (no data anywhere): a small hoverable mark where the check mark would be
-    r.future = CreateFrame("Frame", nil, r)
+    r.future = CreateFrame("Frame", nil, c)
     r.future:SetSize(16, 16)
     r.future:SetPoint("RIGHT", r.badge, "RIGHT", 2, 0)
     r.future:EnableMouse(true)
@@ -176,27 +200,49 @@ local function newInstanceRow(parent)
     end)
     r.future:SetScript("OnLeave", function() GameTooltip:Hide() end)
     r.future:Hide()
-    r.name = Theme.CreateFontString(r, 13, "text")
-    r.name:SetPoint("LEFT", 8, 0)
+    r.name = Theme.CreateFontString(c, 13, "text")
+    r.name:SetPoint("LEFT", 8, 3)
     r.name:SetPoint("RIGHT", r.badge, "LEFT", -6, 0)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
+    r.bar = CreateFrame("StatusBar", nil, c) -- quests done / total, under the name
+    r.bar:SetHeight(3)
+    r.bar:SetPoint("BOTTOMLEFT", 8, 4)
+    r.bar:SetPoint("BOTTOMRIGHT", -8, 4)
+    r.bar:SetStatusBarTexture(Theme.WHITE)
+    r.bar:SetStatusBarColor(Theme.Color("gold"))
+    r.bar.track = r.bar:CreateTexture(nil, "BACKGROUND")
+    r.bar.track:SetTexture(Theme.WHITE)
+    r.bar.track:SetAllPoints()
+    r.bar.track:SetVertexColor(Theme.Color("border"))
     r:SetScript("OnEnter", function(self)
-        Theme.SetBorderColor(self, "gold")
-        if self.item and self.name:IsTruncated() then -- long French names: the full one on hover
+        if not self.item or self.item.header then return end
+        Theme.SetBorderColor(self.card, "gold")
+        if self.name:IsTruncated() then -- long French names: the full one on hover
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(J().Name(self.item)); GameTooltip:Show()
         end
     end)
     r:SetScript("OnLeave", function(self)
         GameTooltip:Hide()
-        Theme.SetBorderColor(self, self.item and self.item.id == V.selected and "gold" or "border")
+        if self.item and not self.item.header then Theme.SetBorderColor(self.card, self.item.id == V.selected and "gold" or "border") end
     end)
-    r:SetScript("OnClick", function(self) V:Select(self.item.id) end)
+    r:SetScript("OnClick", function(self) if self.item and self.item.id then V:Select(self.item.id) end end)
     return r
 end
 
+local function currentInstanceId()
+    if not (IsInInstance and IsInInstance()) then return nil end
+    return (select(8, GetInstanceInfo()))
+end
+
 local function bindInstance(r, inst)
+    r.card:SetShown(not inst.header)
+    r.hdr:SetShown(inst.header ~= nil)
+    r.hline:SetShown(inst.header ~= nil)
+    r:EnableMouse(inst.header == nil)
+    if inst.header then r.hdr:SetText(CW.Upper(inst.header)); return end
     r.name:SetText(J().Name(inst))
+    r.name:SetTextColor(Theme.Color(inst.id == V.here and "goldBright" or "text"))
     r.level:SetText(levelText(inst))
     -- vanilla difficulty colour of the instance's average level against yours (UnitFrames owns the rules)
     local U = CW.Modules.Get("UnitFrames")
@@ -209,10 +255,13 @@ local function bindInstance(r, inst)
     r.badge:SetText(n and n > 0 and ("(" .. n .. ")") or "")
     r.badge:SetWidth(allDone and 14 or 0) -- room for the check mark (0 = as wide as the text)
     r.check:SetShown(allDone)
+    local showBar = total and total > 0 and not allDone
+    r.bar:SetShown(showBar and true or false)
+    if showBar then r.bar:SetMinMaxValues(0, total); r.bar:SetValue(total - n) end
     local future = J().IsFuture(inst)
     r.future:SetShown(future)
     if future then r.badge:SetWidth(18) end
-    Theme.SetBorderColor(r, inst.id == V.selected and "gold" or "border")
+    Theme.SetBorderColor(r.card, inst.id == V.selected and "gold" or "border")
 end
 
 local function newBossRow(parent)
@@ -327,54 +376,134 @@ end
 
 local STATUS = { log = { L["In log"], "goldBright" }, avail = { L["Available"], "done" }, high = { L["Too high"], "muted" }, done = { L["Done"], "muted" } }
 
+--- Row of the quest list: a status header ({ header, key }; the Done one folds) or a quest card with a status stripe,
+--- its level, quest giver, XP (Guide module) and a chevron when the giver can be shown on the map.
 local function newQuestRow(parent)
-    local r = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    Theme.Surface(r, "bgRow", "border")
-    r.level = Theme.CreateFontString(r, 13, "goldBright")
-    r.level:SetPoint("TOPRIGHT", -10, -7)
+    local r = CreateFrame("Button", nil, parent)
+    local c = CreateFrame("Frame", nil, r, "BackdropTemplate")
+    c:SetAllPoints(r)
+    Theme.Surface(c, "bgRow", "border")
+    r.card = c
+    r.hdr = Theme.CreateFontString(r, 11, "gold")
+    r.hdr:SetPoint("BOTTOMLEFT", 4, 8)
+    r.hline = r:CreateTexture(nil, "ARTWORK")
+    r.hline:SetTexture(Theme.WHITE)
+    r.hline:SetHeight(1)
+    r.hline:SetPoint("BOTTOMLEFT", 0, 4)
+    r.hline:SetPoint("BOTTOMRIGHT", 0, 4)
+    r.hline:SetVertexColor(Theme.Color("goldDim"))
+    r.hchev = Theme.CreateIcon(r, "chevron_right", 12, "gold") -- the Done header folds
+    r.hchev:SetPoint("BOTTOMRIGHT", -6, 7)
+    r.stripe = c:CreateTexture(nil, "ARTWORK")
+    r.stripe:SetTexture(Theme.WHITE)
+    r.stripe:SetWidth(3)
+    r.stripe:SetPoint("TOPLEFT", 1, -1)
+    r.stripe:SetPoint("BOTTOMLEFT", 1, 1)
+    r.chev = Theme.CreateIcon(c, "chevron_right", 10, "muted")
+    r.chev:SetPoint("RIGHT", -10, 0)
+    r.level = Theme.CreateFontString(c, 13, "goldBright")
+    r.level:SetPoint("TOPRIGHT", -28, -6)
     r.level:SetJustifyH("RIGHT")
-    r.name = Theme.CreateFontString(r, 13, "text")
-    r.name:SetPoint("TOPLEFT", 10, -7)
+    r.name = Theme.CreateFontString(c, 13, "text")
+    r.name:SetPoint("TOPLEFT", 12, -6)
     r.name:SetPoint("RIGHT", r.level, "LEFT", -8, 0)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
-    r.state = Theme.CreateFontString(r, 11, "done")
-    r.state:SetPoint("BOTTOMRIGHT", -10, 7)
-    r.state:SetJustifyH("RIGHT")
-    r.who = Theme.CreateFontString(r, 11, "muted")
-    r.who:SetPoint("BOTTOMLEFT", 10, 7)
-    r.who:SetPoint("RIGHT", r.state, "LEFT", -8, 0)
+    r.xp = Theme.CreateFontString(c, 11, "gold")
+    r.xp:SetPoint("BOTTOMRIGHT", -28, 6)
+    r.xp:SetJustifyH("RIGHT")
+    r.who = Theme.CreateFontString(c, 11, "muted")
+    r.who:SetPoint("BOTTOMLEFT", 12, 6)
+    r.who:SetPoint("RIGHT", r.xp, "LEFT", -8, 0)
     r.who:SetJustifyH("LEFT")
     r.who:SetWordWrap(false)
     r:SetScript("OnEnter", function(self)
-        Theme.SetBorderColor(self, "gold")
-        if self.item and self.item.starterId then
+        if not self.item or self.item.header then return end
+        Theme.SetBorderColor(self.card, "gold")
+        if self.item.starterId then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(self.item.name)
             GameTooltip:AddLine(L["Click to mark the quest giver on the map."], 0.7, 0.7, 0.7)
             GameTooltip:AddLine(L["Shift-click to send it to TomTom."], 0.7, 0.7, 0.7); GameTooltip:Show()
         end
     end)
-    r:SetScript("OnLeave", function(self) GameTooltip:Hide(); Theme.SetBorderColor(self, "border") end)
+    r:SetScript("OnLeave", function(self) GameTooltip:Hide(); if self.item and not self.item.header then Theme.SetBorderColor(self.card, "border") end end)
     r:SetScript("OnClick", function(self)
-        if not (self.item and self.item.starterId) then return end
-        if IsShiftKeyDown() then J().Waypoint(self.item) else J().ShowOnMap(self.item) end
+        local q = self.item
+        if not q then return end
+        if q.header then
+            if q.key == "done" then V.doneOpen = not V.doneOpen; V:RefreshRight() end
+            return
+        end
+        if not q.starterId then return end
+        if IsShiftKeyDown() then J().Waypoint(q) else J().ShowOnMap(q) end
     end)
     return r
 end
 
 local function bindQuest(r, q)
+    local header = q.header ~= nil
+    r.card:SetShown(not header)
+    r.hdr:SetShown(header)
+    r.hline:SetShown(header)
+    r.hchev:SetShown(header and q.key == "done")
+    r:EnableMouse(not header or q.key == "done")
+    if header then
+        r.hdr:SetText(CW.Upper(q.header))
+        r.hchev:SetTexture(Theme.IconPath(V.doneOpen and "chevron_down" or "chevron_right"))
+        return
+    end
     local st = STATUS[q.status]
     r.name:SetText(q.name)
     r.name:SetTextColor(Theme.Color(q.status == "done" and "muted" or "text"))
     r.level:SetText(q.req > q.level and format("%d (%d)", q.level, q.req) or tostring(q.level))
-    r.state:SetText(st[1])
-    r.state:SetTextColor(Theme.Color(st[2]))
+    r.stripe:SetVertexColor(Theme.Color(st[2]))
     r.who:SetText(q.starter and format(L["Starts with %s"], q.starter) or "")
+    local G = q.status ~= "done" and CW.Modules.Get("Guide")
+    local ok, xp = false, nil
+    if G and G.QuestXP then ok, xp = pcall(G.QuestXP, q.id, level() or 1) end
+    xp = ok and tonumber(xp) or nil
+    r.xp:SetText(xp and xp > 0 and format(L["+%s XP"], xp) or "")
+    r.chev:SetShown(q.starterId ~= nil)
 end
 
 ----------------------------------------------------------------------
 -- Refresh
 ----------------------------------------------------------------------
+--- Level band of an instance (tens, the last band being the level cap), -1 when its level is unknown.
+local function bandOf(inst)
+    local lo = J().LevelRange(inst)
+    if not lo then return -1 end
+    local cap = GetMaxPlayerLevel and GetMaxPlayerLevel() or 60
+    return lo >= cap and cap or math.floor(lo / 10) * 10
+end
+
+local function bandLabel(k)
+    local cap = GetMaxPlayerLevel and GetMaxPlayerLevel() or 60
+    if k < 0 then return L["Level unknown"] end
+    if k >= cap then return format(L["Level %d"], k) end
+    return format(L["Levels %d-%d"], k, k + 9)
+end
+
+--- The instances (already sorted by level) with a header above each level band, the instance you stand in pinned on top.
+function V.Group(items, here)
+    local out, band = {}, nil
+    for _, inst in ipairs(items) do
+        if inst.id == here then
+            out[#out + 1] = { header = L["You are here"] }
+            out[#out + 1] = inst
+            break
+        end
+    end
+    for _, inst in ipairs(items) do
+        if inst.id ~= here then
+            local k = bandOf(inst)
+            if k ~= band then band = k; out[#out + 1] = { header = bandLabel(k) } end
+            out[#out + 1] = inst
+        end
+    end
+    return out
+end
+
 --- `keepScroll`: leave the list where it is (a click on an instance, a refresh: nothing may jump). Without it the list goes back
 --- to the top (another tab, a new search). The selected instance is only scrolled into view when `V.reveal` is set (the journal
 --- opened on an instance by `Show`).
@@ -382,10 +511,12 @@ function V:RefreshList(keepScroll)
     local j = J()
     local data = j.Data()
     V.items = data and j.Build(data, V.raid, V.query, level(), j.db.hideHigh, j.db.showNoData) or {}
-    list:SetItems(V.items, keepScroll)
+    V.here = currentInstanceId()
+    V.flat = V.Group(V.items, V.here)
+    list:SetItems(V.flat, keepScroll)
     if V.reveal and V.selected then
         V.reveal = nil
-        for i, inst in ipairs(V.items) do if inst.id == V.selected then list:ScrollTo(i) break end end
+        for i, inst in ipairs(V.flat) do if inst.id == V.selected then list:ScrollTo(i) break end end
     end
 end
 
@@ -426,6 +557,20 @@ function V:RefreshLoot()
     if #rows == 0 then note:SetText(L["No loot matches the filters."]) end
 end
 
+--- The quests under a header per status (in log, available, too high, done); the Done group is folded until it is clicked.
+function V.GroupQuests(items)
+    local by, out = {}, {}
+    for _, q in ipairs(items) do by[q.status] = by[q.status] or {}; table.insert(by[q.status], q) end
+    for _, key in ipairs({ "log", "avail", "high", "done" }) do
+        local g = by[key]
+        if g then
+            out[#out + 1] = { header = format("%s (%d)", STATUS[key][1], #g), key = key }
+            if key ~= "done" or V.doneOpen then for _, q in ipairs(g) do out[#out + 1] = q end end
+        end
+    end
+    return out
+end
+
 --- Right pane: the bosses, the loot or the quests (with their filters and the Questie state) of the selected instance.
 function V:RefreshRight()
     local j, inst, tab = J(), V.inst, V.tab
@@ -435,10 +580,9 @@ function V:RefreshRight()
     lhead:SetShown(tab == "loot")
     questList.frame:SetShown(tab == "quests")
     filters:SetShown(tab == "quests")
-    prog:Hide()
     note:SetText("")
     note:ClearAllPoints()
-    note:SetPoint("TOPLEFT", tab == "loot" and lhead or prog, "BOTTOMLEFT", 4, -18)
+    note:SetPoint("TOPLEFT", tab == "loot" and lhead or filters, "BOTTOMLEFT", 4, -18)
     note:SetPoint("RIGHT", note:GetParent(), "RIGHT", 0, 0)
     if not inst then
         bossList:SetItems({}); questList:SetItems({}); lootList:SetItems({})
@@ -454,15 +598,8 @@ function V:RefreshRight()
     elseif state == "loading" then
         note:SetText(L["Questie is still loading its quest data."]); questList:SetItems({}); return
     end
-    local done, total = j.Progress(inst.id, level())
-    if total and total > 0 then
-        prog.done, prog.total = done, total
-        prog.bar:SetProgress(done, total)
-        prog.text:SetText(format(L["%d / %d quests done"], done, total))
-        prog:Show()
-    end
     local items = j.FilteredQuests(inst.id, level(), j.cdb.hideDone, j.cdb.myLevel) or {}
-    questList:SetItems(items, true)
+    questList:SetItems(V.GroupQuests(items), true)
     if j.scanning then note:SetText(L["Searching for more quests..."])
     elseif #items == 0 then note:SetText(L["No quest to show for this instance."]) end
 end
@@ -563,7 +700,7 @@ local function build()
     left:SetPoint("TOPLEFT", 0, 0)
     left:SetPoint("BOTTOMLEFT", 0, 0)
     left:SetWidth(LEFT_W)
-    tabs = Theme.CreateTabBar(left, { { id = "dungeon", label = L["Dungeons"] }, { id = "raid", label = L["Raids"] } }, function(id)
+    tabs = Theme.CreateSubTabs(left, { { id = "dungeon", label = L["Dungeons"] }, { id = "raid", label = L["Raids"] } }, function(id)
         V.raid = id == "raid"; tabs:SetActive(id); V:RefreshList()
     end)
     tabs:SetActive("dungeon")
@@ -613,15 +750,15 @@ local function build()
     local holder = CreateFrame("Frame", nil, right) -- the tab bar fills its parent's width
     holder:SetPoint("TOPLEFT", 0, -(BANNER_H + 8))
     holder:SetPoint("TOPRIGHT", 0, -(BANNER_H + 8))
-    holder:SetHeight(42)
-    rtabs = Theme.CreateTabBar(holder, { { id = "bosses", label = L["Bosses"] }, { id = "loot", label = L["Loot"] }, { id = "quests", label = L["Quests"] } }, function(id)
+    holder:SetHeight(28)
+    rtabs = Theme.CreateSubTabs(holder, { { id = "bosses", label = L["Bosses"] }, { id = "loot", label = L["Loot"] }, { id = "quests", label = L["Quests"] } }, function(id)
         V.tab = id; rtabs:SetActive(id); V:RefreshRight()
     end)
     rtabs:SetActive("bosses")
 
     filters = CreateFrame("Frame", nil, right)
-    filters:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -14)
-    filters:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -14)
+    filters:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -10)
+    filters:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -10)
     filters:SetHeight(FILTER_H)
     -- the checkbox label sits to the left of its box: right-aligned pair
     local myLevel = Theme.CreateCheckbox(filters, L["Only for my level"], function(on) j.cdb.myLevel = on; V:RefreshRight() end)
@@ -631,22 +768,9 @@ local function build()
     hideDone:SetPoint("RIGHT", myLevel.label, "LEFT", -22, 0)
     hideDone:SetChecked(j.cdb.hideDone)
 
-    prog = CreateFrame("Frame", nil, right) -- quests done / total
-    prog:SetPoint("TOPLEFT", filters, "BOTTOMLEFT", 0, -4)
-    prog:SetPoint("TOPRIGHT", filters, "BOTTOMRIGHT", 0, -4)
-    prog:SetHeight(16)
-    prog.text = Theme.CreateFontString(prog, 11, "muted")
-    prog.text:SetPoint("LEFT", 0, 0)
-    prog.text:SetWidth(150)
-    prog.text:SetJustifyH("LEFT")
-    prog.bar = Theme.CreateProgressBar(prog, 8, "gold")
-    prog.bar:SetPoint("LEFT", prog.text, "RIGHT", 6, 0)
-    prog.bar:SetPoint("RIGHT", 0, 0)
-    -- the fill is sized from the bar's width, which only exists once the pane is laid out
-    prog.bar:HookScript("OnSizeChanged", function() if prog.total then prog.bar:SetProgress(prog.done, prog.total) end end)
     lfilters = CreateFrame("Frame", nil, right) -- loot tab: two cycling filters and the class checkbox
-    lfilters:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -14)
-    lfilters:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -14)
+    lfilters:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -10)
+    lfilters:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -10)
     lfilters:SetHeight(FILTER_H)
     slotBtn = Theme.CreateButton(lfilters, 150, 22, "")
     slotBtn:SetPoint("LEFT", 0, 0)
@@ -666,17 +790,17 @@ local function build()
     lhead.SetText = function(self, t) self.text:SetText(t) end
     lhead:SetScript("OnClick", function() V.bossFilter = nil; V:RefreshRight() end)
     bossList = CW.VirtualList.Create(right, BOSS_SLOT, newBossRow, bindBoss)
-    bossList.frame:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -14)
+    bossList.frame:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -10)
     bossList.frame:SetPoint("BOTTOMRIGHT", 0, 0)
     questList = CW.VirtualList.Create(right, QROW_H + 4, newQuestRow, bindQuest)
-    questList.frame:SetPoint("TOPLEFT", prog, "BOTTOMLEFT", 0, -8)
+    questList.frame:SetPoint("TOPLEFT", filters, "BOTTOMLEFT", 0, -8)
     questList.frame:SetPoint("BOTTOMRIGHT", 0, 0)
     lootList = CW.VirtualList.Create(right, LROW_H + 4, newLootRow, bindLoot)
     lootList.frame:SetPoint("TOPLEFT", lhead, "BOTTOMLEFT", 0, -8)
     lootList.frame:SetPoint("BOTTOMRIGHT", 0, 0)
     V.bossList, V.questList, V.lootList, V.list = bossList, questList, lootList, list -- for the tests
     note = Theme.CreateFontString(right, 12, "muted")
-    note:SetPoint("TOPLEFT", prog, "BOTTOMLEFT", 4, -18)
+    note:SetPoint("TOPLEFT", filters, "BOTTOMLEFT", 4, -18)
     note:SetPoint("RIGHT", right, "RIGHT", 0, 0)
     note:SetJustifyH("LEFT")
 

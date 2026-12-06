@@ -2829,7 +2829,18 @@ do
   V:Hide()
   -- the Quests tab
   Jn:Open(33); V.tab = "quests"; V:RefreshRight()
-  assert(#V.questList.items == 4 and V.questList.frame:IsShown() and not V.bossList.frame:IsShown(), "quests tab lists the filtered quests")
+  local nq, nh = 0, 0; for _, it in ipairs(V.questList.items) do if it.header then nh = nh + 1 else nq = nq + 1 end end
+  assert(nq == 4 and nh >= 1 and V.questList.frame:IsShown() and not V.bossList.frame:IsShown(), "quests tab lists the filtered quests under status headers")
+  -- the Done group is folded until its header is clicked
+  local grouped = V.GroupQuests({ { status = "avail" }, { status = "done" }, { status = "done" } })
+  assert(#grouped == 3 and grouped[1].header and grouped[3].key == "done", "done quests folded: " .. #grouped)
+  V.doneOpen = true; grouped = V.GroupQuests({ { status = "avail" }, { status = "done" }, { status = "done" } }); assert(#grouped == 5, "unfolded"); V.doneOpen = nil
+  -- the instance list: level bands with headers, the instance you stand in pinned on top
+  local flat = V.Group(V.items, nil); local heads = 0
+  for _, it in ipairs(flat) do if it.header then heads = heads + 1 end end
+  assert(heads >= 1 and #flat == #V.items + heads and flat[1].header, "level bands")
+  local pin = V.items[#V.items]; flat = V.Group(V.items, pin.id)
+  assert(flat[1].header == CW.L["You are here"] and flat[2] == pin and #flat == #V.items + heads + 1, "current instance pinned once")
   V.tab = "bosses"; V:RefreshRight(); assert(#V.bossList.items == #shadowfang.bosses)
   V:Hide(); QuestieLoader, Questie = nil, nil; Jn.index, Jn.counts = nil, nil
   -- admin: the JSON of the extension pasted in game is parsed, stored, merged, given back, and listed as missing
