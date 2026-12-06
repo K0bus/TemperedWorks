@@ -16,12 +16,12 @@ local IN, OUT, SLIDE = 0.25, 0.6, 0.3 -- seconds: fade in, fade out, slide in
 
 -- kind -> { option key, icon, title colour }
 local KINDS = {
-    quest = { "showQuest", "pin", "goldBright", "colorQuest", "soundQuest" },
-    skill = { "showSkill", "plus", "green", "colorSkill", "soundSkill" },
-    learn = { "showLearn", "star", "goldBright", "colorLearn", "soundLearn" },
-    flight = { "showFlight", "flight", "text", "colorFlight", "soundFlight" },
-    info = { "showOther", "chat", "text", "colorOther", "soundOther" },
-    error = { "showErrors", "cross", "remaining", "colorError", "soundError" },
+    quest = { "showQuest", "pin", "goldBright", "colorQuest", "soundQuest", "Quest" },
+    skill = { "showSkill", "plus", "green", "colorSkill", "soundSkill", "Skill" },
+    learn = { "showLearn", "star", "goldBright", "colorLearn", "soundLearn", "Learn" },
+    flight = { "showFlight", "flight", "text", "colorFlight", "soundFlight", "Flight" },
+    info = { "showOther", "chat", "text", "colorOther", "soundOther", "Other" },
+    error = { "showErrors", "cross", "remaining", "colorError", "soundError", "Error" },
 }
 
 -- Game format strings that name a kind; `merge` = key the row on the first capture so a repeat updates it.
@@ -246,6 +246,23 @@ local M = CW.Modules.Register("Notices", {
 })
 N.mod = M
 
+-- Font per message type: each overrides the global font, size and outline ("same as global" by default).
+do
+    local fonts = { { "inherit", L["Same as global"] } }
+    for _, c in ipairs(fontChoices) do fonts[#fonts + 1] = c end
+    local outlines = { { "inherit", L["Same as global"] }, { "on", L["On"] }, { "off", L["Off"] } }
+    local names = { quest = L["Quest progress"], skill = L["Profession skill"], learn = L["Spells and recipes learned"],
+        flight = L["Flight paths"], info = L["Other messages"], error = L["Error messages"] }
+    for _, kind in ipairs({ "quest", "skill", "learn", "flight", "info", "error" }) do
+        local suf, group = KINDS[kind][6], L["Fonts"] .. ": " .. names[kind]
+        M.def.defaults["font" .. suf], M.def.defaults["size" .. suf], M.def.defaults["outline" .. suf] = "inherit", 0, "inherit"
+        local o = M.def.options
+        o[#o + 1] = { key = "font" .. suf, group = group, type = "choice", choices = fonts, label = L["Font"], hint = L["Overrides the global font for this type of message."] }
+        o[#o + 1] = { key = "size" .. suf, group = group, type = "number", min = 0, max = 22, step = 1, label = L["Text size"], hint = L["0 = the global text size."] }
+        o[#o + 1] = { key = "outline" .. suf, group = group, type = "choice", choices = outlines, label = L["Text outline"], hint = L["Overrides the global outline for this type of message."] }
+    end
+end
+
 local entries, samples, rows = {}, {}, {}
 local frame, driver, errHooked
 N.entries = entries -- exposed for tests
@@ -285,6 +302,18 @@ local function newRow()
     return r
 end
 
+--- Pure: font path, size and flags of a message type: its own setting, else the global one.
+function N.FontFor(kind, db)
+    local suf = (KINDS[kind] or KINDS.info)[6]
+    local font = db["font" .. suf]
+    if not FONTS[font] then font = db.font end
+    local size = db["size" .. suf]
+    size = (type(size) == "number" and size > 0) and max(9, size) or (db.fontSize or 12)
+    local o = db["outline" .. suf]
+    local outline = o == "on" or (o ~= "off" and db.outline)
+    return FONTS[font] and FONTS[font][2] or STANDARD_TEXT_FONT, size, outline and "OUTLINE" or ""
+end
+
 --- The colour of a message type: the user's when custom colours are on, else the theme's.
 function N.KindColor(kind, db)
     local k = KINDS[kind] or KINDS.info
@@ -296,7 +325,6 @@ function N.DoneColor(db)
     return (type(c) == "table" and c[1] and c) or Theme.Palette.green
 end
 
-local function fontPath(db) return FONTS[db.font] and FONTS[db.font][2] or STANDARD_TEXT_FONT end
 local function setFont(fs, path, size, flags)
     if fs:SetFont(path, size, flags) == false then fs:SetFont(STANDARD_TEXT_FONT, size, flags) end
 end
@@ -304,7 +332,9 @@ end
 --- Row size and widget height from the settings (text size drives the height).
 local function applyDims()
     local db = M.db
-    rowW, rowH = db.width or 300, (db.fontSize or 12) + 26
+    local biggest = db.fontSize or 12
+    for kind in pairs(KINDS) do biggest = max(biggest, (select(2, N.FontFor(kind, db)))) end -- rows are as tall as the biggest text
+    rowW, rowH = db.width or 300, biggest + 26
     if frame then frame:SetSize(rowW, MAX_ROWS * (rowH + GAP)) end
     for _, r in ipairs(rows) do r:SetSize(rowW, rowH) end
 end
@@ -320,8 +350,7 @@ end
 
 local function fillRow(r, e, db)
     local k = KINDS[e.kind] or KINDS.info
-    local path, size = fontPath(db), db.fontSize or 12
-    local flags = db.outline and "OUTLINE" or ""
+    local path, size, flags = N.FontFor(e.kind, db)
     setFont(r.title, path, size, flags); setFont(r.count, path, max(8, size - 1), flags)
     local ba = (db.bgAlpha or 100) / 100
     r.bg:SetShown(ba > 0); r.bg:SetAlpha(ba)

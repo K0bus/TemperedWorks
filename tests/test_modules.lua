@@ -489,6 +489,10 @@ do
   SOUNDKIT = { READY_CHECK = 77 }; local played = {}; PlaySound = function(id) played[#played + 1] = id end
   assert(Nt.SoundId("ready") == 77 and Nt.SoundId("none") == nil and Nt.SoundId("raid") == nil, "sound ids; unknown on this client = none")
   Nt.Play("ready"); assert(#played == 1 and played[1] == 77, "sound plays"); Nt.Preview("ready"); Nt.Preview("none"); assert(#played == 2, "preview ignores the throttle and none"); SOUNDKIT, PlaySound = nil
+  local fdb = { font = "default", fontSize = 12, outline = false, fontQuest = "serif", sizeQuest = 16, outlineQuest = "on", sizeSkill = 0, outlineSkill = "off" }
+  local fp, fs, ff = Nt.FontFor("quest", fdb); assert(fp == "Fonts\\MORPHEUS.TTF" and fs == 16 and ff == "OUTLINE", "own font, size, outline")
+  fp, fs, ff = Nt.FontFor("skill", fdb); assert(fp == STANDARD_TEXT_FONT and fs == 12 and ff == "", "falls back to the global ones")
+  assert(select(2, Nt.FontFor("flight", { fontSize = 12, sizeFlight = 3 })) == 9, "size clamped")
   local mr, mg, mb = Nt.Mix({ 1, 0, 0 }, { 0, 1, 0 }, 0.5); assert(mr == 0.5 and mg == 0.5 and mb == 0, "colour mix")
   CW.Modules.SetEnabled("Notices", true)
   local before = #Nt.entries

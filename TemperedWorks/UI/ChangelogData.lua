@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.110.0", "2026-12-06 23:00", L["Info messages: font per type"], {
+        L["Info messages: each type of message can have its own font, text size and outline."],
+    } },
     { "1.109.1", "2026-12-06 22:00", L["Info messages: ignored errors"], {
         L["Info messages: a list of common errors to ignore (ticked by default) and custom words, in a modal; no flash behind error rows."],
     } },

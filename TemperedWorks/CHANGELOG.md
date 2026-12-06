@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.110.0 - Info messages: font per type
+- Each message type (quest, skill, learned, flight, other, error) can override the global font, text size and outline in its own settings group ("same as global" / 0 by default). Rows are as tall as the biggest text in use.
+- Unverified in game: row layout when sizes differ between types.
+
 ## 1.109.1 - Info messages: ignored errors list
 - No pulse flash behind a red error row.
 - "Ignored errors" opens a modal (new settings control `type = "blacklist"`): ten common errors to tick (range, cooldown, not enough mana/rage/energy, facing, line of sight, no target, moving ticked by default; busy, dead target, inventory full not) matched on the game's own strings so they work in every language, plus a box for custom words. Option "Ignored errors are": shown by the game (default) or removed completely (its red line is cleared too).
