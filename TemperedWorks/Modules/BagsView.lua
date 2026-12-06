@@ -181,6 +181,18 @@ local function newCell()
         return true
     end)
     b:HookScript("OnLeave", function() if ResetCursor then ResetCursor() end end)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- the template does it in OnLoad; repeated in case this client's does not
+    b:HookScript("OnMouseUp", function(self, button)
+        if Bags.debug then print("TW bags mouse up", button, "bag", tostring(self:GetBagID()), "slot", self:GetID(), "enabled", tostring(self:IsEnabled())) end
+    end)
+    -- /tw bags debug: what the game's click handler saw (post-hook: runs after it, changes nothing)
+    b:HookScript("OnClick", function(self, button)
+        if not Bags.debug then return end
+        local info = C_Container.GetContainerItemInfo(self:GetBagID(), self:GetID())
+        print("TW bags click", button, "bag", tostring(self:GetBagID()), "slot", self:GetID(), "readonly", tostring(self.readonly),
+            "item", tostring(info and info.hyperlink), "merchant", tostring(MerchantFrame and MerchantFrame:IsShown()),
+            "tab", tostring(MerchantFrame and MerchantFrame.selectedTab), "modified", tostring(IsModifiedClick and IsModifiedClick()))
+    end)
     return b
 end
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.98.3 - Bags: right-click
+- Item slots register left and right clicks themselves (right-click: use, equip, sell at a vendor).
+- `/tw bags debug` also prints each click and mouse release on a slot.
+
 ## 1.98.2 - Bags: extra button filter
 - Only items of a quest in the log (its special items) get a button, whatever their item class; a leftover quest item with a use effect no longer shows everywhere.
 - Finished quests hide their item; items are listed once; ordered area first, zone next, quest starters last.
