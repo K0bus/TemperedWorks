@@ -60,7 +60,7 @@ THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hu
              "bar_bg", "bar_fill", "divider", "zone_sep", "bag_ring", "hearth_badge", "logo", "logo_small", "wordmark",
              "minimap", "card_frame", "card_frame_hover", "tab_glow", "book_medallion",
              "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
-             "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level",
+             "unit_bar", "unit_mask", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level", "unit_dragon",
              "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed", "die20")
 
 
@@ -1076,6 +1076,7 @@ ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back
 
 # ---------------------------------------------------------------- unit frames
 UNIT_RING = 56  # portrait ring: shown at 56 px (the default frame height), so shipped 1:1
+UNIT_DRAGON = 128  # elite / rare dragon canvas: the dragon ring around the 56 px portrait ring
 UNIT_CROWN = 80  # elite / rare art: the same ring in the middle of an 80 px canvas that leaves room for the spikes and the glow
 
 
@@ -1223,6 +1224,66 @@ def make_unit_crown(kind, canvas=UNIT_CROWN):
     gd.line((gx - gs * 0.35, gy - gs * 0.1, gx, gy - gs * 0.65), fill=(255, 255, 255, 190), width=SS)
     base.alpha_composite(down(G, (canvas, canvas)))
     return base
+
+
+def _bilinear(img, xs, ys):
+    """Bilinear sample of an HxWxC float image at float coords (outside = transparent)."""
+    H, W = img.shape[:2]
+    x0, y0 = np.floor(xs).astype(int), np.floor(ys).astype(int)
+    fx, fy = (xs - x0)[..., None], (ys - y0)[..., None]
+    def at(x, y):
+        ok = ((x >= 0) & (x < W) & (y >= 0) & (y < H))[..., None]
+        return np.where(ok, img[np.clip(y, 0, H - 1), np.clip(x, 0, W - 1)], 0)
+    return (at(x0, y0) * (1 - fx) * (1 - fy) + at(x0 + 1, y0) * fx * (1 - fy) + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy)
+
+
+def make_unit_dragon(canvas=UNIT_DRAGON, tuck=28, warp=0.55):
+    """Elite / rare portrait art: a painted grayscale dragon ring (Tools/src/unit_dragon.webp, supplied artwork) whose inner edge is
+    straightened toward a circle of radius `tuck` px (a partial polar remap: each angle slides radially, so the dragon hugs the 56 px portrait
+    ring, which is drawn above it). Lifted so a runtime vertex colour (gold elite, silver rare) lands well; the game flips it."""
+    src = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "src", "unit_dragon.webp")).convert("RGBA")
+    a8 = np.asarray(src.getchannel("A")) > 128
+    H, W = a8.shape
+    box = src.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+    Y, X = np.mgrid[0:H, 0:W]
+    near = np.hypot(X - (box[0] + box[2]) / 2, Y - (box[1] + box[3]) / 2) < 300
+    cx, cy = X[(~a8) & near].mean(), Y[(~a8) & near].mean()                # centre of the hole
+    n = 720
+    th = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    rr = np.arange(100, 800)
+    px = np.clip((cx + np.cos(th)[:, None] * rr).astype(int), 0, W - 1)
+    py = np.clip((cy + np.sin(th)[:, None] * rr).astype(int), 0, H - 1)
+    hit = a8[py, px]
+    r_in = rr[np.argmax(hit, axis=1)].astype(float)                         # first opaque radius per angle
+    k = 41                                                                  # smooth over ~20 deg: spikes keep their shape, the edge turns round
+    pad = np.concatenate([r_in[-k:], r_in, r_in[:k]])
+    s_in = np.convolve(pad, np.ones(k) / k, mode="same")[k:-k]
+    f = 0.10                                                               # source px -> final px: keeps the painting's detail
+    R0 = tuck / f
+    med = float(np.median(s_in))
+    prem = np.asarray(src, dtype=np.float32) / 255.0
+    prem[..., :3] *= prem[..., 3:]
+    # output polar grid at source resolution, then shrink: out radius r' <- source radius r' + s_in(theta) - R0
+    N = 1400
+    oy, ox = np.mgrid[0:N, 0:N].astype(float)
+    dx, dy = ox - N / 2 + 0.5, oy - N / 2 + 0.5
+    ro, to = np.hypot(dx, dy), np.mod(np.arctan2(dy, dx), 2 * np.pi)
+    s = np.interp(to, np.append(th, 2 * np.pi), np.append(s_in, s_in[0]))
+    rs = ro + s - R0 - (1 - warp) * (s - med)                               # partial: a full remap flattens the head
+    warped = _bilinear(prem, cx + np.cos(to) * rs, cy + np.sin(to) * rs)
+    warped[ro < 1] = 0
+    ys, xs = np.nonzero(warped[..., 3] > 0.5)
+    outer = np.hypot(xs - N / 2, ys - N / 2).max() * f
+    assert outer <= canvas / 2 - 1, f"dragon too wide for the canvas: {outer:.1f} px"
+    size = round(N * f)
+    big = Image.fromarray((warped * 255).clip(0, 255).astype(np.uint8), "RGBA").resize((size, size), Image.LANCZOS)
+    a = np.asarray(big, dtype=np.float32) / 255.0
+    rgb = a[..., :3] / np.maximum(a[..., 3:], 1e-3)
+    lum = np.clip(rgb.mean(axis=2), 0, 1) ** 0.62                           # lift the shadows: vertex colour multiplies
+    img = Image.fromarray((np.clip(np.dstack([lum, lum, lum, a[..., 3]]), 0, 1) * 255).astype(np.uint8), "RGBA").filter(ImageFilter.UnsharpMask(0.8, 70, 2))
+    out = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    out.alpha_composite(img, ((canvas - size) // 2, (canvas - size) // 2))
+    return out
 
 
 # ---------------------------------------------------------------- skins
@@ -1480,6 +1541,7 @@ def main():
     art["skin_forge_ring"] = make_skin_ring()
     art["unit_bar"], art["unit_mask"] = make_unit_bar(), make_unit_mask()
     art["unit_ring"], art["unit_ring_elite"], art["unit_ring_rare"] = make_unit_ring("normal"), make_unit_crown("elite"), make_unit_crown("rare")
+    art["unit_dragon"] = make_unit_dragon()
     art["unit_level"] = make_hearth_badge(22)
     art["die20"] = make_die20()
     for kind in ("smooth", "glass", "stripe", "brushed"):

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.96.0 - Painted dragon on unit frames
+- Unit frames: the *Dragon for rare and elite* option now draws a painted dragon coiled around the portrait ring instead of the game's own art, gold for elites and bosses, silver for rares. Its inner edge is straightened (partial polar remap in `Tools/build_art.py`) so it hugs the ring. The art is one grayscale texture (`unit_dragon`, source in `Tools/src/unit_dragon.webp`) tinted at runtime by the `dragonElite` / `dragonRare` palette colours.
+- The dragon sits under the name and health texts, so it never hides them; it is hidden when the portrait is off, and mirrored with the portrait.
+- Option renamed (was *Game's dragon for rare and elite*, key unchanged so saved settings carry over).
+- Unverified in game: the look of the gold and silver tints, left and right portraits, and how far the dragon overflows the frame.
+
 ## 1.95.2 - Price scan: profitable items only
 - The price scan only covers items the Auctionator estimate says are worth auctioning (auction nets more than the vendor). Items that a vendor pays more for, or with no estimate, are not scanned; Sell still looks up their real price before you confirm.
 - Unverified in game: the speed gain, and that no good item is skipped for lack of an Auctionator estimate.

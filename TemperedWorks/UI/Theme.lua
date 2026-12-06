@@ -25,7 +25,7 @@ local ART_FILES = {
     minimap = "minimap", logoSmall = "logo_small", tabGlow = "tab_glow",
     cardFrame = "card_frame", cardFrameHover = "card_frame_hover",
     hudBg = "hud_bg", hudBorder = "hud_border",
-    unitBar = "unit_bar", unitMask = "unit_mask", unitRing = "unit_ring", unitRingElite = "unit_ring_elite", unitRingRare = "unit_ring_rare", unitLevel = "unit_level",
+    unitBar = "unit_bar", unitMask = "unit_mask", unitRing = "unit_ring", unitRingElite = "unit_ring_elite", unitRingRare = "unit_ring_rare", unitLevel = "unit_level", unitDragon = "unit_dragon",
     die20 = "die20", barSmooth = "bar_smooth", barGlass = "bar_glass", barStripe = "bar_stripe", barBrushed = "bar_brushed",
     skinForgeBar = "skin_forge_bar", skinForgeUnit = "skin_forge_unit", skinForgeChat = "skin_forge_chat", skinForgeRing = "skin_forge_ring",
     sideTab = "side_tab", sideTabHover = "side_tab_hover", sideTabActive = "side_tab_active",
@@ -162,6 +162,8 @@ local FORGE = {
     yellow      = hex("#FFD100", 1),
     green       = hex("#40BF40", 1),
     grey        = hex("#808080", 1),
+    dragonElite = hex("#FFC864", 1),    -- vertex colour of the grayscale dragon art
+    dragonRare  = hex("#D2DCF0", 1),
     done        = hex("#4FB36B", 1),
     doneDark    = hex("#2E8048", 1),    -- active entry under the cursor
     white       = hex("#FFFFFF", 1),

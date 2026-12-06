@@ -164,7 +164,7 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "healthText", basic = true, group = L["Content"], type = "choice",
           choices = { { "both", L["Value and percent"] }, { "value", L["Value"] }, { "percent", L["Percent"] }, { "none", L["None"] } },
           label = L["Health text"], hint = L["What is written on the health bar."] },
-        { key = "vanillaDragon", group = L["Frames"], type = "check", label = L["Game's dragon for rare and elite"], hint = L["Draws the game's own gold (elite) or silver (rare) dragon around the portrait of rare and elite targets, instead of this addon's crown."] },
+        { key = "vanillaDragon", group = L["Frames"], type = "check", label = L["Dragon for rare and elite"], hint = L["Draws a gold (elite) or silver (rare) dragon around the portrait of rare and elite targets, instead of the crown."] },
         { key = "nameOnBar", group = L["Content"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
         { key = "barTexture", group = L["Content"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health, power and cast bars: flat, glossy, smooth, glass, striped or brushed."] },
         { key = "manaText", group = L["Content"], type = "choice",
@@ -283,11 +283,9 @@ end
 
 local MAX_AURAS = 16
 local ZZZ = 22
--- The game's own dragon: the target frame art (Interface\\TargetingFrame). Its dragon is on the right of the file, around the portrait.
--- shortcut: crop and placement are guessed, not seen in game; tune DRAGON_UV / DRAGON_SCALE from a screenshot.
-local DRAGON_TEX = { unitRingElite = "Interface\\TargetingFrame\\UI-TargetingFrame-Elite", unitRingRare = "Interface\\TargetingFrame\\UI-TargetingFrame-Rare" }
--- crop (u0, u1, v0, v1) of the 256x128 file, and where the 64 px portrait of the game's frame is centred in it (u, v)
-local DRAGON_UV, DRAGON_PORTRAIT = { 0.56, 1, 0, 0.78125 }, { 0.703, 0.344 }
+-- The dragon ring (Tools/build_art.py make_unit_dragon): grayscale art tinted per classification, on a DRAGON px canvas centred on the ring.
+local DRAGON_COLOR = { unitRingElite = "dragonElite", unitRingRare = "dragonRare" }
+local DRAGON = 128 -- art size (Tools/build_art.py): shown 1:1 at the default height, its inner edge sits on the 56 px ring
 local RING, CROWN = 56, 80 -- art sizes (Tools/build_art.py): the ring, and the elite / rare canvas around it
 
 --- One aura icon: the spell icon in a thin frame, a cooldown spiral, a stack count and a tooltip. Created out of combat, only shown,
@@ -386,7 +384,10 @@ local function build(unit)
             pcall(b.portrait.AddMaskTexture, b.portrait, mask)
         end
     end
-    b.dragon = b.rf:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.dragonf = CreateFrame("Frame", nil, b) -- under the texts (lvl + 8) so the dragon never hides the name or the health
+    b.dragonf:SetFrameLevel(lvl + 6)
+    b.dragonf:SetAllPoints(b.rf)
+    b.dragon = b.dragonf:CreateTexture(nil, "ARTWORK")
     b.dragon:Hide()
     b.ring = b.rf:CreateTexture(nil, "OVERLAY", nil, 1)
     b.ring:SetTexture(Theme.Art.unitRing)
@@ -657,18 +658,16 @@ function U:Update(unit)
         b.hp:SetText(AbbreviateNumbers(UnitHealth(unit)))
     end
     local ringKey = unit ~= "player" and unit ~= "pet" and not PARTY[unit] and U.RingKey(UnitClassification(unit)) or "unitRing"
-    local dragon = db.vanillaDragon and DRAGON_TEX[ringKey]
+    local dragon = db.vanillaDragon and db.portrait and DRAGON_COLOR[ringKey]
     if dragon then
-        local u0, u1, v0, v1 = unpack(DRAGON_UV)
-        local k = db.height / 64 -- the file is drawn for a 64 px portrait
-        local w, h, cx, cy = (u1 - u0) * 256 * k, (v1 - v0) * 128 * k, (DRAGON_PORTRAIT[1] - u0) * 256 * k, DRAGON_PORTRAIT[2] * 128 * k
-        local flip = not (unit == "target" and db.mirrorTarget) -- the art faces the right: flip it for a left portrait
-        b.dragon:SetTexture(dragon)
-        b.dragon:SetTexCoord(flip and u1 or u0, flip and u0 or u1, v0, v1)
-        b.dragon:SetSize(w, h)
+        local flip = not (unit == "target" and db.mirrorTarget) -- the art's head faces left: flip it for a left portrait
+        b.dragon:SetTexture(Theme.Art.unitDragon)
+        b.dragon:SetVertexColor(Theme.Color(dragon))
+        b.dragon:SetTexCoord(flip and 1 or 0, flip and 0 or 1, 0, 1)
+        b.dragon:SetSize(db.height * DRAGON / RING, db.height * DRAGON / RING)
         b.dragon:ClearAllPoints()
-        b.dragon:SetPoint(flip and "TOPRIGHT" or "TOPLEFT", b.rf, "CENTER", flip and cx or -cx, cy)
-        ringKey = "unitRing" -- the plain ring stays under the dragon
+        b.dragon:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
+        ringKey = "unitRing" -- the dragon art carries its own ring
     end
     b.dragon:SetShown(dragon and true or false)
     b.ring:SetTexture(Theme.Art[ringKey])
