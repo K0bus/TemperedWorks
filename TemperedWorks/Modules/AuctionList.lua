@@ -128,20 +128,22 @@ local function updateModal()
     local money = CW.MaterialsPanel.Money
     modal.icon:SetTexture(it.icon or 134400)
     modal.name:SetText(it.name .. "  x" .. cur.qty)
-    local text, vendor = L["Checking"] .. "...", s == "vendor"
+    local text, vendor = (s == "starting" and L["Getting the price"] or L["Checking"]) .. "...", s == "vendor"
     if vendor then
         local v = cur.vendor
         text = Theme.Hex("remaining") .. format(L["Cheaper at a vendor: %s each instead of %s. Not bought here."], money(v.unit), money(math.floor(v.ah + 0.5)))
             .. (v.src and ("\n" .. CW.Sources.Describe(v.src)) or "") .. "|r"
+    elseif s == "quoted" then text = format(L["%d for %s - Buy to continue"], cur.got, money(cur.total))
     elseif s == "confirm" then text = format(L["Confirm: %d for %s"], cur.got, money(cur.total))
     elseif s == "item" then text = L["Not a commodity: buy it from the Buy tab."]
     elseif s == "error" then text = cur.err or L["Purchase failed."] end
     modal.info:SetText(text)
     modal.extra:SetShown(vendor)
     modal.Set(modal.extra, L["Buy anyway"], vendor)
-    modal.Set(modal.ok, vendor and L["Find the NPC"] or L["Confirm"], vendor or s == "confirm")
+    modal.Set(modal.ok, vendor and L["Find the NPC"] or s == "quoted" and L["Buy"] or L["Confirm"], vendor or s == "quoted" or s == "confirm")
 end
 
+local startPurchase
 local function buildModal()
     modal = AL.CreateModal(panel)
     modal.cancel:SetScript("OnClick", closeModal)
@@ -153,6 +155,8 @@ local function buildModal()
             local src = cur.vendor.src
             if src and CW.Sources.SetWaypoint(src) then say(format(L["Waypoint set: %s."], CW.Sources.Describe(src)))
             else say(src and format(L["Go to %s."], CW.Sources.Describe(src)) or L["A vendor sells it cheaper: check a merchant."]) end
+        elseif cur.stage == "quoted" then
+            startPurchase()
         elseif cur.stage == "confirm" then
             cur.stage = "buying"
             AH().ConfirmCommoditiesPurchase(cur.itemID, cur.got)
@@ -161,10 +165,33 @@ local function buildModal()
     end)
     modal.extra:SetScript("OnClick", function() -- "Buy anyway": the quote is loaded, go straight to the purchase
         if not (cur and cur.stage == "vendor" and cur.got) then return end
-        cur.force, cur.stage = true, "starting"
-        AH().StartCommoditiesPurchase(cur.itemID, cur.got)
-        updateModal()
+        cur.force = true
+        startPurchase()
     end)
+end
+
+--- Search results are in (event, or the timer when the event never came): price the purchase and ask the game for the final price.
+--- `final` = take what is loaded even if the game still has more to send.
+function AL.OnQuote(itemID, final)
+    if not (cur and cur.itemID == itemID and cur.stage == "searching") then return end
+    local total, got, full = AL.Quote(itemID, cur.qty)
+    if got < cur.qty and not full and not final then AH().RequestMoreCommoditySearchResults(itemID); return end
+    local beat = got > 0 and AL.VendorBeats(itemID, total, got)
+    if got == 0 then cur.stage, cur.err = "error", L["No listing found."]
+    elseif beat then cur.stage, cur.vendor, cur.total, cur.got = "vendor", beat, total, got -- refused unless the player forces it
+    else cur.stage, cur.total, cur.got = "quoted", total, got end -- StartCommoditiesPurchase is protected: it needs the player's click
+    updateModal()
+end
+
+--- Click: ask the game for the final price (protected function, hence a click); gives up with a message when it never answers.
+function startPurchase()
+    cur.stage = "starting"
+    AH().StartCommoditiesPurchase(cur.itemID, cur.got)
+    local c = cur
+    C_Timer.After(4, function()
+        if cur == c and c.stage == "starting" then c.stage, c.err = "error", L["The game did not answer, try again."]; updateModal() end
+    end)
+    updateModal()
 end
 
 --- First click: open the purchase dialog; the quote and the final price are fetched by themselves, Confirm waits for them.
@@ -179,6 +206,8 @@ local function onClick(btn)
     local sorts = Enum and Enum.AuctionHouseSortOrder and { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } or {}
     C.SendSearchQuery(C.MakeItemKey(it.itemID), sorts, true)
     modal:Show(); updateModal()
+    local c = cur
+    C_Timer.After(2, function() if cur == c and c.stage == "searching" then AL.OnQuote(c.itemID, true) end end) -- the results event may never come
 end
 
 local function createRow(parent)
@@ -333,19 +362,7 @@ end)
 mod:On("AUCTION_HOUSE_CLOSED", function() closeModal(); results, AL.searching = nil, nil end)
 mod:On("BAG_UPDATE_DELAYED", function() refresh() end)
 
-mod:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, _, itemID)
-    if not (cur and cur.itemID == itemID and cur.stage == "searching") then return end
-    local total, got, full = AL.Quote(itemID, cur.qty)
-    if got < cur.qty and not full then AH().RequestMoreCommoditySearchResults(itemID); return end
-    local beat = got > 0 and AL.VendorBeats(itemID, total, got)
-    if got == 0 then cur.stage, cur.err = "error", L["No listing found."]
-    elseif beat then cur.stage, cur.vendor, cur.total, cur.got = "vendor", beat, total, got -- refused unless the player forces it
-    else
-        cur.stage, cur.total, cur.got = "starting", total, got -- no vendor beats it: ask the game for the final price at once
-        AH().StartCommoditiesPurchase(itemID, got)
-    end
-    updateModal()
-end)
+mod:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, _, itemID) AL.OnQuote(itemID) end)
 mod:On("ITEM_SEARCH_RESULTS_UPDATED", function()
     if cur and cur.stage == "searching" then cur.stage = "item"; updateModal() end
 end)

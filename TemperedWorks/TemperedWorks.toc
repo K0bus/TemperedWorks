@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.96.2
+## Version: 1.97.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -21,6 +21,7 @@ Presets\Builtin.lua
 Calculator.lua
 Data\Gathering.lua
 Data\FlightRoutes.lua
+Data\NavTravel.lua
 Data\ProfessionSpells.lua
 Data\Trainers.lua
 Data\ClassTrainers.lua
@@ -100,6 +101,9 @@ UI\RaidTemplate.xml
 Modules\RaidFrames.lua
 Modules\Tracker.lua
 Modules\TomTomSkin.lua
+Nav\Graph.lua
+Modules\Navigation.lua
+UI\NavMap.lua
 RouteManager.lua
 ShoppingList.lua
 UI\Tooltips.lua

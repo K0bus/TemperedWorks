@@ -430,6 +430,10 @@ local function setupEdit()
             eb.twHooked = true
             if eb.SetHistoryLines then eb:SetHistoryLines(MAX_LINES) end
             if eb.SetAltArrowKeyMode then eb:SetAltArrowKeyMode(false) end -- Up/Down browse history without Alt
+            -- the game can reset the Alt requirement when the box opens: re-apply on every focus
+            eb:HookScript("OnEditFocusGained", function(self)
+                if M.enabled and self.SetAltArrowKeyMode then self:SetAltArrowKeyMode(false) end
+            end)
             eb:HookScript("OnTextChanged", function(self)
                 local t = self:GetText()
                 if t and t ~= "" then self.twLast = t end

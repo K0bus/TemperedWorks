@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.97.0 - Navigation: route on the world map and the minimap
+- The route is drawn over the world map (overlay on `WorldMapFrame`, redrawn every frame so it follows zoom and pan) and, for the current walking step, on the minimap (option *Route on the minimap*).
+- Chat: the edit box re-applies "Up/Down browse history without Alt" each time it opens.
+- Walking steps are straight lines (no pathfinding).
+- Unverified in game: the minimap route, the chat history fix, the lag after the per-frame redraw.
+
+## 1.95.4 - Purchase dialog: protected call fix
+- `StartCommoditiesPurchase` is a protected function (ADDON_ACTION_BLOCKED when called from the search event). The dialog now shows the quote with *Buy* (a click starts the purchase), then the final price with *Confirm*: two clicks, both in the same dialog, as the game requires.
+- Unverified in game: the full flow.
+
+## 1.95.3 - Purchase dialog stuck on Searching
+- If the search results event does not arrive, the dialog reads the loaded listings after 2 s; the final-price step now has its own text ("Getting the price") and gives up with a message after 4 s instead of waiting forever.
+- Unverified in game: which step was stuck (event never fired, or the final price never came). The dialog text now tells.
+
 ## 1.96.2 - Journal: quest start on the map and in TomTom
 - Quests tab: clicking a quest opens the map on the zone of where it starts (dungeon entrance when it starts inside), with Questie's icon. Quests that start from an object or from a dropped item now show their name, and the click marks the object, or the (up to 5) creatures and objects the item drops from.
 - Shift-click sends that place to TomTom (the built-in waypoint without it).

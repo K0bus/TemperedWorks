@@ -374,6 +374,64 @@ do
   TomTomCrazyArrow = nil
 end
 
+-- Navigation: TomTom points -> route (walking only, fake map) -> our own arrow, a step ends when the player is there
+do
+  local me = { 0.1, 0.1 }
+  local function vec(x, y) return { GetXY = function() return x, y end } end
+  CreateVector2D = vec
+  C_Map = { GetBestMapForUnit = function() return 7 end, GetPlayerMapPosition = function() return vec(me[1], me[2]) end,
+    GetWorldPosFromMapPos = function(map, v) local x, y = v:GetXY(); return 1, vec(x * 10000, y * 10000) end }
+  TomTom = { waypoints = { [7] = { a = { 7, 0.9, 0.1, title = "Far" }, b = { 7, 0.3, 0.1, title = "Near" } } } }
+  GetPlayerFacing = function() return 0 end
+  local realTravel = CW.NavTravel; CW.NavTravel = { transports = {}, portals = {}, inns = {} } -- the fake map is not the real world
+  CW.Modules.SetEnabled("Navigation", true)
+  local nav, said = CW.Modules.Get("Navigation"), {}
+  local function say(m) said[#said + 1] = m end
+  nav:Go({}, say)
+  assert(nav.route and #nav.route.steps == 2, "two walking steps: " .. tostring(said[1]))
+  assert(nav.route.names[nav.route.steps[1].to] == "Near", "nearest point first")
+  assert(nav.route.i == 1 and nav.hud, "first step is on, the arrow widget exists")
+  nav:Tick(); assert(nav.route.i == 1, "far from the first step: no advance")
+  me[1] = 0.3; nav:Tick(); assert(nav.route.i == 2, "arrived at the first point: next step")
+  me[1] = 0.9; nav:Tick(); assert(nav.route == nil, "route ends after the last step")
+  me[1] = 0.1
+  nav:Go({}, say); nav:Stop(); assert(nav.route == nil)
+  -- a boat joins two continents (data from Data/NavTravel.lua: ends are { name, continent, world x, world y, map, map x %, map y % })
+  C_Map.GetWorldPosFromMapPos = function(map, v) local x, y = v:GetXY(); return map == 8 and 0 or 1, vec(x * 10000, y * 10000) end
+  TomTom.waypoints = { [8] = { c = { 8, 0.5, 0.5, title = "Over" } } }
+  CW.NavTravel = { transports = {}, portals = {}, inns = {} }
+  said = {}; nav:Go({}, say); assert(said[1]:find("Another") or said[1]:find("Autre"), "no link, no route: " .. tostring(said[1]))
+  CW.NavTravel.transports = { { id = "t", kind = "boat", faction = 3, a = { "DockA", 1, 5000, 5000, 7, 50, 50, 1 }, b = { "DockB", 0, 1000, 1000, 8, 10, 10, 2 }, ab = 100, ba = 100, waitA = 60, waitB = 60 },
+    { id = "h", kind = "boat", faction = 2, a = { "H1", 1, 5000, 5000, 7, 50, 50, 3 }, b = { "H2", 0, 1000, 1000, 8, 10, 10, 4 }, ab = 1, ba = 1, waitA = 0, waitB = 0 } }
+  said = {}; nav:Go({}, say)
+  local kinds = {}
+  for _, st in ipairs(nav.route.steps) do kinds[#kinds + 1] = st.kind end
+  assert(table.concat(kinds, ",") == "walk,boat,walk", table.concat(kinds, ","))
+  assert(nav.route.total > 2200 and nav.route.total < 2300, "the Horde boat is not taken by an Alliance player: " .. nav.route.total)
+  -- the map overlay: draws a dotted walking step on a fake world map without an error
+  do
+    local canvas = newFake("Frame"); canvas.GetWidth = function() return 1000 end; canvas.GetHeight = function() return 600 end
+    canvas.GetFrameLevel = function() return 1 end
+    canvas.GetLeft = function() return 100 end; canvas.GetTop = function() return 700 end; canvas.GetEffectiveScale = function() return 1 end
+    WorldMapFrame = { ScrollContainer = { Child = canvas }, GetMapID = function() return 7 end,
+      GetFrameStrata = function() return "HIGH" end, GetFrameLevel = function() return 1 end }
+    C_Map.GetMapPosFromWorldPos = function(cont, v, map) local x, y = v:GetXY(); return map, vec(x / 10000, y / 10000) end
+    CW.NavMap.Ensure()
+    local ov = CW.NavMap.overlay
+    assert(ov, "overlay built on the map canvas")
+    ov.GetLeft = function() return 100 end; ov.GetTop = function() return 700 end; ov.GetEffectiveScale = function() return 1 end
+    nav:Go({}, say)
+    CW.NavMap.Redraw()
+    assert(nav.route, "the redraw leaves the route alone")
+    WorldMapFrame = nil
+  end
+  nav:Stop(); CW.NavTravel = realTravel
+  C_Map.GetBestMapForUnit = function() end
+  said = {}; nav:Go({}, say); assert(said[1]:find("position"), "no position in an instance")
+  CW.Modules.SetEnabled("Navigation", false)
+  TomTom, C_Map, CreateVector2D, GetPlayerFacing = nil, nil, nil, nil
+end
+
 -- Migration 7: minimap settings leave Skin for the Minimap module, the old clock module folds in
 do
   local db7 = { dbVersion = 6, modules = { Skin = true, MinimapClock = true }, mod = { Skin = { skin = "steel", ringScale = 140, bagX = 9 }, MinimapClock = { posY = -50, colorMode = "custom" } } }
