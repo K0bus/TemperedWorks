@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.121.0 - Advisor: Equipment tab (Tier 0.5)
+- New **Equipment** tab in the Advisor window, first section: the Tier 0.5 questline (Dungeon Set 2). Sub-tabs: Quest chain (29 steps in three parts, done / next lit from your quest log, with progress bar), Materials (16 items with the count in your bags), Rewards (the pieces of each class and spec, set bonuses), Tips (tips, unknowns, FAQ).
+- Data in `Data/Equipment.lua` (quest ids, material and piece item ids), texts in `Data/EquipmentText.lua`; item names come from the game via the item id.
+- Steps 17 and 29 accept two quest ids each (the source lists two numbers); the French quest names are not verified.
+
 ## 1.120.1 - Engineering guide route complete
 - The Engineering guide route now reaches 300: Thorium Shells (spell 19800) was missing its recipe id.
 

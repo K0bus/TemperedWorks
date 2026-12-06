@@ -2420,6 +2420,32 @@ do
     for _, m in ipairs({ "now", "zones", "dungeons", "xp", "tips" }) do LV.mode = m; AV:Refresh() end
   end
   LV.open[1] = true; LV.mode = "tips"; AV:Refresh(); LV.open = {}
+  -- the equipment tab: Tier 0.5 data, texts, helpers, every sub-tab and class
+  local EV, EQ, ET = CW.EquipmentView, CW.Equipment, CW.EquipmentText
+  assert(#EQ.steps == 29 and #ET.steps == 29 and #EQ.materials == 16 and #ET.materials == 16 and #ET.parts == 3, "equipment data and texts line up")
+  assert(#EV.CLASSES == 9, "nine classes")
+  for _, tok in ipairs(EV.CLASSES) do
+    local c = EQ.classes[tok]
+    assert(c and #c.rows >= 1 and ET.bonuses[tok].b6, "rewards for " .. tok)
+    for _, row in ipairs(c.rows) do for slot = 2, 5 do assert(#row[slot] >= 1 and row[slot][1][1] > 0, "pieces of " .. tok) end end
+  end
+  for _, st in ipairs(EQ.steps) do assert(#st.q >= 1 and st.name and st.part >= 1 and st.part <= 3, "step " .. st.n) end
+  local saveQ = C_QuestLog
+  C_QuestLog = { IsQuestFlaggedCompleted = function(id) return id == 84147 or id == 8922 or id == 9022 end }
+  local done, total, nextAt = EV.Progress(EQ.steps)
+  assert(done == 3 and total == 29 and nextAt == 3, "progress counts the turned-in steps, next is the first one left")
+  assert(EV.StepDone(EQ.steps[17]), "either quest id of a re-numbered step counts")
+  C_QuestLog = saveQ
+  local saveCI = C_Item
+  C_Item = { GetItemCount = function(id) return id == 765 and 2 or id == 766 and 3 or 0 end, GetItemInfo = function(id) return "Item" .. id end, GetItemInfoInstant = function() return 1, 2, 3, 4, 5 end }
+  assert(EV.Have({ ids = { 765, 766 } }) == 5, "bag count over the alternatives")
+  AV.mode = "gear"
+  for _, m in ipairs({ "chain", "materials", "rewards", "tips" }) do
+    EV.mode = m
+    for _, tok in ipairs(EV.CLASSES) do EV.class = tok; AV:Refresh() end
+  end
+  EV.open[1] = true; EV.mode = "tips"; AV:Refresh(); EV.open = {}; EV.class = nil; EV.mode = "chain"
+  C_Item = saveCI
   AV.mode = "now"; AV:Refresh()
   local ents = CV.Build(A, SC, function(i) return px[i] end, 0, nil)
   assert(#ents == 30 and ents[1].cat == 1 and ents[1].favor == 5, "build: one entry per crate, category and favor")
