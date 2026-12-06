@@ -6,21 +6,59 @@ local L = CW.L
 local Theme = CW.Theme
 local gsub, find = string.gsub, string.find
 
+local SHAPE_ART = { disc = "featherDisc", square = "featherSquare", ink = "featherInk", side = "featherSide", octagon = "featherOctagon", soft = "featherSoft" }
+local SHAPES = { { "none", L["Frame (default)"] }, { "disc", L["Soft vignette"] }, { "square", L["Soft square"] }, { "ink", L["Ink edge"] },
+    { "side", L["Side fade"] }, { "octagon", L["Soft octagon"] }, { "soft", L["Wide fade"] } }
+-- the game's bars by button name prefix; each can override the global edge
+local BARS = {
+    { "ActionButton", "main", L["Bar 1"] }, { "MultiBarBottomLeftButton", "bl", L["Bar 2"] }, { "MultiBarBottomRightButton", "br", L["Bar 3"] },
+    { "MultiBarRightButton", "right", L["Bar 4"] }, { "MultiBarLeftButton", "left", L["Bar 5"] }, { "MultiBar5Button", "bar6", L["Bar 6"] },
+    { "MultiBar6Button", "bar7", L["Bar 7"] }, { "MultiBar7Button", "bar8", L["Bar 8"] }, { "StanceButton", "stance", L["Stance bar"] },
+    { "PetActionButton", "pet", L["Pet bar"] },
+}
+local barId, defaults, options = {}, { shortKeys = true, hideKeys = false, hideNames = false, border = true, keySize = 12, shape = "none", stateGlow = true, activeColor = { 1, 0.82, 0.2 },
+    equippedColor = { 0.3, 0.9, 0.4 }, procColor = { 1, 0.5, 0.1 }, glow = 6, glowAlpha = 70, styles = {} }, {}
+local perBar = { { "inherit", L["Same as all bars"] } }
+for _, sh in ipairs(SHAPES) do perBar[#perBar + 1] = sh end
+
+local base = {
+        { key = "stylesOpen", basic = true, group = L["Design presets"], type = "action", label = L["Design presets"], button = L["Presets..."],
+          hint = L["Apply a ready-made look to the bars and cooldowns, or save your own."],
+          run = function() CW.Settings.OpenStyles() end },
+        { key = "shortKeys", basic = true, group = L["Texts"], type = "check", label = L["Short key names"], hint = L["Shift-1 becomes S1, Ctrl-F becomes C-F, mouse buttons M4..."] },
+        { key = "hideKeys", basic = true, group = L["Texts"], type = "check", label = L["Hide key names"], hint = L["No key text on the buttons."] },
+        { key = "hideNames", basic = true, group = L["Texts"], type = "check", label = L["Hide macro names"], hint = L["No macro name on the buttons."] },
+        { key = "keySize", group = L["Texts"], type = "number", min = 8, max = 20, step = 1, label = L["Key text size"], hint = L["Size of the key text."] },
+        { key = "border", basic = true, group = L["Appearance"], type = "check", label = L["Themed border"], hint = L["A thin border in the theme's colour around each icon."] },
+        { key = "shape", basic = true, group = L["Appearance"], type = "shape", label = L["Icon edge"], art = SHAPE_ART, choices = SHAPES,
+          hint = L["Replaces the frame: the spell texture itself fades out towards its edge. Takes the place of the themed border."] },
+        { key = "stateGlow", basic = true, group = L["States"], type = "check", label = L["Coloured glow"],
+          hint = L["With a faded icon edge, the game's square state frames are replaced by a glow in the icon's shape."] },
+        { key = "activeColor", basic = true, group = L["States"], type = "color", label = L["Active colour"], hint = L["A spell being cast or a toggled ability."] },
+        { key = "equippedColor", basic = true, group = L["States"], type = "color", label = L["Equipped colour"], hint = L["An equipped item on the bar."] },
+        { key = "procColor", basic = true, group = L["States"], type = "color", label = L["Proc colour"], hint = L["An ability lit up by a proc."] },
+        { key = "glow", group = L["States"], type = "number", min = 2, max = 14, step = 1, label = L["Glow size"], hint = L["How far the glow reaches past the icon, in pixels."] },
+        { key = "glowAlpha", group = L["States"], type = "number", min = 20, max = 100, step = 10, label = L["Glow strength (%)"], hint = L["How opaque the glow is."] },
+}
+for _, o in ipairs(base) do options[#options + 1] = o end
+for _, b in ipairs(BARS) do
+    barId[b[1]] = b[2]
+    defaults["shape_" .. b[2]] = "inherit"
+    options[#options + 1] = { key = "shape_" .. b[2], group = L["Icon edge per bar"], type = "shape", label = b[3], art = SHAPE_ART, choices = perBar, size = 26,
+        hint = L["Overrides the icon edge for this bar only."] }
+end
+
 local B = CW.Modules.Register("Buttons", {
     category = "interface",
     title = L["Action buttons"],
     desc = L["Short key names, optional hidden key and macro texts and a themed border on the game's action buttons."],
     icon = "star",
     default = false,
-    defaults = { shortKeys = true, hideKeys = false, hideNames = false, border = true, keySize = 12 },
-    options = {
-        { key = "shortKeys", basic = true, group = L["Texts"], type = "check", label = L["Short key names"], hint = L["Shift-1 becomes S1, Ctrl-F becomes C-F, mouse buttons M4..."] },
-        { key = "hideKeys", basic = true, group = L["Texts"], type = "check", label = L["Hide key names"], hint = L["No key text on the buttons."] },
-        { key = "hideNames", basic = true, group = L["Texts"], type = "check", label = L["Hide macro names"], hint = L["No macro name on the buttons."] },
-        { key = "keySize", group = L["Texts"], type = "number", min = 8, max = 20, step = 1, label = L["Key text size"], hint = L["Size of the key text."] },
-        { key = "border", basic = true, group = L["Appearance"], type = "check", label = L["Themed border"], hint = L["A thin border in the theme's colour around each icon."] },
-    },
+    defaults = defaults,
+    options = options,
 })
+
+B.SHAPE_ART = SHAPE_ART -- for the design presets' preview
 
 --- Pure: shorten a displayed key. `map` = ordered { { pattern, replacement } } (patterns are Lua patterns).
 function B.Short(text, map)
@@ -46,6 +84,87 @@ function B.Map()
     return map
 end
 
+--- Fades the icon's edge with a mask (shape = a SHAPE_ART key), or takes the mask off ("none"). The game's own square frame is dimmed while masked.
+local function shapeIcon(btn, shape)
+    local icon, art = btn.icon, SHAPE_ART[shape]
+    if not (icon and icon.AddMaskTexture and btn.CreateMaskTexture) then return end
+    if art and not btn.twMask then
+        btn.twMask = btn:CreateMaskTexture()
+        if btn.twMask then btn.twMask:SetAllPoints(icon) end
+    end
+    local mask = btn.twMask
+    if not mask then return end
+    if art then
+        mask:SetTexture(Theme.Art[art], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        if not btn.twMasked then btn.twMasked = true; pcall(icon.AddMaskTexture, icon, mask) end -- a texture takes 3 masks at most: once
+    elseif btn.twMasked then
+        btn.twMasked = nil
+        pcall(icon.RemoveMaskTexture, icon, mask)
+    end
+    local frame = btn.NormalTexture or (btn.GetNormalTexture and btn:GetNormalTexture())
+    if frame and frame.SetAlpha then frame:SetAlpha(art and 0 or 1) end
+    -- the game's empty-slot art is dimmed above: a faint slot of the same shape shows where to drop while the cursor holds a spell or item
+    if art and not btn.twSlot and btn.CreateTexture then
+        btn.twSlot = btn:CreateTexture(nil, "BACKGROUND")
+        btn.twSlot:SetAllPoints(icon)
+        btn.twSlot:SetTexture(Theme.WHITE)
+        btn.twSlot:SetVertexColor(1, 1, 1, 0.22)
+        pcall(btn.twSlot.AddMaskTexture, btn.twSlot, mask)
+    end
+    -- state glow: a coloured blob behind the icon, in the same shape, a few pixels larger
+    if art and not btn.twGlow and btn.CreateMaskTexture then
+        btn.twGlow = btn:CreateTexture(nil, "BACKGROUND", nil, -2)
+        btn.twGlow:SetTexture(Theme.WHITE)
+        btn.twGlowMask = btn:CreateMaskTexture()
+        pcall(btn.twGlow.AddMaskTexture, btn.twGlow, btn.twGlowMask)
+        btn.twGlow:Hide()
+    end
+    if art and btn.twGlow then
+        local pad = B.db.glow
+        for _, r in ipairs({ btn.twGlow, btn.twGlowMask }) do
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", icon, "TOPLEFT", -pad, pad); r:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", pad, -pad)
+        end
+        btn.twGlowMask:SetTexture(Theme.Art[art], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    end
+    btn.twShaped = art ~= nil
+    B.ShowSlot(btn)
+    B.UpdateState(btn)
+end
+
+--- Which state the button shows, by priority: proc, equipped item, active (checked). nil = none.
+local function stateKey(btn)
+    local o = btn.overlay or btn.SpellActivationAlert
+    if o and o.IsShown and o:IsShown() then return "proc" end
+    if btn.Border and btn.Border.IsShown and btn.Border:IsShown() then return "equipped" end
+    if btn.GetChecked and btn:GetChecked() then return "active" end
+end
+
+--- The game's square state art is dimmed on a shaped button and the glow takes its colour from the state.
+function B.UpdateState(btn)
+    local shaped = btn.twShaped and B.db.stateGlow
+    local a = shaped and 0 or 1
+    local ck = btn.GetCheckedTexture and btn:GetCheckedTexture()
+    for _, t in ipairs({ btn.Border or false, ck or false, btn.overlay or btn.SpellActivationAlert or false }) do
+        if t and t.SetAlpha then t:SetAlpha(a) end
+    end
+    if not btn.twGlow then return end
+    local key = shaped and stateKey(btn)
+    if key then
+        local c = B.db[key .. "Color"]
+        btn.twGlow:SetVertexColor(c[1], c[2], c[3], B.db.glowAlpha / 100)
+        btn.twGlow:Show()
+    else
+        btn.twGlow:Hide()
+    end
+end
+
+--- True while the cursor carries a spell, item or macro (the game's grid events keep it current).
+B.grid = false
+function B.ShowSlot(btn)
+    if btn.twSlot then btn.twSlot:SetShown(btn.twShaped and B.grid) end
+end
+
 local map
 local function restyle(self, btn)
     local db = self.db
@@ -60,7 +179,11 @@ local function restyle(self, btn)
         end
     end
     if btn.Name then btn.Name:SetAlpha(db.hideNames and 0 or 1) end
-    if db.border and not btn.twBorder and CreateFrame and btn.CreateTexture then
+    local shape = db["shape_" .. (barId[(btn:GetName() or ""):gsub("%d+$", "")] or "")]
+    if shape == nil or shape == "inherit" then shape = db.shape end
+    local shaped = SHAPE_ART[shape] ~= nil
+    shapeIcon(btn, shape)
+    if db.border and not shaped and not btn.twBorder and CreateFrame and btn.CreateTexture then
         local f = CreateFrame("Frame", nil, btn, "BackdropTemplate")
         f:SetAllPoints(btn.icon or btn)
         f:EnableMouse(false)
@@ -68,8 +191,8 @@ local function restyle(self, btn)
         btn.twBorder = f
     end
     if btn.twBorder then
-        btn.twBorder:SetShown(db.border)
-        if db.border then btn.twBorder:SetBackdropBorderColor(Theme.Color("border")) end
+        btn.twBorder:SetShown(db.border and not shaped)
+        if db.border and not shaped then btn.twBorder:SetBackdropBorderColor(Theme.Color("border")) end
     end
 end
 
@@ -87,7 +210,10 @@ function B:Apply()
 end
 B.OnOption = B.Apply
 
-function B:OnEnable() self:Apply() end
+function B:OnEnable() B.grid = GetCursorInfo and GetCursorInfo() ~= nil or false; self:Apply() end
+B:Every(0.2, function() CW.EachActionButton(function(btn) pcall(B.UpdateState, btn) end) end)
+B:On("ACTIONBAR_SHOWGRID", function() B.grid = true; CW.EachActionButton(B.ShowSlot) end)
+B:On("ACTIONBAR_HIDEGRID", function() B.grid = false; CW.EachActionButton(B.ShowSlot) end)
 if hooksecurefunc and _G.ActionButton_UpdateHotkeys then
     hooksecurefunc("ActionButton_UpdateHotkeys", function(btn) if B.enabled and map and btn then pcall(restyle, B, btn) end end)
 end

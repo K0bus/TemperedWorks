@@ -2125,6 +2125,20 @@ do
   M.SetEnabled("Buttons", true); Bt:Apply(); M.SetEnabled("Buttons", false) -- no bar frames in the test client: must not error
 end
 
+-- ===== 1.103: BarStyles =====
+do
+  local BS = CW.BarStyles
+  local Bt, Cd = M.Get("Buttons"), M.Get("Cooldowns")
+  Bt.db.shape = "disc"; Cd.db.size = 20; Bt.db.hideKeys = true
+  assert(BS.Save("  mine  ") and BS.Save("   ") == false, "own style saved by trimmed name, empty refused")
+  Bt.db.shape = "none"; Cd.db.size = 14
+  local list = BS.List(); assert(#list == #BS.BUILTIN + 1 and list[#list].name == "mine" and not list[#list].builtin, "built-ins then own")
+  BS.Apply(list[#list].style); assert(Bt.db.shape == "disc" and Cd.db.size == 20, "own style restores the look")
+  assert(Bt.db.hideKeys == true, "text options are not part of a style")
+  BS.Apply({ Buttons = { shape = "ink" }, Cooldowns = {} }); assert(Bt.db.shape == "ink" and Cd.db.size == 14, "unlisted keys go back to the defaults")
+  BS.Delete("mine"); assert(#BS.List() == #BS.BUILTIN, "own style deleted")
+end
+
 -- ===== 1.83: Cooldowns =====
 do
   local K = M.Get("Cooldowns")

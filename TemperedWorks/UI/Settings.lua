@@ -192,6 +192,263 @@ function Builder:finish()
 end
 
 ----------------------------------------------------------------------
+-- Edge picker: a sample icon through each edge mask, in a modal with large previews
+----------------------------------------------------------------------
+local SAMPLE = "Interface\\Icons\\Spell_Fire_FlameBolt"
+
+local function newPreview(parent, size)
+    local pv = CreateFrame("Frame", nil, parent)
+    pv:SetSize(size, size)
+    pv.icon = pv:CreateTexture(nil, "ARTWORK")
+    pv.icon:SetAllPoints()
+    pv.icon:SetTexture(SAMPLE)
+    pv.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    if pv.CreateMaskTexture then pv.mask = pv:CreateMaskTexture(); pv.mask:SetAllPoints(pv.icon) end
+    pv.eq = Theme.CreateFontString(pv, 16, "remaining")
+    pv.eq:SetPoint("CENTER"); pv.eq:SetText("=")
+    return pv
+end
+
+--- art = the Theme.Art key of the mask (nil: the plain square icon); same = "same as the global choice" (no icon).
+local function paintPreview(pv, art, same)
+    pv.icon:SetShown(not same); pv.eq:SetShown(same and true or false)
+    if not pv.mask then return end
+    if art then
+        pv.mask:SetTexture(Theme.Art[art], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        if not pv.masked then pv.masked = true; pcall(pv.icon.AddMaskTexture, pv.icon, pv.mask) end
+    elseif pv.masked then
+        pv.masked = nil
+        pcall(pv.icon.RemoveMaskTexture, pv.icon, pv.mask)
+    end
+end
+
+local picker
+local COLS, CARD_W, CARD_H, CARD_GAP = 4, 112, 132, 8
+local function openShapePicker(o, current, onPick)
+    local parent = _G.TemperedWorksSettingsFrame or f or UIParent -- CW.MainFrame is a table, not a frame
+    if not picker then
+        local dim = CreateFrame("Button", nil, parent)
+        dim:SetAllPoints(parent)
+        dim:SetFrameLevel(parent:GetFrameLevel() + 40)
+        dim.bg = dim:CreateTexture(nil, "BACKGROUND")
+        dim.bg:SetAllPoints(); dim.bg:SetTexture(Theme.WHITE); dim.bg:SetVertexColor(0, 0, 0, 0.6)
+        dim:EnableMouse(true)
+        dim:SetScript("OnClick", function() dim:Hide() end)
+        local p = CreateFrame("Frame", nil, dim, "BackdropTemplate")
+        p:SetPoint("CENTER")
+        p:SetFrameLevel(dim:GetFrameLevel() + 2)
+        p:EnableMouse(true)
+        Theme.Surface(p, "bg", "gold")
+        p.title = Theme.CreateFontString(p, 14, "goldBright")
+        p.title:SetPoint("TOPLEFT", 16, -14)
+        p.close = Theme.CreateButton(p, 90, 24, CLOSE or "Close")
+        p.close:SetScript("OnClick", function() dim:Hide() end)
+        picker = { dim = dim, p = p, cards = {} }
+    end
+    local p = picker.p
+    p.title:SetText(o.label)
+    local rows = math.ceil(#o.choices / COLS)
+    p:SetSize(COLS * (CARD_W + CARD_GAP) + CARD_GAP + 24, 56 + rows * (CARD_H + CARD_GAP) + 44)
+    p.close:ClearAllPoints(); p.close:SetPoint("BOTTOMRIGHT", -16, 12)
+    for _, c in ipairs(picker.cards) do c:Hide() end
+    for i, ch in ipairs(o.choices) do
+        local c = picker.cards[i]
+        if not c then
+            c = Theme.CreateButton(p, CARD_W, CARD_H, "")
+            c.stage = CreateFrame("Frame", nil, c, "BackdropTemplate") -- a dark tile, like a bar behind the icon
+            c.stage:SetPoint("TOP", 0, -6); c.stage:SetSize(CARD_W - 12, CARD_W - 12)
+            Theme.Surface(c.stage, "bg", "border")
+            c.pv = newPreview(c.stage, CARD_W - 28)
+            c.pv:SetPoint("CENTER")
+            c.label = Theme.CreateFontString(c, 11, "text")
+            c.label:SetPoint("BOTTOM", 0, 6); c.label:SetWidth(CARD_W - 8)
+            picker.cards[i] = c
+        end
+        local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", 12 + CARD_GAP + col * (CARD_W + CARD_GAP), -46 - row * (CARD_H + CARD_GAP))
+        paintPreview(c.pv, o.art[ch[1]], ch[1] == "inherit")
+        c.label:SetText(ch[2])
+        Theme.SetBorderColor(c, ch[1] == current and "gold" or "border")
+        c:SetScript("OnClick", function() picker.dim:Hide(); onPick(ch[1]) end)
+        c:Show()
+    end
+    picker.dim:Show()
+end
+
+----------------------------------------------------------------------
+-- Design presets: apply a ready-made look to the bars and cooldowns, save the current one
+----------------------------------------------------------------------
+local styles
+local STYLE_W, STYLE_ROW, PV_ICON = 440, 34, 40
+
+-- a sample button: an icon in the style's edge shape, a glow behind it, an optional cooldown number
+local function newSample(parent)
+    local sm = CreateFrame("Frame", nil, parent)
+    sm:SetSize(PV_ICON, PV_ICON)
+    sm.glow = sm:CreateTexture(nil, "BACKGROUND", nil, -2)
+    sm.glow:SetTexture(Theme.WHITE)
+    sm.icon = newPreview(sm, PV_ICON)
+    sm.icon:SetAllPoints()
+    sm.dark = sm:CreateTexture(nil, "OVERLAY")
+    sm.dark:SetAllPoints(); sm.dark:SetTexture(Theme.WHITE); sm.dark:SetVertexColor(0, 0, 0, 0)
+    sm.num = sm:CreateFontString(nil, "OVERLAY")
+    sm.cap = Theme.CreateFontString(sm, 10, "remaining")
+    sm.cap:SetPoint("TOP", sm, "BOTTOM", 0, -3)
+    if sm.CreateMaskTexture then
+        sm.glowMask = sm:CreateMaskTexture()
+        pcall(sm.glow.AddMaskTexture, sm.glow, sm.glowMask)
+        sm.darkMask = sm:CreateMaskTexture(); sm.darkMask:SetAllPoints()
+        pcall(sm.dark.AddMaskTexture, sm.dark, sm.darkMask)
+    end
+    return sm
+end
+
+--- b, c = the resolved Buttons / Cooldowns values; glow = a colour table or nil; cd = nil or the colour of a sample cooldown number.
+local function paintSample(sm, b, c, caption, glow, cd, number)
+    local art = CW.Modules.Get("Buttons").SHAPE_ART[b.shape]
+    paintPreview(sm.icon, art, false)
+    sm.cap:SetText(caption)
+    if glow and b.stateGlow and sm.glowMask then
+        local pad = math.floor(b.glow * PV_ICON / 45 + 0.5)
+        for _, r in ipairs({ sm.glow, sm.glowMask }) do
+            r:ClearAllPoints(); r:SetPoint("TOPLEFT", -pad, pad); r:SetPoint("BOTTOMRIGHT", pad, -pad)
+        end
+        sm.glowMask:SetTexture(Theme.Art[art or "featherSquare"], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        sm.glow:SetVertexColor(glow[1], glow[2], glow[3], b.glowAlpha / 100)
+        sm.glow:Show()
+    else
+        sm.glow:Hide()
+    end
+    if cd then
+        if sm.darkMask then sm.darkMask:SetTexture(Theme.Art[art or "featherSquare"], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
+        sm.dark:SetVertexColor(0, 0, 0, c.swipe and c.swipeAlpha / 100 or 0)
+        local font = CW.Modules.Get("Cooldowns").FONTS[c.font] or STANDARD_TEXT_FONT
+        sm.num:SetFont(font, c.size, c.outline and "OUTLINE" or "")
+        sm.num:ClearAllPoints(); sm.num:SetPoint(c.anchor, sm, c.anchor, c.offsetX, c.offsetY)
+        sm.num:SetTextColor(cd[1], cd[2], cd[3]); sm.num:SetText(number); sm.num:Show()
+    else
+        sm.dark:SetVertexColor(0, 0, 0, 0); sm.num:Hide()
+    end
+end
+
+local function showStylePreview(e)
+    local pv = styles.pv
+    local r = CW.BarStyles.Resolve(e.style)
+    local b, c = r.Buttons, r.Cooldowns
+    pv.title:SetText(e.name)
+    paintSample(pv.s[1], b, c, L["Normal"])
+    paintSample(pv.s[2], b, c, L["Active"], b.activeColor)
+    paintSample(pv.s[3], b, c, L["Equipped"], b.equippedColor)
+    paintSample(pv.s[4], b, c, L["Proc"], b.procColor)
+    paintSample(pv.s[5], b, c, L["Cooldown"], nil, c.minuteColor, "12")
+    paintSample(pv.s[6], b, c, L["Almost ready"], nil, c.soonColor, "3")
+    pv:Show()
+end
+
+local function fillStyles()
+    local list = CW.BarStyles.List()
+    local p = styles.p
+    p:SetSize(STYLE_W + 32, 56 + #list * (STYLE_ROW + 4) + 56)
+    for _, r in ipairs(styles.rows) do r:Hide() end
+    for i, e in ipairs(list) do
+        local r = styles.rows[i]
+        if not r then
+            r = CreateFrame("Frame", nil, p, "BackdropTemplate")
+            r:SetSize(STYLE_W, STYLE_ROW)
+            r:EnableMouse(true)
+            Theme.Surface(r, "bg", "border")
+            r.name = Theme.CreateFontString(r, 12, "text")
+            r.name:SetPoint("LEFT", 10, 0)
+            r.mark = Theme.CreateFontString(r, 11, "goldBright")
+            r.mark:SetPoint("LEFT", r.name, "RIGHT", 10, 0)
+            r.apply = Theme.CreatePrimaryButton(r, 80, 24, L["Apply"])
+            r.apply:SetPoint("RIGHT", -6, 0)
+            r.del = Theme.CreateButton(r, 80, 24, L["Delete"])
+            r.del:SetPoint("RIGHT", r.apply, "LEFT", -6, 0)
+            for _, w in ipairs({ r, r.apply, r.del }) do -- a child button takes the hover from the row: all three show the preview
+                w:HookScript("OnEnter", function() showStylePreview(r.entry) end)
+                w:HookScript("OnLeave", function() styles.pv:Hide() end)
+            end
+            styles.rows[i] = r
+        end
+        r.entry = e
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 16, -46 - (i - 1) * (STYLE_ROW + 4))
+        r.name:SetText(e.name)
+        local current = CW.BarStyles.Matches(e.style)
+        r.mark:SetText(current and ("\226\156\147 " .. L["In use"]) or "") -- check mark (UTF-8)
+        Theme.SetBorderColor(r, current and "gold" or "border")
+        r.apply:SetScript("OnClick", function()
+            CW.BarStyles.Apply(e.style)
+            S:Refresh()
+            fillStyles()
+            styles.status:SetText(format(L["%s applied"], e.name))
+            local stamp = e.name .. GetTime()
+            styles.stamp = stamp
+            if C_Timer and C_Timer.After then C_Timer.After(2.5, function() if styles.stamp == stamp then styles.status:SetText("") end end) end
+        end)
+        r.del:SetShown(not e.builtin)
+        r.del:SetScript("OnClick", function() CW.BarStyles.Delete(e.name); fillStyles() end)
+        r:Show()
+    end
+end
+
+function S.OpenStyles()
+    local parent = _G.TemperedWorksSettingsFrame or f or UIParent
+    if not styles then
+        local dim = CreateFrame("Button", nil, parent)
+        dim:SetAllPoints(parent)
+        dim:SetFrameLevel(parent:GetFrameLevel() + 40)
+        dim.bg = dim:CreateTexture(nil, "BACKGROUND")
+        dim.bg:SetAllPoints(); dim.bg:SetTexture(Theme.WHITE); dim.bg:SetVertexColor(0, 0, 0, 0.6)
+        dim:EnableMouse(true)
+        dim:SetScript("OnClick", function() dim:Hide() end)
+        local p = CreateFrame("Frame", nil, dim, "BackdropTemplate")
+        p:SetPoint("CENTER", -110, 0)
+        p:SetFrameLevel(dim:GetFrameLevel() + 2)
+        p:EnableMouse(true)
+        Theme.Surface(p, "bg", "gold")
+        p.title = Theme.CreateFontString(p, 14, "goldBright")
+        p.title:SetPoint("TOPLEFT", 16, -14)
+        p.title:SetText(L["Design presets"])
+        p.close = Theme.CreateButton(p, 90, 24, CLOSE or "Close")
+        p.close:SetPoint("BOTTOMRIGHT", -16, 14)
+        p.close:SetScript("OnClick", function() dim:Hide() end)
+        p.save = Theme.CreateButton(p, 180, 24, L["Save the current look..."])
+        p.save:SetPoint("BOTTOMLEFT", 16, 14)
+        p.save:SetScript("OnClick", function()
+            dim:Hide() -- the name prompt is a modal of its own
+            CW.RouteDialogs.Prompt(parent, L["Name of the preset"], "", function(name)
+                CW.BarStyles.Save(name)
+                S.OpenStyles()
+            end)
+        end)
+        local status = Theme.CreateFontString(p, 11, "goldBright")
+        status:SetPoint("BOTTOM", p, "BOTTOM", 0, 44)
+        -- the hover preview, to the right of the list
+        local pv = CreateFrame("Frame", nil, p, "BackdropTemplate")
+        pv:SetSize(3 * PV_ICON + 2 * 30 + 32, 2 * (PV_ICON + 30) + 70)
+        pv:SetPoint("TOPLEFT", p, "TOPRIGHT", 8, 0)
+        Theme.Surface(pv, "bg", "border")
+        pv.title = Theme.CreateFontString(pv, 13, "goldBright")
+        pv.title:SetPoint("TOPLEFT", 16, -14)
+        pv.s = {}
+        for i = 1, 6 do
+            local sm = newSample(pv)
+            local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+            sm:SetPoint("TOPLEFT", 26 + col * (PV_ICON + 30), -52 - row * (PV_ICON + 34))
+            pv.s[i] = sm
+        end
+        pv:Hide()
+        styles = { dim = dim, p = p, rows = {}, status = status, pv = pv }
+    end
+    fillStyles()
+    styles.status:SetText("")
+    styles.dim:Show()
+end
+
+----------------------------------------------------------------------
 -- Module option controls
 ----------------------------------------------------------------------
 local function moduleOption(B, m, o)
@@ -243,6 +500,29 @@ local function moduleOption(B, m, o)
                 v = v or o.default or "gloss"
                 for _, sw in ipairs(self.swatches) do Theme.SetBorderColor(sw, sw.id == v and "gold" or "border") end
             end
+        elseif o.type == "action" then
+            ctl = Theme.CreateButton(rw, 200, 24, o.button or o.label)
+            function ctl:SetValue() end
+            ctl:SetScript("OnClick", function() o.run() end)
+        elseif o.type == "shape" then
+            -- one button showing the current edge; it opens a modal with large previews of every choice
+            ctl = Theme.CreateButton(rw, 220, 36, "")
+            ctl.text:ClearAllPoints(); ctl.text:SetPoint("LEFT", 46, 0)
+            ctl.pv = newPreview(ctl, 28)
+            ctl.pv:SetPoint("LEFT", 6, 0)
+            function ctl:SetValue(v)
+                v = v or o.choices[1][1]
+                self.value = v
+                paintPreview(self.pv, o.art[v], v == "inherit")
+                for _, ch in ipairs(o.choices) do if ch[1] == v then self.text:SetText(ch[2]) end end
+            end
+            ctl:SetScript("OnClick", function(self_)
+                openShapePicker(o, self_.value, function(v)
+                    m.db[o.key] = v
+                    self_:SetValue(v)
+                    if m.OnOption then m:OnOption(o.key) end
+                end)
+            end)
         elseif o.type == "text" then
             -- free text (e.g. a comma-separated list), saved when the box loses focus or Enter is pressed
             ctl = Theme.CreateEditBox(rw, 220, 22)
@@ -291,7 +571,7 @@ local function moduleOption(B, m, o)
         ctl:SetPoint("RIGHT", 0, 0)
         moduleOptions[#moduleOptions + 1] = { mod = m, opt = o, ctl = ctl }
         return ctl
-    end, (o.type == "choice" or o.type == "text" or o.type == "texture") and 224 or nil)
+    end, (o.type == "choice" or o.type == "shape" or o.type == "action" or o.type == "text" or o.type == "texture") and 224 or nil)
     r.opt, r.mod = o, m
     return r
 end
@@ -1256,7 +1536,7 @@ function S:Refresh()
         local v = mo.mod.db and mo.mod.db[mo.opt.key]
         if mo.ctl.GetChecked then mo.ctl:SetChecked(v)
         elseif mo.opt.type == "choice" then mo.ctl:SetValue(v or mo.opt.choices[1][1])
-        elseif mo.opt.type == "color" or mo.opt.type == "text" or mo.opt.type == "texture" then mo.ctl:SetValue(v)
+        elseif mo.opt.type == "color" or mo.opt.type == "text" or mo.opt.type == "texture" or mo.opt.type == "shape" then mo.ctl:SetValue(v)
         else mo.ctl:SetValue(v or mo.opt.min) end
     end
     for key, c in pairs(controls) do

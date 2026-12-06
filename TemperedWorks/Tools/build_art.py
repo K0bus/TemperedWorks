@@ -61,7 +61,8 @@ THEME_ART = ("bg_slate", "vignette", "glow", "frame", "window_bg", "hud_bg", "hu
              "minimap", "card_frame", "card_frame_hover", "tab_glow", "book_medallion",
              "skin_forge_bar", "skin_forge_unit", "skin_forge_chat", "skin_forge_ring",
              "unit_bar", "unit_mask", "unit_mask_inv", "unit_ring", "unit_ring_elite", "unit_ring_rare", "unit_level", "unit_dragon",
-             "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed", "die20")
+             "bar_smooth", "bar_glass", "bar_stripe", "bar_brushed", "die20",
+             "feather_disc", "feather_square", "feather_ink", "feather_side", "feather_octagon", "feather_soft")
 
 
 # ---------------------------------------------------------------- helpers
@@ -1148,6 +1149,37 @@ def make_unit_mask_inv(size=64):
     return down(Image.fromarray(img, "RGBA"), (size, size))
 
 
+FEATHER_SHAPES = ("disc", "square", "ink", "side", "octagon", "soft")
+
+
+def make_feather_mask(shape, size=64):
+    """White mask whose alpha fades towards the edge (action button icons: no frame, the spell texture itself dissolves).
+    Shapes: disc, square, ink (ragged edge), side (left/right only), octagon, soft (wide fade)."""
+    ys, xs = np.mgrid[0:size, 0:size]
+    x, y, c = xs + 0.5 - size / 2, ys + 0.5 - size / 2, size / 2
+    ax, ay = np.abs(x), np.abs(y)
+    if shape == "disc":
+        d, edge, f = np.hypot(x, y), c * 0.72, c * 0.28
+    elif shape == "square":
+        r = c * 0.22
+        qx, qy = ax - (c * 0.64 - r), ay - (c * 0.64 - r)
+        d, edge, f = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) + r, c * 0.64, c * 0.3
+    elif shape == "ink":
+        n = np.random.RandomState(7).rand(9, 9) * 255
+        n = np.asarray(Image.fromarray(n.astype(np.uint8)).resize((size, size), Image.BICUBIC), float) / 255 - 0.5
+        d, edge, f = np.maximum(ax, ay) + n * c * 0.3, c * 0.68, c * 0.2
+    elif shape == "side":
+        d, edge, f = ax, c * 0.66, c * 0.34
+    elif shape == "octagon":
+        d, edge, f = np.maximum(np.maximum(ax, ay), (ax + ay) / 1.25), c * 0.66, c * 0.24
+    else:  # soft
+        d, edge, f = np.hypot(x, y), c * 0.62, c * 0.44
+    a = np.clip((edge - d) / f + 0.5, 0, 1)
+    a = a * a * (3 - 2 * a) * 255
+    img = np.dstack([np.full((size, size), 255)] * 3 + [a]).astype(np.uint8)
+    return Image.fromarray(img, "RGBA")
+
+
 UNIT_RINGS = {
     # kind: (outer top RGB, outer bottom RGB, line RGB, rim width in 0-1 radius, studs)
     "normal": ((196, 142, 56), (110, 76, 34), (240, 196, 96), 0.12, 0),
@@ -1560,6 +1592,8 @@ def main():
     art["unit_dragon"] = make_unit_dragon()
     art["unit_level"] = make_hearth_badge(22)
     art["die20"] = make_die20()
+    for shape in FEATHER_SHAPES:
+        art["feather_" + shape] = make_feather_mask(shape)
     for kind in ("smooth", "glass", "stripe", "brushed"):
         art["bar_" + kind] = make_bar_texture(kind)
 
