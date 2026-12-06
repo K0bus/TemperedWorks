@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.113.0 - Auras
+- New module "Auras" (off by default): the game's buff and debuff icons get the faded edge of the action buttons (shared shape picker), a glow in that shape by debuff type, and a restyled timer.
+- Buttons are found as the anonymous children of BuffFrame and DebuffFrame AuraContainer (as on this client). Unverified in game: the Icon/Border/Duration fields on them and reading the debuff type.
+
 ## 1.112.0 - Info messages: custom sounds
 - Four more game sounds (listed only when the client has them) and a "Custom" sound per message type: type a SoundKit id (`1234`), a file id (`file:567890`) or a path to your own sound file (`Interface\\AddOns\\MySounds\\ding.ogg`), listen to it with the play button in the picker, then "Use". The picker keeps its custom box only for options that declare `customKey`.
 - Unverified in game: the new `SOUNDKIT` names, `PlaySoundFile` with a path or file id on this client, and the picker layout with the custom box.

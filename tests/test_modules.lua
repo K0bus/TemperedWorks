@@ -2220,6 +2220,14 @@ do
   M.SetEnabled("Cooldowns", false); M.SetEnabled("Cooldowns", true); K:Apply(); K:Tick(); M.SetEnabled("Cooldowns", false) -- no bar frames in the test client: must not error
 end
 
+-- ===== 1.113: Auras =====
+do
+  local Au = CW.Modules.Get("Auras")
+  assert(Au and Au.db.shape == "soft", "Auras registered with a faded edge by default")
+  local n = 0; Au.Each(function() n = n + 1 end)
+  CW.Modules.SetEnabled("Auras", true); Au:Apply(); CW.Modules.SetEnabled("Auras", false) -- no aura buttons in the test client: must not error
+end
+
 -- ===== 1.82: duplicate addons =====
 do
   local D = CW.SelfTest.Duplicates

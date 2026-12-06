@@ -60,7 +60,8 @@ local B = CW.Modules.Register("Buttons", {
     options = options,
 })
 
-B.SHAPE_ART = SHAPE_ART -- for the design presets' preview
+B.SHAPE_ART = SHAPE_ART -- for the design presets' preview and the Auras module
+B.SHAPES = SHAPES
 
 --- Pure: shorten a displayed key. `map` = ordered { { pattern, replacement } } (patterns are Lua patterns).
 function B.Short(text, map)
