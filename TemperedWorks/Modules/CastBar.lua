@@ -150,6 +150,7 @@ for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELL
     C:On(ev, each)
 end
 C:On("UNIT_SPELLCAST_INTERRUPTED", function(self, _, unit) if bars[unit] then self:Fail(unit, L["Interrupted"]) end end)
-C:On("UNIT_SPELLCAST_FAILED", function(self, _, unit) if unit == "player" then self:Fail(unit, L["Failed"]) end end)
+C:On("UNIT_SPELLCAST_FAILED", function(self, _, unit) -- a spell that never started (cooldown, no mana…) must not flash a bar: only fail a bar that is already showing a cast
+if unit == "player" and bars[unit] and bars[unit]:IsShown() and not CW.HUD.editing then self:Fail(unit, L["Failed"]) end end)
 C:On("PLAYER_TARGET_CHANGED", function(self) self:UpdateUnit("target") end)
 C:On("PLAYER_FOCUS_CHANGED", function(self) self:UpdateUnit("focus") end)
