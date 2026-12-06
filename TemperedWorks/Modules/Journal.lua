@@ -741,9 +741,14 @@ function J.Quests(instId, level)
         elseif DB.IsDoable(id) then status = req <= (level or 0) and "avail" or "high" end
         if status then
             local by = Q(id, "startedBy")
-            local npc = by and by[1] and by[1][1]
+            -- startedBy = { creatures, objects, items }: take the first kind that has one
+            local npc, kind = by and by[1] and by[1][1], "npc"
+            if not npc then npc, kind = by and by[2] and by[2][1], "object" end
+            if not npc then npc, kind = by and by[3] and by[3][1], "item" end
+            local qname = kind == "item" and DB.QueryItemSingle or kind == "object" and DB.QueryObjectSingle or DB.QueryNPCSingle
             out[#out + 1] = { id = id, name = Q(id, "name") or ("#" .. id), level = Q(id, "questLevel") or req, req = req, status = status,
-                starterId = npc, starter = npc and DB.QueryNPCSingle(npc, "name") or nil }
+                starterId = npc, starterKind = kind,
+                starter = npc and qname(npc, "name") or nil }
         end
     end
     table.sort(out, function(a, b)
@@ -792,13 +797,66 @@ function J.OpenCount(instId, level)
     if c then return c[1], c[2] end
 end
 
---- Mark the quest giver on the map (Questie's own icon), and open the world map.
-function J.ShowOnMap(npcId)
+--- Where a quest starts: { { kind = "npc"|"object", id } }; an item starter gives the (up to 5) creatures and objects it drops from.
+local function starterTargets(kind, id)
+    if not id then return {} end
+    if kind ~= "item" then return { { kind = kind, id = id } } end
+    local DB, out = qmod("QuestieDB"), {}
+    for _, key in ipairs({ "npcDrops", "objectDrops" }) do
+        local ids = DB and DB.QueryItemSingle and DB.QueryItemSingle(id, key)
+        for _, v in ipairs(ids or {}) do
+            if #out < 5 then out[#out + 1] = { kind = key == "npcDrops" and "npc" or "object", id = v } end
+        end
+    end
+    return out
+end
+
+--- First spawn of a target: uiMapId, x, y (0-100); a dungeon spawn gives the dungeon entrance. nil if unknown.
+local function spawnOf(t)
+    local DB, Z = qmod("QuestieDB"), qmod("ZoneDB")
+    local query = DB and (t.kind == "object" and DB.QueryObjectSingle or DB.QueryNPCSingle)
+    local spawns = query and query(t.id, "spawns")
+    if not (spawns and Z and Z.GetUiMapIdByAreaId) then return nil end
+    local areas = {}
+    for area in pairs(spawns) do areas[#areas + 1] = area end
+    table.sort(areas)
+    for _, area in ipairs(areas) do
+        local entrance = Z.GetDungeonLocation and Z:GetDungeonLocation(area)
+        local e = entrance and entrance[1]
+        local map = Z:GetUiMapIdByAreaId(e and e[1] or area)
+        local xy = e and { e[2], e[3] } or spawns[area][1]
+        if map and xy and xy[1] then return map, xy[1], xy[2], t end
+    end
+end
+
+local function firstSpawn(q)
+    for _, t in ipairs(starterTargets(q.starterKind, q.starterId)) do
+        local map, x, y = spawnOf(t)
+        if map then return map, x, y end
+    end
+end
+
+--- Mark where quest `q` starts on the map (Questie's own icons) and open the world map on it.
+function J.ShowOnMap(q)
     local M = qmod("QuestieMap")
-    if not (npcId and M and M.ShowNPC) then return false end
-    local ok = pcall(M.ShowNPC, M, npcId)
-    if ok and ToggleWorldMap and not (WorldMapFrame and WorldMapFrame:IsShown()) then pcall(ToggleWorldMap) end
-    return ok
+    if not (M and q and q.starterId) then return false end
+    local shown = false
+    for _, t in ipairs(starterTargets(q.starterKind, q.starterId)) do
+        local fn = t.kind == "object" and M.ShowObject or M.ShowNPC
+        if fn and pcall(fn, M, t.id) then shown = true end
+    end
+    if not shown then return false end
+    local map = firstSpawn(q)
+    if map and OpenWorldMap then pcall(OpenWorldMap, map)
+    elseif ToggleWorldMap and not (WorldMapFrame and WorldMapFrame:IsShown()) then pcall(ToggleWorldMap) end
+    return true
+end
+
+--- Send where quest `q` starts to TomTom (or the built-in waypoint without it).
+function J.Waypoint(q)
+    local map, x, y = firstSpawn(q)
+    if not map then say(L["No known location for this quest start."]); return false end
+    return CW.Sources.SetWaypoint({ map = map, x = x, y = y, npc = q.starter or q.name })
 end
 
 -- Quest log or level changes: counts are computed again, the open window refreshes once per burst.

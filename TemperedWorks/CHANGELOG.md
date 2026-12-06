@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.96.2 - Journal: quest start on the map and in TomTom
+- Quests tab: clicking a quest opens the map on the zone of where it starts (dungeon entrance when it starts inside), with Questie's icon. Quests that start from an object or from a dropped item now show their name, and the click marks the object, or the (up to 5) creatures and objects the item drops from.
+- Shift-click sends that place to TomTom (the built-in waypoint without it).
+- Unverified in game: the whole flow.
+
 ## 1.96.1 - Unit frame plate: no ghost behind the portrait
 - Unit frames: the plate behind the bars used to run under the middle of the portrait, so it showed through the picture when the Visibility module faded the frame. The plate now has a round hole (inverse mask `unit_mask_inv`, wrap mode CLAMP) behind the portrait, hidden under the ring's rim; with no portrait the plate stays whole. The flat fallback is unchanged.
 - Unverified in game: that the mask leaves the rest of the plate visible, and the look of the join at full and at reduced opacity, portrait on the left and on the right.

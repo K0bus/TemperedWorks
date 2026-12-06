@@ -2449,7 +2449,7 @@ do
   local doneBefore = Questie.db.char.complete; Questie.db.char.complete = { 1, 2, 3, 4, 5, 6 }; for i = 1, 6 do Questie.db.char.complete[i] = true end
   Jn.counts = nil; oc, ot = Jn.OpenCount(33, 25); assert(oc == 0 and ot == 6, "all quests done (the blocked one counts once done): check mark")
   Questie.db.char.complete = doneBefore; Jn.counts = nil
-  assert(Jn.ShowOnMap(900) and shown[1] == 900 and not Jn.ShowOnMap(nil), "show the quest giver on the map")
+  assert(Jn.ShowOnMap({ starterId = 900, starterKind = "npc" }) and shown[1] == 900 and not Jn.ShowOnMap(nil), "show the quest giver on the map")
   -- levels from Questie: a boss, the range of an instance without a shipped band, the label of a skull level
   local fake = { id = 9999, raid = false, en = "Fake", bosses = { { npc = 900, en = "A", index = 1 }, { npc = 901, en = "B", index = 2 }, { npc = 902, en = "C", index = 3 }, { en = "D", index = 4 } } }
   assert(Jn.BossLevel(fake.bosses[1]) == 20 and Jn.BossLevel(fake.bosses[4]) == nil, "boss level from Questie, none without a creature id")

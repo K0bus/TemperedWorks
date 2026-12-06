@@ -238,11 +238,15 @@ local function newQuestRow(parent)
         Theme.SetBorderColor(self, "gold")
         if self.item and self.item.starterId then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(self.item.name)
-            GameTooltip:AddLine(L["Click to mark the quest giver on the map."], 0.7, 0.7, 0.7); GameTooltip:Show()
+            GameTooltip:AddLine(L["Click to mark the quest giver on the map."], 0.7, 0.7, 0.7)
+            GameTooltip:AddLine(L["Shift-click to send it to TomTom."], 0.7, 0.7, 0.7); GameTooltip:Show()
         end
     end)
     r:SetScript("OnLeave", function(self) GameTooltip:Hide(); Theme.SetBorderColor(self, "border") end)
-    r:SetScript("OnClick", function(self) if self.item then J().ShowOnMap(self.item.starterId) end end)
+    r:SetScript("OnClick", function(self)
+        if not (self.item and self.item.starterId) then return end
+        if IsShiftKeyDown() then J().Waypoint(self.item) else J().ShowOnMap(self.item) end
+    end)
     return r
 end
 
