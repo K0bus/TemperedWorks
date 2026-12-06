@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.114.0 - Cooldown text format
+- Cooldowns: choose how the time left is written (the game's text, short `2m`, clock `1:30`, seconds `90`) and show tenths of a second under a chosen time. Other formats are drawn by us over the game's cooldown (same font, size, colours and place); the game's own number is hidden for them.
+- In combat the game may hide the times from addons: the game's own number then comes back until the times are readable again.
+- Unverified in game: our number over the cooldown, and that fallback.
+
 ## 1.113.0 - Auras
 - New module "Auras" (off by default): the game's buff and debuff icons get the faded edge of the action buttons (shared shape picker), a glow in that shape by debuff type, and a restyled timer.
 - Buttons are found as the anonymous children of BuffFrame and DebuffFrame AuraContainer (as on this client). Unverified in game: the Icon/Border/Duration fields on them and reading the debuff type.

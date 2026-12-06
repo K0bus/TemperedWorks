@@ -2220,6 +2220,14 @@ do
   M.SetEnabled("Cooldowns", false); M.SetEnabled("Cooldowns", true); K:Apply(); K:Tick(); M.SetEnabled("Cooldowns", false) -- no bar frames in the test client: must not error
 end
 
+-- ===== 1.114: cooldown time format =====
+do
+  local F = CW.Modules.Get("Cooldowns").Format
+  assert(F(90, "clock", 0) == "1:30" and F(90, "short", 0) == "2m" and F(90, "seconds", 0) == "90", "formats")
+  assert(F(2.34, "clock", 3) == "2.3" and F(5.2, "clock", 3) == "6" and F(0, "clock", 3) == "0.0", "decimals under the threshold only")
+  assert(F(7200, "clock", 0) == "2h" and F(3601, "seconds", 0) == "2h" and F(59.2, "clock", 0) == "1:00", "hours and rounding up")
+end
+
 -- ===== 1.113: Auras =====
 do
   local Au = CW.Modules.Get("Auras")
