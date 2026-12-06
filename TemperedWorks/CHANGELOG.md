@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.115.0 - Buff reminder: faded icon edge
-- Buff reminder: the same icon edge picker as the action buttons (six faded shapes); the missing-buff icons lose their frame and castable ones get a glow in their shape and colour instead of the square halo.
+- Buff reminder: the same icon edge picker as the action buttons (six faded shapes); the missing-buff icons lose their frame and castable ones keep the halo and star and gain a glow in their shape and colour (only the square ring goes).
 - Unverified in game: the shaped icons and glow on the secure buff buttons.
 
 ## 1.114.0 - Cooldown text format

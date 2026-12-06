@@ -211,7 +211,7 @@ local function makeIcon(f)
         t:Hide()
         local g = t:CreateAnimationGroup()
         anim(g)
-        b.fx[#b.fx + 1] = { tex = t, group = g }
+        b.fx[#b.fx + 1] = { tex = t, group = g, sub = sub }
         return t
     end
     local function pulse(from, to, dur) return function(g)
@@ -220,7 +220,7 @@ local function makeIcon(f)
         a:SetFromAlpha(from); a:SetToAlpha(to); a:SetDuration(dur); a:SetSmoothing("IN_OUT")
     end end
     if Theme.Art and Theme.Art.glow then layer(Theme.Art.glow, 1, pulse(1, 0.45, 1.1)).scale = 2.4 end
-    layer("Interface\\Buttons\\UI-ActionButton-Border", 2, pulse(1, 0.4, 0.8)).scale = 1.9
+    local ring = layer("Interface\\Buttons\\UI-ActionButton-Border", 2, pulse(1, 0.4, 0.8)); ring.scale = 1.9; ring.square = true
     layer("Interface\\Cooldown\\star4", 3, function(g)
         g:SetLooping("REPEAT")
         local r = g:CreateAnimation("Rotation")
@@ -334,9 +334,10 @@ function B:Render()
         b:SetAttribute("unit", e.unit)
         local on = self.db.effects and e.spell and e.color
         shapeIcon(b, self.db.shape, size, on, e.color)
-        if SHAPE_ART[self.db.shape] then on = false end -- the square halo and ring do not suit a faded edge: the shaped glow replaces them
+        local shaped = SHAPE_ART[self.db.shape] ~= nil
         for _, fx in ipairs(b.fx) do
-            if on then
+            fx.tex:SetDrawLayer(shaped and "BACKGROUND" or "OVERLAY", fx.sub) -- behind a faded icon, over a framed one
+            if on and not (shaped and fx.tex.square) then -- the square ring does not suit a faded edge; the halo and the star stay
                 fx.tex:SetSize(size * fx.tex.scale, size * fx.tex.scale)
                 fx.tex:SetVertexColor(e.color[1], e.color[2], e.color[3])
                 fx.tex:Show(); fx.group:Play()
