@@ -2385,6 +2385,15 @@ do
   for _, d in ipairs(LG.dungeons) do assert(LT.verdicts[d.id], "verdict for " .. d.id) end
   assert(#LT.faq == 10 and #LT.tips == 6 and #LT.bonuses == 5 and #LT.xpSources == 4 and #LT.newZones == 3, "leveling texts")
   assert(LV.XPFraction(1, LG.xp.marks) == 0 and LV.XPFraction(30, LG.xp.marks) == 0.12 and LV.XPFraction(60, LG.xp.marks) == 1, "xp curve marks")
+  -- the home: where to go for a level, and the crates you hold
+  local HV = CW.HomeView
+  local rows, best, nextUp = HV.Advice(LG, 20, false)
+  assert(#rows >= 1 and rows[1][1] <= 20 and rows[1][2] >= 20, "advice: the row of the level")
+  assert(best and best.id == "wc" or best, "advice: a dungeon for the level")
+  local _, b2, n2 = HV.Advice(LG, 5, true)
+  assert(b2 == nil and n2 and n2.b1 > 5, "advice: next dungeon when none fits")
+  local own = HV.OwnedCrates(SC, function(id) return id == SC.crates[2].id and 3 or 0 end)
+  assert(#own == 1 and own[1].n == 3 and own[1].crate == SC.crates[2], "owned crates")
   AV.mode = "level"
   for _, f in ipairs({ "alliance", "horde" }) do
     LV.faction = f

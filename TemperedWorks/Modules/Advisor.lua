@@ -525,7 +525,7 @@ A:On("QUEST_REMOVED", forget)
 A:On("MERCHANT_SHOW", function(self) self.merchant = true; self:Dirty() end)
 A:On("MERCHANT_CLOSED", function(self) self.merchant = false; self.sellList = nil; self:Dirty() end)
 A:Every(120, function(self) self:Refresh() end) -- prices move without any event
-A:On("GET_ITEM_INFO_RECEIVED", function() if CW.CratesView then CW.CratesView:Dirty() end end) -- item names of the crate lots
+A:On("GET_ITEM_INFO_RECEIVED", function() if CW.CratesView then CW.CratesView:Dirty() end; if CW.HomeView then CW.HomeView:Dirty() end end) -- item names of the crate lots
 
 --- /tw advice list
 function A:PrintList(say_)

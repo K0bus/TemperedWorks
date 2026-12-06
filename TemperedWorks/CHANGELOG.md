@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.118.0 - Advisor: home tab
+- Advisor window: the Suggestions tab becomes **Home** (`UI/HomeView.lua`): your character in 3D (drag to turn it) with name, class colour and XP bar (rested XP included); the zones and the dungeon the leveling guide sends you to at your level; your progress along the 1-60 road; the waylaid crates in your bags with the cheapest lot to fill each; the top suggestions with their buttons.
+- Unverified in game: the 3D model framing, card heights, `C_Item.GetItemCount` for crates.
+
 ## 1.117.1 - Advisor: fewer tabs
 - Advisor window: the Crafts and Selling tabs are gone (crafting lives in the profession window, the sell suggestions stay in Suggestions). Tabs now: Suggestions, Leveling, Crates.
 
