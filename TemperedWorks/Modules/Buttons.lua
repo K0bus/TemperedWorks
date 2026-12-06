@@ -16,7 +16,7 @@ local BARS = {
     { "MultiBar6Button", "bar7", L["Bar 7"] }, { "MultiBar7Button", "bar8", L["Bar 8"] }, { "StanceButton", "stance", L["Stance bar"] },
     { "PetActionButton", "pet", L["Pet bar"] },
 }
-local barId, defaults, options = {}, { shortKeys = true, hideKeys = false, hideNames = false, border = true, keySize = 12, shape = "none", stateGlow = true, activeColor = { 1, 0.82, 0.2 },
+local barId, defaults, options = {}, { shortKeys = true, hideKeys = false, hideNames = false, border = true, keySize = 12, shape = "none", stateGlow = true, shapeSweep = true, activeColor = { 1, 0.82, 0.2 },
     equippedColor = { 0.3, 0.9, 0.4 }, procColor = { 1, 0.5, 0.1 }, glow = 6, glowAlpha = 70, styles = {} }, {}
 local perBar = { { "inherit", L["Same as all bars"] } }
 for _, sh in ipairs(SHAPES) do perBar[#perBar + 1] = sh end
@@ -32,6 +32,8 @@ local base = {
         { key = "border", basic = true, group = L["Appearance"], type = "check", label = L["Themed border"], hint = L["A thin border in the theme's colour around each icon."] },
         { key = "shape", basic = true, group = L["Appearance"], type = "shape", label = L["Icon edge"], art = SHAPE_ART, choices = SHAPES,
           hint = L["Replaces the frame: the spell texture itself fades out towards its edge. Takes the place of the themed border."] },
+        { key = "shapeSweep", basic = true, group = L["Appearance"], type = "check", label = L["Sweep follows the edge"],
+          hint = L["The recharge sweep takes the shape of the faded icon edge instead of a square."] },
         { key = "stateGlow", basic = true, group = L["States"], type = "check", label = L["Coloured glow"],
           hint = L["With a faded icon edge, the game's square state frames are replaced by a glow in the icon's shape."] },
         { key = "activeColor", basic = true, group = L["States"], type = "color", label = L["Active colour"], hint = L["A spell being cast or a toggled ability."] },
@@ -183,6 +185,13 @@ local function restyle(self, btn)
     if shape == nil or shape == "inherit" then shape = db.shape end
     local shaped = SHAPE_ART[shape] ~= nil
     shapeIcon(btn, shape)
+    -- the recharge sweep is drawn through a texture: our mask gives it the icon's shape, a plain square gives the game's look back
+    local name = btn:GetName()
+    local cd = btn.cooldown or (name and _G[name .. "Cooldown"])
+    if cd and cd.SetSwipeTexture then
+        local tex = (shaped and db.shapeSweep) and Theme.Art[SHAPE_ART[shape]] or Theme.WHITE
+        pcall(cd.SetSwipeTexture, cd, tex, 0, 0, 0, (CW.Modules.Get("Cooldowns").db.swipeAlpha or 80) / 100)
+    end
     if db.border and not shaped and not btn.twBorder and CreateFrame and btn.CreateTexture then
         local f = CreateFrame("Frame", nil, btn, "BackdropTemplate")
         f:SetAllPoints(btn.icon or btn)
