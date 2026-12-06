@@ -5,6 +5,15 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.123.0", "2026-12-07 14:00", L["Advisor: Recap page"], {
+        L["Equipment tab: a menu on the left (Recap, Upgrade > Quests / Dungeons, Guide > Set 0.5) and a real Recap page: your character in 3D with every worn piece, what to upgrade, quest rewards and the Tier 0.5 progress."],
+    } },
+    { "1.122.0", "2026-12-07 13:00", L["Advisor: gear in the Equipment tab"], {
+        L["The Gear window is gone: its views (recap, quest and dungeon upgrades) are now in the Advisor's Equipment tab, with the Tier 0.5 guide under Guide."],
+    } },
+    { "1.121.1", "2026-12-07 12:00", L["Equipment: hoverable items"], {
+        L["Equipment rewards: hovering a piece name shows the item tooltip."],
+    } },
     { "1.121.0", "2026-12-07 11:00", L["Advisor: Equipment tab"], {
         L["Advisor window: an Equipment tab with the Tier 0.5 questline: quest chain with your progress, materials with your bag counts, rewards by class and spec, tips."],
     } },

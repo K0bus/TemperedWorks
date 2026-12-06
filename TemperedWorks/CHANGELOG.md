@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.123.0 - Equipment: menu tree and a real Recap page
+- The Equipment tab now has a menu tree on the left (Recap, Upgrade > Quests / Dungeons, Guide > Set 0.5) instead of stacked tab rows; the Set 0.5 sub-tabs stay on the page.
+- New Recap page (`UI/RecapView.lua`): your character in 3D with every worn piece around it (a dot marks an upgrade in your bags, an outdated or an empty piece; hover for the item tooltip), and on the right the focus, upgrades in your bags, outdated or empty pieces, quest rewards that beat your gear and the Tier 0.5 progress. Click a piece to see what in your bags fits that slot.
+- 1.121.1 (hoverable item names in the Set 0.5 rewards) and 1.122.0 (gear module inside the Equipment tab) ship in the same commit.
+
+## 1.122.0 - Advisor: gear module inside the Equipment tab
+- The separate Gear window is gone. The Advisor's **Equipment** tab is now a menu: Recap (your pieces against what you carry), Upgrade > Quests / Dungeons, Guide > Set 0.5 (the Tier 0.5 sub-tabs). `/tw gear`, the minimap menu and the bag widget open it.
+- The Equipment tab works even with the Advisor module off; the gear views still need the Gear module (the tab offers to turn it on).
+- `UI/GearView.lua` keeps its code but has no tab bar of its own and lives in `UI/EquipmentView.lua`.
+
+## 1.121.1 - Equipment: hoverable items
+- Rewards: each piece name in the class cards shows the game's item tooltip on hover (a hover zone over every name; a line that would wrap keeps plain text).
+
 ## 1.121.0 - Advisor: Equipment tab (Tier 0.5)
 - New **Equipment** tab in the Advisor window, first section: the Tier 0.5 questline (Dungeon Set 2). Sub-tabs: Quest chain (29 steps in three parts, done / next lit from your quest log, with progress bar), Materials (16 items with the count in your bags), Rewards (the pieces of each class and spec, set bonuses), Tips (tips, unknowns, FAQ).
 - Data in `Data/Equipment.lua` (quest ids, material and piece item ids), texts in `Data/EquipmentText.lua`; item names come from the game via the item id.

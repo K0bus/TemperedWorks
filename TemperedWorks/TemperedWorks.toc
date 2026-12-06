@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.121.0
+## Version: 1.123.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -144,6 +144,7 @@ UI\JournalView.lua
 UI\CratesView.lua
 UI\LevelingView.lua
 UI\ProfsView.lua
+UI\RecapView.lua
 UI\EquipmentView.lua
 UI\HomeView.lua
 UI\AdvisorView.lua

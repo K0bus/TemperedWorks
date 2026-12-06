@@ -51,7 +51,7 @@ function V:Refresh()
     if not f then return end
     f.tabBar:SetActive(V.mode)
     local A = CW.Modules.Get("Advisor")
-    local on = A and A.enabled
+    local on = (A and A.enabled) or V.mode == "gear" -- the Equipment tab has its own module (Gear) and static guides
     for id, v in pairs(views()) do v.frame:SetShown(on and id == V.mode) end
     f.summary:SetText(on and "" or Theme.Hex("muted") .. L["The Advisor module is turned off."])
     f.action.text:SetText(L["Turn on"])

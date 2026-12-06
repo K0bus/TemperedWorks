@@ -2440,11 +2440,18 @@ do
   C_Item = { GetItemCount = function(id) return id == 765 and 2 or id == 766 and 3 or 0 end, GetItemInfo = function(id) return "Item" .. id end, GetItemInfoInstant = function() return 1, 2, 3, 4, 5 end }
   assert(EV.Have({ ids = { 765, 766 } }) == 5, "bag count over the alternatives")
   AV.mode = "gear"
+  for _, mn in ipairs({ "recap", "upgrade" }) do EV.menu = mn; for _, u in ipairs({ "quests", "loot" }) do EV.up = u; AV:Refresh() end end
+  EV:Goto("loot"); assert(EV.menu == "upgrade" and EV.up == "loot", "Goto opens the Upgrade menu on the asked view")
+  EV:Goto("compare"); assert(EV.menu == "recap", "Goto compare = Recap")
+  local RS = CW.RecapView.SlotState
+  assert(RS(1, { [1] = {} }, { [1] = { empty = true } }) == "upgrade" and RS(2, {}, { [2] = { empty = true } }) == "empty" and RS(3, {}, { [3] = {} }) == "late" and RS(4, {}, {}) == nil, "recap slot states")
+  EV:Select("set05"); assert(EV.menu == "guide"); EV:Select("loot"); assert(EV.menu == "upgrade" and EV.up == "loot"); EV:Select("recap")
+  EV.menu = "guide"
   for _, m in ipairs({ "chain", "materials", "rewards", "tips" }) do
     EV.mode = m
     for _, tok in ipairs(EV.CLASSES) do EV.class = tok; AV:Refresh() end
   end
-  EV.open[1] = true; EV.mode = "tips"; AV:Refresh(); EV.open = {}; EV.class = nil; EV.mode = "chain"
+  EV.open[1] = true; EV.mode = "tips"; AV:Refresh(); EV.open = {}; EV.class = nil; EV.mode = "chain"; EV.menu = "recap"
   C_Item = saveCI
   AV.mode = "now"; AV:Refresh()
   local ents = CV.Build(A, SC, function(i) return px[i] end, 0, nil)

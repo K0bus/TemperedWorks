@@ -109,13 +109,13 @@ local function newCandidate(parent, i)
     return r
 end
 
+--- `parent` is a container inside the Advisor's Equipment tab (UI/EquipmentView.lua), which owns the menu: no tab bar here.
 function GV:Create(parent)
     f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints(parent)
     self.frame = f
 
-    f.tabBar = Theme.CreateTabBar(f, { { id = "compare", label = L["Gear"] }, { id = "quests", label = L["Quests"] },
-        { id = "loot", label = L["Dungeons"] } }, function(id) GV.mode = id; GV.tries = 0; GV.recompute = true; GV.offset = 0; GV:Refresh() end)
+    f.tabBar = { height = 0, SetActive = function() end }
     local TOP = f.tabBar.height + PAD
 
     f.summary = Theme.CreateFontString(f, 13, "sand")
@@ -248,12 +248,12 @@ function GV:OnItemInfo()
     end)
 end
 
-function GV:Show()
-    self.recompute, self.tries = true, 0 -- opening the window re-reads whatever was still loading
+--- The Equipment tab shows this view (or changes its mode): re-read whatever was still loading.
+function GV:Open()
+    self.recompute, self.tries = true, 0
     local G = CW.Modules.Get("Gear")
     -- the player opening the window is long after login: Pawn is up (see the gate in Gear.lua), no need to wait for a tooltip
     if G and G.enabled and G:UsePawn() and not G.pawnSeen then G.pawnSeen = true; G.ClearLoot(); G:Rescan() end
-    CW.MainFrame:SetTitle(L["Gear"])
     self:Refresh()
 end
 
