@@ -474,6 +474,9 @@ do
   assert(Nt.Alpha(0, 0, 5, "fade") == 0 and Nt.Alpha(1, 1, 5, "fade") == 1 and Nt.Alpha(9, 5.7, 5, "fade") == 0 and Nt.Alpha(9, 9, 5, "none") == 0, "alpha curve")
   assert(not Nt.Expired(5, 5, "fade") and Nt.Expired(5.7, 5, "fade") and Nt.Expired(5, 5, "none"), "expiry")
   local dx, dy, al, sz = Nt.Spark(0.3, 2); assert(al >= 0 and al <= 1 and sz >= 3 and sz <= 9, "spark in range")
+  local dbc = { customColors = true, colorQuest = { 1, 0, 0 }, colorDone = { 0, 0, 1 } }
+  assert(Nt.KindColor("quest", dbc)[1] == 1 and Nt.DoneColor(dbc)[3] == 1, "custom colours")
+  assert(Nt.KindColor("quest", { customColors = false, colorQuest = { 1, 0, 0 } }) ~= dbc.colorQuest, "theme colours when custom is off")
   local mr, mg, mb = Nt.Mix({ 1, 0, 0 }, { 0, 1, 0 }, 0.5); assert(mr == 0.5 and mg == 0.5 and mb == 0, "colour mix")
   CW.Modules.SetEnabled("Notices", true)
   local before = #Nt.entries

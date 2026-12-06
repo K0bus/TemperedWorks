@@ -16,11 +16,11 @@ local IN, OUT, SLIDE = 0.25, 0.6, 0.3 -- seconds: fade in, fade out, slide in
 
 -- kind -> { option key, icon, title colour }
 local KINDS = {
-    quest = { "showQuest", "pin", "goldBright" },
-    skill = { "showSkill", "plus", "green" },
-    learn = { "showLearn", "star", "goldBright" },
-    flight = { "showFlight", "flight", "text" },
-    info = { "showOther", "chat", "text" },
+    quest = { "showQuest", "pin", "goldBright", "colorQuest" },
+    skill = { "showSkill", "plus", "green", "colorSkill" },
+    learn = { "showLearn", "star", "goldBright", "colorLearn" },
+    flight = { "showFlight", "flight", "text", "colorFlight" },
+    info = { "showOther", "chat", "text", "colorOther" },
 }
 
 -- Game format strings that name a kind; `merge` = key the row on the first capture so a repeat updates it.
@@ -117,6 +117,8 @@ local M = CW.Modules.Register("Notices", {
     default = false,
     defaults = { showQuest = true, showSkill = true, showLearn = true, showFlight = true, showOther = true,
         hideBlizzard = true, hold = 5, rows = 6, up = false, anim = "slide", icons = true, bars = true,
+        customColors = false, colorQuest = { 1, 0.69, 0 }, colorSkill = { 0.25, 0.75, 0.25 }, colorLearn = { 1, 0.69, 0 },
+        colorFlight = { 0.91, 0.87, 0.78 }, colorOther = { 0.91, 0.87, 0.78 }, colorDone = { 0.25, 0.75, 0.25 },
         bgAlpha = 100, width = 300, font = "default", fontSize = 12, outline = false, sparks = true },
     options = {
         { key = "hideBlizzard", basic = true, group = L["Behaviour"], type = "check", label = L["Hide the game's yellow text"], hint = L["Removes the game's own line for the messages shown here."] },
@@ -136,6 +138,13 @@ local M = CW.Modules.Register("Notices", {
         { key = "fontSize", basic = true, group = L["Appearance"], type = "number", min = 9, max = 22, step = 1, label = L["Text size"], hint = L["Size of the row text; rows grow with it."] },
         { key = "outline", group = L["Appearance"], type = "check", label = L["Text outline"], hint = L["An outline that keeps the text readable without a background."] },
         { key = "sparks", group = L["Appearance"], type = "check", label = L["Sparkles on progress bars"], hint = L["Small sparks at the end of a bar while it fills and a burst when the objective is done."] },
+        { key = "customColors", basic = true, group = L["Colours"], type = "check", label = L["Custom colours"], hint = L["Colour each type of message yourself; otherwise the theme's colours are used."] },
+        { key = "colorQuest", group = L["Colours"], type = "color", label = L["Quest progress"], hint = L["Colour of quest rows and their bar."] },
+        { key = "colorSkill", group = L["Colours"], type = "color", label = L["Profession skill"], hint = L["Colour of skill-up rows."] },
+        { key = "colorLearn", group = L["Colours"], type = "color", label = L["Spells and recipes learned"], hint = L["Colour of rows for new spells and recipes."] },
+        { key = "colorFlight", group = L["Colours"], type = "color", label = L["Flight paths"], hint = L["Colour of flight path rows."] },
+        { key = "colorOther", group = L["Colours"], type = "color", label = L["Other messages"], hint = L["Colour of every other row."] },
+        { key = "colorDone", group = L["Colours"], type = "color", label = L["Completed colour"], hint = L["Colour a quest objective turns to when it is done."] },
         { key = "icons", group = L["Appearance"], type = "check", label = L["Show icons"], hint = L["An icon in front of each row."] },
         { key = "bars", group = L["Appearance"], type = "check", label = L["Show progress bars"], hint = L["A bar under quest objectives that have a count."] },
     },
@@ -181,6 +190,17 @@ local function newRow()
     return r
 end
 
+--- The colour of a message type: the user's when custom colours are on, else the theme's.
+function N.KindColor(kind, db)
+    local k = KINDS[kind] or KINDS.info
+    local c = db.customColors and db[k[4]]
+    return (type(c) == "table" and c[1] and c) or Theme.Palette[k[3]]
+end
+function N.DoneColor(db)
+    local c = db.customColors and db.colorDone
+    return (type(c) == "table" and c[1] and c) or Theme.Palette.green
+end
+
 local function fontPath(db) return FONTS[db.font] and FONTS[db.font][2] or STANDARD_TEXT_FONT end
 local function setFont(fs, path, size, flags)
     if fs:SetFont(path, size, flags) == false then fs:SetFont(STANDARD_TEXT_FONT, size, flags) end
@@ -210,7 +230,7 @@ local function fillRow(r, e, db)
     setFont(r.title, path, size, flags); setFont(r.count, path, max(8, size - 1), flags)
     local ba = (db.bgAlpha or 100) / 100
     r.bg:SetShown(ba > 0); r.bg:SetAlpha(ba)
-    r.base = Theme.Palette[k[3]]
+    r.base = N.KindColor(e.kind, db)
     r.isCheck = nil
     r.icon:SetShown(db.icons)
     if db.icons then r.icon:SetTexture(Theme.IconPath(k[2])) end
@@ -237,7 +257,7 @@ end
 
 --- Per-frame look of a row: the bar eases to its value, sparks at its tip, gold -> green once the objective is done.
 local function animateRow(r, e, db, now, dt)
-    local green, base = Theme.Palette.green, r.base or Theme.Palette.text
+    local green, base = N.DoneColor(db), r.base or Theme.Palette.text
     local kdone = e.doneAt and N.Ease((now - e.doneAt) / DONE_FADE) or 0
     local cr, cg, cb = N.Mix(base, green, kdone)
     r.title:SetTextColor(cr, cg, cb)
@@ -260,7 +280,7 @@ local function animateRow(r, e, db, now, dt)
     if not waiting then e.disp = moving and e.disp + (target - e.disp) * min(1, (dt or 0.016) * 6) or target end
     if not waiting and not moving and e.done and not e.doneAt then e.doneAt, e.born = now, now end -- the bar arrived: turn green, hold again
     r.bar:SetProgress(e.disp, 1)
-    local fr, fg, fb = N.Mix(Theme.Palette.gold, green, kdone)
+    local fr, fg, fb = N.Mix(db.customColors and base or Theme.Palette.gold, green, kdone)
     r.bar.fill:SetVertexColor(fr, fg, fb)
     r.count:SetTextColor(N.Mix(Theme.Palette.muted, green, kdone))
     local burst = e.doneAt and now - e.doneAt < 0.9
@@ -321,7 +341,7 @@ function N.Tick(_, dt)
             r:SetAlpha(N.Alpha(now - e.first, now - e.born, hold, anim))
             animateRow(r, e, db, now, dt)
             local fa = e.pulse and max(0, 0.3 * (1 - (now - e.pulse) / 0.5)) or 0
-            r.flash:SetVertexColor(N.Mix(Theme.Palette.goldBright, Theme.Palette.green, e.doneAt and 1 or 0))
+            r.flash:SetVertexColor(N.Mix(r.base or Theme.Palette.goldBright, N.DoneColor(db), e.doneAt and 1 or 0))
             r.flash:SetAlpha(fa)
             r:Show()
         end

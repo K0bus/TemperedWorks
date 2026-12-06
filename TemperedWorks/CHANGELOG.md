@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.107.0 - Info messages: colours per type
+- Info messages: "Custom colours" switch, then a colour per message type (quest, skill, learned, flight, other) and the colour a finished objective turns to; the bar, icon, sparks and pulse follow. Off by default: the theme's colours.
+- Unverified in game: the colour pickers in the settings window and the result on rows.
+
 ## 1.106.1 - Info messages: look and bar animation
 - Info messages: background opacity (0 removes it), width, font, text size and outline settings; rows grow with the text size.
 - Quest bars ease to their new value, small sparks follow the end of the bar while it moves, and when the objective is done the bar, text and icon turn from gold to green with a burst of sparks (option "Sparkles on progress bars").

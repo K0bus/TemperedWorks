@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.107.0", "2026-12-06 19:00", L["Info messages: colours per type"], {
+        L["Info messages: choose a colour for each type of message and for a completed objective."],
+    } },
     { "1.106.1", "2026-12-06 18:00", L["Info messages: look and bar animation"], {
         L["Info messages: background opacity, width, font, text size and outline settings."],
         L["Quest bars ease to their value with sparks at the tip, and turn from gold to green when the objective is done."],
