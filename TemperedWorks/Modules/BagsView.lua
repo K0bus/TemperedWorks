@@ -606,7 +606,9 @@ local function build()
         -- deferred: Escape reaches us from the game's secure path, closing the game's bags from here would taint it
         if C_Timer and C_Timer.After then C_Timer.After(0, V.SyncBlizzard) else V.SyncBlizzard() end
     end)
-    f:Hide()
+    -- the window is created shown: this first Hide must not close the game's bags (OnHide syncs them), or after a reload
+    -- the game believes its bags are closed while ours are open, and the next press of the bag key does nothing
+    V.noSync = true; f:Hide(); V.noSync = false
     syncModes()
     return f
 end

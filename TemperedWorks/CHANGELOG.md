@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.98.1 - Bags: first toggle after a reload
+- The window's first Hide (when it is built, at the first open) closed the game's bags while ours opened: the second press of the bag key then did nothing. That Hide no longer syncs the game's bags.
+- Unverified in game.
+
 ## 1.98.0 - Bags: audit against Bagnon
 - Item slots use the game's `ContainerFrameItemButtonTemplate` (as Bagnon): left-click with a spell waiting for a target (Disenchant, Arcane Intellect...) now hands the item to the spell.
 - Events: target, zone and quest events no longer rebuild the window; cooldowns, quests and new items repaint, a lock repaints one slot, bag changes repaint in place unless the bag sizes changed (or the category layout is on).
