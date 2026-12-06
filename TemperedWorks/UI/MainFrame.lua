@@ -301,6 +301,11 @@ local function makeWindow(id, globalName)
         ci:SetPoint("CENTER")
     end
     close:SetScript("OnClick", function() f:Hide() end)
+    if id == "advisor" then -- the module's settings sit next to the close button
+        local set = Theme.CreateButton(header, 110, 22, L["Settings"])
+        set:SetPoint("RIGHT", close, "LEFT", -8, 0)
+        set:SetScript("OnClick", function() MainFrame:OpenSettings(); CW.Settings:OpenPage("mod:Advisor") end)
+    end
     if id == "settings" then -- the changelog sits next to the close button
         local news = Theme.CreateButton(header, 110, 22, L["What's new"])
         news:SetPoint("RIGHT", close, "LEFT", -8, 0)

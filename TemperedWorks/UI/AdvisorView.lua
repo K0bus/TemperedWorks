@@ -113,16 +113,13 @@ function V:Create(parent)
     f:SetAllPoints(parent)
     self.frame = f
     f.tabBar = Theme.CreateTabBar(f, { { id = "now", label = L["Suggestions"] }, { id = "crafts", label = L["Crafts"] },
-        { id = "sell", label = L["Selling"] }, { id = "level", label = L["Leveling"] } },
+        { id = "sell", label = L["Selling"] }, { id = "level", label = L["Leveling"] }, { id = "crates", label = L["Crates"] } },
         function(id) V.mode = id; scroll:SetVerticalScroll(0); V:Refresh() end)
     local TOP = f.tabBar.height + PAD
     f.summary = Theme.CreateFontString(f, 13, "sand")
     f.summary:SetPoint("TOPLEFT", PAD, -TOP)
-    f.settings = Theme.CreateButton(f, 110, 22, L["Settings"])
-    f.settings:SetPoint("TOPRIGHT", -PAD, -TOP + 4)
-    f.settings:SetScript("OnClick", function() CW.MainFrame:OpenSettings(); CW.Settings:OpenPage("mod:Advisor") end)
     f.action = Theme.CreatePrimaryButton(f, 130, 22, "")
-    f.action:SetPoint("RIGHT", f.settings, "LEFT", -8, 0)
+    f.action:SetPoint("TOPRIGHT", -PAD, -TOP + 4)
     f.action:Hide()
 
     scroll = CreateFrame("ScrollFrame", nil, f)
@@ -134,6 +131,7 @@ function V:Create(parent)
     scroll:EnableMouseWheel(true)
     Theme.SmoothScroll(scroll, content, ROW_H)
     scroll:SetScript("OnSizeChanged", function(_, w) content:SetWidth(w) end)
+    CW.CratesView:Create(f, PAD, -(f.tabBar.height + 4)) -- right under the tab bar: its sub-tabs belong to it
     f.tabBar:SetActive(V.mode)
     return f
 end
@@ -178,10 +176,20 @@ function V:Refresh()
         f.action.text:SetText(L["Turn on"])
         f.action:SetScript("OnClick", function() CW.Modules.SetEnabled("Advisor", true); V:Show() end)
         f.action:Show()
+        CW.CratesView.frame:Hide()
+        scroll:Show()
         layout({})
         return
     end
     f.action:Hide()
+    local crates = V.mode == "crates" -- its own sub-tabs and scrolling (UI/CratesView.lua)
+    scroll:SetShown(not crates)
+    CW.CratesView.frame:SetShown(crates)
+    if crates then
+        f.summary:SetText("")
+        CW.CratesView:Refresh(A)
+        return
+    end
     local n = #(A.list or {})
     f.summary:SetText(format(L["%s%d|r suggestion(s) right now"], Theme.Hex("goldBright"), n))
     local items = TABS[V.mode](A)

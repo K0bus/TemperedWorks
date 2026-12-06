@@ -1018,6 +1018,48 @@ function Theme.CreateTabBar(parent, defs, onSelect)
     return bar
 end
 
+--- Secondary tab bar, smaller and quieter than CreateTabBar: sits right under it for a tab's own sub-tabs. Same API (SetActive, height).
+function Theme.CreateSubTabs(parent, defs, onSelect)
+    local H, W = 28, 96
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetPoint("TOPLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", 0, 0)
+    bar:SetHeight(H)
+    bar.height, bar.tabs = H, {}
+    local strip = bar:CreateTexture(nil, "BACKGROUND")
+    strip:SetTexture(WHITE)
+    strip:SetAllPoints()
+    strip:SetVertexColor(Theme.Color("goldDim"))
+    for i, def in ipairs(defs) do
+        local b = CreateFrame("Button", nil, bar)
+        b:SetSize(W, H)
+        b:SetPoint("LEFT", bar, "LEFT", 8 + (i - 1) * (W + 2), 0)
+        b.id = def.id
+        b.text = Theme.CreateFontString(b, 11, "muted")
+        b.text:SetPoint("CENTER", 0, 0)
+        b.text:SetText(CW.Upper(def.label))
+        b.underline = b:CreateTexture(nil, "OVERLAY")
+        b.underline:SetTexture(WHITE)
+        b.underline:SetHeight(1)
+        b.underline:SetPoint("BOTTOMLEFT", 10, 2)
+        b.underline:SetPoint("BOTTOMRIGHT", -10, 2)
+        b.underline:SetVertexColor(Theme.Color("gold"))
+        b.underline:Hide()
+        b:SetScript("OnClick", function() onSelect(def.id) end)
+        b:SetScript("OnEnter", function(self) if bar.active ~= self.id then self.text:SetTextColor(Theme.Color("text")) end end)
+        b:SetScript("OnLeave", function(self) if bar.active ~= self.id then self.text:SetTextColor(Theme.Color("muted")) end end)
+        bar.tabs[def.id] = b
+    end
+    function bar:SetActive(id)
+        self.active = id
+        for tid, b in pairs(self.tabs) do
+            b.text:SetTextColor(Theme.Color(tid == id and "gold" or "muted"))
+            b.underline:SetShown(tid == id)
+        end
+    end
+    return bar
+end
+
 function Theme.CreateSideTab(parent, width, height)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(width, height)

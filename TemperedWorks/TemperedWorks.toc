@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.115.0
+## Version: 1.116.0
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -30,6 +30,10 @@ Data\Recipes.lua
 Data\RecipeSources.lua
 Data\ReagentSources.lua
 Data\Farm.lua
+Data\SupplyCrates.lua
+Data\SupplyCratesGuide.lua
+Data\SupplyCratesRewards.lua
+Data\SupplyCratesRecipes.lua
 Craft\Recipes.lua
 Craft\Favorites.lua
 Craft\Prices.lua
@@ -131,6 +135,7 @@ UI\AdminView.lua
 UI\GearView.lua
 UI\GuideView.lua
 UI\JournalView.lua
+UI\CratesView.lua
 UI\AdvisorView.lua
 UI\TrainerView.lua
 UI\MainFrame.lua

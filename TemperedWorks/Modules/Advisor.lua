@@ -18,7 +18,7 @@ local A = CW.Modules.Register("Advisor", {
     icon = "star",
     default = false, -- a new module: off until chosen (the Leveling and Complete presets turn it on)
     defaults = { craft = true, profit = true, sell = true, chores = true, leveling = true, showWidget = true, rows = 3, minChance = 25, minRoi = 30,
-        minProfit = 5, sellQuality = 2, bagsLow = 4, repairBelow = 35, showBackground = true, opacity = 85 },
+        minProfit = 5, sellQuality = 2, bagsLow = 4, repairBelow = 35, showBackground = true, opacity = 85, crateBonus = 0, crateCount = true },
     charDefaults = { givers = {} }, -- questID -> { name, zone }: who gave the quest, to say where to turn it in
     options = {
         { key = "craft", basic = true, group = L["Suggestions"], type = "check", label = L["What to craft now"], hint = L["Suggests a recipe you can make from your bags that still gives skill-ups."] },
@@ -35,6 +35,10 @@ local A = CW.Modules.Register("Advisor", {
           label = L["Sell up to quality"], hint = L["The highest quality of gear offered for sale. Grey items stay with the Comfort module."] },
         { key = "bagsLow", group = L["Thresholds"], type = "number", min = 1, max = 20, step = 1, label = L["Bags almost full at (free slots)"], hint = L["The errand appears when this few slots are left."] },
         { key = "repairBelow", group = L["Thresholds"], type = "number", min = 5, max = 90, step = 5, label = L["Repair reminder below (%)"], hint = L["Average durability of your gear under which repairing is suggested."] },
+        { key = "crateBonus", group = L["Waylaid crates"], type = "choice", choices = { { 0, L["None"] }, { 5, "5%" }, { 10, "10%" }, { 15, "15%" } },
+          label = L["Performance Bonus (heritage talent)"], hint = L["Your rank of the heritage talent: it gives that chance to double the favor of a crate you turn in."] },
+        { key = "crateCount", group = L["Waylaid crates"], type = "check", label = L["Count the empty crate's price"],
+          hint = L["Adds the auction price of the empty crate to its cost. Turn off if you loot your crates."] },
         { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
         { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget background (not the text)."] },
     },
@@ -67,6 +71,44 @@ end
 --- A craft is worth announcing: you can make it now, and its profit and return reach the thresholds (copper).
 function A.IsProfitable(c, minRoi, minProfit)
     return c.n >= 1 and c.profit ~= nil and c.roi ~= nil and c.roi >= minRoi and c.profit >= minProfit
+end
+
+--- Waylaid crates (Data/SupplyCrates.lua): what filling one costs and what it gives. `price(itemID)` = copper or nil;
+--- `crate` = a data row; `bonus` = chance (%) to double the favor; `cratePrice` = copper of the empty crate (nil: not counted).
+--- Returns nil without a price for any lot; favor is nil for ranks whose reward is not known yet (artisan).
+--- Result: { crate, lot = { itemID, qty }, lotCost, crateCost, refund, net, favor, perFavor } (copper, perFavor = copper per favor).
+function A.CrateEval(data, crate, price, bonus, cratePrice)
+    local best, bestCost
+    for _, lot in ipairs(crate.lots) do
+        local unit = price(lot[1])
+        if unit and (not bestCost or unit * lot[2] < bestCost) then best, bestCost = lot, unit * lot[2] end
+    end
+    if not best then return nil end
+    local base = data.favor[crate.fam][crate.rank]
+    local r = { crate = crate, lot = best, lotCost = bestCost, crateCost = cratePrice or 0 }
+    if base then
+        r.favor = base * (1 + (bonus or 0) / 100)
+        r.refund = base * data.refundPerFavor -- the money does not double, only the favor
+        r.net = bestCost + r.crateCost - r.refund
+        r.perFavor = r.net / r.favor
+    end
+    return r
+end
+
+--- Every crate evaluated, cheapest favor first; crates with no known reward, then those without a price, last (by id).
+function A.CrateList(data, price, bonus, cratePriceOf)
+    local out = {}
+    for _, crate in ipairs(data.crates) do
+        local e = A.CrateEval(data, crate, price, bonus, cratePriceOf and cratePriceOf(crate.id))
+        out[#out + 1] = e or { crate = crate }
+    end
+    table.sort(out, function(a, b)
+        local ka, kb = a.perFavor and 0 or (a.lot and 1 or 2), b.perFavor and 0 or (b.lot and 1 or 2)
+        if ka ~= kb then return ka < kb end
+        if ka == 0 and a.perFavor ~= b.perFavor then return a.perFavor < b.perFavor end
+        return a.crate.id < b.crate.id
+    end)
+    return out
 end
 
 --- Gear to sell: weapons and armour of quality 1..maxQuality that are not upgrades (`upgradeIDs` = set of item ids). Returns list, total.
@@ -483,6 +525,7 @@ A:On("QUEST_REMOVED", forget)
 A:On("MERCHANT_SHOW", function(self) self.merchant = true; self:Dirty() end)
 A:On("MERCHANT_CLOSED", function(self) self.merchant = false; self.sellList = nil; self:Dirty() end)
 A:Every(120, function(self) self:Refresh() end) -- prices move without any event
+A:On("GET_ITEM_INFO_RECEIVED", function() if CW.CratesView then CW.CratesView:Dirty() end end) -- item names of the crate lots
 
 --- /tw advice list
 function A:PrintList(say_)

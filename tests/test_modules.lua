@@ -2326,7 +2326,64 @@ do
   CW.MainFrame:OpenAdvisor()
   local AV = CW.AdvisorView
   assert(AV.frame and CW.MainFrame:GetWindow("advisor"):IsShown(), "advisor window opens")
-  for _, tab in ipairs({ "now", "crafts", "sell", "level" }) do AV.mode = tab; AV:Refresh() end
+  for _, tab in ipairs({ "now", "crafts", "sell", "level", "crates" }) do AV.mode = tab; AV:Refresh() end
+  -- waylaid crates: data shape, cheapest lot, favor per rank/family, refund, bonus, ordering
+  local SC, ids = CW.SupplyCrates, {}
+  assert(#SC.crates == 30, "30 crates")
+  for _, c in ipairs(SC.crates) do
+    assert(not ids[c.id] and c.id >= 248682 and c.id <= 248713 and c.rank >= 1 and c.rank <= 4 and SC.favor[c.fam] and #c.lots >= 2, "crate row " .. c.id)
+    ids[c.id] = true
+    for _, lot in ipairs(c.lots) do assert(lot[1] > 0 and lot[2] > 0, "lot of " .. c.id) end
+  end
+  local G = CW.SupplyCratesGuide
+  assert(#G == 8, "guide sections")
+  for _, sec in ipairs(G) do
+    assert(sec.id and sec.title and #sec.bullets >= 3, "guide section " .. tostring(sec.id))
+    for _, t in ipairs(sec.bullets) do assert(type(t) == "string" and #t > 10, "guide bullet in " .. sec.id) end
+  end
+  local R = CW.SupplyCratesRewards
+  assert(#R.ranks == 5 and R.ranks[5][2] == 42000 and #R.items == 7 and #R.professions == 7, "rewards data")
+  for _, it in ipairs(R.items) do assert(it.cost > 0 and R.ranks[it.rank] and it.id, "reward item " .. it.name) end
+  for _, p in ipairs(R.professions) do assert(#p.tiers == 3 and p.count > 0 and #p.vendor == 2, "profession " .. p.name) end
+  local RC, nrec = CW.SupplyCratesRecipes, 0
+  for line, list in pairs(RC) do
+    for _, r in ipairs(list) do
+      nrec = nrec + 1
+      assert(r[1] > 0 and r[3] >= 1 and r[3] <= 3 and r[4] > 0 and #r[5] > 2 and (r[2] > 0 or r[6] > 0) and r[7] >= 1 and r[7] <= 3, "recipe " .. tostring(r[5]))
+    end
+  end
+  assert(nrec == 316, "316 recipes, got " .. nrec)
+  for _, p in ipairs(R.professions) do CW.CratesView.open[p.line] = true end -- unfold every list once
+  CW.CratesView.mode = "rewards"; AV.mode = "crates"; AV:Refresh()
+  CW.CratesView.open = {}
+  local lin = SC.crates[1]
+  assert(lin.id == 248682 and lin.fam == "raw" and lin.rank == 1)
+  local px = { [2447] = 100, [765] = 10, [2449] = 1000, [785] = 20, [2450] = 50 } -- cheapest lot: 20 x 765 = 200
+  local e = A.CrateEval(SC, lin, function(i) return px[i] end, 0, 30)
+  assert(e.lot[1] == 765 and e.lotCost == 200 and e.refund == 250 and e.net == 200 + 30 - 250 and e.favor == 5, "crate eval")
+  assert(A.CrateEval(SC, lin, function(i) return i == 2450 and 7 or nil end, 15).lot[1] == 2450, "a lot with no price is skipped")
+  assert(A.CrateEval(SC, lin, function() return nil end, 0) == nil, "nothing priced")
+  assert(A.CrateEval(SC, lin, function(i) return px[i] end, 10).favor == 5.5, "bonus raises the favor only")
+  local art = A.CrateEval(SC, SC.crates[6], function() return 1 end, 0)
+  assert(art.favor == nil and art.perFavor == nil and art.lot, "artisan reward unknown")
+  -- the crates window: every sub-tab and sort builds (also unpriced), and the per-lot data matches the evaluation
+  local CV = CW.CratesView
+  AV.mode = "crates"
+  for _, m in ipairs({ "hub", "table", "rewards", "guide" }) do CV.mode = m; AV:Refresh() end
+  for _, k in ipairs({ "cat", "rank", "lvl", "fav", "item", "qty", "unit", "total", "pf" }) do
+    CV.mode, CV.sort = "table", k
+    for _, d in ipairs({ false, true }) do CV.desc = d; AV:Refresh() end
+  end
+  CV.mode, CV.sort, CV.desc = "hub", "pf", false; AV.mode = "now"; AV:Refresh()
+  local ents = CV.Build(A, SC, function(i) return px[i] end, 0, nil)
+  assert(#ents == 30 and ents[1].cat == 1 and ents[1].favor == 5, "build: one entry per crate, category and favor")
+  local nbest = 0
+  for _, l in ipairs(ents[1].lots) do if l.best then nbest = nbest + 1; assert(l.id == 765 and l.pf == (200 - 250) / 5, "best lot and its cost per favor") end end
+  assert(nbest == 1, "exactly one best lot")
+  assert(ents[30].favor == nil and ents[30].lots[1].pf == nil, "artisan: no cost per favor")
+  local list = A.CrateList(SC, function() return 1000 end, 0)
+  assert(#list == 30 and list[1].perFavor and not list[30].perFavor, "priced first, unknown reward last")
+  for i = 2, #list do assert(not (list[i].perFavor and list[i - 1].perFavor) or list[i - 1].perFavor <= list[i].perFavor, "sorted by cost per favor") end
   A.merchant = true; AV.mode = "sell"; AV:Refresh(); A.merchant = false
   M.SetEnabled("Advisor", false); AV:Refresh(); M.SetEnabled("Advisor", true) -- off: the window offers to turn it on, no error
   -- craft suggestion from real recipe data, with a stubbed profession and bags

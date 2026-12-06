@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.116.0 - Advisor: waylaid crates
+- Advisor window: new **Crates** tab (`UI/CratesView.lua`) with three sub-tabs. **Overview**: one banner per category (plants, ore, textiles, curiosities, cloth and hides, bars, engineering parts; the cheapest cost per favor on the banner), one card per crate rank with every lot, its icon, its price (hover for the item tooltip), the cheapest lot highlighted and the cost per favor. **Table**: every lot of every crate on a thin line (category, rank, level, favor, item, quantity, unit price, lot price, cost per favor), click a header to sort. **Rewards**: the five reputation ranks with their cumulative reputation, what favor buys (certifications, receipt, quill, toy quest, pet, tabard, mount: price, rank, tooltip on hover) and one banner per profession with its recipe count, the vendor of your faction and the favor price per rank (`Data/SupplyCratesRewards.lua`). Click a banner to unfold its recipes (316 in all, read from the vendors' lists on Wowhead Forever, same for both factions: name, skill needed, rank, favor price, item tooltip on hover; `Data/SupplyCratesRecipes.lua`). **Guide**: eight cards (what the crates are, filling, turning in and what they pay, favor versus reputation, what favor buys, getting favor cheaply, the Performance Bonus talent, the two camps) in `Data/SupplyCratesGuide.lua`; the wording is our own, in English and French.
+- Cost per favor = cheapest lot (+ empty crate price, optional) minus the money the crate pays back (50 copper per favor), over the favor it gives (5/10/15 raw, 10/20/30 processed; apprentice/journeyman/expert). Artisan crates show their lots but no cost per favor: their reward is not confirmed yet.
+- Advisor settings: Performance Bonus rank (0/5/10/15 %, raises the favor only) and whether to count the empty crate's price.
+- Data: `Data/SupplyCrates.lua` (hand-written from Wowhead Forever: 30 crate ids, every lot with item ids).
+- Unverified in game: the whole Crates layout (cards, banners, table columns in frFR), the favor/refund figures (from guides, not read from the game) and item names showing in the lot line.
+
 ## 1.115.0 - Buff reminder: faded icon edge
 - Buff reminder: the same icon edge picker as the action buttons (six faded shapes); the missing-buff icons lose their frame and castable ones keep the halo and star and gain a glow in their shape and colour (only the square ring goes).
 - Unverified in game: the shaped icons and glow on the secure buff buttons.
