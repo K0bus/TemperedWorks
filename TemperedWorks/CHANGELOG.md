@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.97.1 - Chat: Up/Down recall in Lua
+- The client does not recall sent lines on plain Up/Down: the edit box now browses its own list (sent lines, saved ones reloaded). Secure commands never enter it; Alt+Up/Down stays the game's recall.
+- Unverified in game.
+
 ## 1.97.0 - Navigation: route on the world map and the minimap
 - The route is drawn over the world map (overlay on `WorldMapFrame`, redrawn every frame so it follows zoom and pan) and, for the current walking step, on the minimap (option *Route on the minimap*).
 - Chat: the edit box re-applies "Up/Down browse history without Alt" each time it opens.

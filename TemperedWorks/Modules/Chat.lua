@@ -396,6 +396,37 @@ end
 local EDIT_ART = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight" }
 local stickyOld, colorOld = {}, {}
 
+-- This client does not recall history on plain Up/Down by itself (other chat addons do it in Lua too): browse our own
+-- list on OnKeyDown. Secure commands (/cast, /ping...) never enter it: SetText would plant tainted text for a protected
+-- re-send. Alt+Up/Down stays the game's own recall.
+local recent = {} -- lines sent this session (and the saved ones, see M:Replay)
+
+local function remember(t)
+    if issecretvalue and issecretvalue(t) then return end
+    local cmd = t:match("^(/[^%s]+)")
+    if cmd and IsSecureCmd and IsSecureCmd(cmd) then return end
+    if recent[#recent] == t then return end
+    recent[#recent + 1] = t
+    if #recent > MAX_LINES then table.remove(recent, 1) end
+end
+
+local function recall(eb, key)
+    if IsAltKeyDown and IsAltKeyDown() then return end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
+    local n = #recent
+    if n == 0 then return end
+    local i = eb.twIdx or n + 1
+    if key == "UP" then
+        if i > n then eb.twTop = eb:GetText() end -- what was being typed, back on Down
+        i = math.max(1, i - 1)
+    else
+        i = math.min(n + 1, i + 1)
+    end
+    eb.twIdx = i
+    eb:SetText(recent[i] or eb.twTop or "")
+    if eb.SetCursorPosition then eb:SetCursorPosition(#eb:GetText()) end
+end
+
 local function anchorEdit(eb)
     local f = eb and (eb.chatFrame or _G[(eb:GetName() or ""):gsub("EditBox$", "")])
     if not (M.enabled and M.db.flatEdit and f) then return end
@@ -434,6 +465,10 @@ local function setupEdit()
             eb:HookScript("OnEditFocusGained", function(self)
                 if M.enabled and self.SetAltArrowKeyMode then self:SetAltArrowKeyMode(false) end
             end)
+            eb:HookScript("OnKeyDown", function(self, key)
+                if M.enabled and (key == "UP" or key == "DOWN") then recall(self, key) end
+            end)
+            eb:HookScript("OnHide", function(self) self.twIdx, self.twTop = nil, nil end)
             eb:HookScript("OnTextChanged", function(self)
                 local t = self:GetText()
                 if t and t ~= "" then self.twLast = t end
@@ -441,7 +476,10 @@ local function setupEdit()
             eb:HookScript("OnEnterPressed", function(self)
                 local t = self.twLast
                 self.twLast = nil
-                if not (M.enabled and M.db.persist) or not t or not t:find("%S") then return end
+                self.twIdx = nil
+                if not M.enabled or not t or not t:find("%S") then return end
+                remember(t)
+                if not M.db.persist then return end
                 local s = M.cdb.sent
                 if s[#s] == t then return end
                 s[#s + 1] = t
@@ -587,6 +625,7 @@ function M:Replay()
         end
     end
     local sent = self.cdb.sent
+    for _, t in ipairs(sent) do remember(t) end
     eachFrame(function(_, i)
         local eb = _G["ChatFrame" .. i .. "EditBox"]
         if eb and eb.AddHistoryLine then for _, t in ipairs(sent) do eb:AddHistoryLine(t) end end
