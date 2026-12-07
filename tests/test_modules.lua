@@ -3116,3 +3116,31 @@ do
   GameMenuFrame.shown = false
   InCombatLockdown = oldCombat
 end
+
+-- ===== 1.133: Auctionator scan bar =====
+do
+  local AS, M = CW.AuctionScan, CW.Modules
+  assert(AS.Ease(0, 1, 0.05) > 0 and AS.Ease(0, 1, 0.05) < 1 and AS.Ease(0.999, 1, 0.01) == 1, "eases, then lands")
+  local fired
+  Auctionator = { FullScan = { Events = { ScanStart = "a", ScanProgress = "b", ScanComplete = "c", ScanFailed = "d" } },
+    IncrementalScan = { Events = { ScanStart = "e", ScanProgress = "f", ScanComplete = "g", ScanFailed = "h" } },
+    EventBus = { Register = function(_, l, evs) fired = l; assert(#evs == 8, "all 8 scan events") end } }
+  AuctionHouseFrame = newFake("Frame")
+  M.SetEnabled("AuctionHouse", true)
+  AS.Register(); assert(fired, "registered on Auctionator's bus")
+  fired:ReceiveEvent("e"); fired:ReceiveEvent("f", 0.5)
+  assert(AS.state.phase == "run" and AS.state.kind == "quick" and AS.state.target == 0.5, "quick scan running")
+  fired:ReceiveEvent("g", { 1, 2, 3 }); assert(AS.state.phase == "done" and AS.state.target == 1, "complete")
+  for _ = 1, 40 do AS.Tick(0.2) end; assert(AS.state.phase == "idle", "fades away")
+  fired:ReceiveEvent("a"); fired:ReceiveEvent("d"); assert(AS.state.phase == "failed", "failure shown")
+  -- time left: median of the kept scans, rate joins late, history capped
+  assert(AS.Typical({ 30, 10, 20 }) == 20 and AS.Typical({}) == nil and AS.Eta(nil, 5, 0.5) == nil, "typical / no history")
+  assert(AS.Eta(60, 20, 0.1) == 40 and AS.Eta(60, 30, 0.5) == 30 and AS.Eta(60, 40, 0.8) == 15 and AS.Eta(60, 90, 0.9) == 0, "eta blends typical and measured, never negative")
+  assert(AS.Fmt(42) == "42 s" and AS.Fmt(125) == "2:05", "format")
+  local db = {}; for i = 1, 14 do AS.Record(db, "full", 10 + i) end; AS.Record(db, "quick", 0.2)
+  assert(#db.scanTimes.full == 10 and db.scanTimes.full[1] == 15 and db.scanTimes.quick == nil, "last 10 kept, sub-second ignored")
+  local AH = CW.AuctionHouse
+  AH.db.scanBg, AH.db.scanText, AH.db.scanCorner, AH.db.scanScale = false, false, "BOTTOMLEFT", 150
+  AS.Apply()
+  M.SetEnabled("AuctionHouse", false); AuctionHouseFrame, Auctionator = nil
+end

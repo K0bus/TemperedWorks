@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.133.0 - Auctionator scan gauge
+- New part **Scan progress bar** (Auction house module, on by default): a small magnifier gauge above the auction house window, whatever tab is open, following Auctionator's full and quick scans (eased progress, elapsed time, result then fade; red on failure).
+- **Time left**: the duration of your last 10 scans of each kind is kept (account settings, `scanTimes`); the badge shows the elapsed time and "~N s left" (median of those, blended with the measured rate once a quarter in).
+- **Options** (Auction house page, group Scan progress bar): background on/off, text on/off (gauge alone), size 60-200 %, corner of the window.
+- Unverified in game: placement above the window (top of the screen), magnifier drift, look with both themes, frFR text fit, real Auctionator events.
+
 ## 1.132.0 - Design presets: export and import as text
 - **Design presets** (Action buttons page): an **Export...** button on every row gives the look as one text to copy (built-ins too); **Import...** pastes one and saves it as one of your own (a taken name becomes "name (2)"). Only the keys Buttons and Cooldowns declare are kept, wrong types dropped; a full-setup preset string is refused with a pointer to Presets > Import.
 - Unverified in game: the two buttons, the wider panel (520 px), frFR text fit. Closes #30 once checked.
