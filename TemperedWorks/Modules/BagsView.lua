@@ -134,6 +134,11 @@ local function liveTip(b)
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
     GameTooltip:SetBagItem(b.bag, b.slot)
     GameTooltip:Show()
+    -- at a vendor: coin cursor, as Blizzard's OnUpdate did (ShowContainerSellCursor is not protected, safe to call)
+    if MerchantFrame and MerchantFrame:IsShown() and not (CursorHasItem and CursorHasItem()) and not b.readonly then
+        local show = (C_Container and C_Container.ShowContainerSellCursor) or ShowContainerSellCursor
+        if show then show(b.bag, b.slot) end
+    end
 end
 
 local function newCell()
