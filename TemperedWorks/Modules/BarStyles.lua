@@ -111,3 +111,44 @@ function BS.Save(name)
 end
 
 function BS.Delete(name) userStyles()[name] = nil end
+
+--- Style -> text "TW1:..." (same wrapper as the full presets, tagged so the two cannot be mixed up). Built-ins are exported in full.
+function BS.Export(name, style)
+    return CW.Presets.Encode({ v = CW.Migrations.LATEST, kind = "barstyle", name = name, style = BS.Resolve(style) })
+end
+
+local function flat(v) -- a table of plain values only (colours), one level
+    local n = 0
+    for k, x in pairs(v) do
+        n = n + 1
+        if n > 8 or (type(k) ~= "number" and type(k) ~= "string") or (type(x) ~= "number" and type(x) ~= "string" and type(x) ~= "boolean") then return false end
+    end
+    return true
+end
+
+--- Text -> { name, style } checked against the modules' own settings (unknown keys and wrong types dropped), or nil + a message.
+function BS.Import(str)
+    local w, err = CW.Presets.Decode(str)
+    if not w then return nil, err end
+    if w.kind ~= "barstyle" or type(w.style) ~= "table" then return nil, L["This is not a design preset: use Presets > Import for a full setup."] end
+    if tonumber(w.v) and w.v > CW.Migrations.LATEST then return nil, L["This preset was made with a newer version of TemperedWorks: update the addon."] end
+    local style = {}
+    for name in pairs(EXCLUDE) do
+        style[name] = {}
+        local m, src = CW.Modules.Get(name), type(w.style[name]) == "table" and w.style[name] or {}
+        for _, k in ipairs(keysOf(name)) do
+            local v, d = src[k], m.def.defaults[k]
+            if v ~= nil and type(v) == type(d) and (type(v) ~= "table" or flat(v)) then style[name][k] = copy(v) end
+        end
+    end
+    local name = type(w.name) == "string" and w.name:gsub("^%s+", ""):gsub("%s+$", "") or ""
+    return { name = name ~= "" and name:sub(1, 40) or L["Imported design"], style = style }
+end
+
+--- Saves an imported style as one of the player's own (a name already taken gets " (2)", " (3)"...). Returns the name kept.
+function BS.SaveImported(e)
+    local name, n = e.name, 1
+    while userStyles()[name] do n = n + 1; name = e.name:sub(1, 34) .. " (" .. n .. ")" end
+    userStyles()[name] = e.style
+    return name
+end

@@ -15,7 +15,7 @@ local function build()
     f = CreateFrame("Frame", "TemperedWorksReportFrame", UIParent, "BackdropTemplate")
     f:SetSize(680, 460)
     f:SetPoint("CENTER")
-    f:SetFrameStrata("DIALOG")
+    f:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings window (DIALOG), whose children sit at high frame levels
     f:EnableMouse(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")

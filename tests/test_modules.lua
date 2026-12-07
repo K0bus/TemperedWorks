@@ -2241,6 +2241,17 @@ do
   assert(Bt.db.hideKeys == true, "text options are not part of a style")
   BS.Apply({ Buttons = { shape = "ink" }, Cooldowns = {} }); assert(Bt.db.shape == "ink" and Cd.db.size == 14, "unlisted keys go back to the defaults")
   BS.Delete("mine"); assert(#BS.List() == #BS.BUILTIN, "own style deleted")
+  -- export / import round trip
+  Bt.db.shape = "disc"; Cd.db.size = 20; BS.Save("mine"); local own = BS.List()[#BS.List()]
+  local text = BS.Export(own.name, own.style)
+  local e = assert(BS.Import(text)); assert(e.name == "mine" and e.style.Buttons.shape == "disc" and e.style.Cooldowns.size == 20, "round trip")
+  assert(BS.SaveImported(e) == "mine (2)" and BS.SaveImported(e) == "mine (3)", "name clash gets a suffix")
+  assert(not BS.Import("TW1:00000000:AAAA") and not BS.Import("junk"), "garbage refused")
+  assert(not BS.Import(CW.Presets.Encode(CW.Presets.Wrap("x"))), "a full preset is not a design preset")
+  local bad = BS.Import(CW.Presets.Encode({ v = CW.Migrations.LATEST, kind = "barstyle", name = "b", style = { Buttons = { shape = 5, nope = 1 }, Cooldowns = { size = "x" } } }))
+  assert(bad and bad.style.Buttons.shape == nil and bad.style.Buttons.nope == nil and bad.style.Cooldowns.size == nil, "wrong types and unknown keys dropped")
+  for _, n in ipairs({ "mine", "mine (2)", "mine (3)" }) do BS.Delete(n) end
+  assert(#BS.List() == #BS.BUILTIN, "cleaned up")
 end
 
 -- ===== 1.83: Cooldowns =====

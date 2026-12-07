@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.132.0 - Design presets: export and import as text
+- **Design presets** (Action buttons page): an **Export...** button on every row gives the look as one text to copy (built-ins too); **Import...** pastes one and saves it as one of your own (a taken name becomes "name (2)"). Only the keys Buttons and Cooldowns declare are kept, wrong types dropped; a full-setup preset string is refused with a pointer to Presets > Import.
+- Unverified in game: the two buttons, the wider panel (520 px), frFR text fit. Closes #30 once checked.
+
 ## 1.131.1 - Sidebar names
 - frFR: the two cooldown modules are now "Recharges" (action buttons) and "Délais métiers" (craft cooldowns), short enough not to be cut in the sidebar.
 

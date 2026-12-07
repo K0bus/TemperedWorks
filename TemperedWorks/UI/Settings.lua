@@ -443,7 +443,7 @@ end
 -- Design presets: apply a ready-made look to the bars and cooldowns, save the current one
 ----------------------------------------------------------------------
 local styles
-local STYLE_W, STYLE_ROW, PV_ICON = 440, 34, 40
+local STYLE_W, STYLE_ROW, PV_ICON = 520, 34, 40
 
 -- a sample button: an icon in the style's edge shape, a glow behind it, an optional cooldown number
 local function newSample(parent)
@@ -529,7 +529,9 @@ local function fillStyles()
             r.apply:SetPoint("RIGHT", -6, 0)
             r.del = Theme.CreateButton(r, 80, 24, L["Delete"])
             r.del:SetPoint("RIGHT", r.apply, "LEFT", -6, 0)
-            for _, w in ipairs({ r, r.apply, r.del }) do -- a child button takes the hover from the row: all three show the preview
+            r.exp = Theme.CreateButton(r, 80, 24, L["Export..."])
+            r.exp:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
+            for _, w in ipairs({ r, r.apply, r.del, r.exp }) do -- a child button takes the hover from the row: all three show the preview
                 w:HookScript("OnEnter", function() showStylePreview(r.entry) end)
                 w:HookScript("OnLeave", function() styles.pv:Hide() end)
             end
@@ -550,6 +552,10 @@ local function fillStyles()
             local stamp = e.name .. GetTime()
             styles.stamp = stamp
             if C_Timer and C_Timer.After then C_Timer.After(2.5, function() if styles.stamp == stamp then styles.status:SetText("") end end) end
+        end)
+        r.exp:SetScript("OnClick", function()
+            styles.dim:Hide() -- the copy box sits under this panel's dimmer otherwise
+            CW.ReportView.Show(e.name, CW.BarStyles.Export(e.name, e.style))
         end)
         r.del:SetShown(not e.builtin)
         r.del:SetScript("OnClick", function() CW.BarStyles.Delete(e.name); fillStyles() end)
@@ -584,6 +590,16 @@ function S.OpenStyles()
             dim:Hide() -- the name prompt is a modal of its own
             CW.RouteDialogs.Prompt(parent, L["Name of the preset"], "", function(name)
                 CW.BarStyles.Save(name)
+                S.OpenStyles()
+            end)
+        end)
+        p.import = Theme.CreateButton(p, 110, 24, L["Import..."])
+        p.import:SetPoint("LEFT", p.save, "RIGHT", 6, 0)
+        p.import:SetScript("OnClick", function()
+            dim:Hide() -- the paste box is a modal of its own
+            CW.ReportView.Ask(L["Import a design preset"], function(text)
+                local e, err = CW.BarStyles.Import(text)
+                if e then CW.BarStyles.SaveImported(e) else print("|cffd4af37TemperedWorks:|r " .. err) end
                 S.OpenStyles()
             end)
         end)
