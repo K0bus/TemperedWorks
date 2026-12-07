@@ -129,8 +129,8 @@ local function liveTip(b)
         GameTooltip:Show()
         return
     end
-    local blizz = (ContainerFrameItemButtonMixin and ContainerFrameItemButtonMixin.OnUpdate) or ContainerFrameItemButton_OnEnter
-    if blizz and b:GetRight() then blizz(b) return end -- GetRight: Blizzard's code breaks on an unplaced button
+    -- never call Blizzard's OnEnter/OnUpdate from here: run by an addon it taints the button, and the next right click
+    -- (UseContainerItem, protected) is then blocked with ADDON_ACTION_FORBIDDEN
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
     GameTooltip:SetBagItem(b.bag, b.slot)
     GameTooltip:Show()
