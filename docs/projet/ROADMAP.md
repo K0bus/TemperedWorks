@@ -1,3 +1,14 @@
+---
+title: TemperedWorks - feuille de route (historique)
+type: note
+tags:
+- projet
+- roadmap
+permalink: temperedworks/projet/roadmap
+---
+
+> **Historique** : ecrit autour de la v1.16 quand l'axe principal etait les metiers. Les axes actuels sont dans [[projet/vision]]. Les lots listes ici (1.17 a 1.21) sont livres ; le suivi reel est dans `TemperedWorks/CHANGELOG.md`.
+
 # TemperedWorks — feuille de route
 
 Cap : un addon tout-en-un qui remplace les gros addons (ElvUI, Bagnon, Details, WeakAuras…), avec comme

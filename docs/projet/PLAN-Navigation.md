@@ -1,3 +1,15 @@
+---
+title: Module Navigation - plan et sonde en jeu
+type: note
+tags:
+- projet
+- navigation
+- api-in-game
+permalink: temperedworks/projet/plan-navigation
+---
+
+> Resultats de sonde en jeu (build 16001) utiles aussi pour [[blizzard-api/index]]. Voir la note du module : [[modules/navigation]].
+
 # Module Navigation — plan
 
 But : à partir de plusieurs points TomTom, produire un itinéraire (ordre des points + trajets) qui combine marche/monture,

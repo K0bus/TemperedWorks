@@ -1,8 +1,19 @@
 # TemperedWorks — guide de travail
 
-Addon WoW **Forever** (Interface 16001, client **français**) : planificateur de montée de métiers + remplacement
-de la fenêtre de métier. Code dans `TemperedWorks/` (symlinké dans le dossier AddOns du jeu). L'utilisateur parle
-français : réponds en français, code et commentaires en anglais.
+Addon WoW **Forever** (Interface 16001, client **français**), tout-en-un. Axes principaux : **customisation de
+l'interface**, **QoL**, **Conseiller / Advisor** (guides et infos), **hôtel des ventes + données Auctionator**, **guides
+rédigés basés sur Questie**. Les **métiers** (origine du projet, ex-Craftwright) sont un axe secondaire. Code dans
+`TemperedWorks/` (symlinké dans le dossier AddOns du jeu). L'utilisateur parle français : réponds en français, code et
+commentaires en anglais. Vue d'ensemble : `docs/index.md`.
+
+## Mémoire du projet
+La documentation vit dans `docs/` (Basic Memory, projet `temperedworks`) : `projet/` (vision, architecture, conventions,
+intégrations, outils), `axes/` (un par axe), `modules/` (modules majeurs), `blizzard-api/` (API Lua en jeu).
+- Chercher d'abord dans la mémoire avant de relire des fichiers.
+- Après chaque décision ou découverte utile, écrire ou mettre à jour une note (une note par sujet, pas de doublon).
+- API Lua en jeu : ne rien affirmer qui ne soit marqué "verifie" (vu dans le vrai client : `/tw selftest`, `Tools/gen_api_list.py --import`, sortie de sonde) ; sinon "non-teste". Consigner chaque découverte dans `docs/blizzard-api/`.
+- Les .md hors `docs/` sont voulus : `CLAUDE.md`, `.claude/skills/*/SKILL.md`, `TemperedWorks/{README,CHANGELOG,LICENSES-DATA}.md` (livrés avec l'addon), README de `data-hub/` et `extension/`.
+- Jamais de secrets (clés, tokens) dans les notes.
 
 ## Boucle de travail
 1. Modifier le code → `bash tests/run.sh` (syntaxe luajit de tous les .lua + tests API factice, enUS **et** frFR).

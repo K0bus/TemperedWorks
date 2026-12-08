@@ -2,7 +2,7 @@ local ADDON_NAME, CW = ...
 local L = CW.L
 
 -- Navigation: orders the user's TomTom points into a route (flight path, boat, zeppelin, portal, hearthstone, foot) and guides
--- along it with its own arrow (a movable widget). TomTom is only where the points come from; see PLAN-Navigation.md.
+-- along it with its own arrow (a movable widget). TomTom is only where the points come from; see docs/PLAN-Navigation.md.
 local Theme = CW.Theme
 local N = CW.Modules.Register("Navigation", {
     category = "world",

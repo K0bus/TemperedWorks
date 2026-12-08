@@ -2,3 +2,5 @@
 node_modules/
 *.bak
 __pycache__/
+docs/.obsidian/workspace*.json
+docs/.obsidian/cache

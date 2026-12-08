@@ -1,3 +1,14 @@
+---
+title: Publication CurseForge
+type: note
+tags:
+- projet
+- publication
+permalink: temperedworks/projet/publishing
+---
+
+> Deplace depuis `TemperedWorks/PUBLISHING.md` (ne doit pas etre livre avec l'addon).
+
 # Release page text (CurseForge / WoWInterface / GitHub)
 
 Logo for the project page: `Tools/art/logo_400.png` (400x400) or `Tools/art/logo_1024.png` (1024x1024, rendered natively, not upscaled).
