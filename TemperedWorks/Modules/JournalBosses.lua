@@ -14,10 +14,21 @@ local ROW, PAD, KEEP = 16, 10, 3600 -- kills of an instance left for more than a
 local function current()
     local inside = IsInInstance and IsInInstance()
     if not inside then return nil end
-    local _, _, _, _, _, _, _, mapID = GetInstanceInfo()
+    local name, _, _, _, _, _, _, mapID = GetInstanceInfo()
     local data = J.Data()
     if not (data and mapID) then return nil end
     for _, inst in ipairs(data.instances) do if inst.id == mapID then return inst end end
+    for _, inst in ipairs(data.instances) do -- raids added by name (no known map id yet)
+        if inst.open and name and (name == inst.en or name == inst.fr) then return inst end
+    end
+end
+
+--- The boss of `inst` an encounter is: by encounter id, else by name (the added raids have synthetic ids). nil when unknown.
+local function bossOf(inst, id, name)
+    for _, b in ipairs(inst.bosses) do if b.id == id then return b end end
+    if name then
+        for _, b in ipairs(inst.bosses) do if name == b.en or name == b.fr then return b end end
+    end
 end
 
 --- True when the boss list is on screen: the quest list keeps only the instance's quests.
@@ -39,16 +50,26 @@ function J.MarkKill(cdb, instId, encounterId, now, elapsed)
     k.seen = now
 end
 
-local function onKill(self, _, id)
+local function onKill(self, _, id, name)
     local inst = current()
     local D = CW.Modules.Get("Dungeon")
     local run = D and D:Run()
-    if inst and id then J.MarkKill(self.cdb, inst.id, id, time(), run and run.start and math.max(time() - run.start, 0)) end
+    local boss = inst and bossOf(inst, id, name)
+    if inst and boss then
+        J.MarkKill(self.cdb, inst.id, boss.id, time(), run and run.start and math.max(time() - run.start, 0))
+        J.CheckCleared(inst, boss)
+    elseif inst and id then
+        J.MarkKill(self.cdb, inst.id, id, time(), run and run.start and math.max(time() - run.start, 0))
+    end
     J.UpdateBosses()
 end
 J:On("BOSS_KILL", onKill)
-J:On("ENCOUNTER_END", function(self, _, id, _, _, _, success) if success == 1 then onKill(self, _, id) end end)
-J:On("UPDATE_INSTANCE_INFO", function() J.UpdateBosses() end)
+J:On("ENCOUNTER_END", function(self, _, id, name, _, _, success) if success == 1 then onKill(self, _, id, name) end end)
+J:On("UPDATE_INSTANCE_INFO", function()
+    local inst = current()
+    if inst and inst.raid then J.CheckCleared(inst) end -- the lockout may say every boss is down
+    J.UpdateBosses()
+end)
 
 J:On("PLAYER_ENTERING_WORLD", function(self)
     local inst = current()

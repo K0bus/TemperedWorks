@@ -9,7 +9,7 @@ local J = CW.Modules.Register("Journal", {
     title = L["Journal"],
     desc = L["Dungeons and raids with their bosses, in the Advisor's Journal tab."],
     icon = "pin",
-    defaults = { hideHigh = false, autoOpen = false, prices = true, tooltip = true, showNoData = false, imported = {}, bossWidget = true, bossInTracker = true, replaceQuests = true, bossBackground = true, bossOpacity = 85 },
+    defaults = { hideHigh = false, autoOpen = false, prices = true, tooltip = true, showNoData = false, imported = {}, bossWidget = true, bossInTracker = true, replaceQuests = true, bossBackground = true, bossOpacity = 85, cleared = {}, trophies = {} },
     charDefaults = { hideDone = true, myLevel = false, mine = false, kills = {} }, -- the Quests and Loot tab filters
     options = {
         { key = "bossWidget", basic = true, group = L["Boss list"], type = "check", label = L["Show the boss list in instances"], hint = L["The bosses of the instance you are in, with a mark on the ones already killed."] },
@@ -43,6 +43,7 @@ function J.Data()
     end
     J.data = _G.TemperedWorksJournalData
     if J.data and not J.data.indexed then -- bosses know their place in the instance (the loot list is sorted by it)
+        if J.AddExtras then J.AddExtras(J.data) end
         for _, inst in ipairs(J.data.instances) do for i, b in ipairs(inst.bosses) do b.index = i end end
         J.data.indexed = true
         J.ApplyImported(J.data)
@@ -191,7 +192,7 @@ function J.Build(data, raid, query, level, hideHigh, showNoData)
     local q, out = fold(query), {}
     for _, inst in ipairs(data.instances) do
         local lo = J.LevelRange(inst)
-        if inst.raid == raid and not (hideHigh and level and lo and lo > level) and (showNoData or not J.IsFuture(inst)) then
+        if inst.raid == raid and (not raid or showNoData or J.RaidListed(inst)) and not (hideHigh and level and lo and lo > level) and (showNoData or not J.IsFuture(inst)) then
             local keep = q == "" or fold(J.Name(inst)):find(q, 1, true)
             if not keep then
                 for _, b in ipairs(inst.bosses) do
@@ -659,6 +660,7 @@ function qmod(name)
     local ok, mod = pcall(loader.ImportModule, loader, name)
     return ok and mod or nil
 end
+J.Qmod = qmod
 
 -- DB, ZoneDB, Journey, ActiveQuests: nil when Questie is missing or its API changed.
 local function questie()
@@ -887,6 +889,7 @@ end
 J:On("PLAYER_ENTERING_WORLD")
 
 CW.Modules.RegisterCommand(J, "journal", function(_, arg, arg2, say)
+    if arg == "legacy" then J.LegacyDump(say); return end
     if arg == "levels" then -- what each instance gets, to check in game where a level comes from
         local data = J.Data()
         for _, inst in ipairs(data and data.instances or {}) do

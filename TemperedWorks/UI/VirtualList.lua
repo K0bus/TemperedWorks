@@ -32,11 +32,13 @@ function VL.Create(parent, rowH, createRow, bindRow)
     thumb:SetSize(8, 28)
     thumb:SetVertexColor(Theme.Color("gold"))
 
+    list.hint = Theme.CreateScrollHint(f, 12)
     local function visibleCount() return math_max(1, math_floor(f:GetHeight() / rowH)) end
+    local function visibleExact() return math_max(1, f:GetHeight() / rowH) end -- rows in view, the last one possibly cut
 
     function list:Refresh()
-        local n = visibleCount()
-        local maxOff = math_max(0, #self.items - n)
+        local vis = visibleExact()
+        local maxOff = math_max(0, #self.items - vis)
         self.offset = math_min(math_max(self.offset, 0), maxOff)
         local first = math_floor(self.offset)
         local shift = (self.offset - first) * rowH
@@ -45,7 +47,7 @@ function VL.Create(parent, rowH, createRow, bindRow)
         slider:SetValue(self.offset)
         self.updating = false
         slider:SetShown(maxOff > 0)
-        local shown = shift > 0 and n + 1 or n -- one more row while a row is partly scrolled out
+        local shown = math.ceil(vis) + (shift > 0 and 1 or 0) -- a cut row at the bottom stays drawn (the list clips it), and one more while a row is partly scrolled out
         for i = 1, shown do
             local r = self.rows[i]
             if not r then
@@ -61,6 +63,7 @@ function VL.Create(parent, rowH, createRow, bindRow)
             if item then bindRow(r, item, first + i); r:Show() else r:Hide() end
         end
         for i = shown + 1, #self.rows do self.rows[i]:Hide() end
+        self.hint:Set(self.offset < maxOff - 0.01, self.offset > 0.01) -- more out of sight below / above
     end
 
     function list:SetItems(items, keepScroll)
@@ -82,7 +85,7 @@ function VL.Create(parent, rowH, createRow, bindRow)
         list:Refresh()
     end)
     Theme.SmoothWheel(f, function() return list.offset end, function(v) list.offset = v; list:Refresh() end,
-        function() return math_max(0, #list.items - visibleCount()) end, 3, 0.01)
+        function() return math_max(0, #list.items - visibleExact()) end, 3, 0.01)
     f:SetScript("OnSizeChanged", function() list:Refresh() end)
     return list
 end

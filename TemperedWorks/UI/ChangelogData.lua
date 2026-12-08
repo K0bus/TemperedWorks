@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.134.0", "2026-12-08 12:00", L["Journal home page and Onyxia guide"], {
+        L["The Journal opens on a Home page: Heritage points, the Spelunker challenges, dungeon and quest statistics and 16 achievements."],
+        L["Raids lists only the raids that are out: Onyxia's Lair, Hyjal Summit and Barrow Deeps."],
+        L["New Guides page with the Onyxia's Lair attunement and the state of every quest."],
+    } },
     { "1.131.1", "2026-12-08 01:00", L["Sidebar names"], {
         L["The two cooldown modules get shorter French names that are no longer cut in the sidebar."],
     } },

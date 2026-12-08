@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.136.2 - Raid opening time
+- "Opens on" now shows the date and time in your time zone (the global release is 15:00 PST: midnight, 10/12, in France) instead of a bare date.
+- The mark goes away by itself when the raid opens, even with the window open (redraw at the opening time).
+
+## 1.136.1 - Banner gradients
+- The dungeon picture fades into the window: dark on the left under the title, dark at the bottom under the portraits, a light veil over the rest.
+- Unverified in game: gradient strength and colour.
+
+## 1.136.0 - Dungeon pictures in the journal banner
+- The banner of a dungeon in the Journal shows its picture (23 dungeons; the newest Forever ones have none yet, raids none), darkened under the text. `Tools/build_banners.py` fetches the pictures from Wowhead's Forever dungeon journal and writes 512x128 TGA files in `TemperedWorks_Journal/Banners/` (about 6 MB, loaded only when shown). Wings share one picture (Scarlet Monastery: Cathedral, Dire Maul: West, Upper Blackrock Spire, Stratholme: Live).
+- Unverified in game: the banner look and text legibility, texture loading from the data addon folder.
+
+## 1.135.1 - Home: full to-do list on hover
+- Home: hovering a Spelunker panel (or a row of it) lists every dungeon still to do; the road nodes show their full challenge name (the third one wrongly read "Général") and a tooltip.
+- Unverified in game: the tooltips, wrapped node labels.
+
+## 1.135.0 - Journal home redesign
+- Home: a hero with the percentage of Heritage points and a road of milestones (the three Spelunker challenges, then each raid that is out) lit in gold as you clear them; figures with progress bars; one panel per challenge with a block per dungeon (green once complete, "Complete!") and the dungeons still to do (click to open); achievements as compact badges with a progress bar and a tooltip.
+- Unverified in game: all the layout (hero road spacing, panel heights, badge grid at 8 columns, frFR fit).
+
+## 1.134.3 - Lists draw the cut row
+- Every scrolling list now draws the row cut by its bottom edge (clipped) instead of dropping it, and scrolls to the exact end.
+- Unverified in game: the cut row on every list, mouse clicks on a half-visible row.
+
+## 1.134.2 - Scroll hints
+- Every scrolling list (and the Journal home page) fades at the edge where content is out of sight: a fade and a chevron at the bottom while there is more below, a fade at the top once scrolled.
+- Unverified in game: fade colour on both themes (fixed dark tone), look on every list.
+
+## 1.134.1 - Guides as a timeline, Questie links
+- Guides: the steps are a vertical timeline (line, marker, text) instead of cards; the line turns green behind finished steps.
+- Click a step to show where to go on the map (Questie's icons; where the next quest starts, or where to hand it in once it is in your log), Shift-click for a waypoint. Objectives of quests in your log show under the step.
+- Home: smaller hero and figures so the three Spelunker challenges fit the window without being cut at the bottom.
+- Unverified in game: timeline look, map and waypoint from a step, Home fit.
+
+## 1.134.0 - Journal home page, raids that are out, Onyxia guide
+- The Journal tab opens on a **Home** page: Heritage points of dungeons and raids, the three Spelunker challenges with each dungeon ticked (click one to open it), dungeons cleared, dungeon quests done (Questie), dungeons at 100 %, raids cleared, and 16 own **achievements** (toast when one unlocks; kept once unlocked).
+- Heritage state is read from the game's achievement list by name (`/tw journal legacy` shows what was found); without it, dungeons are counted from the clears TemperedWorks sees (last boss; raids: every boss).
+- **Raids** now list only the raids that are out: Onyxia's Lair, Hyjal Summit (13 bosses) and Barrow Deeps (8), opening 2026-12-09. "Show content without data" shows the others. The two new raids are matched by name until their encounter ids are known.
+- New **Guides** page with the Onyxia's Lair attunement (Alliance and Horde): intro, Drakefire Amulet and Seal of Ascension in your bags, and every quest step with its state (done, in your log, next).
+- Unverified in game: all of it. The Heritage reader is a guess at the achievement API: send the `/tw journal legacy` output if the Spelunker ticks stay empty.
+
 ## 1.133.0 - Auctionator scan gauge
 - New part **Scan progress bar** (Auction house module, on by default): a small magnifier gauge above the auction house window, whatever tab is open, following Auctionator's full and quick scans (eased progress, elapsed time, result then fade; red on failure).
 - **Time left**: the duration of your last 10 scans of each kind is kept (account settings, `scanTimes`); the badge shows the elapsed time and "~N s left" (median of those, blended with the measured rate once a quarter in).

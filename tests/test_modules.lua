@@ -2719,7 +2719,10 @@ do
   for i, inst in ipairs(d) do assert(not inst.raid); if i > 1 and d[i - 1].min and inst.min then assert(d[i - 1].min <= inst.min, "sorted by level") end end
   local r = Jn.Build(data, true, "", 60, false, true); assert(#r > 0 and #r + #d == #data.instances)
   local future = 0; for _, inst in ipairs(data.instances) do if Jn.IsFuture(inst) then future = future + 1 end end
-  assert(future >= 6 and #Jn.Build(data, true, "", 60, false) + #Jn.Build(data, false, "", 60, false) == #data.instances - future, "future content is hidden by default")
+  local hiddenRaids = 0; for _, inst in ipairs(data.instances) do if inst.raid and not Jn.RaidListed(inst) and not Jn.IsFuture(inst) then hiddenRaids = hiddenRaids + 1 end end
+  assert(future >= 6 and hiddenRaids >= 5 and #Jn.Build(data, true, "", 60, false) + #Jn.Build(data, false, "", 60, false) == #data.instances - future - hiddenRaids, "future content and raids that are not out are hidden by default")
+  local listed = Jn.Build(data, true, "", 60, false); assert(#listed == 3, "the raids that are out: Onyxia, Hyjal Summit, Barrow Deeps")
+  assert(#Jn.Build(data, true, "", 60, false, true) == #r, "the check box shows every raid")
   local hit = Jn.Build(data, false, Jn.Name(shadowfang.bosses[1]):sub(1, 5), 60, false)
   local found; for _, inst in ipairs(hit) do if inst.id == 33 then found = true end end; assert(found, "search finds a boss")
   assert(#Jn.Build(data, false, "zzzz nothing", 60, false) == 0)
@@ -2965,6 +2968,60 @@ do
   local Sn = M.Get("Skin"); Sn.db.main_group = "off"; Sn.db.panels = { "A", "B" }; CW.Settings:Refresh()
   assert(#Sn.settingsRefresh >= 1, "the Panels page registered its refresh")
   M.SetEnabled("Skin", false)
+end
+
+-- ===== Journal: Home page (Heritage challenges, statistics, achievements) and Guides page =====
+do
+  local Jn = M.Get("Journal"); local LG = CW.Legacy
+  local data = assert(Jn.Data())
+  local byName = {}; for _, inst in ipairs(data.instances) do if inst.raid then byName[inst.en] = inst end end
+  local hyjal, barrow, ony = byName["Hyjal Summit"], byName["Barrow Deeps"], byName["Onyxia's Lair"]
+  assert(hyjal and #hyjal.bosses == 13 and barrow and #barrow.bosses == 8 and ony and ony.open == hyjal.open, "raids that are out")
+  assert(hyjal.bosses[1].id ~= barrow.bosses[1].id, "synthetic boss ids are unique")
+  local sv = { GetServerTime = GetServerTime }
+  GetServerTime = function() return ony.open - 10 end; assert(not Jn.Opened(ony), "not open before the release")
+  GetServerTime = function() return ony.open + 10 end; assert(Jn.Opened(ony), "open after"); GetServerTime = sv.GetServerTime
+  -- every challenge entry points at an instance of the data, and the three tiers hold 6, 10 and 17 entries
+  local ids = {}; for _, inst in ipairs(data.instances) do ids[inst.id] = true end
+  local sizes = {}
+  for _, t in ipairs(LG.TIERS) do sizes[#sizes + 1] = #t.dungeons; for _, e in ipairs(t.dungeons) do for _, id in ipairs(e.ids) do assert(ids[id], "challenge instance " .. id) end end end
+  assert(sizes[1] == 6 and sizes[2] == 10 and sizes[3] == 17, "spelunker challenges")
+  -- clearing: a dungeon with its last boss, a raid once every boss is down
+  Jn.db.cleared = {}; Jn.cdb.kills = {}
+  local rfc; for _, inst in ipairs(data.instances) do if inst.id == 389 then rfc = inst end end
+  assert(not Jn.CheckCleared(rfc, rfc.bosses[1]) and Jn.CheckCleared(rfc, rfc.bosses[#rfc.bosses]) and Jn.db.cleared[389], "last boss clears a dungeon")
+  Jn.LegacyRefresh()
+  local ch = Jn.Challenges(); assert(#ch == 3 and ch[1].n == 1 and not ch[1].done and ch[1].entries[1].done, "Ragefire counts for the first entry")
+  assert(Jn.IsCleared(rfc) and not Jn.IsCleared(ony), "cleared instances")
+  for _, b in ipairs(hyjal.bosses) do Jn.MarkKill(Jn.cdb, hyjal.id, b.id, 1) end
+  assert(Jn.CheckCleared(hyjal, hyjal.bosses[2]) and Jn.IsCleared(hyjal), "a raid is cleared when every boss is down")
+  -- the game's achievements win when they can be read (criteria matched by instance name)
+  local sa = { GetCategoryList = GetCategoryList, GetCategoryNumAchievements = GetCategoryNumAchievements, GetAchievementInfo = GetAchievementInfo,
+    GetAchievementNumCriteria = GetAchievementNumCriteria, GetAchievementCriteriaInfo = GetAchievementCriteriaInfo }
+  GetCategoryList = function() return { 1 } end; GetCategoryNumAchievements = function() return 1 end
+  GetAchievementInfo = function() return 77, "Spéléologue novice", 0, false end; GetAchievementNumCriteria = function() return 2 end
+  GetAchievementCriteriaInfo = function(_, c) if c == 1 then return "Cavernes des Lamentations", 0, true end return "Les Mortemines", 0, false end
+  Jn.LegacyRefresh(); ch = Jn.Challenges()
+  assert(ch[1].api and ch[1].entries[2].done and not ch[1].entries[5].done, "criteria read from the achievement list")
+  for k, v in pairs(sa) do _G[k] = v end; Jn.LegacyRefresh()
+  -- figures and achievements (pure)
+  local s = Jn.Stats(data, function(inst) return inst.id == 389 or inst.id == 36 end, function(id) if id == 389 then return 0, 4 elseif id == 36 then return 2, 5 end end, ch)
+  assert(s.cleared == 2 and s.questsDone == 7 and s.questsTotal == 9 and s.perfect == 1 and s.perfectOf == 2 and s.hasQuests, "statistics")
+  local d1; for _, t in ipairs(Jn.TROPHIES) do if t.key == "d1" then d1 = t end end
+  local v, goal, ok = Jn.TrophyState(d1, s, nil); assert(v == 2 and goal == 1 and ok, "an achievement is reached")
+  assert(not select(3, Jn.TrophyState(d1, { cleared = 0 }, nil)) and select(3, Jn.TrophyState(d1, { cleared = 0 }, { d1 = 1 })), "and kept once unlocked")
+  Jn.db.trophies = {}; local n = Jn.CheckTrophies({ cleared = 1, dungeons = 3, perfect = 0, perfectOf = 0, questsDone = 0, questsTotal = 0, raids = 3, raidsCleared = 0, hasQuests = false })
+  assert(n == 1 and Jn.db.trophies.d1 and not Jn.db.trophies.q25, "new achievements recorded, quest ones wait for Questie")
+  -- guides: a step is done when all its quests are, in progress when one is in the log
+  local g = LG.GUIDES[1]; assert(#g.Alliance == 11 and #g.Horde == 11 and g.amulet == 16309)
+  local done = { [4182] = true, [4183] = true, [4184] = true }
+  local rows, nDone = Jn.GuideSteps(g, "Alliance", function(id) return done[id] end, function(id) return id == 4185 end)
+  assert(nDone == 1 and rows[1].state == "done" and rows[2].state == "log" and rows[2].n == 2 and rows[2].next and not rows[3].next, "guide progress")
+  assert(Jn.StepState(g.Horde[9], function(id) return id == 6584 end, function() return false end) == "part", "part of a chain")
+  -- the pages build and refresh without errors in the window
+  local V = CW.JournalView
+  local gear = M.Get("Gear"); local gearWas = gear.enabled; gear.enabled = false; V.tab = "bosses"
+  Jn:Open(); V:SetPage("home"); V:SetPage("guides"); V:SetPage("raid"); V:SetPage("dungeon"); V:Hide(); gear.enabled = gearWas
 end
 
 -- ===== Profession guide module: built in the addon from a route, follows the game state, never raises =====

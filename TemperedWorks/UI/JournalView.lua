@@ -12,8 +12,9 @@ local CreateFrame, format = CreateFrame, string.format
 local LEFT_W, ROW_H, QROW_H, LROW_H, FILTER_H = 300, 30, 36, 44, 26
 local BANNER_H, BANNER_PORTRAIT, BANNER_MAX, DROP, DROPS = 100, 32, 9, 28, 4 -- instance banner; best drops shown on a boss card
 local BOSS_SLOT, BOSS_GAP, PORTRAIT = 62, 8, 46 -- a boss row: its slot in the list, the gap between two cards, the round portrait
+local leftF, rightF, pageHome, pageGuides
 local f, banner, tabs, search, list, bossList, questList, lootList, bossTitle, bossSub, rtabs, filters, lfilters, lhead, slotBtn, typeBtn, note
-V.raid, V.query, V.selected, V.tab = false, "", nil, "bosses"
+V.raid, V.query, V.selected, V.tab, V.page = false, "", nil, "bosses", "home"
 -- the game's item quality colours (grey, white, green, blue, purple, orange)
 local QUALITY = { [0] = { .62, .62, .62 }, { 1, 1, 1 }, { .12, 1, 0 }, { 0, .44, .87 }, { .64, .21, .93 }, { 1, .5, 0 } }
 
@@ -194,8 +195,14 @@ local function newInstanceRow(parent)
     r.future.icon:SetPoint("CENTER", 0, 0)
     r.future:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Content without data"])
-        GameTooltip:AddLine(L["Not covered yet, or not in the game yet: no level, no loot and no Group Finder entry."], 0.8, 0.8, 0.8, true)
+        local inst = r.item
+        if inst and inst.open and not J().Opened(inst) then
+            GameTooltip:SetText(L["Not open yet"])
+            GameTooltip:AddLine(J().OpenText(inst), 0.8, 0.8, 0.8, true)
+        else
+            GameTooltip:SetText(L["Content without data"])
+            GameTooltip:AddLine(L["Not covered yet, or not in the game yet: no level, no loot and no Group Finder entry."], 0.8, 0.8, 0.8, true)
+        end
         GameTooltip:Show()
     end)
     r.future:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -258,7 +265,7 @@ local function bindInstance(r, inst)
     local showBar = total and total > 0 and not allDone
     r.bar:SetShown(showBar and true or false)
     if showBar then r.bar:SetMinMaxValues(0, total); r.bar:SetValue(total - n) end
-    local future = J().IsFuture(inst)
+    local future = J().IsFuture(inst) or (inst.open and not J().Opened(inst)) or false
     r.future:SetShown(future)
     if future then r.badge:SetWidth(18) end
     Theme.SetBorderColor(r.card, inst.id == V.selected and "gold" or "border")
@@ -634,6 +641,9 @@ function V:RefreshBanner()
         end
     end
     banner.stats:SetText(table.concat(parts, "     "))
+    local pic = inst and CW.Legacy.BANNERS[inst.id]
+    if pic then banner.art:SetTexture(format("Interface\\AddOns\\TemperedWorks_Journal\\Banners\\%d", inst.id)) end
+    for _, t in ipairs({ banner.art, banner.shade, banner.shadeL, banner.shadeB }) do t:SetShown(pic and true or false) end
     for i = 1, BANNER_MAX do
         local p, boss = banner.portraits[i], inst and inst.bosses[i]
         if boss then
@@ -682,12 +692,13 @@ function V:Select(id)
     V.selected, V.inst = id, nil
     V.bossFilter, V.slot, V.type = nil, nil, nil
     for _, inst in ipairs(data.instances) do if inst.id == id then V.inst = inst break end end
-    if V.inst then V.raid = V.inst.raid; tabs:SetActive(V.raid and "raid" or "dungeon") end
+    if V.inst then V.page = V.inst.raid and "raid" or "dungeon"; V:ApplyPage() end
     if RequestRaidInfo then RequestRaidInfo() end -- answer arrives with UPDATE_INSTANCE_INFO
     local inst = V.inst
     bossTitle:SetText(inst and j.Name(inst) or "")
     bossSub:SetText(inst and ((levelText(inst) ~= "" and (L["Level"] .. " " .. levelText(inst) .. "  -  ") or "")
-        .. format(L["%d bosses"], #inst.bosses)) or "")
+        .. format(L["%d bosses"], #inst.bosses)
+        .. (inst.open and not j.Opened(inst) and ("  -  " .. J().OpenText(inst)) or "")) or "")
     if j.QuestieState() == "ready" then j.ScanQuests(function() V:Refresh() end) end
     V:Refresh()
     if bossList then bossList:SetItems(inst and inst.bosses or {}) end -- a new instance starts at the top
@@ -696,16 +707,20 @@ end
 local function build()
     local j = J()
     local right
+    local top = CreateFrame("Frame", nil, f) -- the page tabs span the whole window
+    top:SetPoint("TOPLEFT", 0, 0)
+    top:SetPoint("TOPRIGHT", 0, 0)
+    top:SetHeight(28)
+    tabs = Theme.CreateSubTabs(top, { { id = "home", label = L["Home"] }, { id = "dungeon", label = L["Dungeons"] }, { id = "raid", label = L["Raids"] },
+        { id = "guides", label = L["Guides"] } }, function(id) V:SetPage(id) end)
+    local below = tabs.height + 10
     local left = CreateFrame("Frame", nil, f)
-    left:SetPoint("TOPLEFT", 0, 0)
+    left:SetPoint("TOPLEFT", 0, -below)
     left:SetPoint("BOTTOMLEFT", 0, 0)
     left:SetWidth(LEFT_W)
-    tabs = Theme.CreateSubTabs(left, { { id = "dungeon", label = L["Dungeons"] }, { id = "raid", label = L["Raids"] } }, function(id)
-        V.raid = id == "raid"; tabs:SetActive(id); V:RefreshList()
-    end)
-    tabs:SetActive("dungeon")
+    leftF = left
     search = Theme.CreateEditBox(left, LEFT_W, 24)
-    search:SetPoint("TOPLEFT", 0, -tabs.height - 12)
+    search:SetPoint("TOPLEFT", 0, 0)
     search:SetScript("OnTextChanged", function(self) V.query = self:GetText(); V:RefreshList() end)
     local hint = Theme.CreateFontString(search, 11, "muted")
     hint:SetPoint("LEFT", 8, 0)
@@ -729,11 +744,40 @@ local function build()
     right = CreateFrame("Frame", nil, f)
     right:SetPoint("TOPLEFT", left, "TOPRIGHT", 14, 0)
     right:SetPoint("BOTTOMRIGHT", 0, 0)
+    rightF = right
     banner = CreateFrame("Frame", nil, right, "BackdropTemplate")
     banner:SetPoint("TOPLEFT", 0, 0)
     banner:SetPoint("TOPRIGHT", 0, 0)
     banner:SetHeight(BANNER_H)
     Theme.Surface(banner, "bgRow", "border")
+    banner.art = banner:CreateTexture(nil, "BACKGROUND", nil, 2) -- the dungeon's picture, a band of it
+    banner.art:SetPoint("TOPLEFT", 1, -1)
+    banner.art:SetPoint("BOTTOMRIGHT", -1, 1)
+    -- gradients melt the picture into the window: a light veil, dark on the left under the title, dark at the bottom under the portraits
+    local dark, clear = CreateColor(0.07, 0.065, 0.06, 0.92), CreateColor(0.07, 0.065, 0.06, 0)
+    banner.shade = banner:CreateTexture(nil, "BACKGROUND", nil, 3)
+    banner.shade:SetAllPoints(banner.art)
+    banner.shade:SetTexture(Theme.WHITE)
+    banner.shade:SetVertexColor(0, 0, 0, 0.18)
+    banner.shadeL = banner:CreateTexture(nil, "BACKGROUND", nil, 4)
+    banner.shadeL:SetTexture(Theme.WHITE)
+    banner.shadeL:SetPoint("TOPLEFT", banner.art, "TOPLEFT", 0, 0)
+    banner.shadeL:SetPoint("BOTTOMLEFT", banner.art, "BOTTOMLEFT", 0, 0)
+    banner.shadeL:SetGradient("HORIZONTAL", dark, clear)
+    banner.shadeB = banner:CreateTexture(nil, "BACKGROUND", nil, 5)
+    banner.shadeB:SetTexture(Theme.WHITE)
+    banner.shadeB:SetPoint("BOTTOMLEFT", banner.art, "BOTTOMLEFT", 0, 0)
+    banner.shadeB:SetPoint("BOTTOMRIGHT", banner.art, "BOTTOMRIGHT", 0, 0)
+    banner.shadeB:SetHeight(64)
+    banner.shadeB:SetGradient("VERTICAL", dark, clear)
+    banner.art:Hide(); banner.shade:Hide(); banner.shadeL:Hide(); banner.shadeB:Hide()
+    banner:SetScript("OnSizeChanged", function(self, w, h)
+        if w and h and w > 0 then
+            local frac = math.min(1, h * 4 / w) -- the picture is 4:1: show the middle band that fits
+            self.art:SetTexCoord(0, 1, (1 - frac) / 2, (1 + frac) / 2)
+            self.shadeL:SetWidth(w * 0.7)
+        end
+    end)
     bossTitle = Theme.CreateTitle(banner, 17, "goldBright")
     bossTitle:SetPoint("TOPLEFT", 12, -10)
     bossTitle:SetPoint("RIGHT", banner, "RIGHT", -12, 0)
@@ -809,6 +853,38 @@ local function build()
     ev:SetScript("OnEvent", function()
         if f:IsShown() and V.inst then V.lockouts = J().Lockouts(); bossList:Refresh() end
     end)
+    pageHome = CW.JournalPages.CreateHome(f, function(id) V:Select(id) end)
+    pageGuides = CW.JournalPages.CreateGuides(f)
+    for _, page in ipairs({ pageHome, pageGuides }) do
+        page.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -below)
+        page.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    end
+    V:ApplyPage()
+end
+
+--- Show the page `V.page`: Home and Guides fill the window, the two instance pages use the list and the right pane.
+function V:ApplyPage()
+    local id = V.page
+    local inst = id == "dungeon" or id == "raid"
+    if inst then V.raid = id == "raid" end
+    tabs:SetActive(id)
+    leftF:SetShown(inst); rightF:SetShown(inst)
+    pageHome.frame:SetShown(id == "home"); pageGuides.frame:SetShown(id == "guides")
+end
+
+--- Redraw the Home or Guides page when it is the one shown.
+function V:RefreshPage()
+    if V.page == "home" then pageHome:Refresh() elseif V.page == "guides" then pageGuides:Refresh() end
+end
+
+function V:SetPage(id)
+    V.page = id
+    V:ApplyPage()
+    if id == "home" or id == "guides" then
+        if id == "guides" then pageGuides:Refresh(true) else pageHome:Refresh() end
+    else
+        V:RefreshList()
+    end
 end
 
 --- The view of the Advisor's Journal tab (frame created once, content built on first Refresh).
@@ -833,7 +909,28 @@ function V:Refresh()
     V:RefreshList(true)
     V:RefreshRight()
     V:RefreshBanner()
-    if not V.selected and V.items and V.items[1] then V:Select(V.items[1].id) end -- never open on an empty right pane
+    if not V.selected and V.items and V.items[1] then -- never open on an empty right pane
+        local page = V.page
+        V:Select(V.items[1].id)
+        V.page = page
+        V:ApplyPage()
+    end
+    if V.page == "home" or V.page == "guides" then V:RefreshPage() end
+    V:ScheduleOpening()
+end
+
+--- A raid that is not open yet: redraw when it opens so its "Opens on" mark goes away without reopening the window.
+function V:ScheduleOpening()
+    local j, soon = J(), nil
+    for _, inst in ipairs(j.data and j.data.instances or {}) do
+        if inst.open and not j.Opened(inst) then soon = math.min(soon or inst.open, inst.open) end
+    end
+    local wait = soon and math.max(soon - (GetServerTime and GetServerTime() or time()), 0) + 1
+    if not soon or V.timerFor == soon .. ":" .. math.min(wait, 3600) then return end
+    V.timerFor = soon .. ":" .. math.min(wait, 3600) -- a long wait is cut in hours: the next draw arms the rest
+    C_Timer.After(math.min(wait, 3600), function()
+        if f and f:IsShown() then V:Refresh() end
+    end)
 end
 
 function V:Hide() if f then f:Hide() end; CW.MainFrame:HideAdvisor() end

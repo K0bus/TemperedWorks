@@ -833,6 +833,37 @@ function Theme.SmoothWheel(frame, get, set, maxFn, step, eps)
     end)
 end
 
+--- Fades at the edges of a scrolling area that say there is more out of sight: bottom fade + chevron while content
+--- remains below, top fade once scrolled. hint:Set(moreBelow, scrolled). Mouse-transparent, over `parent`'s content.
+function Theme.CreateScrollHint(parent, rightInset)
+    local h = CreateFrame("Frame", nil, parent)
+    h:SetPoint("TOPLEFT", 0, 0)
+    h:SetPoint("BOTTOMRIGHT", -(rightInset or 0), 0)
+    h:SetFrameLevel(parent:GetFrameLevel() + 20)
+    local fade = { 0.06, 0.06, 0.07 }
+    local solid, clear = CreateColor(fade[1], fade[2], fade[3], 0.95), CreateColor(fade[1], fade[2], fade[3], 0)
+    h.bottom = h:CreateTexture(nil, "OVERLAY")
+    h.bottom:SetTexture(WHITE)
+    h.bottom:SetHeight(40)
+    h.bottom:SetPoint("BOTTOMLEFT", 0, 0)
+    h.bottom:SetPoint("BOTTOMRIGHT", 0, 0)
+    h.bottom:SetGradient("VERTICAL", solid, clear)
+    h.top = h:CreateTexture(nil, "OVERLAY")
+    h.top:SetTexture(WHITE)
+    h.top:SetHeight(24)
+    h.top:SetPoint("TOPLEFT", 0, 0)
+    h.top:SetPoint("TOPRIGHT", 0, 0)
+    h.top:SetGradient("VERTICAL", clear, solid)
+    h.chev = Theme.CreateIcon(h, "chevron_down", 16, "goldBright")
+    h.chev:SetPoint("BOTTOM", 0, 6)
+    function h:Set(more, scrolled)
+        self.bottom:SetShown(more and true or false)
+        self.chev:SetShown(more and true or false)
+        self.top:SetShown(scrolled and true or false)
+    end
+    return h
+end
+
 --- Smooth wheel for a ScrollFrame and its scroll child.
 function Theme.SmoothScroll(scroll, content, step)
     Theme.SmoothWheel(scroll, function() return scroll:GetVerticalScroll() end, function(v) scroll:SetVerticalScroll(v) end,
