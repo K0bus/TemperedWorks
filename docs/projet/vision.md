@@ -32,6 +32,6 @@ Les metiers etaient l'axe d'origine ; ils sont maintenant **secondaires**.
 - Modules prioritaires a documenter : Gear, InfoBar, Chat, Visibility, Nameplates, LootRoll (fait : `modules/*.md`).
 
 ## Questions ouvertes
-- Produit CASC du data-hub : `wow_classic_beta` est-il le client Forever ? **Inconnu** (l'utilisateur n'a pas l'info, 2026-12-08). Indices : `Recipes.lua` et les outils utilisent les builds `1.60.1.710xx`, le data-hub trouve la meme version `1.60.1.71091` et les memes 1959 recettes ; non prouve. Pour lever le doute : en jeu `/dump GetBuildInfo()` et comparer a 1.60.1.x.
+- Produit CASC du data-hub : **resolu** (2026-12-08) - le client installe (`_forever_`) est le produit **`wowf`**, version **1.60.1.71309** (`.build.info`, confirme par `/tw apiscan` : build 71309, interface 16001, et par la branche `forever` de wow-ui-source). Le defaut `wow_classic_beta` du data-hub (1.60.1.71091) est un **autre produit, plus ancien** : changer le defaut vers `wowf` est a decider ([[projet/outils-hors-jeu]]).
 
 Voir aussi : [[projet/architecture]], [[projet/conventions]], [[projet/integrations]], [[blizzard-api/index]].

@@ -15,7 +15,7 @@ permalink: temperedworks/blizzard-api/endpoints-verifies
 - `existe-forever-mcp` : trouve par l'outil MCP `wow_api_search flavor=forever` (donnees du client, signature seulement, **pas** un test de comportement).
 - `non-teste` : tout le reste. En particulier tout ce que CHANGELOG.md marque "Unverified in game".
 
-**Source de verite machine** : `tests/fixtures/api_reference.txt` (une ligne `present|absent|unverified Nom`). Etat au 2026-12-08 : **389 present, 76 absent, 132 unverified** (597 noms). Ce que je n'ai pas pu verifier moi-meme : l'origine ligne par ligne (historique git du fichier : 2026-12-01 a 2026-12-08, commits 1.17.0 a 1.136.2) ; le jeu ne se lance pas depuis ici.
+**Source de verite machine** : `tests/fixtures/api_reference.txt` (une ligne `present|absent|unverified Nom`). Etat au 2026-12-08 (apres deux `/tw apiscan`) : **499 present, 96 absent, 3 unverified** : les 588 noms appeles par l'addon sont resolus dans le client (597 noms). Ce que je n'ai pas pu verifier moi-meme : l'origine ligne par ligne (historique git du fichier : 2026-12-01 a 2026-12-08, commits 1.17.0 a 1.136.2) ; le jeu ne se lance pas depuis ici.
 
 **Detecter un changement** : `python3 -I TemperedWorks/Tools/gen_api_list.py --check` (liste obsolete ou nouvelle API absente de la reference) ; puis `/tw selftest` en jeu et `--import`. A refaire apres chaque patch du client.
 
@@ -57,6 +57,8 @@ Remarque : un nom de namespace seul (ex. `C_Map`) = la table existe ; les membre
 - `C_Item.GetItemInfo(itemInfo)` -> itemName, itemLink, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType, expansionID, setID, isCraftingReagent, itemDescription ; `secretArguments: AllowedWhenUntainted`.
 - `C_MerchantFrame.GetItemInfo(index)` -> info (MerchantItemInfo). Remplace `GetMerchantItemInfo` (voir [[impossible-ou-non-expose]]).
 - Beaucoup de fonctions sont listees comme "Legacy (undocumented global)" : existent, mais sans signature publiee ; chercher sur warcraft.wiki.gg et **tester**.
+
+Le scan (`/tw apiscan`, [[blizzard-api/reference/scan-en-jeu]]) a resolu tous les noms appeles par l'addon (type() reel dans le client, 1.138.1).
 
 ## Non verifiees (132)
 Voir les lignes `unverified` de `tests/fixtures/api_reference.txt`, et les "Unverified in game" de `TemperedWorks/CHANGELOG.md` (comportement, pas seulement existence). Ne rien en deduire.
