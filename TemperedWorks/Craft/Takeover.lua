@@ -73,6 +73,7 @@ end
 --- Show our window on the profession that is open in Blizzard's.
 function T.ShowOurs()
     if not (T.active and replacing() and CW.charDB) then return end
+    if T.quiet then return end -- the guide opens the profession only to craft: no window
     local key = CW.Recipes.OpenKey()
     if not key then return end -- data not ready: TRADE_SKILL_* events will call again
     local MF = CW.MainFrame

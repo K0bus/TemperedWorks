@@ -18,3 +18,10 @@ permalink: temperedworks/metiers/guides-de-metier
 - **`Modules/ClassTrainer.lua`** : voir [[advisor/instructeur-de-classe]] (partage les donnees d'instructeurs).
 
 Voir [[metiers/index]], [[metiers/routes-et-calcul]].
+
+## Decision (2026-12-08) : pas de recolte, tout s'achete
+Pour le guide de metier on considere que le joueur **ne recolte pas** : tout materiau qui n'est pas vendu par un PNJ s'achete a l'hotel des ventes (plus de pas `GATHER` vers des objets du monde dans le guide ; le guide de collecte reste dans l'onglet Advisor). A faire : `reagentSource` du guide renvoie un achat HV pour ces materiaux et un achat marchand seulement si le marchand est au moins aussi cher/moins cher que la HV. Constat sur le guide 1.146.0 (capture) : 108 etapes pour la couture, "Acheter 438 x Bobine de fil grossier" en une fois, etape "Pas encore confirmee" (donnees de confiance basse).
+
+## Carte cliquable (1.147.0)
+La carte du guide (`Modules/ProfGuide.lua`) est un bouton securise (`box.act`) : `PG.Action(step, ctx)` (pur, teste) choisit l'action selon ce qui est ouvert (`M.open` : HV, marchand, instructeur, fenetre du metier), `M:Click` l'execute (craft via `CW.Recipes.Craft`, achat HV via `AuctionList.Buy`, `BuyMerchantItem`, `BuyTrainerService`, `C_Container.UseContainerItem`), `M:Plan`/`M:ApplyAction` posent la macro securisee hors combat (`/cast <metier>` pour ouvrir la fenetre, `/targetexact <PNJ>` quand le PNJ est a moins de `NEAR` % de la carte). Reference de comportement : l'assistant de Crafter's Journal (clic = l'action de la ligne ; PNJ proche = selection). Pas d'ouverture de la HV ou du marchand : l'API n'a pas `InteractUnit`.
+Achats HV : `reagentSource` renvoie un pas `BUY` avec `ah = true` ; marchand seulement si la HV n'est pas au moins 10 % moins chere (`PG.VENDOR_EDGE`).

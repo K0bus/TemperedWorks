@@ -14,6 +14,8 @@ present AuraUtil
 absent BANK_CONTAINER
 absent BankButtonIDToInvSlotID
 present BreakUpLargeNumbers
+present BuyMerchantItem
+present BuyTrainerService
 absent CHAT_TIMESTAMP_FORMAT
 present CLOSE
 present COMBATLOG
@@ -306,6 +308,7 @@ present GetLootSourceInfo
 present GetMaxPlayerLevel
 absent GetMerchantItemInfo
 present GetMerchantItemLink
+present GetMerchantItemMaxStack
 present GetMerchantNumItems
 absent GetMinimapShape
 present GetMoney
@@ -329,6 +332,7 @@ present GetNumRoutes
 present GetNumSavedInstances
 absent GetNumSkillLines
 absent GetNumTrackingTypes
+present GetNumTrainerServices
 present GetPlayerFacing
 present GetProfessionInfo
 present GetProfessions
@@ -364,6 +368,7 @@ present GetTaxiMapID
 present GetTime
 absent GetTrackingInfo
 absent GetTradeSkillListLink
+present GetTrainerServiceInfo
 present GetUnitSpeed
 absent GetUnspentTalentPoints
 absent GetWatchedFactionInfo
@@ -493,6 +498,7 @@ present SetItemRef
 present SetPortraitTexture
 present SetRaidTargetIconTexture
 absent SetTracking
+unverified ShortestPathForever
 absent ShowContainerSellCursor
 present ShowUIPanel
 present SlashCmdList

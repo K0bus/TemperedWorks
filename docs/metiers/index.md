@@ -17,6 +17,7 @@ Fichiers (au 2026-12-08) : `Calculator.lua` (66 l.), `RouteManager.lua` (359), `
 - [[metiers/routes-et-calcul]] - Calculator, RouteManager, AutoRoute, SelfCraft, editeur de route
 - [[metiers/liste-d-achats]] - Plan, ShoppingList, onglet de liste, lien avec l'hotel des ventes
 - [[metiers/sources-et-donnees]] - Sources, vue Admin, fichiers `Data/`, chaine de generation
+- [[metiers/comparatif-crafters-journal]] - analyse de Crafter's Journal, ecarts avec TW et plan P1-P5
 - [[metiers/guides-de-metier]] - guide pas a pas (ProfGuide), onglet Professions, guide de collecte, farm, recharges
 
 ## Flux de donnees (resume)

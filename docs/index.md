@@ -17,7 +17,7 @@ Addon WoW **Forever** (Interface 16001, client francais) : customisation d'inter
 - [[projet/infrastructure]] - modules, settings, presets, diagnostic
 - [[projet/integrations]] - Auctionator, Questie, TomTom, Pawn...
 - [[projet/outils-hors-jeu]] - data-hub, extension, generateurs
-- [[projet/ROADMAP]] (historique) - [[projet/PLAN-Navigation]] - [[projet/PUBLISHING]]
+- [[projet/ROADMAP]] (historique) - [[projet/PLAN-Navigation]] - [[projet/PUBLISHING]] - [[projet/validation-en-jeu]] (a valider en jeu, 1.140 a 1.147)
 
 ## Axes
 [[axes/interface]] - [[axes/qol]] - [[axes/advisor]] - [[axes/hotel-des-ventes]] - [[axes/guides-questie]] - [[axes/metiers]]
