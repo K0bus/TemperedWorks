@@ -19,3 +19,5 @@ Ancien nom du projet : **Craftwright** (migration : etape 4 de `Migrations.lua`,
 - Donnees : `Data/Recipes.lua` genere par `Tools/build_recipes.py` (wago.tools, cache vide obligatoire) - ne pas editer a la main.
 
 Voir [[axes/hotel-des-ventes]] pour les prix, [[projet/vision]].
+
+Documentation detaillee par sous-ensemble : [[metiers/index]].

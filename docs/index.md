@@ -22,6 +22,9 @@ Addon WoW **Forever** (Interface 16001, client francais) : customisation d'inter
 ## Axes
 [[axes/interface]] - [[axes/qol]] - [[axes/advisor]] - [[axes/hotel-des-ventes]] - [[axes/guides-questie]] - [[axes/metiers]]
 
+## Metiers et Advisor en detail
+[[metiers/index]] ([[metiers/fenetre-et-takeover]], [[metiers/recettes-et-prix]], [[metiers/routes-et-calcul]], [[metiers/liste-d-achats]], [[metiers/sources-et-donnees]], [[metiers/guides-de-metier]]) - [[advisor/index]] ([[advisor/module-advisor]], [[advisor/accueil]], [[advisor/leveling]], [[advisor/professions]], [[advisor/equipement]], [[advisor/journal]], [[advisor/caisses]], [[advisor/instructeur-de-classe]])
+
 ## Modules majeurs
 [[modules/auction-house]] - [[modules/navigation]] - [[modules/journal]] - [[modules/unit-frames]] - [[modules/bags]] - [[modules/gear]] - [[modules/infobar]] - [[modules/chat]] - [[modules/visibility]] - [[modules/nameplates]] - [[modules/lootroll]]
 
