@@ -44,7 +44,7 @@ Preparation : `/reload`, `/tw errors` (vide), `/tw selftest` (copier le rapport)
 - Apres des achats HV : etape "Recuperez votre courrier : ..." avec l'icone de l'objet ; le bouton carte marque la boite aux lettres la plus proche (Hurlevent, Orgrimmar...) ; l'etape passe quand les objets sont dans les sacs ; avec la boite ouverte, le clic rappelle de prendre les pieces jointes.
 
 ## Banque, liste des etapes, apercu (1.150.0)
-- Matériaux en banque : apres les achats, l'etape "Sortez de la banque : ..." apparait seulement s'il manque dans les sacs ; avec la banque ouverte le clic sort les piles (une a une) ; sans stock en banque l'etape passe seule.
+- Matériaux en banque : apres les achats, l'etape "Sortez de la banque : ..." apparait seulement s'il manque dans les sacs ; avec la banque ouverte le clic AFFICHE seulement quoi sortir en clic droit (1.152.2 : UseContainerItem est protege, plus de retrait automatique) ; sans stock en banque l'etape passe seule.
 - "Recuperez votre courrier" : passe quand rien n'est en route, meme si des objets sont en banque.
 - Bouton liste de la carte : ouvre la liste (etape courante en or, coches sur les etapes faites), clic sur une ligne = saut, ESC ferme, la liste suit l'etape courante ; l'infobulle du bouton montre les 3 etapes suivantes.
 
@@ -52,3 +52,11 @@ Preparation : `/reload`, `/tw errors` (vide), `/tw selftest` (copier le rapport)
 - Guide, étape d'achat HV : le clic sur la carte ouvre bien l'onglet « Liste d'achats » puis le popup (avec et sans Auctionator).
 - Guide, étape fabriquer, métier fermé : un clic ouvre le métier sans fenêtre visible et lance le nombre de fabrications demandé. Si rien ne part (CraftRecipe refusé hors clic), le message « Cliquez de nouveau » doit apparaître et le second clic fabrique.
 - Route : plus de longues séries de fabrications pour un gain minime ; rouleaux de tissu toujours fabriqués en amont ; temps de fabrication dans le dialogue d'analyse.
+
+## 1.152.1 - 1.153.0
+- Carte du guide : un clic ouvre bien le metier (bouton securise enregistre a l'appui et au relachement, 1.152.1). Si rien ne s'ouvre, relever le texte au survol de la carte.
+- Apprendre un patron depuis l'objet (gilet bleu) : le clic lance `/use item:<id>` sans erreur ADDON_ACTION_FORBIDDEN ; avec la fenetre du marchand ouverte la carte demande de la fermer et le patron n'est PAS vendu (1.152.2).
+- Etape banque : le message « Clic droit dans votre banque : N x ... » s'affiche, aucune erreur Lua.
+- Icone d'une etape fabriquer = l'objet fabrique (le gilet), plus l'icone generique du metier (1.152.3).
+- Route : le temps de fabrication du dialogue d'analyse suit les temps de lancement par recette (~3 s rouleau de lin, 5 s sac, 12,5 s gilet) ; reglage « Valeur du temps de fabrication » (10 or/h par defaut) ; verifier que la route n'a ni longue serie de fabrications pour un maigre gain ni perte des rouleaux fabriques en amont (1.153.0).
+- Fabrication automatique metier ferme (1.152.0) : toujours a verifier, voir plus haut.
