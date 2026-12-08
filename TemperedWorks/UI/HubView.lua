@@ -97,14 +97,15 @@ end
 local function createCard(parent, big)
     local card = CreateFrame("Button", nil, parent, "BackdropTemplate")
     card.big = big
-    if not (Theme.ApplyMetalBanner(card) or Theme.ApplyBanner(card)) then
+    card.compactGlyph = true
+    if not Theme.ApplyBanner(card) then
         Theme.ApplyBackdrop(card, "bgRow", "border")
         Theme.AddGradient(card, "bgTop", "bgRow")
     end
 
     local padX = big and 26 or 20
     -- the profession silhouette sits at the left (height * 0.72 wide): text starts after it
-    local padL = card.banner and (big and 116 or 98) or padX
+    local padL = card.banner and (big and 108 or 92) or padX
     card.name = Theme.CreateFontString(card, big and 18 or 14, "text")
     card.name:SetPoint("TOPLEFT", padL, big and -20 or -16)
 
@@ -132,7 +133,7 @@ local function createCard(parent, big)
     card.nextLine:SetPoint("RIGHT", card, "RIGHT", -(padX + 60), 0)
 
     if big then
-        -- right part of a crafting card: Heritage points, three diamonds in a staggered (quincunx) row under a title
+        -- right part of a crafting card: Heritage points, three stars in a staggered (quincunx) row under a title
         local h = CreateFrame("Frame", nil, card)
         h:SetWidth(HERITAGE_W)
         h:SetPoint("TOPRIGHT", -padX, -10)
@@ -144,9 +145,9 @@ local function createCard(parent, big)
         h.title:SetPoint("TOP", 0, -8)
         h.stars = {}
         for i = 1, #HERITAGE do
-            -- quincunx: neighbours sit half a diamond apart both ways, so the points almost touch (1 and 3 high, 2 low)
-            local t = Theme.CreateIcon(h, "heritage", 32)
-            t:SetPoint("CENTER", h, "CENTER", (i - 2) * 17, i % 2 == 0 and -8.5 or 8.5)
+            -- quincunx: neighbours sit about half a star apart both ways, so they almost touch (1 and 3 high, 2 low)
+            local t = Theme.CreateIcon(h, "star_empty", 24, "muted")
+            t:SetPoint("CENTER", h, "CENTER", (i - 2) * 14, i % 2 == 0 and -7 or 7)
             h.stars[i] = t
         end
         h:EnableMouse(true)
@@ -228,14 +229,12 @@ local function bindCard(card, p, ev)
         card.bar:SetPoint("RIGHT", card, "RIGHT", -inset, 0)
         card.skill:SetPoint("TOPRIGHT", -inset, -22)
         card.nextLine:SetPoint("RIGHT", card, "RIGHT", -(show and inset or card.padX + 60), 0)
-        local t = Theme.BannerRGB(p.key)
         for i, need in ipairs(HERITAGE) do
             local on = p.rank >= need
             n = n + (on and 1 or 0)
             local st = card.heritage.stars[i]
-            -- earned: the grey diamond tinted with the card's colour (lightened); not yet: dark grey
-            if on then st:SetVertexColor(math_min(1, t[1] / 255 + 0.35), math_min(1, t[2] / 255 + 0.35), math_min(1, t[3] / 255 + 0.35), 1)
-            else st:SetVertexColor(0.3, 0.3, 0.32, 0.8) end
+            st:SetTexture(Theme.IconPath(on and "star" or "star_empty"))
+            st:SetVertexColor(Theme.Color(on and "goldBright" or "muted"))
         end
         card.heritage.title:SetText(format("%s  %s%d/3|r", L["Heritage points"], Theme.Hex("gold"), n))
     end

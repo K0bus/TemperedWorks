@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.137.2 - Back to the original textures
+- The colour icons, the metal card frames and the diamond Heritage points are gone (1.137.1 art removed): banners keep their tinted silhouettes and gold frame, Heritage points are the original stars.
+- Kept from 1.137.1: Hub crafting cards split in two (general XP left, Heritage points right with the stars in a tight staggered row), smaller profession icon moved away from the card edge.
+
 ## 1.137.1 - Colour profession icons, metal frames (test)
 - Metal cards: smaller profession icon, moved away from the frame. Crafting primary professions are split in two: general XP on the left, Heritage points on the right (title with n/3, three diamonds in a staggered row, thresholds under each).
 - Heritage points are grey compass diamonds (`Art/Icon/heritage.tga`, from `Tools/heritage_src.png`) tinted with the card colour when earned, dark grey otherwise.

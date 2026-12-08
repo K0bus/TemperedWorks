@@ -55,18 +55,13 @@ function Theme.BarTexture(id)
 end
 
 function Theme.GlyphPath(key) return Theme.BannerTint[key] and (ART_ROOT .. "Glyph\\" .. key) or nil end
--- Full-colour profession icons (Art/Emblem/<skillLine>.tga, Tools/import_emblems.py) replace the tinted silhouette on banners.
--- Test art: empty this table (and delete Art/Emblem) to go back to the glyphs.
-Theme.Emblems = { [129] = true, [164] = true, [165] = true, [171] = true, [182] = true, [185] = true, [186] = true, [197] = true,
-    [202] = true, [333] = true, [356] = true, [393] = true }
-function Theme.EmblemPath(key) return Theme.Emblems[key] and (ART_ROOT .. "Emblem\\" .. key) or nil end
 function Theme.IconPath(name) return ART_ROOT .. "Icon\\" .. name end
 --- Sprite sheets (Art/Anim): `frames` of equal size, row-major in a `cols`-wide grid.
 Theme.Anim = { goblin = { path = ART_ROOT .. "Anim\\goblin", cols = 4, frames = 8, fps = 10 } }
 --- Monochrome (white) profession silhouette for the side tabs; tint it with SetVertexColor.
 function Theme.TabGlyphPath(key) return Theme.BannerTint[key] and (ART_ROOT .. "Tab\\" .. key) or nil end
 
-local ICON_NAMES = { "heritage", "star", "star_empty", "filter", "search", "list", "pin", "arrow", "back", "chevron_right",
+local ICON_NAMES = { "star", "star_empty", "filter", "search", "list", "pin", "arrow", "back", "chevron_right",
     "chevron_down", "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other", "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "micro_store", "micro_prof", "trash", "coin_gold", "coin_silver", "coin_copper", "bag" }
 
 --- Plays sprite sheet `name` on texture `tex` while `frame` is shown (manual texcoords: no FlipBook dependency).
@@ -93,7 +88,6 @@ function Theme.Preload()
     for _, a in pairs(Theme.Anim) do paths[#paths + 1] = a.path end
     for key in pairs(Theme.BannerTint) do
         paths[#paths + 1] = Theme.GlyphPath(key)
-        paths[#paths + 1] = Theme.EmblemPath(key)
         paths[#paths + 1] = Theme.TabGlyphPath(key)
     end
     local f = CreateFrame("Frame", nil, UIParent)
@@ -396,12 +390,12 @@ function Theme.CreateBannerLayers(frame, inset)
     local glyph = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
     frame.banner = { bg = bg, grain = grain, glow = glow, glyph = glyph }
     frame:SetScript("OnSizeChanged", function(self, _, h)
-        -- metal cards: smaller icon, clear of the frame's corner ornaments
-        local g = math.max(1, math.floor((h or 100) * (self.metal and 0.56 or 0.72)))
+        -- compact cards (Hub): smaller icon, clear of the frame
+        local g = math.max(1, math.floor((h or 100) * (self.compactGlyph and 0.56 or 0.72)))
         local bn = self.banner
         bn.glyph:SetSize(g, g)
         bn.glyph:ClearAllPoints()
-        bn.glyph:SetPoint("LEFT", self.metal and 30 or 8, 0)
+        bn.glyph:SetPoint("LEFT", self.compactGlyph and 22 or 8, 0)
         bn.glow:SetSize(g * 2.6, g * 1.7)
         bn.glow:ClearAllPoints()
         bn.glow:SetPoint("CENTER", bn.glyph, "CENTER", 0, 0)
@@ -420,44 +414,17 @@ function Theme.ApplyBanner(card)
     return true
 end
 
---- Banner card framed by the grey ornate metal 9-slice (Art/card_metal.tga, Tools/import_card_metal.py), tinted per profession by SetBanner.
---- Test art: returns false (caller falls back to ApplyBanner) when art is unavailable.
-function Theme.ApplyMetalBanner(card)
-    if not Theme.CanSlice() then return false end
-    card:SetBackdrop(nil)
-    Theme.CreateBannerLayers(card, 6)
-    local function metal(layer, sub)
-        local t = card:CreateTexture(nil, layer, nil, sub)
-        t:SetTexture(ART_ROOT .. "card_metal")
-        t:SetAllPoints(card)
-        t:SetTextureSliceMargins(48, 38, 48, 38)
-        t:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
-        return t
-    end
-    card.skin = metal("BACKGROUND", 6)
-    card.skinHover = metal("BACKGROUND", 7)
-    card.skinHover:SetBlendMode("ADD"); card.skinHover:SetAlpha(0.45); card.skinHover:Hide()
-    card.metal = true
-    return true
-end
-
 function Theme.SetBanner(card, key)
     local b = card.banner
     if not b then return end
     local tint = Theme.BannerRGB(key)
-    if card.metal then -- metal is grey: pull the tint halfway to white so it stays bright
-        local r, g, bl = (tint[1] / 255 + 1) / 2, (tint[2] / 255 + 1) / 2, (tint[3] / 255 + 1) / 2
-        card.skin:SetVertexColor(r, g, bl); card.skinHover:SetVertexColor(r, g, bl)
-    end
     local function c(f, add) return CreateColor(math.min(1, (tint[1] * f + add) / 255), math.min(1, (tint[2] * f + add) / 255),
         math.min(1, (tint[3] * f + add) / 255), 1) end
     b.bg:SetGradient("HORIZONTAL", c(0.5, 10), CreateColor(20 / 255, 21 / 255, 26 / 255, 1))
     b.glow:SetVertexColor(tint[1] / 255, tint[2] / 255, tint[3] / 255, 0.5)
     local path = Theme.GlyphPath(key)
     b.glyph:SetShown(path ~= nil); b.glow:SetShown(path ~= nil)
-    local emblem = Theme.EmblemPath(key)
-    if emblem then b.glyph:SetTexture(emblem); b.glyph:SetVertexColor(1, 1, 1); b.glyph:SetShown(true); b.glow:SetShown(true)
-    elseif path then b.glyph:SetTexture(path); b.glyph:SetVertexColor(tint[1] / 255, tint[2] / 255, tint[3] / 255) end
+    if path then b.glyph:SetTexture(path); b.glyph:SetVertexColor(tint[1] / 255, tint[2] / 255, tint[3] / 255) end
 end
 
 --- Ornate divider (fades at both ends, diamond in the middle). Anchor it left/right yourself.
