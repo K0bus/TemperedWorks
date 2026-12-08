@@ -8,7 +8,8 @@ globalThis.Temporal ??= Temporal;
 Map.prototype.getOrInsert ??= function (k, v) { if (!this.has(k)) this.set(k, v); return this.get(k); };
 Map.prototype.getOrInsertComputed ??= function (k, f) { if (!this.has(k)) this.set(k, f(k)); return this.get(k); };
 
-const TABLES = ["SkillLine", "SkillLineAbility", "SpellName", "SpellReagents", "SpellEffect", "ItemEffect", "ItemXItemEffect", "ItemSparse"];
+const TABLES = process.env.TABLES ? process.env.TABLES.split(",") : ["SkillLine", "SkillLineAbility", "SpellName", "SpellReagents", "SpellEffect", "ItemEffect", "ItemXItemEffect", "ItemSparse", "SpellTotems"];
+// TABLES=SpellTotems node export.mjs OUT: only the named tables (the others stay as they are)
 const [out, product = "wow_classic_beta"] = process.argv.slice(2);
 if (!out) { console.error("usage: node export.mjs OUT_DIR [product]"); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
