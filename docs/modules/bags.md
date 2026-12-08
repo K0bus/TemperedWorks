@@ -17,3 +17,5 @@ permalink: temperedworks/modules/bags
 - Cadres de sacs du jeu caches par `SetParent` (aussi en combat). Audit contre Bagnon (v1.98.0). Piege : le premier `Hide()` ne doit pas synchroniser les sacs du jeu (v1.98.1).
 - Evenements : les rafales d'info d'objets sont regroupees ; slots crees avant le combat.
 - Axe : [[axes/qol]]. Non verifie en jeu : voir CHANGELOG 1.98.x.
+
+Documentation detaillee : [[bags/index]] (donnees et tri, fenetre, banque et cache, bouton Extra, integrations).

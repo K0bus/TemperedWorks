@@ -28,6 +28,9 @@ Addon WoW **Forever** (Interface 16001, client francais) : customisation d'inter
 ## Navigation en detail
 [[navigation/index]] ([[navigation/planification]], [[navigation/donnees]], [[navigation/minuteur-de-vol]], [[navigation/fleche-et-commandes]], [[navigation/carte-et-minimap]], [[navigation/ecarts-et-verification]])
 
+## Bags en detail
+[[bags/index]] ([[bags/donnees-et-tri]], [[bags/fenetre]], [[bags/banque-et-cache]], [[bags/bouton-extra]], [[bags/integrations]])
+
 ## Modules majeurs
 [[modules/auction-house]] - [[modules/navigation]] - [[modules/journal]] - [[modules/unit-frames]] - [[modules/bags]] - [[modules/gear]] - [[modules/infobar]] - [[modules/chat]] - [[modules/visibility]] - [[modules/nameplates]] - [[modules/lootroll]]
 
