@@ -353,6 +353,59 @@ function S.QuestieReport(say, npcID)
     say(e and format("entry: map=%s x=%s y=%s zone=%s", tostring(e.map), tostring(e.x), tostring(e.y), tostring(e.zone)) or "entry: nil (other faction?)")
 end
 
+--- Every vendor of an item from Questie's own list (the shipped lists keep only a few per side, which is how a guide sent players to
+--- far-away NPCs): located, the other faction's left out. { { npc, id, map, x, y, zone } }, or nil without Questie (use the shipped list).
+local vendorCache = {}
+local VENDORS_MAX = 300
+function S.Vendors(itemID)
+    local db = questie()
+    if not db then return nil end
+    local hit = vendorCache[itemID]
+    if hit then return hit end
+    local out = {}
+    pcall(function()
+        local v = db.Item.GetAll(itemID, { "vendors" })
+        local list = type(v) == "table" and type(v[1]) == "table" and v[1] or {}
+        for _, id in ipairs(list) do
+            if #out >= VENDORS_MAX then break end
+            local e = questieNpc(db, id)
+            if e and e.map and e.x and e.y then e.kind = "vendor"; out[#out + 1] = e end
+        end
+    end)
+    vendorCache[itemID] = out
+    return out
+end
+
+--- The mailboxes of the game (Data/Mailboxes.lua, from Questie's objects) as places: { { npc = "Mailbox", kind = "mailbox", map, x, y } }.
+local mailboxes
+function S.Mailboxes()
+    if not mailboxes then
+        mailboxes = {}
+        for _, m in ipairs(CW.Mailboxes or {}) do
+            mailboxes[#mailboxes + 1] = { npc = L["Mailbox"], kind = "mailbox", map = m[1], x = m[2], y = m[3] }
+        end
+    end
+    return mailboxes
+end
+
+--- Straight-line yards from the player to each place of `places` (same continent), an array aligned with it: nil where the client
+--- cannot say (another continent, no conversion). Uses the Navigation module's map -> world conversion.
+function S.Distances(places)
+    local N = CW.Modules and CW.Modules.Get and CW.Modules.Get("Navigation")
+    if not (N and N.Place and N.PlayerPlace) then return nil end
+    local me = N.PlayerPlace()
+    if not me then return nil end
+    local out = {}
+    for i, p in ipairs(places or {}) do
+        local pl = p.map and p.x and N.Place(p.map, p.x / 100, p.y / 100)
+        if pl and pl.cont == me.cont then
+            local dx, dy = me.x - pl.x, me.y - pl.y
+            out[i] = (dx * dx + dy * dy) ^ 0.5
+        end
+    end
+    return out
+end
+
 --- Sources of recipe item `itemID` from Questie: { { kind = "vendor"|"drop"|"quest", npc, zone, map, x, y, cost } }.
 function S.QuestieItem(itemID)
     local hit = qcache[itemID]
@@ -773,9 +826,10 @@ function S.Line(e)
     return format("%s: %s", KIND_LABEL[e.kind] or e.kind, S.Describe(e))
 end
 
---- Mark a source on the world map: the built-in user waypoint, or TomTom when it is loaded.
+--- Mark a source on the world map: Shortest Path Forever's route when it is loaded, else TomTom, else the built-in user waypoint.
 function S.SetWaypoint(e)
     if not (e and e.map and e.x) then return false end
+    if CW.Travel and CW.Travel.Navigate(e, e.npc) then return true end
     if TomTom and TomTom.AddWaypoint then
         TomTom:AddWaypoint(e.map, e.x / 100, e.y / 100, { title = e.npc })
         return true

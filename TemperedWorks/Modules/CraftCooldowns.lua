@@ -132,6 +132,11 @@ function CC:Scan()
     local changed = false
     for _, id in ipairs(ok and ids or {}) do
         local cd = CW.Recipes.Cooldown(id)
+        -- account-wide memory for the route planner: a recipe seen with an hour or more on its clock cannot be repeated
+        if cd and cd >= 3600 then
+            CW.db.seenCooldowns = CW.db.seenCooldowns or {}
+            CW.db.seenCooldowns[id] = true
+        end
         if known[id] or cds[id] or (cd and cd >= min) then
             local okI, info = pcall(T.GetRecipeInfo, id)
             if okI and info and info.learned then

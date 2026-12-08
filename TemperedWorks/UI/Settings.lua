@@ -935,6 +935,15 @@ local function buildRoutes(_, B)
     B:section(L["Estimates"])
     B:check("useSafeEstimate", L["Plan materials with the safe estimate"],
         L["Uses the +18% RNG-buffered number of crafts for materials and costs."])
+    B:section(L["Automatic route"])
+    B:check("autoLadder", L["Raise prices with the quantity"],
+        L["The automatic route assumes that buying a lot of one material pushes its price up, from the number of units on the auction house at the last scan (estimate)."])
+    B:check("autoNoGreen", L["Avoid green recipes"],
+        L["The automatic route picks an orange or yellow recipe whenever there is one, even if it costs more."])
+    B:stepper("travelGoldPerHour", L["Value of your time (gold per hour)"],
+        L["Prices the trips to trainers in the automatic route (needs Shortest Path Forever). 0 shows the trips without pricing them."], 0, 500)
+    B:stepper("craftGoldPerHour", L["Value of crafting time (gold per hour)"],
+        L["Prices the time of each craft (its cast time) in the automatic route, so it stops choosing a recipe that needs hundreds of crafts for a tiny profit. 0 ignores the time."], 0, 500)
 end
 
 ----------------------------------------------------------------------

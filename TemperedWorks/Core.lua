@@ -3,7 +3,7 @@ local L = CW.L
 
 local DEFAULTS = {
     drawerExpanded = true, ahCut = 0.05, replaceBlizzard = true, listProfit = true,
-    roiGreyBelow = 10, roiGreenFrom = 30, useSafeEstimate = false, showMinimap = true, minimapAngle = 215,
+    autoNet = true, autoNoGreen = false, autoLadder = true, travelGoldPerHour = 0, craftGoldPerHour = 10, roiGreyBelow = 10, roiGreenFrom = 30, useSafeEstimate = false, showMinimap = true, minimapAngle = 215,
     windowOpacity = 0.7, theme = "forge", accent = "", accentColor = "C88E23", settingsMode = "simple", hudLockCombat = true, onboarded = false,
 }
 CW.DEFAULTS = DEFAULTS

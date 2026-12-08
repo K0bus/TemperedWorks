@@ -102,6 +102,27 @@ local function detail(mode, a)
                 t[#t + 1] = Theme.Hex("yellow") .. format(L["%d of them are drops or reputation rewards: their cost is a guess."], res.unsure) .. "|r"
             end
         end
+        if res.craftSecs and res.craftSecs > 0 then
+            t[#t + 1] = format(L["Crafting time: %s."], CW.Travel.Format(res.craftSecs))
+        end
+        if res.travelSecs and res.travelSecs > 0 then
+            t[#t + 1] = format(L["Trips to trainers: %s."], CW.Travel.Format(res.travelSecs))
+        end
+        if res.repLocked and res.repLocked > 0 then
+            t[#t + 1] = Theme.Hex("yellow") .. format(L["%d recipes need more reputation than you have: left out."], res.repLocked) .. "|r"
+        end
+        if res.toolsCost and res.toolsCost > 0 then
+            t[#t + 1] = format(L["Tools to buy: %s."], money(res.toolsCost))
+        end
+        if res.ladderItems and res.ladderItems > 0 then
+            t[#t + 1] = format(L["Prices rise with the quantity for %d materials (estimate)."], res.ladderItems)
+        end
+        if res.saleItems and res.saleItems > 0 then
+            t[#t + 1] = format(L["Resale prices fall with the quantity for %d crafted items (estimate)."], res.saleItems)
+        end
+        if res.quests and res.quests > 0 then
+            t[#t + 1] = Theme.Hex("yellow") .. format(L["%d recipes are taught by quests: the quest is not counted in the cost."], res.quests) .. "|r"
+        end
         if res.rankCost and res.rankCost > 0 then
             t[#t + 1] = format(L["Profession ranks: %s."], money(res.rankCost))
         end
@@ -165,8 +186,8 @@ local function ensureAuto(parent)
         o:SetScript("OnClick", function() selectMode(m.id) end)
         auto.opts[i] = o
     end
-    auto.netBox = Theme.CreateCheckbox(p, L["Subtract the resale value of what is crafted"], function(on)
-        CW.db.autoNet = on or nil
+    auto.netBox = Theme.CreateCheckbox(p, L["Subtract what a vendor pays for what is crafted"], function(on)
+        CW.db.autoNet = on and true or false
         D.Analyse()
     end)
     auto.netBox:SetPoint("BOTTOMRIGHT", -16, 54)
@@ -195,7 +216,7 @@ end
 
 --- D.Auto(parent, key, done): analyse both recipe sets for profession `key`, let the player pick one.
 local function analyse()
-    auto.analysis = CW.AutoRoute.Analyze(auto.key, CW.db.autoNet and true or false)
+    auto.analysis = CW.AutoRoute.Analyze(auto.key, CW.db.autoNet ~= false)
     for _, o in ipairs(auto.opts) do
         o.info:SetText((detail(o.mode.id, auto.analysis)))
     end
@@ -211,7 +232,13 @@ D.Analyse = function() if auto then analyse() end end
 function D.Auto(parent, key, done)
     ensureAuto(parent)
     auto.key, auto.done = key, done
-    auto.netBox:SetChecked(CW.db.autoNet and true or false)
+    auto.netBox:SetChecked(CW.db.autoNet ~= false)
     analyse()
+    -- Shortest Path Forever measures the trips a few per frame; the route is computed again when it learned something
+    if CW.Travel.Available() then
+        CW.AutoRoute.Warm(key, function(changed)
+            if changed and auto and auto.key == key and auto.dim:IsShown() then analyse() end
+        end)
+    end
     auto.dim:Show()
 end

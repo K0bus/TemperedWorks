@@ -115,6 +115,18 @@ function SL.GetAHPrice(itemID)
     if ok and price and price > 0 then return price end
 end
 
+--- Units of an item on the auction house at the last scan (the most seen on the latest day Auctionator kept), or nil.
+--- Not Auctionator's public API: its database history, read under pcall and checked row by row (the shape was read in its source, not seen in game).
+function SL.GetSupply(itemID)
+    local A = SL.HasPrices() and _G.Auctionator
+    local db = A and A.Database
+    if type(db) ~= "table" or type(db.GetPriceHistory) ~= "function" then return nil end
+    local ok, rows = pcall(db.GetPriceHistory, db, tostring(itemID))
+    local row = ok and type(rows) == "table" and rows[1]
+    local n = type(row) == "table" and row.available
+    return type(n) == "number" and n > 0 and n or nil
+end
+
 function SL.GetVendorPrice(itemID)
     local v1 = SL.HasPrices() and _G.Auctionator.API.v1
     if v1 and v1.GetVendorPriceByItemID then

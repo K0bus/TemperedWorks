@@ -1,6 +1,7 @@
 local root = os.getenv("CW_ROOT") or ".."
 local CW = { L = setmetatable({}, { __index = function(_, k) return k end }) }
-for _, f in ipairs({ "Calculator", "RouteManager", "Craft/AutoRoute" }) do
+format = format or string.format
+for _, f in ipairs({ "Calculator", "RouteManager", "Craft/Travel", "Craft/AutoRoute" }) do
   assert(loadfile(root .. "/TemperedWorks/" .. f .. ".lua"))("x", CW)
 end
 local AR = CW.AutoRoute
@@ -28,6 +29,179 @@ local prof = AR.Solve({ { id = 1, from = 1, thresholds = th(30, 60), cost = -50,
                         { id = 2, from = 1, thresholds = th(30, 60), cost = 10, acquire = 0 } }, 60)
 assert(prof.steps[1].id == 1 and prof.craftCost < 0)
 assert(AR.COOLDOWN[17187] and AR.COOLDOWN[18560])
+
+-- green risk: a cheap recipe that is green for most of 1-40 is left earlier once noGreen is set, for the orange one
+do
+  local a = { id = 10, from = 1, thresholds = { yellow = 1, green = 1, grey = 50 }, cost = 30, acquire = 0 }
+  local b = { id = 11, from = 1, thresholds = th(100, 200), cost = 100, acquire = 0 }
+  local plain = AR.Solve({ a, b }, 40, { noGreen = false })
+  local wary = AR.Solve({ a, b }, 40, { noGreen = true })
+  assert(plain.steps[1].id == 10 and wary.steps[1].id == 10, "both start with the cheap recipe")
+  assert(wary.steps[1].to < plain.steps[1].to, "noGreen leaves the green recipe earlier: " .. wary.steps[1].to .. " vs " .. plain.steps[1].to)
+  assert(wary.craftCost > plain.craftCost, "and pays for it; the reported cost stays the expected one")
+end
+
+-- zigzag: A, B for 2 points, A again folds into A when it costs next to nothing
+do
+  local A = { id = 20, from = 1, thresholds = th(100, 200), cost = 10, acquire = 0 }
+  local B = { id = 21, from = 1, thresholds = th(100, 200), cost = 9.99, acquire = 0 }
+  -- B clearly cheaper over a stretch longer than ZIGZAG_STEPS stays
+  local B2 = { id = 22, from = 30, thresholds = th(100, 200), cost = 1, acquire = 0 }
+  local r2 = AR.Solve({ A, B2 }, 100)
+  assert(#r2.steps == 2 and r2.steps[2].id == 22, "a real saving keeps its own step")
+  -- Smooth on a hand-made zigzag: B (2 points) between two stretches of A
+  local rA = { c = A, score = {}, acquire = 0, from = 1, to = 100 }
+  local rB = { c = B, score = {}, acquire = 5000, from = 1, to = 100 }
+  for x = 1, 99 do rA.score[x] = 10; rB.score[x] = 9 end
+  local segs = { { r = rA, from = 1, to = 40 }, { r = rB, from = 40, to = 42 }, { r = rA, from = 42, to = 100 } }
+  AR.Smooth(segs, 1000)
+  assert(#segs == 1 and segs[1].to == 100, "B (saves 2 copper, costs a whole acquisition) is folded away")
+  segs = { { r = rA, from = 1, to = 40 }, { r = rB, from = 40, to = 42 }, { r = rA, from = 42, to = 100 } }
+  rB.acquire = 0; rB.score = {}
+  for x = 1, 99 do rB.score[x] = -1000 end
+  AR.Smooth(segs, 1000)
+  assert(#segs == 3, "a big saving survives smoothing")
+end
+
+-- trips: a trainer trip is priced only with a time value, and counted once per trainer
+do
+  local T0 = { id = 30, from = 1, thresholds = th(30, 60), cost = 10, acquire = 0, travel = 600, place = 1 }
+  local T1 = { id = 31, from = 40, thresholds = th(60, 120), cost = 10, acquire = 0, travel = 600, place = 1 }
+  local free = AR.Solve({ T0, T1 }, 120)
+  assert(free.travelSecs == 600, "same trainer: one trip, got " .. tostring(free.travelSecs))
+  local far = { id = 32, from = 1, thresholds = th(30, 60), cost = 10, acquire = 0, travel = 3600, place = 2 }
+  local near = { id = 33, from = 1, thresholds = th(30, 60), cost = 10.5, acquire = 0, travel = 10, place = 3 }
+  assert(AR.Solve({ far, near }, 60).steps[1].id == 32, "unpriced travel never changes the choice")
+  assert(AR.Solve({ far, near }, 60, { timeValue = 1 }).steps[1].id == 33, "priced travel favours the near trainer")
+end
+
+-- Travel: fake Shortest Path Forever
+do
+  local T = CW.Travel
+  assert(not T.Available() and T.Seconds({ map = 1, x = 1, y = 1 }) == nil)
+  local calls = 0
+  _G.ShortestPathForever = { API = { version = 2,
+    Estimate = function(fm, fx, fy, tm, tx, ty)
+      calls = calls + 1
+      assert(fm == "player" and fx == nil and fy == nil and tx <= 1 and ty <= 1, "origin is the live player, coordinates are fractions")
+      if tm == 99 then return nil, "unreachable" end
+      return tx * 1000
+    end,
+    Navigate = function(owner, m, x, y, title) return owner == "TemperedWorks" and x == 0.5 end,
+    Cancel = function() end } }
+  T.Clear()
+  local p1, p2, p3 = { map = 1, x = 50, y = 10, id = 7 }, { map = 1, x = 20, y = 10, id = 8 }, { map = 99, x = 5, y = 5, id = 9 }
+  assert(T.Available() and T.Seconds(p1) == 500 and T.Seconds(p1) == 500 and calls == 1, "estimates are cached")
+  assert(T.Pick({ p1, p2, p3 }).place == p2, "quickest wins; unreachable places are skipped")
+  assert(T.BestCached({ p1, p3 }).place == p1)
+  -- Pick measures the nearest in a straight line, not the first of the list: the vendor in your own city is found
+  local far, near = {}, { map = 1, x = 12, y = 11, id = 100 }
+  for i = 1, 8 do far[#far + 1] = { map = 2, x = 90, y = 5, id = i } end -- other map, large x: the fake estimates x * 1000
+  far[#far + 1] = near
+  assert(T.Pick(far, { map = 1, x = 10, y = 10 }).place == near, "the one on the player's map is among those measured")
+  assert(T.Pick(far, nil).place ~= near, "without a position the list order stands")
+  local yards = {}; for i = 1, #far do yards[i] = i == #far and 50 or 5000 + i end
+  assert(T.Pick(far, nil, yards).place == near, "distances in yards put the near one among those measured")
+  assert(T.Navigate(p1, "X") and not T.Navigate(p2, "X"))
+  local warmed
+  T.Clear(); calls = 0
+  T.Warm({ p1, p2, p1 }, function(changed) warmed = changed end)
+  assert(warmed == true and calls == 2, "Warm measures each place once")
+  assert(T.Format(30) == "~30 s" and T.Format(600) == "~10 min" and T.Format(3900) == "~1 h 05 min", T.Format(3900))
+  _G.ShortestPathForever = nil
+  local done
+  T.Warm({ p1 }, function(c) done = c end)
+  assert(done == false, "without SPF Warm answers at once")
+end
+
+
+-- reputation gate and cooldowns seen in game
+do
+  CW.Recipes = { StandingID = function(f) return f == 529 and 5 or nil end } -- Friendly with 529, nothing known about others
+  assert(AR.RepLocked({ f = 529, rep = 5 }) == true, "Honored needed, Friendly held")
+  assert(AR.RepLocked({ f = 529, rep = 4 }) == false, "Friendly needed, Friendly held")
+  assert(AR.RepLocked({ f = 576, rep = 6 }) == false, "standing unknown: not locked, only unsure")
+  assert(AR.RepLocked({ buy = 5 }) == false and AR.RepLocked(nil) == false)
+  CW.db = {}
+  assert(not AR.COOLDOWN[99999])
+  CW.db.seenCooldowns = { [99999] = true }
+  assert(AR.COOLDOWN[99999] and AR.COOLDOWN[17187] and not AR.COOLDOWN[1], "seen cooldowns join the static list")
+  CW.db = nil
+end
+
+-- quantity prices: the multiplier grows with the need against the listed supply
+do
+  assert(AR.LadderFactor(1, 100) == 1 and AR.LadderFactor(50, nil) == 1 and AR.LadderFactor(50, 0) == 1, "no figure, no markup")
+  local half, all, over = AR.LadderFactor(50, 100), AR.LadderFactor(100, 100), AR.LadderFactor(200, 100)
+  assert(half > 1 and all > half and over > all, "monotonic: " .. half .. " " .. all .. " " .. over)
+  assert(math.abs(all - 1.25) < 1e-9, "the whole supply averages +25 %: " .. all)
+  assert(math.abs(over - (1.25 * 100 + 100 * 1.5 * 1.5) / 200) < 1e-9, "beyond the supply: " .. over)
+  -- LadderFactors: auction items with a supply figure; vendor-cheaper items are left alone
+  CW.ShoppingList = {
+    GetAHPrice = function(i) return i == 3 and 50 or 100 end,
+    GetVendorPrice = function(i) return i == 2 and 80 or nil end,
+    GetSupply = function(i) return 100 end,
+  }
+  local recs = { [7] = { r = { { 1, 2 }, { 2, 2 }, { 3, 1 } } } }
+  local f = AR.LadderFactors({ steps = { { id = 7, crafts = 100 } } }, recs)
+  assert(f[1] and f[1] > 1.2 and f[2] == nil and f[3] and f[3] < f[1], "item 2 is cheaper at the vendor; item 3 needs less")
+  assert(AR.LadderFactors({ steps = { { id = 7, crafts = 1 } } }, recs) == nil, "a small need moves nothing")
+  -- sale side: what you sell falls below 1 (never under 0.3); a product the route uses itself is not sold
+  local recs2 = { [8] = { r = { { 1, 1 } }, out = 50, qty = 1 }, [9] = { r = { { 1, 1 } }, out = 51, qty = 1 } }
+  local _, sale = AR.LadderFactors({ steps = { { id = 8, crafts = 200 }, { id = 9, crafts = 200 } } }, recs2,
+    function(id) return id == 9 and { intermediate = true } or nil end)
+  assert(sale and sale[50] and sale[50] < 0.8 and sale[50] >= 0.3 and sale[51] == nil, "item 50 is sold, 51 is used on the way")
+  -- intermediates: a material made on the way asks for the maker's reagents, not for itself
+  local recs3 = { [10] = { r = { { 60, 2 } } }, [11] = { r = { { 70, 3 } }, out = 60, qty = 1 } }
+  local buy = AR.LadderFactors({ steps = { { id = 10, crafts = 100 } } }, recs3,
+    function(id) return id == 10 and { via = { [60] = { recipe = 11, qty = 1 } } } or nil end)
+  assert(buy and buy[70] and buy[60] == nil, "bolts made on the way: the cloth is what is bought")
+end
+
+-- tools: bought once however many recipes need them; a tool already in the route is free for the search
+do
+  local H = { id = 40, from = 1, thresholds = th(30, 60), cost = 10, acquire = 0, tools = { [162] = 5000 } }
+  local H2 = { id = 41, from = 1, thresholds = th(60, 120), cost = 10, acquire = 0, tools = { [162] = 5000 } }
+  local r = AR.Solve({ H, H2 }, 120)
+  assert(r.toolsCost == 5000 and r.toolCats[162] == 5000, "two recipes, one hammer")
+  assert(r.total == r.craftCost + r.acquireCost + 5000)
+  -- a plain recipe is cheaper than a tool recipe until the tool is already paid for
+  local plain = { id = 42, from = 1, thresholds = th(30, 60), cost = 10.4, acquire = 0 }
+  local solve = function(paid) return AR.Solve({ plain, { id = 43, from = 1, thresholds = th(30, 60), cost = 10, acquire = 0, tools = { [162] = 5000 } } }, 60, { paid = paid }) end
+  assert(solve({}).steps[1].id == 42, "the tool is not worth 5000 for a 0.4 saving")
+  local paid = solve({ [162] = true })
+  assert(paid.steps[1].id == 43 and paid.toolsCost == 5000, "already in the route: free to the search, still reported")
+  -- ToolCost: carrying one is free, else the cheapest item, else a flagged guess
+  CW.RecipeTools = { cat = { [162] = { 5956, 285280 } } }
+  CW.ShoppingList = { GetBuyPrice = function(i) return i == 285280 and 900 or (i == 5956 and 1500 or nil) end }
+  C_Item = { GetItemCount = function(i) return 0 end }
+  assert(AR.ToolCost(162) == 900)
+  C_Item.GetItemCount = function(i) return i == 5956 and 1 or 0 end
+  assert(AR.ToolCost(162) == 0, "owned")
+  CW.RecipeTools = { cat = { [14] = { 6219 } } }
+  local cost, guess = AR.ToolCost(14)
+  assert(cost == 20000 and guess == true, "no price: a flagged guess")
+  CW.RecipeTools, CW.ShoppingList, C_Item = nil, nil, nil
+end
+
+-- quests that teach recipes, and cooldown data
+do
+  CW.RecipeQuests = { [11452] = { { q = 2203, name = "H", races = 178, lvl = 40 }, { q = 2501, name = "A", races = 77, lvl = 40 } },
+                      [19435] = { { q = 6032, name = "All", races = 255, lvl = 50 } }, [9957] = { { q = 2756, name = "Horde", races = 178, lvl = 40 } } }
+  UnitFactionGroup = function() return "Alliance" end
+  assert(AR.QuestFor(11452).q == 2501 and AR.QuestFor(19435).q == 6032, "the quest of the player's side")
+  assert(AR.QuestFor(9957) == false, "only the other faction's quest teaches it")
+  assert(AR.QuestFor(1) == nil, "no quest")
+  UnitFactionGroup = function() return "Horde" end
+  assert(AR.QuestFor(11452).q == 2203)
+  UnitFactionGroup = nil
+  assert(AR.QuestFor(9957).q == 2756, "unknown faction: no filter")
+  CW.RecipeQuests = nil
+  CW.RecipeCooldowns = { [500] = { secs = 80000, group = 310 }, [501] = { secs = 4000 } }
+  assert(AR.COOLDOWN[500] and AR.COOLDOWN[501] and not AR.COOLDOWN[502], "data clocks join the static list")
+  assert(AR.CooldownGroup(500) == 310 and AR.CooldownGroup(501) == nil and AR.CooldownGroup(502) == nil)
+  CW.RecipeCooldowns = nil
+end
 
 -- Route library
 CW.charDB = { routes = {}, recipeCache = {} }
@@ -96,6 +270,22 @@ assert(src[1].x == 41 and src[1].y == 51, "spawn nearest the centre of the spawn
 assert(src[2].kind == "vendor" or src[2].kind == "drop")
 local kinds = {}; for _, e in ipairs(src) do kinds[e.kind] = (kinds[e.kind] or 0) + 1 end
 assert(kinds.vendor == 1 and kinds.drop == 1 and kinds.quest == 1, "one each")
+-- full vendor list of an item (not the 4 of QuestieItem), other faction left out
+for id = 4, 14 do npcs[id] = { "Vendor " .. id, { [12] = { { id, id } } }, 12, "AH" } end
+LibQuestieDB.Item.GetAll = function(id)
+  if id == 901 then return { { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 } } end
+  return { { 1, 2 }, { 3 }, { 77 } }
+end
+local all = S.Vendors(901)
+assert(#all == 12 and all[1].npc == "Vendor Bob" and all[1].kind == "vendor", "every vendor of the item, Horde Hank left out: " .. #all)
+assert(S.Vendors(901) == all, "cached")
+-- the nearest of several places: yards first, then the player's map in percent, then the list order
+local PGc = loadfile(root .. "/TemperedWorks/Craft/ProfGuide.lua")
+local CWg = { L = CW.L }; PGc("x", CWg)
+local places = { { map = 1, x = 90, y = 90 }, { map = 2, x = 5, y = 5 }, { map = 1, x = 11, y = 10 } }
+assert(CWg.ProfGuide.Closest(places, { 5000, 120, nil }, nil) == places[2], "yards when known")
+assert(CWg.ProfGuide.Closest(places, nil, { map = 1, x = 10, y = 10 }) == places[3], "percent on the player's map")
+assert(CWg.ProfGuide.Closest(places, nil, nil) == places[1] and CWg.ProfGuide.Closest({}, nil, nil) == nil, "list order, or nothing")
 print("questie ok")
 
 -- Trainers: shipped base, then a visit overrides it; groups resolve to NPC ids
@@ -226,3 +416,22 @@ local fresh = S.For(101)
 local fn = {}; for _, e in ipairs(fresh) do fn[e.npc] = true end
 assert(fn["Shurome"] and not fn["Journeyman Joe"], "rank from yellow start")
 print("forever trainers ok")
+
+do -- crafting time is priced: many crafts for a tiny profit lose to a few paid ones
+  local th = { yellow = 1, green = 2, grey = 40 }
+  local many = { id = 1, thresholds = th, cost = -2, from = 1, acquire = 0, source = "trainer" }
+  local few = { id = 2, thresholds = { yellow = 35, green = 38, grey = 41 }, cost = 30, from = 1, acquire = 0, source = "trainer" }
+  assert(AR.Solve({ many, few }, 30, {}).steps[1].id == 1, "without time pricing the profit recipe wins")
+  assert(AR.Solve({ many, few }, 30, { craftTimeValue = 50 }).steps[1].crafts <= 10, "priced craft time cuts the long grind")
+  assert(AR.Solve({ many, few }, 30, {}).steps[1].crafts > 40, "the grind is whole without it")
+  assert(AR.Solve({ few }, 30, {}).craftSecs > 0, "craft time reported")
+end
+
+do -- each recipe's own cast time is priced and summed
+  local th = { yellow = 35, green = 38, grey = 41 }
+  local slow = { id = 1, thresholds = th, cost = 10, from = 1, acquire = 0, source = "trainer", secs = 13 }
+  local fast = { id = 2, thresholds = th, cost = 12, from = 1, acquire = 0, source = "trainer", secs = 4 }
+  assert(AR.Solve({ slow, fast }, 30, {}).steps[1].id == 1, "cheaper wins without time pricing")
+  local r = AR.Solve({ slow, fast }, 30, { craftTimeValue = 5 })
+  assert(r.steps[1].id == 2 and r.craftSecs == 29 * 4, "the slow recipe loses once its cast time is priced")
+end

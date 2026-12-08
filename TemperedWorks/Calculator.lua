@@ -7,8 +7,6 @@ CW.Calculator = Calculator
 local math_ceil, math_max, type = math.ceil, math.max, type
 
 local SAFE_MULTIPLIER = 1.18
-local GREEN_FLOOR = 0.05
-local GREEN_SCALE = 0.5
 
 Calculator.ERR_GREY = "RECIPE_GREY_BEFORE_TARGET"
 Calculator.ERR_ARGS = "INVALID_ARGS"
@@ -19,24 +17,16 @@ local function validThresholds(t)
         and t.yellow <= t.green and t.green < t.grey
 end
 
--- Green band: accelerated drop-off with a 5% floor.
-local function greenChance(s, t)
-    local ratio = (t.grey - s) / (t.grey - t.yellow)
-    return math_max(GREEN_FLOOR, ratio * GREEN_SCALE)
-end
-
---- Probability of gaining skill at skill level `s`.
+--- Probability of gaining skill at skill level `s`: 1 below the yellow start, then falling linearly to 0 at the grey start,
+--- (grey - s) / (grey - yellow), the same line across the yellow and green bands. This is the usual Classic formula and what
+--- Crafter's Journal uses: it gives 120 crafts for Bolt of Linen Cloth 1-50 (yellow 25, grey 50), where the earlier model (half the
+--- chance in green, floor 5 %) gave 169. Not measured on Forever: `thresholds.green` no longer enters the maths.
 -- thresholds = { yellow = n, green = n, grey = n } (skill where the recipe turns each colour)
 function Calculator.GetSkillUpChance(s, thresholds)
     if not validThresholds(thresholds) then return nil, Calculator.ERR_ARGS end
     if s >= thresholds.grey then return 0 end
     if s < thresholds.yellow then return 1 end
-    if s >= thresholds.green then return greenChance(s, thresholds) end
-    -- Yellow: linear from 1.0 at `yellow` to the green-band value at `green` (continuous curve).
-    local span = thresholds.green - thresholds.yellow
-    local pGreen = greenChance(thresholds.green, thresholds)
-    local f = (s - thresholds.yellow) / span
-    return 1 + (pGreen - 1) * f
+    return (thresholds.grey - s) / (thresholds.grey - thresholds.yellow)
 end
 
 --- Expected crafts to go from `current` to `target`.

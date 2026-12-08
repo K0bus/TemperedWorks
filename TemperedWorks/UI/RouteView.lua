@@ -182,6 +182,64 @@ local function bindRow(r, i, e, count)
 end
 
 ----------------------------------------------------------------------
+-- Learning rows: ranks, trainer recipes, patterns and quests, listed before the step that needs them (Craft/Learning.lua)
+----------------------------------------------------------------------
+local LEARN_H = 46
+local learnRows = {}
+local LEARN_ICON = { rank = "micro_book", trainer = "micro_book", item = "micro_store", quest = "micro_quest" }
+
+local function recipeName(id)
+    return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id) or format(L["recipe %d"], id)
+end
+
+local function createLearnRow(parent)
+    local r = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    r:SetHeight(LEARN_H)
+    Theme.Surface(r, "bg", "border")
+    r.glyph = Theme.CreateIcon(r, "micro_book", 20, "gold")
+    r.glyph:SetPoint("LEFT", 16, 0)
+    r.cost = Theme.CreateFontString(r, 12, "text")
+    r.cost:SetPoint("RIGHT", -12, 0)
+    r.cost:SetJustifyH("RIGHT")
+    r.name = Theme.CreateFontString(r, 13, "goldBright")
+    r.name:SetPoint("TOPLEFT", 48, -7)
+    r.name:SetPoint("RIGHT", r.cost, "LEFT", -10, 0)
+    r.name:SetWordWrap(false)
+    r.name:SetJustifyH("LEFT")
+    r.sub = Theme.CreateFontString(r, 10, "muted")
+    r.sub:SetPoint("BOTTOMLEFT", 48, 7)
+    r.sub:SetPoint("RIGHT", r.cost, "LEFT", -10, 0)
+    r.sub:SetWordWrap(false)
+    r.sub:SetJustifyH("LEFT")
+    return r
+end
+
+local function bindLearnRow(r, e)
+    r.glyph:SetTexture(Theme.IconPath(LEARN_ICON[e.kind] or "micro_book"))
+    if e.kind == "rank" then
+        r.name:SetText(format(L["Train the next rank: skill cap %d"], e.cap))
+        r.sub:SetText(format(L["Needs skill %d and level %d"], e.skill or 0, e.level or 0))
+    elseif e.kind == "trainer" then
+        r.name:SetText(format(L["Learn %s"], recipeName(e.id)))
+        r.sub:SetText(e.guess and L["From a trainer (price not known)"] or L["From a trainer"])
+    elseif e.kind == "item" then
+        local item = e.item and C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(e.item)
+        r.name:SetText(format(L["Obtain %s"], item or format(L["item %d"], e.item or 0)))
+        r.sub:SetText(format(L["Teaches %s"], recipeName(e.id)))
+    else
+        r.name:SetText(format(L["Learn %s (quest: %s)"], recipeName(e.id), e.quest and e.quest.name or "?"))
+        r.sub:SetText(L["Taught by a quest: its effort is not counted"])
+    end
+    if e.cost and e.cost > 0 then
+        r.cost:SetText(CW.MaterialsPanel.Money(e.cost)); r.cost:SetTextColor(Theme.Color("text"))
+    elseif e.cost then
+        r.cost:SetText(L["free"]); r.cost:SetTextColor(Theme.Color("muted"))
+    else
+        r.cost:SetText(L["no price"]); r.cost:SetTextColor(Theme.Color("muted"))
+    end
+end
+
+----------------------------------------------------------------------
 -- View
 ----------------------------------------------------------------------
 function RV:Create(parent)
@@ -426,7 +484,7 @@ function RV:ScrollToActive()
     if n == 0 then return end
     local index = self.activeIndex or n
     local view = scroll:GetHeight()
-    local offset = (index - 1) * (ROW_H + ROW_GAP) - (view - ROW_H) / 2
+    local offset = (self.rowY and self.rowY[index] or (index - 1) * (ROW_H + ROW_GAP)) - (view - ROW_H) / 2
     local maxScroll = math_max(0, content:GetHeight() - view)
     scroll:SetVerticalScroll(math_min(maxScroll, math_max(0, offset)))
 end
@@ -534,18 +592,35 @@ function RV:Refresh()
     local n = #ev.steps
     self.stepCount, self.activeIndex = n, ev.active
     self.empty:SetShown(n == 0)
+    local learn = CW.Learning.For(self.key, ev.steps)
+    local y, li = 0, 0
+    self.rowY = {}
     for i, e in ipairs(ev.steps) do
+        for _, le in ipairs(learn.before[i] or {}) do
+            li = li + 1
+            local lr = learnRows[li]
+            if not lr then lr = createLearnRow(content); learnRows[li] = lr end
+            lr:ClearAllPoints()
+            lr:SetPoint("TOPLEFT", 0, -y)
+            lr:SetPoint("TOPRIGHT", 0, -y)
+            bindLearnRow(lr, le)
+            lr:Show()
+            y = y + LEARN_H + ROW_GAP
+        end
         local r = rows[i]
         if not r then r = createRow(content); rows[i] = r end
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 0, -((i - 1) * (ROW_H + ROW_GAP)))
-        r:SetPoint("TOPRIGHT", 0, -((i - 1) * (ROW_H + ROW_GAP)))
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:SetPoint("TOPRIGHT", 0, -y)
+        self.rowY[i] = y
+        y = y + ROW_H + ROW_GAP
         bindRow(r, i, e, n)
         for _, w in ipairs({ r.btnUp, r.btnDown, r.btnSplit, r.btnRemove, r.stepper }) do w:SetShown(not fixed) end
         r:Show()
     end
     for i = n + 1, #rows do rows[i]:Hide() end
-    content:SetHeight(math_max(1, n * (ROW_H + ROW_GAP)))
+    for i = li + 1, #learnRows do learnRows[i]:Hide() end
+    content:SetHeight(math_max(1, y))
 
     local act = ev.active and ev.steps[ev.active]
     local want = act and not act.err and math.ceil(act.remaining or 0) or 0
@@ -555,5 +630,9 @@ function RV:Refresh()
     self.craftBtn:SetAlpha(can > 0 and 1 or 0.4)
 
     local items, summary = CW.ShoppingList:Compute(ev.steps, CW.db and CW.db.useSafeEstimate)
+    -- the price of everything to learn joins the cost of the route
+    summary.learn = learn.total
+    summary.net = summary.net + learn.total
+    summary.unpricedMats = summary.unpricedMats + learn.unpriced
     self.mp:SetData(items, summary)
 end

@@ -44,8 +44,10 @@ function P.Craft(recipeID)
     local unit, source
     if outID then unit, source = SL.GetSaleValue(outID) end -- best of auction (after cut) and vendor
     local sale = unit and unit * made or nil
+    local vendorUnit = outID and SL.GetVendorSellPrice(outID) -- what a vendor pays: the sure part of the resale
+    local vendorSale = vendorUnit and vendorUnit * made or nil
 
-    local res = { cost = cost, sale = sale, saleSource = source, missing = missing, made = made, rows = rows }
+    local res = { cost = cost, sale = sale, vendorSale = vendorSale, saleSource = source, missing = missing, made = made, rows = rows }
     if sale and missing == 0 then
         res.profit = sale - cost
         if cost > 0 then res.roi = res.profit / cost * 100 end

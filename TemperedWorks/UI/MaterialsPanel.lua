@@ -94,22 +94,40 @@ function MP.Create(parent, opts)
     sum:SetHeight(158)
     Theme.Surface(sum, "bg", "border")
     mp.sumRows = {}
-    local labels = { L["Materials cost"], L["Still to buy"], L["Resale value"], L["Net cost"] }
+    -- rows: materials cost, still to buy, resale, learning (only when the caller passes summary.learn), net cost
+    local labels = { L["Materials cost"], L["Still to buy"], L["Resale value"], L["Learning"], L["Net cost"] }
     for i, text in ipairs(labels) do
         local r = {}
-        local big = i == 4
+        local big = i == 5
         r.label = Theme.CreateFontString(sum, big and 13 or 11, big and "goldBright" or "muted")
         r.value = Theme.CreateFontString(sum, big and 13 or 11, "text")
-        local y = big and -92 or -(12 + (i - 1) * 21)
-        r.label:SetPoint("TOPLEFT", 12, y)
         r.label:SetText(text)
-        r.value:SetPoint("TOPRIGHT", -12, y)
         r.value:SetJustifyH("RIGHT")
         mp.sumRows[i] = r
     end
+    mp.sum = sum
     mp.divider = Theme.CreateDivider(sum, "border")
-    mp.divider:SetPoint("TOPLEFT", 12, -82)
-    mp.divider:SetPoint("TOPRIGHT", -12, -82)
+    -- Put the rows from the top; the learning row only takes room when it is shown, and the box grows with it.
+    function mp:Place(withLearn)
+        local y = 12
+        for i, r in ipairs(self.sumRows) do
+            local big = i == 5
+            if i == 4 and not withLearn then
+                r.label:Hide(); r.value:Hide()
+            else
+                if big then
+                    self.divider:ClearAllPoints()
+                    self.divider:SetPoint("TOPLEFT", 12, -(y - 4)); self.divider:SetPoint("TOPRIGHT", -12, -(y - 4))
+                    y = y + 10
+                end
+                r.label:ClearAllPoints(); r.value:ClearAllPoints()
+                r.label:SetPoint("TOPLEFT", 12, -y); r.value:SetPoint("TOPRIGHT", -12, -y)
+                r.label:Show(); r.value:Show()
+                y = y + 21
+            end
+        end
+        self.sum:SetHeight(withLearn and 179 or 158)
+    end
     mp.note = Theme.CreateFontString(sum, 10, "muted")
     mp.note:SetPoint("BOTTOMLEFT", 12, 10)
     mp.note:SetPoint("BOTTOMRIGHT", -12, 10)
@@ -143,16 +161,20 @@ function MP.Create(parent, opts)
             mp.note:SetTextColor(Theme.Color("muted"))
             return
         end
-        for _, r in ipairs(rows) do r.label:Show(); r.value:Show() end
+        mp:Place(summary.learn ~= nil)
         mp.divider:Show()
         rows[1].value:SetText(money(summary.cost))
         rows[2].value:SetText(money(summary.buy))
         rows[3].value:SetText(summary.resale > 0 and ("-" .. money(summary.resale)) or "-")
         rows[3].value:SetTextColor(Theme.Color(summary.resale > 0 and "done" or "muted"))
+        if summary.learn then
+            rows[4].value:SetText(summary.learn > 0 and money(summary.learn) or "-")
+            rows[4].value:SetTextColor(Theme.Color(summary.learn > 0 and "text" or "muted"))
+        end
         local profit = summary.net < 0
-        rows[4].label:SetText(profit and L["Net profit"] or L["Net cost"])
-        rows[4].label:SetTextColor(Theme.Color(profit and "done" or "goldBright"))
-        rows[4].value:SetText(money(math.abs(summary.net)))
+        rows[5].label:SetText(profit and L["Net profit"] or L["Net cost"])
+        rows[5].label:SetTextColor(Theme.Color(profit and "done" or "goldBright"))
+        rows[5].value:SetText(money(math.abs(summary.net)))
         local unpriced = summary.unpricedMats + summary.unpricedOutputs
         if unpriced > 0 then
             mp.note:SetText(format(unpriced > 1 and L["%d items without a known price are not counted."] or L["%d item without a known price is not counted."], unpriced))

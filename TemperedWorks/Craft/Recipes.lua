@@ -81,9 +81,22 @@ function R.ItemRequirements(itemID)
     return CW.RecipeItems and CW.RecipeItems[itemID] or nil
 end
 
+--- Your standing with a faction as the game's 1-based index (4 Neutral, 6 Honored, 8 Exalted), or nil when the game does not say
+--- (GetFactionInfoByID is absent from this client: C_Reputation.GetFactionDataByID is the way; `reaction` is read from its documented structure, not yet seen in game).
+function R.StandingID(factionID)
+    if not (C_Reputation and C_Reputation.GetFactionDataByID) then return nil end
+    local ok, d = pcall(C_Reputation.GetFactionDataByID, factionID)
+    return ok and type(d) == "table" and type(d.reaction) == "number" and d.reaction or nil
+end
+
 --- "Honored with Argent Dawn" from a faction id and the 0-based standing stored in the data.
 function R.ReputationText(factionID, standing)
-    local name = GetFactionInfoByID and (GetFactionInfoByID(factionID)) or format(L["faction %d"], factionID)
+    local name
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local ok, d = pcall(C_Reputation.GetFactionDataByID, factionID)
+        name = ok and type(d) == "table" and d.name or nil
+    end
+    name = name or (GetFactionInfoByID and (GetFactionInfoByID(factionID))) or format(L["faction %d"], factionID)
     local label = _G["FACTION_STANDING_LABEL" .. (standing + 1)] or tostring(standing)
     return format(L["%s with %s"], label, name or format(L["faction %d"], factionID))
 end
