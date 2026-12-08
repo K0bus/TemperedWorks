@@ -15,3 +15,5 @@ But : ordonner plusieurs points **TomTom** en itineraire (marche/monture, chemin
 - Plan complet et **sonde en jeu (build 16001)** : [[projet/PLAN-Navigation]] (API existantes, `GetWorldPosFromMapPos`, `C_TaxiMap.GetTaxiNodesForMap` sans fenetre de vol, vitesses).
 - **Flight timer** (`Modules/Flight.lua`) : le client ne donne pas de duree ; temps = longueur de route / vitesse, longueurs issues des donnees de taxi du jeu.
 - Voir [[axes/qol]], [[projet/integrations]], [[blizzard-api/index]].
+
+Documentation detaillee : [[navigation/index]] (planification, donnees, minuteur de vol, fleche et commandes, carte, ecarts au plan).

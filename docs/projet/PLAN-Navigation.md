@@ -8,7 +8,7 @@ tags:
 permalink: temperedworks/projet/plan-navigation
 ---
 
-> Resultats de sonde en jeu (build 16001) utiles aussi pour [[blizzard-api/index]]. Voir la note du module : [[modules/navigation]].
+> Resultats de sonde en jeu (build 16001) utiles aussi pour [[blizzard-api/index]]. Voir la note du module : [[modules/navigation]] et, pour ce qui a vraiment ete construit, [[navigation/ecarts-et-verification]].
 
 # Module Navigation — plan
 
