@@ -69,12 +69,12 @@ function Theme.PlayAnim(frame, tex, name)
     local a = Theme.Anim[name]
     local rows = math.ceil(a.frames / a.cols)
     tex:SetTexture(a.path)
-    frame:SetScript("OnUpdate", function(self, dt)
+    frame:SetScript("OnUpdate", CW.Modules.Wrap("Theme sprite animation", function(self, dt)
         self.t = (self.t or 0) + dt
         local i = math.floor(self.t * a.fps) % a.frames
         local c, r = i % a.cols, math.floor(i / a.cols)
         tex:SetTexCoord(c / a.cols, (c + 1) / a.cols, r / rows, (r + 1) / rows)
-    end)
+    end))
 end
 
 --- Textures are read from disk the first time they are drawn, which makes the first opening of the window
@@ -820,12 +820,12 @@ function Theme.SmoothWheel(frame, get, set, maxFn, step, eps)
     local target
     local driver = CreateFrame("Frame", nil, frame)
     driver:Hide()
-    driver:SetScript("OnUpdate", function(self, dt)
+    driver:SetScript("OnUpdate", CW.Modules.Wrap("Theme smooth scroll", function(self, dt)
         local cur = get()
         local diff = target - cur
         if math.abs(diff) <= (eps or 0.5) then set(target); self:Hide() return end
         set(cur + diff * math.min(1, dt * 14))
-    end)
+    end))
     frame:EnableMouseWheel(true)
     frame:SetScript("OnMouseWheel", function(_, delta)
         local base = driver:IsShown() and target or get()

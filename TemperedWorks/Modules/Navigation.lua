@@ -327,7 +327,7 @@ function N:Build()
     f.info:SetPoint("BOTTOM", 0, 8)
     -- a child frame only runs while the widget is shown
     local driver = CreateFrame("Frame", nil, f)
-    driver:SetScript("OnUpdate", function(_, dt) self:SpinArrow(dt) end)
+    driver:SetScript("OnUpdate", CW.Modules.Wrap("Navigation arrow", function(_, dt) self:SpinArrow(dt) end))
     self.hud = f
     self:Apply()
 end

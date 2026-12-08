@@ -128,18 +128,22 @@ local function skin(self, b, debuff)
     end
 end
 
-function A:Apply()
+local gen = 0 -- bumped whenever the look changes (settings, enable, disable): every button is restyled once
+--- `onlyChanged` (the ticker): skip a button already styled for this generation and debuff type.
+function A:Apply(onlyChanged)
     each(function(b, debuff)
+        local dt = onlyChanged == true and debuff and debuffType(b) or nil
+        if onlyChanged == true and b.twGen == gen and b.twType == dt then return end
+        b.twGen, b.twType = gen, dt
         local ok, err = pcall(skin, self, b, debuff)
         if not ok then CW.Errors.Note(self, err) end
     end)
 end
-A.OnOption = A.Apply
-A.OnEnable = A.Apply
-A.OnDisable = A.Apply -- an off module takes its masks, glows and alpha back off (the timer size returns at the next /reload)
+local function reskin(self) gen = gen + 1; self:Apply() end
+A.OnOption, A.OnEnable, A.OnDisable = reskin, reskin, reskin -- an off module takes its masks, glows and alpha back off (the timer size returns at the next /reload)
 
 -- new aura buttons appear and debuff types change: a short pass keeps them all styled
-A:Every(0.5, function(self) self:Apply() end)
+A:Every(0.5, function(self) self:Apply(true) end)
 A:On("UNIT_AURA", function(self, _, unit) if unit == "player" then self:Apply() end end)
 
 -- /tw auras: what the module sees and does to the aura buttons (for finding why a client does not skin)

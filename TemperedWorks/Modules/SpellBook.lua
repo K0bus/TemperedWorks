@@ -296,7 +296,7 @@ local function build()
     driver = CreateFrame("Frame", nil, book) -- ticks only while the book is shown and the skin on
     driver:Hide()
     local t = 0
-    driver:SetScript("OnUpdate", function(_, dt) t = t + dt; if t > 0.4 then t = 0; restyle() end end)
+    driver:SetScript("OnUpdate", CW.Modules.Wrap("SpellBook restyle", function(_, dt) t = t + dt; if t > 0.4 then t = 0; restyle() end end))
     book:HookScript("OnShow", function() SB:Apply() end)
     book:HookScript("OnHide", function() setOpen(false) end)
     local ts = book.CategoryTabSystem

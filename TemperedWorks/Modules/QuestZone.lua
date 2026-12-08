@@ -54,8 +54,8 @@ end
 
 --- Every quest of the log (headers are zones, not entries): { idx, key, title, level, zone, done, watched, order }.
 function Log.Entries()
-    local c = Q.logCache -- read-only for every caller; shortcut: 3 s safety expiry in case a quest changes without its event
-    if c and GetTime() - c.t < 3 then return c.list end
+    local c = Q.logCache -- read-only for every caller; shortcut: 15 s safety expiry in case a quest changes without its event
+    if c and GetTime() - c.t < 15 then return c.list end
     local out = Log.Build()
     Q.logCache = { t = GetTime(), list = out }
     return out

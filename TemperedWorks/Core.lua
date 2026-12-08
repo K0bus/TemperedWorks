@@ -192,9 +192,27 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
         else
             local rows = {}
             for k, v in pairs(M.stats) do rows[#rows + 1] = { k, v } end
+            local per, order = {}, {}
+            for k, v in pairs(M.stats) do -- total per module: labels start with the module name
+                local name = k:match("^(%S+)")
+                if not per[name] then per[name] = { ms = 0, n = 0, kb = 0 }; order[#order + 1] = name end
+                local p = per[name]; p.ms, p.n, p.kb = p.ms + v.ms, p.n + v.n, p.kb + v.kb
+            end
+            table.sort(order, function(a, b) return per[a].ms > per[b].ms end)
+            local head = { "Per module (ms total, calls, KB allocated):" }
+            for i = 1, math.min(#order, 15) do
+                local p = per[order[i]]
+                head[#head + 1] = format("%s: %.1f ms, %d calls, %.0f KB", order[i], p.ms, p.n, p.kb)
+            end
+            local su = {}
+            for k, v in pairs(M.startup) do su[#su + 1] = { k, v } end
+            table.sort(su, function(a, b) return a[2].ms > b[2].ms end)
+            head[#head + 1] = "\nStartup (OnEnable, this session):"
+            for i = 1, math.min(#su, 12) do head[#head + 1] = format("%s: %.2f ms, %.0f KB", su[i][1], su[i][2].ms, su[i][2].kb) end
+            head[#head + 1] = "\nTop callbacks:"
             table.sort(rows, function(a, b) return a[2].ms > b[2].ms end)
             if #rows == 0 then say("prof: no data (/tw prof on, wait, /tw prof)") end
-            local lines = {}
+            local lines = head
             for i = 1, math.min(#rows, 25) do
                 local v = rows[i][2]
                 lines[#lines + 1] = format("%s: %.1f ms total, %d calls, %.3f ms avg, %.2f ms max | %.0f KB allocated (%.2f KB/call)",

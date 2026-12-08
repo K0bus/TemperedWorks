@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.139.0 - Performance pass (measured with /tw prof)
+- `/tw prof` now shows a total per module, the startup cost (`OnEnable`) of every module, and covers 14 more `OnUpdate` scripts (Toast, NavMap, AuctionScan, SpellBook, Navigation, TomTomSkin, Notices, Takeover, Theme animations) through `CW.Modules.Wrap`. Nameplate frame construction is timed on its own line.
+- Visibility: the per-frame animation does only a 10 Hz check while nothing fades (about -75 % CPU); the hover test no longer builds a table per frame and caches each frame's children (rebuilt when the child count changes). Allocations -85 %.
+- Buttons: the state ticker builds no temporary table per button and skips hidden buttons (allocations from 15 KB to 0 per tick).
+- Auras: the 0.5 s ticker restyles only new buttons or changed debuff types (settings, enable and disable restyle everything once).
+- Quest log cache: safety expiry 3 s -> 15 s (events still invalidate it).
+- Measured in game over about 100 s: total addon cost about 24 -> 17 ms/s. Remaining known costs: Nameplates frame build (about 9 ms once per plate, frames are pooled by the game), the Bags extra button scan every 2 s.
+- Unverified in game: the second-pass checks (Visibility hover cache, Auras skip, hidden Buttons skip) behave as before. Check that bars fade and come back, aura glows follow debuff types, and a bar shown again updates within 0.2 s.
+- Notes: `docs/projet/performance.md`.
+
 ## 1.138.1 - /tw apiscan: resolves what the addon calls, lists insecure globals
 - The scan also resolves every name the addon calls (`Data/ApiList.lua`: functions, frames, constants, other addons' globals) with `type()` in the client, and lists the insecure global functions (addon-defined, or Blizzard ones an addon replaced or tainted) apart. `Tools/gen_api_list.py --import-scan` then turns "unverified" names into present or absent.
 - First scan (1.138.0, client 1.60.1.71309, frFR): 11009 function names (4945 `C_*` members in 272 namespaces, 6064 Blizzard globals), 16 widget types, 1913 enums; 83 of the 133 unverified names confirmed present.

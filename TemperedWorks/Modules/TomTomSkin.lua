@@ -182,7 +182,7 @@ local function attach()
     Theme.Surface(sk.panel, "bg", "border")
     sk.arrow = f:CreateTexture(nil, "OVERLAY", nil, 7)
     sk.arrow:SetTexture(Theme.IconPath("navarrow"))
-    f:HookScript("OnUpdate", update)
+    f:HookScript("OnUpdate", CW.Modules.Wrap("TomTomSkin update", update))
     return true
 end
 

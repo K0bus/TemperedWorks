@@ -489,7 +489,7 @@ local function animateRow(r, e, db, now, dt)
     end
 end
 
-local function arm() if driver then driver:SetScript("OnUpdate", N.Tick) end end
+local function arm() if driver then driver:SetScript("OnUpdate", CW.Modules.Wrap("Notices tick", N.Tick)) end end
 
 --- One animation step: expire rows, ease positions, fade, pulse. Stops itself when nothing is left to draw.
 function N.Tick(_, dt)

@@ -92,7 +92,7 @@ local function activate(o)
     active[#active + 1] = t
     layout()
     if not driver then driver = CreateFrame("Frame") end
-    driver:SetScript("OnUpdate", onUpdate)
+    driver:SetScript("OnUpdate", CW.Modules.Wrap("Toast animate", onUpdate))
 end
 
 function Toast.Show(o)

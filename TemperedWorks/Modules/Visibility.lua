@@ -328,11 +328,16 @@ local function over1(f)
 end
 -- the frame or any shown descendant (flyouts / dropdown buttons stick out of the bar's own bounds)
 -- shortcut: depth-limited to 3 levels, raise if a flyout is nested deeper
+local kids = setmetatable({}, { __mode = "k" }) -- frame -> { n = child count, child... }
 local function over(f, depth)
     if over1(f) then return true end
     depth = depth or 0
     if depth >= 3 or not f.GetChildren then return false end
-    for _, c in ipairs({ f:GetChildren() }) do
+    local n = f.GetNumChildren and f:GetNumChildren() or 0
+    local k = kids[f]
+    if not k or k.n ~= n then k = { n = n, f:GetChildren() }; kids[f] = k end -- list rebuilt only when a child is added
+    for i = 1, n do
+        local c = k[i]
         if c.IsShown and c:IsShown() and over(c, depth + 1) then return true end
     end
     return false
@@ -382,11 +387,20 @@ function M:Tick()
     for _, rec in pairs(applied) do
         if not rec.seen then rec.want, rec.fade, rec.releasing = rec.orig, 0.2, true end -- no rule holds it any more
     end
+    self.busy = true
 end
 
 --- Move the opacities towards their wanted values (called every frame while the module is on).
 function M:Animate(dt)
+    -- idle: only the "the game reset our alpha" check remains, 10x a second is enough (Tick re-arms `busy`)
+    if not self.busy then
+        self.idleT = (self.idleT or 0) + dt
+        if self.idleT < 0.1 then return end
+        self.idleT = 0
+    end
+    self.busy = false
     for f, rec in pairs(applied) do
+        if rec.cur ~= rec.want or rec.releasing then self.busy = true end
         if rec.cur ~= rec.want then
             rec.cur = V.Step(rec.cur, rec.want, dt, rec.fade)
             f:SetAlpha(rec.cur)

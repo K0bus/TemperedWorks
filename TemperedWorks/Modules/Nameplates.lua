@@ -649,7 +649,10 @@ local function attach(unit)
         if f then releaseAuras(f); f:Hide() end
         return
     end
-    local f = frames[np] or build(np)
+    local f = frames[np]
+    if not f then -- frames are pooled by the game: building is a one-off per plate, timed apart so /tw prof tells it from a plain attach
+        if CW.Modules.prof then CW.Modules.Time("Nameplates build", function() f = build(np) end) else f = build(np) end
+    end
     frames[np] = f
     f.np = np
     byUnit[unit] = f

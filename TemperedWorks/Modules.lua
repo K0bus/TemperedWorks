@@ -47,7 +47,8 @@ local function safe(mod, fn, ...)
 end
 
 -- /tw prof: time spent per ticker and per event handler (ms), off by default (a flag test per call).
-M.prof, M.stats = false, {}
+M.prof, M.stats, M.startup = false, {}, {}
+local clock = debugprofilestop or function() return 0 end
 local function timed(mod, label, fn, ...)
     local t0, k0 = debugprofilestop(), collectgarbage("count")
     local ok = safe(mod, fn, ...)
@@ -148,8 +149,10 @@ function Module:Enable()
     self.enabled = true
     for event, fn in pairs(self.events) do bind(self, event, fn) end
     for _, t in ipairs(self.timers) do self:StartTimer(t) end
+    local t0, k0 = clock(), collectgarbage("count")
     if self.OnEnable and not safe(self, self.OnEnable, self) then M.AutoDisable(self, "start") end
     for _, p in ipairs(self.parts) do if p.enabled and p.OnEnable then safe(self, p.OnEnable, p) end end
+    M.startup[self.name] = { ms = clock() - t0, kb = collectgarbage("count") - k0 } -- always on: once per enable, /tw prof shows it
 end
 
 function Module:Disable()

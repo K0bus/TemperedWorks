@@ -115,7 +115,7 @@ local function build()
     bar.pct:SetPoint("BOTTOMLEFT", 10, 8)
     bar.time = Theme.CreateFontString(c, 11, "muted")
     bar.time:SetPoint("LEFT", bar.pct, "RIGHT", 8, 0)
-    bar:SetScript("OnUpdate", function(self, dt) AS.Tick(dt) end)
+    bar:SetScript("OnUpdate", CW.Modules.Wrap("AuctionScan badge", function(self, dt) AS.Tick(dt) end))
     AS.Apply()
 end
 

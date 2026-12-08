@@ -25,10 +25,10 @@ T.revealed = false
 local pfStrata
 local watch = CreateFrame("Frame")
 watch:Hide()
-watch:SetScript("OnUpdate", function()
+watch:SetScript("OnUpdate", CW.Modules.Wrap("Takeover watch", function()
     local pf = _G.ProfessionsFrame
     if pf and T.active and not T.revealed and pf:GetAlpha() > 0 then pf:SetAlpha(0) end
-end)
+end))
 
 local function applyReveal()
     local pf = _G.ProfessionsFrame

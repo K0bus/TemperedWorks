@@ -185,12 +185,12 @@ local function ensureMini()
     miniStar:SetTexture(Theme.IconPath("star"))
     miniStar:SetSize(14, 14)
     local acc = 0
-    mini:SetScript("OnUpdate", function(_, dt)
+    mini:SetScript("OnUpdate", CW.Modules.Wrap("NavMap minimap", function(_, dt)
         acc = acc + dt
         if acc < 0.05 then return end
         acc = 0
         redrawMini()
-    end)
+    end))
 end
 
 --- Build the overlay once the world map exists. Cheap to call often.
@@ -207,7 +207,7 @@ function M.Ensure()
     overlay:SetFrameStrata(wm:GetFrameStrata())
     overlay:SetFrameLevel(wm:GetFrameLevel() + 500)
     overlay:SetClipsChildren(true)
-    overlay:SetScript("OnUpdate", M.Redraw) -- every frame: a throttled redraw trails behind zooming and panning
+    overlay:SetScript("OnUpdate", CW.Modules.Wrap("NavMap redraw", M.Redraw)) -- every frame: a throttled redraw trails behind zooming and panning
     M.overlay = overlay
 end
 

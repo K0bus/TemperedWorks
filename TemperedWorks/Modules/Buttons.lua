@@ -148,9 +148,10 @@ function B.UpdateState(btn)
     local shaped = btn.twShaped and B.db.stateGlow
     local a = shaped and 0 or 1
     local ck = btn.GetCheckedTexture and btn:GetCheckedTexture()
-    for _, t in ipairs({ btn.Border or false, ck or false, btn.overlay or btn.SpellActivationAlert or false }) do
-        if t and t.SetAlpha then t:SetAlpha(a) end
-    end
+    local ov = btn.overlay or btn.SpellActivationAlert -- no temp table: this runs for every action button, 5x a second
+    if btn.Border and btn.Border.SetAlpha then btn.Border:SetAlpha(a) end
+    if ck and ck.SetAlpha then ck:SetAlpha(a) end
+    if ov and ov.SetAlpha then ov:SetAlpha(a) end
     if not btn.twGlow then return end
     local key = shaped and stateKey(btn)
     if key then
@@ -221,7 +222,9 @@ end
 B.OnOption = B.Apply
 
 function B:OnEnable() B.grid = GetCursorInfo and GetCursorInfo() ~= nil or false; self:Apply() end
-B:Every(0.2, function() CW.EachActionButton(function(btn) pcall(B.UpdateState, btn) end) end)
+-- hidden bars are skipped (unused bars hold half the buttons): a button shown again is caught by the next tick
+local function tickButton(btn) if btn:IsShown() then pcall(B.UpdateState, btn) end end
+B:Every(0.2, function() CW.EachActionButton(tickButton) end)
 B:On("ACTIONBAR_SHOWGRID", function() B.grid = true; CW.EachActionButton(B.ShowSlot) end)
 B:On("ACTIONBAR_HIDEGRID", function() B.grid = false; CW.EachActionButton(B.ShowSlot) end)
 if hooksecurefunc and _G.ActionButton_UpdateHotkeys then
