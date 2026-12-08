@@ -7,9 +7,13 @@ local Theme = CW.Theme
 local Hub = {}
 CW.HubView = Hub
 
-local CreateFrame, ipairs, format, math_max, math_floor = CreateFrame, ipairs, string.format, math.max, math.floor
+local CreateFrame, ipairs, format, math_max, math_floor, math_min = CreateFrame, ipairs, string.format, math.max, math.floor, math.min
 local PAD, GAP = 14, 10
 local BIG_H, SMALL_H, COLS = 124, 104, 3
+
+-- Tradeskill Heritage points: one at 150, 225 and 300 on each non-gathering primary profession
+local HERITAGE = { 150, 225, 300 }
+local HERITAGE_W = 190
 
 local f, scroll, content
 Hub.cards = { big = {}, small = {} }
@@ -93,24 +97,29 @@ end
 local function createCard(parent, big)
     local card = CreateFrame("Button", nil, parent, "BackdropTemplate")
     card.big = big
-    if not Theme.ApplyBanner(card) then
+    if not (Theme.ApplyMetalBanner(card) or Theme.ApplyBanner(card)) then
         Theme.ApplyBackdrop(card, "bgRow", "border")
         Theme.AddGradient(card, "bgTop", "bgRow")
     end
 
     local padX = big and 26 or 20
     -- the profession silhouette sits at the left (height * 0.72 wide): text starts after it
-    local padL = card.banner and (big and 112 or 92) or padX
+    local padL = card.banner and (big and 116 or 98) or padX
     card.name = Theme.CreateFontString(card, big and 18 or 14, "text")
     card.name:SetPoint("TOPLEFT", padL, big and -20 or -16)
 
     card.skill = Theme.CreateFontString(card, big and 14 or 12, "goldBright")
-    card.skill:SetPoint("TOPRIGHT", -padX, big and -22 or -17)
-    card.skill:SetJustifyH("RIGHT")
+    if big then
+        card.skill:SetPoint("TOPRIGHT", -padX, -22)
+        card.skill:SetJustifyH("RIGHT")
+    else
+        card.skill:SetPoint("TOPLEFT", padL, -34)
+    end
 
     card.bar = Theme.CreateProgressBar(card, big and 8 or 8, "gold")
-    card.bar:SetPoint("TOPLEFT", padL, big and -50 or -40)
+    card.bar:SetPoint("TOPLEFT", padL, big and -50 or -56)
     card.bar:SetPoint("RIGHT", card, "RIGHT", -padX, 0)
+    card.padX = padX
 
     if big then
         card.routeLine = Theme.CreateFontString(card, 11, "muted")
@@ -121,6 +130,38 @@ local function createCard(parent, big)
     card.nextLine:SetWordWrap(false)
     card.nextLine:SetPoint("BOTTOMLEFT", padL, big and 18 or 16)
     card.nextLine:SetPoint("RIGHT", card, "RIGHT", -(padX + 60), 0)
+
+    if big then
+        -- right part of a crafting card: Heritage points, three diamonds in a staggered (quincunx) row under a title
+        local h = CreateFrame("Frame", nil, card)
+        h:SetWidth(HERITAGE_W)
+        h:SetPoint("TOPRIGHT", -padX, -10)
+        h:SetPoint("BOTTOMRIGHT", -padX, 10)
+        h.sep = Theme.CreateDivider(h, "border")
+        h.sep:SetWidth(1)
+        h.sep:SetPoint("TOPLEFT", 0, -6); h.sep:SetPoint("BOTTOMLEFT", 0, 6)
+        h.title = Theme.CreateFontString(h, 11, "muted")
+        h.title:SetPoint("TOP", 0, -8)
+        h.stars = {}
+        for i = 1, #HERITAGE do
+            -- quincunx: neighbours sit half a diamond apart both ways, so the points almost touch (1 and 3 high, 2 low)
+            local t = Theme.CreateIcon(h, "heritage", 32)
+            t:SetPoint("CENTER", h, "CENTER", (i - 2) * 17, i % 2 == 0 and -8.5 or 8.5)
+            h.stars[i] = t
+        end
+        h:EnableMouse(true)
+        h:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L["Heritage points"])
+            for i, need in ipairs(HERITAGE) do
+                local ok = (card.rank or 0) >= need
+                GameTooltip:AddLine(format(L["Skill %d"], need), ok and 0.3 or 0.7, ok and 1 or 0.7, ok and 0.3 or 0.7)
+            end
+            GameTooltip:Show()
+        end)
+        h:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        card.heritage = h
+    end
 
     -- link the profession in chat (also Shift+click on the card)
     card.link = Theme.CreateButton(card, 24, 24, "")
@@ -156,8 +197,9 @@ local function createCard(parent, big)
     card.opener = CW.Takeover.AttachOpener(card,
         function() CW.MainFrame:OpenProfession(card.key) end,
         function() if card.key then CW.Links.Send(card.key) end end)
-    card.link:SetFrameLevel(card.opener:GetFrameLevel() + 1)
-    card.abandon:SetFrameLevel(card.opener:GetFrameLevel() + 1)
+    if card.heritage then card.heritage:SetFrameLevel(card.opener:GetFrameLevel() + 1) end
+    card.link:SetFrameLevel(card.opener:GetFrameLevel() + 2)
+    card.abandon:SetFrameLevel(card.opener:GetFrameLevel() + 2)
     card:SetScript("OnClick", function(self)
         if not self.key then return end
         if IsShiftKeyDown and IsShiftKeyDown() then CW.Links.Send(self.key) return end
@@ -169,6 +211,7 @@ end
 local function bindCard(card, p, ev)
     card.key = p.key
     card.profName = p.name
+    card.rank = p.rank
     card.opener:SetOpen(p.openSpell or p.name)
     card.link:SetShown(CW.Links.Linkable(p.key))
     card.link:SetAlpha(CW.Links.Get(p.key) and 1 or 0.45)
@@ -177,6 +220,25 @@ local function bindCard(card, p, ev)
     card.skill:SetText(format("%d / %d", p.rank, p.max))
     card.bar:SetProgress(p.rank, p.max)
     local guide = CW.Gathering.Get(p.key)
+    if card.heritage then
+        local show, n = p.primary and not guide, 0
+        card.heritage:SetShown(show)
+        -- left part (general XP) stops before the Heritage part
+        local inset = card.padX + (show and HERITAGE_W + 16 or 0)
+        card.bar:SetPoint("RIGHT", card, "RIGHT", -inset, 0)
+        card.skill:SetPoint("TOPRIGHT", -inset, -22)
+        card.nextLine:SetPoint("RIGHT", card, "RIGHT", -(show and inset or card.padX + 60), 0)
+        local t = Theme.BannerRGB(p.key)
+        for i, need in ipairs(HERITAGE) do
+            local on = p.rank >= need
+            n = n + (on and 1 or 0)
+            local st = card.heritage.stars[i]
+            -- earned: the grey diamond tinted with the card's colour (lightened); not yet: dark grey
+            if on then st:SetVertexColor(math_min(1, t[1] / 255 + 0.35), math_min(1, t[2] / 255 + 0.35), math_min(1, t[3] / 255 + 0.35), 1)
+            else st:SetVertexColor(0.3, 0.3, 0.32, 0.8) end
+        end
+        card.heritage.title:SetText(format("%s  %s%d/3|r", L["Heritage points"], Theme.Hex("gold"), n))
+    end
     card.nextLine:SetText(guide and gatherText(p, guide) or nextStepText(ev))
     if card.routeLine then
         if guide then

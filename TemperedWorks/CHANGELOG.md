@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.137.1 - Colour profession icons, metal frames (test)
+- Metal cards: smaller profession icon, moved away from the frame. Crafting primary professions are split in two: general XP on the left, Heritage points on the right (title with n/3, three diamonds in a staggered row, thresholds under each).
+- Heritage points are grey compass diamonds (`Art/Icon/heritage.tga`, from `Tools/heritage_src.png`) tinted with the card colour when earned, dark grey otherwise.
+- Hub cards are framed by an ornate grey metal 9-slice tinted with the profession colour (`Tools/import_card_metal.py`, `Tools/card_metal_src.png` -> `Art/card_metal.tga`). Delete the call to `Theme.ApplyMetalBanner` in `UI/HubView.lua` to go back.
+- Profession banners show full-colour icons for all 12 professions, cut from an AI-generated sheet (`Tools/import_emblems.py`, `Tools/emblems_src.png`). Empty `Theme.Emblems` and delete `Art/Emblem` to go back to the silhouettes.
+- Unverified in game: all of it.
+
+## 1.137.0 - Heritage points in the Hub
+- Crafting primary professions show three stars (skill 150, 225, 300) in the Hub card, lit as you pass each one; hover for the list. Gathering professions have none.
+- Small cards: the skill sits under the name, no more overlap in narrow cards.
+- Unverified in game: all of it. Not done: the AI mockup's artwork (round emblems, leaf decor).
+
 ## 1.136.2 - Raid opening time
 - "Opens on" now shows the date and time in your time zone (the global release is 15:00 PST: midnight, 10/12, in France) instead of a bare date.
 - The mark goes away by itself when the raid opens, even with the window open (redraw at the opening time).

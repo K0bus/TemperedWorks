@@ -4111,3 +4111,5 @@ L["Heritage challenge: clear its %d dungeons (%d done). 1 Heritage point."] = "D
 L["Heritage challenge: defeat the %d bosses of the raid. 1 Heritage point."] = "Défi d'héritage : vainquez les %d boss du raid. 1 point d'héritage."
 L["%s: still to do"] = "%s : reste à faire"
 L["and %d more (hover for the list)"] = "et %d autres (survolez pour la liste)"
+L["Heritage points"] = "Points d'héritage"
+L["Skill %d"] = "Compétence %d"
