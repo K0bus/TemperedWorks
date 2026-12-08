@@ -206,6 +206,14 @@ local function onClick(btn)
     C_Timer.After(2, function() if cur == c and c.stage == "searching" then AL.OnQuote(c.itemID, true) end end) -- the results event may never come
 end
 
+--- Open the purchase of `qty` x `itemID` (what the Buy button of a row does): used by the profession guide.
+function AL.Buy(itemID, qty)
+    -- the purchase dialog lives inside the Shopping list tab: bring the tab up, or the click would buy into a hidden panel
+    if panel and not panel:IsShown() and AL.showTab then AL.showTab() end
+    local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+    onClick({ item = { itemID = itemID, missing = qty, need = qty, have = 0, name = name or ("item " .. itemID), icon = icon } })
+end
+
 local function createRow(parent)
     local r = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     Theme.Surface(r, "bgRow", "border")
@@ -260,6 +268,7 @@ function AL.CreateTab(hf, panel, label, key)
     local lib = _G.LibStub and _G.LibStub("LibAHTab-1-0", true)
     if lib and lib.CreateTab then
         local ok, tab = pcall(lib.CreateTab, lib, "TemperedWorks" .. key, panel, label, label)
+        AL.showTab = function() if lib.SetSelected then pcall(lib.SetSelected, lib, "TemperedWorks" .. key) end end
         accent(ok and tab or _G["TemperedWorks" .. key .. "Tab"] or (lib.tabs and lib.tabs["TemperedWorks" .. key]))
         return
     end
@@ -272,6 +281,7 @@ function AL.CreateTab(hf, panel, label, key)
     PanelTemplates_DeselectTab(tab)
     accent(tab)
     panel:Hide()
+    AL.showTab = function() if tab:GetScript("OnClick") then tab:GetScript("OnClick")(tab) end end
     tab:SetScript("OnClick", function()
         hf:SetDisplayMode({})
         hf.displayMode = nil
@@ -379,6 +389,10 @@ mod:On("COMMODITY_PRICE_UNAVAILABLE", function()
     if cur then cur.stage, cur.err = "error", L["The price changed, search again."]; updateModal() end
 end)
 mod:On("COMMODITY_PURCHASE_SUCCEEDED", function()
+    -- the purchase comes by mail: the profession guide counts it as bought from now on
+    local c = cur
+    local guide = CW.ProfGuideModule
+    if c and c.itemID and guide and guide.OnPurchased then pcall(guide.OnPurchased, guide, c.itemID, c.got or c.qty) end
     cur = nil
     if modal then modal:Hide() end
     refresh()

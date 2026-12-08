@@ -3045,6 +3045,16 @@ do
   assert(PGm:Open(171, "Alchemy") and PGm.enabled and PGm.cdb.line == 171, "the route view's Guide button switches the module on and opens the guide")
   assert(PGm:Start(171) and PGm.cdb.line == 171 and #PGm.cdb.steps >= 4, "a guide is built from the route")
   local n = #PGm.cdb.steps
+  assert(PGm.db.buyMode == "stage" and PGm.cdb.mode == "stage", "stage is the default buying mode")
+  local nStage = n
+  PGm.db.buyMode = "step"; PGm:OnOption()
+  assert(PGm.cdb.mode == "step" and PGm.cdb.line == 171, "a new buying mode rebuilds the guide")
+  local nStep = #PGm.cdb.steps
+  PGm.db.buyMode = "route"; PGm:OnOption(); assert(PGm.cdb.mode == "route")
+  PGm.db.buyMode = "stage"; PGm:OnOption(); assert(#PGm.cdb.steps == nStage and nStep >= nStage, "stage merges purchases: " .. nStep .. " vs " .. nStage)
+  local hasMail
+  for _, st in ipairs(PGm.cdb.steps) do if st.t == "MAIL" then hasMail = true; PGm.cdb.i = 1 end end
+  assert(#PGm:Places({ t = "MAIL", items = {} }) > 40, "a mail step points to the mailboxes")
   assert(PGm.cdb.steps[n].t == "CRAFT" and PGm.cdb.steps[n].u == 60 and PGm.cdb.steps[n].r == ids[2])
   local W = CW.HUD.Get("profguide")
   assert(W and W.map and not W.map:IsShown() and W.back:IsShown() and W.stop:IsShown(), "no position known (no Questie): no Map button")
@@ -3057,6 +3067,71 @@ do
   PGm.db.lock = false
   PGm:Move(1); assert(PGm.cdb.i >= 2); PGm:Move(-1)
   PGm:Waypoint(true)                                   -- no Questie in this test: nothing to mark, no error
+  -- the card is the step's button: every step plans an action and a click never raises; each action calls the right thing
+  do
+    local real = { steps = PGm.cdb.steps, i = PGm.cdb.i }
+    for i, st in ipairs(real.steps) do
+      PGm.cdb.i = i
+      local act, _, text = PGm:Plan(st)
+      assert(act and act.kind and (text == nil or type(text) == "string"), "step " .. i .. " plans an action")
+      PGm:Click()
+    end
+    local saved = { OpenKey = CW.Recipes.OpenKey, Craftable = CW.Recipes.Craftable, Craft = CW.Recipes.Craft, AL = CW.AuctionList.Buy,
+                    gm = GetMerchantNumItems, gl = GetMerchantItemLink, gs = GetMerchantItemMaxStack, bm = BuyMerchantItem,
+                    nt = GetNumTrainerServices, gt = GetTrainerServiceInfo, bt = BuyTrainerService, sp = C_Spell }
+    local got = {}
+    CW.Recipes.OpenKey = function() return 171 end
+    CW.Recipes.Craftable = function() return 7 end
+    CW.Recipes.Craft = function(id, n, key) got.craft = { id, n, key }; return true end
+    local craftStep = { t = "CRAFT", r = ids[1], u = 30 }
+    PGm.cdb.steps, PGm.cdb.i = { craftStep }, 1
+    PGm:Click()
+    assert(got.craft and got.craft[1] == ids[1] and got.craft[2] >= 1 and got.craft[2] <= 7 and got.craft[3] == 171, "craft click: the count, capped by the materials")
+    CW.AuctionList.Buy = function(item, qty) got.ah = { item, qty } end
+    PGm.cdb.steps, PGm.cdb.i = { { t = "BUY", i = 5, q = 12, ah = true } }, 1
+    PGm.open.auction = true; PGm:Click(); PGm.open.auction = false
+    assert(got.ah and got.ah[1] == 5 and got.ah[2] == 12, "auction house purchase of what is missing")
+    GetMerchantNumItems = function() return 2 end
+    GetMerchantItemLink = function(i) return "|cffffffff|Hitem:" .. (i == 2 and 5 or 9) .. ":0|h[x]|h|r" end
+    GetMerchantItemMaxStack = function() return 20 end
+    BuyMerchantItem = function(i, q) got.buy = { i, q } end
+    PGm.cdb.steps, PGm.cdb.i = { { t = "BUY", i = 5, q = 30, n = { 1 } } }, 1
+    PGm.open.merchant = true; PGm:Click(); PGm.open.merchant = false
+    assert(got.buy and got.buy[1] == 2 and got.buy[2] == 20, "vendor purchase: the right line, one stack at a time")
+    C_Spell = { GetSpellName = function() return "Recipe" end, GetSpellTexture = function() return 1 end }
+    GetNumTrainerServices = function() return 2 end
+    GetTrainerServiceInfo = function(i) return i == 2 and "Recipe" or "Other", nil, "available" end
+    BuyTrainerService = function(i) got.learn = i end
+    PGm.cdb.steps, PGm.cdb.i = { { t = "LEARN", r = ids[1], n = { 1 } } }, 1
+    PGm.open.trainer = true; PGm:Click(); PGm.open.trainer = false
+    assert(got.learn == 2, "trainer: the service named like the recipe")
+    PGm.cdb.steps, PGm.cdb.i = { { t = "CRAFT", r = ids[1], u = 30 } }, 1
+    CW.Recipes.OpenKey = function() return nil end
+    got.craft = nil; PGm:Click(); assert(got.craft == nil, "profession window closed: no craft (the macro opens it)")
+    CW.Recipes.OpenKey, CW.Recipes.Craftable, CW.Recipes.Craft, CW.AuctionList.Buy = saved.OpenKey, saved.Craftable, saved.Craft, saved.AL
+    GetMerchantNumItems, GetMerchantItemLink, GetMerchantItemMaxStack, BuyMerchantItem = saved.gm, saved.gl, saved.gs, saved.bm
+    GetNumTrainerServices, GetTrainerServiceInfo, BuyTrainerService, C_Spell = saved.nt, saved.gt, saved.bt, saved.sp
+    PGm.cdb.steps, PGm.cdb.i = real.steps, real.i
+  end
+  -- step list, jump, bank
+  do
+    local steps0, i0 = PGm.cdb.steps, PGm.cdb.i
+    PGm:ToggleList(); PGm:ToggleList()
+    PGm:Jump(2); assert(PGm.cdb.i == 2, "jump to a step")
+    PGm:Jump(0); assert(PGm.cdb.i == 1, "clamped at the first step")
+    PGm:Jump(99999); assert(PGm.cdb.i == #PGm.cdb.steps + 1, "clamped after the last step: finished")
+    local savedC, savedCounts, savedUse = C_Container, CW.Recipes.Counts, nil
+    local used = {}
+    C_Container = { GetContainerNumSlots = function(bag) return bag == -1 and 3 or 0 end, GetContainerItemID = function() return 5 end,
+                    GetContainerItemInfo = function() return { stackCount = 20 } end, UseContainerItem = function(bag, slot) used[#used + 1] = { bag, slot } end }
+    CW.Recipes.Counts = function() return 10, 25, 35 end -- bags 10, bank 25
+    PGm.cdb.steps, PGm.cdb.i = { { t = "BANK", items = { { i = 5, q = 30 } } } }, 1
+    PGm.open.bank = false; PGm:Click(); assert(#used == 0, "bank closed: nothing is moved")
+    PGm.open.bank = true; PGm:Click(); PGm.open.bank = false
+    assert(#used == 0, "bank open: no protected move from Lua (the step says what to right-click)")
+    C_Container, CW.Recipes.Counts = savedC, savedCounts
+    PGm.cdb.steps, PGm.cdb.i = steps0, i0
+  end
   rank = 75; PGm:Update(); assert(PGm.cdb.i == n + 1, "skill past the whole route: guide finished")
   M.commands.pguide.fn(PGm, "stop", nil, function() end); assert(PGm.cdb.line == nil and PGm.cdb.steps == nil)
   local said

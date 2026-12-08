@@ -19,13 +19,17 @@ local env = {
 }
 local built = PG.Build({ startSkill = 1, steps = { { id = 10, to = 20 }, { id = 11, to = 40 }, { id = 12, to = 50 } } }, env)
 local function kinds() local k = {}; for _, s in ipairs(built) do k[#k + 1] = s.t end; return table.concat(k, ",") end
-assert(kinds() == "LEARN,BUY,GATHER,CRAFT,BUY,LEARN,GATHER,CRAFT,CRAFT", kinds())   -- 12 is already known: no LEARN, and has no reagents here
+assert(kinds() == "LEARN,BUY,GATHER,CRAFT,BUY,LEARN,BUY,CRAFT,CRAFT", kinds())   -- 12 is already known: no LEARN, and has no reagents here
 assert(built[1].r == 10 and built[1].n[2] == 4 and built[1].c == 1, "trainer learn keeps the NPC ids")
 assert(built[2].i == 100 and built[2].q == 39 and built[2].n[1] == 1, "BUY: crafts x quantity, vendor ids: " .. tostring(built[2].q))
 assert(built[3].i == 101 and built[3].q == 78 and built[3].o[1] == 9, "GATHER: x2 per craft")
 assert(built[4].t == "CRAFT" and built[4].r == 10 and built[4].u == 20 and built[4].c == 2, "a craft carries the lowest confidence of its reagents")
 assert(built[5].t == "BUY" and built[5].i == 900 and built[5].n[1] == 7 and built[6].t == "LEARN" and built[6].r == 11 and built[6].n == nil, "a recipe item is bought, then used")
 assert(built[7].c == 0 and built[8].c == 0, "a reagent with no known source is flagged unknown (confidence 0)")
+assert(built[7].t == "BUY" and built[7].ah == true and built[7].n == nil, "no gathering: a reagent with no source is bought at the auction house")
+assert(PG.Describe(built[7], {}) == "Buy 40 x item 102 at the auction house" or PG.Describe(built[7], {}):find("at the auction house"), PG.Describe(built[7], {}))
+assert(PG.IconFor(built[7]) == "coin_gold" and PG.IconFor(built[2]) == "micro_store", "an auction house purchase has its own icon")
+assert(#PG.Targets(built[7], nil) == 0, "no NPC to walk to")
 assert(built[9].r == 12 and built[9].u == 50)
 local late = PG.Build({ startSkill = 30, steps = { { id = 10, to = 20 }, { id = 11, to = 40 } } }, env)
 assert(#late > 0 and late[1].t == "BUY" and late[1].i == 900, "route steps below the start skill are left out")
@@ -149,4 +153,110 @@ assert(qs[1].t == "LEARN" and qs[1].qn == "Dadanga is Hungry!" and qs[1].n == ni
 assert(PG.Describe(qs[1], {}) == "Learn recipe 2 (quest: Dadanga is Hungry!)")
 -- a position we cannot mark is not a target
 assert(PG.Nearest({ 1 }, function() return { map = 5 } end, nil) == nil, "an NPC without coordinates cannot be marked")
+
+-- ranks: a step past the skill cap gets a RANK step first, split where the skill asks for it
+do
+  local renv = setmetatable({ ranks = function() return { [2] = { fee = 450, skill = 50, level = 10 }, [3] = { fee = 4500, skill = 125, level = 20 } } end,
+                              cap = function() return 75 end }, { __index = env })
+  local function seq(b) local k = {}; for _, st in ipairs(b) do k[#k + 1] = st.t == "CRAFT" and ("C" .. st.u) or st.t == "RANK" and ("R" .. st.cap) or nil end; return table.concat(k, ",") end
+  assert(seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 60 }, { id = 12, to = 90 } } }, renv)) == "C60,R150,C90", seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 60 }, { id = 12, to = 90 } } }, renv)))
+  assert(seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 40 }, { id = 12, to = 90 } } }, renv)) == "C40,C50,R150,C90", "split where the rank can be learned")
+  assert(seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 70 } } }, renv)) == "C70", "under the cap: nothing to train")
+  assert(seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 200 } } }, renv)) == "C50,R150,C125,R225,C200", seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 200 } } }, renv)))
+  assert(seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 100 } } }, setmetatable({ cap = function() return 150 end }, { __index = renv }))) == "C100", "already trained")
+  assert(seq(PG.Build({ startSkill = 1, steps = { { id = 12, to = 100 } } }, env)) == "C100", "no rank data: no RANK step")
+  local rank = PG.Build({ startSkill = 1, steps = { { id = 12, to = 60 }, { id = 12, to = 90 } } }, renv)[2]
+  assert(rank.t == "RANK" and rank.fee == 450 and rank.lvl == 10 and rank.k == 2 and rank.cap == 150)
+  assert(PG.StepDone(rank, { cap = function() return 150 end }, 171) and not PG.StepDone(rank, { cap = function() return 75 end }, 171))
+  assert(PG.Describe(rank, {}) == "Train the next rank: skill cap 150")
+end
+
+
+-- click on the card: what a step does from what is open
+do
+  local A = PG.Action
+  local function kind(step, ctx) return A(step, ctx).kind end
+  assert(kind({ t = "CRAFT", r = 1, u = 50 }, { profession = true }) == "craft" and kind({ t = "CRAFT", r = 1, u = 50 }, {}) == "open")
+  assert(kind({ t = "MAKE", r = 1, i = 2, q = 5, b = 5 }, { profession = true }) == "craft")
+  assert(kind({ t = "BUY", i = 5, q = 3, ah = true }, { auction = true }) == "auction" and kind({ t = "BUY", i = 5, q = 3, ah = true }, {}) == "ah-closed")
+  assert(kind({ t = "BUY", i = 5, q = 3, n = { 7 } }, { merchant = true }) == "merchant" and kind({ t = "BUY", i = 5, q = 3, n = { 7 } }, {}) == "go")
+  assert(kind({ t = "LEARN", r = 1, n = { 7 } }, { trainer = true }) == "trainer" and kind({ t = "LEARN", r = 1, n = { 7 } }, {}) == "go")
+  assert(kind({ t = "LEARN", r = 1, i = 900 }, { has = function(i) return i == 900 end }) == "use", "the recipe item is in the bags: use it")
+  assert(kind({ t = "LEARN", r = 1, i = 900 }, { has = function() return false end }) == "go")
+  assert(kind({ t = "RANK", k = 2, cap = 150 }, { trainer = true }) == "trainer" and kind({ t = "RANK", k = 2, cap = 150 }, {}) == "go")
+  assert(kind(nil, {}) == "none" and kind({ t = "GATHER", i = 1, q = 1 }, {}) == "go")
+  -- the LEARN step of a pattern recipe carries the item
+  local b = PG.Build({ startSkill = 1, steps = { { id = 11, to = 40 } } }, env)
+  local learn; for _, st in ipairs(b) do if st.t == "LEARN" then learn = st end end
+  assert(learn and learn.i == 900, "LEARN keeps the recipe item")
+end
+
+
+-- purchases on their way by mail
+do
+  local bags = { [5] = 10, [6] = 0 }
+  local have = function(i) return bags[i] or 0 end
+  local list = { { item = 5, n = 20, base = 10, t = 1000 }, { item = 6, n = 4, base = 0, t = 1000 } }
+  assert(PG.OnWay(list, 5, 1100, have) == 20 and PG.OnWay(list, 6, 1100, have) == 4, "bought, not yet arrived: credit")
+  bags[5] = 25   -- 15 of the 20 arrived
+  assert(PG.OnWay(list, 5, 1200, have) == 5, "what arrived leaves the credit")
+  bags[5] = 30
+  assert(PG.OnWay(list, 5, 1300, have) == 0 and #list == 1, "all arrived: the entry goes")
+  bags[6] = 0; assert(PG.OnWay(list, 6, 1000 + 86401, have) == 0 and #list == 0, "expired")
+  local spent = { { item = 5, n = 10, base = 10, t = 0 } }
+  bags[5] = 4    -- you used some of your stock after buying
+  assert(PG.OnWay(spent, 5, 10, have) == 10 and spent[1].base == 4, "using stock does not eat the credit")
+end
+
+
+-- buying modes and the mail step
+do
+  local function buy(i, q, ah) return { t = "BUY", i = i, q = q, ah = ah, m = true, c = 2, n = not ah and { 7 } or nil } end
+  local steps = {
+    { t = "RANK", k = 2, cap = 150 },                              -- (stage 1 starts before it: the first group has no RANK)
+    buy(1, 10, true), buy(2, 4, true), { t = "CRAFT", r = 10, u = 30 },
+    buy(1, 6, true), buy(3, 2), { t = "CRAFT", r = 11, u = 60 },
+    { t = "RANK", k = 3, cap = 225 },
+    buy(1, 5, true), { t = "CRAFT", r = 12, u = 90 },
+  }
+  local function seq(list) local k = {}; for _, st in ipairs(list) do k[#k + 1] = st.t == "BUY" and ("B" .. st.i .. "x" .. st.q .. (st.ah and "a" or "v")) or st.t == "MAIL" and "M" or st.t == "BANK" and "K" or st.t == "RANK" and ("R" .. st.cap) or ("C" .. st.u) end return table.concat(k, " ") end
+  assert(seq(PG.Group(steps, "step")) == "R150 B1x10a B2x4a M K C30 B1x6a B3x2v M K C60 R225 B1x5a M K C90", seq(PG.Group(steps, "step")))
+  assert(seq(PG.Group(steps, "stage")) == "R150 B1x16a B2x4a B3x2v M K C30 C60 R225 B1x5a M K C90", seq(PG.Group(steps, "stage")))
+  assert(seq(PG.Group(steps, "route")) == "B1x21a B2x4a B3x2v M K R150 C30 C60 R225 C90", seq(PG.Group(steps, "route")))
+  assert(seq(PG.Group(steps, nil)) == seq(PG.Group(steps, "step")), "no mode: step")
+  local grouped = PG.Group(steps, "stage")
+  assert(grouped[2].m and grouped[2].c == 2, "a merged step keeps the lowest confidence")
+  local mail, bank = grouped[5], grouped[6]
+  assert(mail.t == "MAIL" and #mail.items == 2 and mail.items[1].i == 1 and mail.items[1].q == 16, "the mail step lists what was bought at the auction house")
+  local held = { [1] = 5, [2] = 4 }
+  local ctx = { bags = function(i) return held[i] or 0 end }
+  assert(not PG.StepDone(mail, ctx, 1), "the items are still in the mail")
+  held[1] = 16
+  assert(PG.StepDone(mail, ctx, 1) and not PG.StepDone(mail, {}, 1), "done once they are in the bags")
+  assert(PG.Describe(mail, { item = function(i) return "Thing" .. i end }) == "Collect your mail: 16 x Thing1, 4 x Thing2")
+  assert(PG.IconFor(mail) == "mail" and PG.Action(mail, { mail = true }).kind == "mail" and PG.Action(mail, {}).kind == "go")
+  assert(#PG.Group({}, "stage") == 0, "an empty guide stays empty")
+  -- BANK: one per run of purchases, with every item of the run
+  assert(bank.t == "BANK" and #bank.items == 3 and bank.items[3].i == 3 and bank.items[3].q == 2)
+  local bagsHeld, bankHeld = { [1] = 5, [2] = 4, [3] = 2 }, { [1] = 11 }
+  local bctx = { bags = function(i) return bagsHeld[i] or 0 end }
+  assert(not PG.StepDone(bank, bctx, 1), "item 1 is short in the bags")
+  bagsHeld[1] = 16; assert(PG.StepDone(bank, bctx, 1) and not PG.StepDone(bank, {}, 1))
+  bagsHeld[1] = 5
+  local take, short = PG.BankPlan(bank, bctx.bags, function(i) return bankHeld[i] or 0 end)
+  assert(#take == 1 and take[1].i == 1 and take[1].n == 11 and not short, "take what the bank holds up to the need")
+  bankHeld[1] = 4
+  take, short = PG.BankPlan(bank, bctx.bags, function(i) return bankHeld[i] or 0 end)
+  assert(take[1].n == 4 and short, "the bank holds too little: the rest has to be got elsewhere")
+  local nm = { item = function(i) return "Thing" .. i end, bags = bctx.bags, bank = function(i) return bankHeld[i] or 0 end }
+  assert(PG.Describe(bank, nm) == "Take from the bank: 4 x Thing1", PG.Describe(bank, nm))
+  nm.bank = function() return 0 end
+  assert(PG.Describe(bank, nm) == "Get the items in your bags: 16 x Thing1, 4 x Thing2, 2 x Thing3", PG.Describe(bank, nm))
+  assert(PG.Describe(bank, { item = nm.item }):find("Take from the bank"), "without counts: the whole list")
+  assert(PG.IconFor(bank) == "bag" and PG.Action(bank, { bank = true }).kind == "bank" and PG.Action(bank, {}).kind == "bank-closed")
+  -- MAIL is done once nothing is on its way, whatever sits in the bank
+  assert(PG.StepDone(mail, { onWay = function() return 0 end, bags = function() return 0 end }, 1), "nothing on its way")
+  assert(not PG.StepDone(mail, { onWay = function(i) return i == 2 and 3 or 0 end }, 1), "something still on its way")
+end
+
 print("profguide ok")
