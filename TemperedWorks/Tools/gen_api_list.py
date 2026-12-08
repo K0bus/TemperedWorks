@@ -6,6 +6,7 @@
                                               (a name the game reported absent is fine: optional integrations)
   python3 -I Tools/gen_api_list.py --accept   add the names missing from the reference as "unverified"
   python3 -I Tools/gen_api_list.py --import report.txt   merge the "api:+Name" / "api:-Name" lines of a pasted /tw selftest report
+  python3 -I Tools/gen_api_list.py --import-scan         mark "unverified" names "present" when tests/fixtures/api_scan.json (/tw apiscan) lists them
 
 shortcut: only `GLOBAL.field` read right after the global is caught (aliases like `local T = C_Foo; T.Bar` give just C_Foo),
 upgrade when an aliased member call hides a missing API.
@@ -27,7 +28,7 @@ INSTR = re.compile(r"^\d+\s+(?:=>\s+)?([A-Z0-9]+)\s+(\d+)\s+(\d+)?\s*(?:\d+)?\s*
 def scan():
     gets, sets = set(), set()
     for f in sorted(ADDON.rglob("*.lua")):
-        if f == OUT:
+        if f == OUT or "Tools" in f.relative_to(ADDON).parts:  # Tools/*.lua run outside the game (luajit), not in the client
             continue
         txt = subprocess.run(["luajit", "-bl", str(f)], capture_output=True, check=True).stdout.decode("latin-1")
         last = None  # (dst register, global name) of the previous GGET
@@ -83,6 +84,20 @@ def main():
                 d[m.group(2)] = "present" if m.group(1) == "+" else "absent"
         save(d)
         print("reference updated: %d names" % len(d))
+        return 0
+    if arg[:1] == ["--import-scan"]:
+        import json
+        sc = json.loads((ROOT / "tests" / "fixtures" / "api_scan.json").read_text())
+        seen, resolved = set(sc["funcs"]), sc.get("resolved", {})
+        d = ref()
+        up = down = 0
+        for n, st in list(d.items()):
+            if st != "unverified": continue
+            t = resolved.get(n)  # the client's own answer (type()) for every name the addon calls, when the scan has it
+            if n in seen or (t and t != "nil"): d[n] = "present"; up += 1
+            elif t == "nil": d[n] = "absent"; down += 1
+        save(d)
+        print("unverified -> %d present, %d absent; %d stay unverified (scan without `resolved`: rerun /tw apiscan)" % (up, down, sum(1 for st in d.values() if st == "unverified")))
         return 0
     d = ref()
     missing = [n for n in names if n not in d]

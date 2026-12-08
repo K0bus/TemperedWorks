@@ -582,7 +582,7 @@ CW.ApiList = {
     "geterrorhandler",
     "hooksecurefunc",
     "issecretvalue",
-    "loadfile",
+    "issecurevariable",
     "seterrorhandler",
     "strlower",
     "strsplit",

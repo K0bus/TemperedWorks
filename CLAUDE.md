@@ -11,7 +11,7 @@ La documentation vit dans `docs/` (Basic Memory, projet `temperedworks`) : `proj
 intégrations, outils), `axes/` (un par axe), `modules/` (modules majeurs), `blizzard-api/` (API Lua en jeu).
 - Chercher d'abord dans la mémoire avant de relire des fichiers.
 - Après chaque décision ou découverte utile, écrire ou mettre à jour une note (une note par sujet, pas de doublon).
-- API Lua en jeu : ne rien affirmer qui ne soit marqué "verifie" (vu dans le vrai client : `/tw selftest`, `Tools/gen_api_list.py --import`, sortie de sonde) ; sinon "non-teste". Consigner chaque découverte dans `docs/blizzard-api/`.
+- API Lua en jeu : ne rien affirmer qui ne soit marqué "verifie" (vu dans le vrai client : `/tw selftest`, `Tools/gen_api_list.py --import`, sortie de sonde) ; sinon "non-teste". Avant d'appeler une API : chercher dans `docs/blizzard-api/reference/` (signature, restrictions, statut vérifié). Consigner chaque découverte dans `docs/blizzard-api/`.
 - Les .md hors `docs/` sont voulus : `CLAUDE.md`, `.claude/skills/*/SKILL.md`, `TemperedWorks/{README,CHANGELOG,LICENSES-DATA}.md` (livrés avec l'addon), README de `data-hub/` et `extension/`.
 - Jamais de secrets (clés, tokens) dans les notes.
 

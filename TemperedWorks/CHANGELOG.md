@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.138.1 - /tw apiscan: resolves what the addon calls, lists insecure globals
+- The scan also resolves every name the addon calls (`Data/ApiList.lua`: functions, frames, constants, other addons' globals) with `type()` in the client, and lists the insecure global functions (addon-defined, or Blizzard ones an addon replaced or tainted) apart. `Tools/gen_api_list.py --import-scan` then turns "unverified" names into present or absent.
+- First scan (1.138.0, client 1.60.1.71309, frFR): 11009 function names (4945 `C_*` members in 272 namespaces, 6064 Blizzard globals), 16 widget types, 1913 enums; 83 of the 133 unverified names confirmed present.
+
+## 1.138.0 - /tw apiscan: what this client really exposes
+- New developer command `/tw apiscan` (`ApiScan.lua`): lists the `C_*` functions, Blizzard's global functions (`issecurevariable` tells them from addon globals), the methods of the main widget types (read from their metatables) and the `Enum` tables of this client, stamped with the build, in `TemperedWorksDB.apiscan`. `/reload` writes it to the SavedVariables file; `/tw apiscan clear` removes it (about half a megabyte).
+- Offline: `Tools/import_apiscan.py <SavedVariables file>` (the file is run with an empty environment) writes `tests/fixtures/api_scan.json`; `Tools/gen_api_reference.py` then marks every documented function present or absent and writes `docs/blizzard-api/reference/scan-en-jeu.md` (documented but absent, present but undocumented, widget methods, enum differences).
+- `Tools/gen_api_list.py` no longer reads `Tools/*.lua` (they run outside the game).
+- Unverified in game: all of it. The scan is read-only and in one pass; if the game reports an error, send it. Things to check: `getmetatable(frame).__index` as a table of methods, `issecurevariable` existing, the size of the SavedVariables file.
+
 ## 1.137.2 - Back to the original textures
 - The colour icons, the metal card frames and the diamond Heritage points are gone (1.137.1 art removed): banners keep their tinted silhouettes and gold frame, Heritage points are the original stars.
 - Kept from 1.137.1: Hub crafting cards split in two (general XP left, Heritage points right with the stars in a tight staggered row), smaller profession icon moved away from the card edge.

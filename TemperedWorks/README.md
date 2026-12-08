@@ -117,6 +117,7 @@ Built-in modules:
 | `/tw welcome` | show the first-run assistant again |
 | `/tw errors` | error log of the session (per module), with a button to re-enable modules safe mode switched off |
 | `/tw selftest` | checks the addon against this client (game APIs, modules, data, integrations, errors) and shows a report to copy |
+| `/tw apiscan [clear]` | developer tool: lists what this client really exposes (functions, widget methods, enums) into the saved variables for `Tools/import_apiscan.py`; `clear` removes it |
 
 ## Notes
 - Disable `NaowhForever_Professions`: it covers the profession window the same way and the two conflict.

@@ -263,6 +263,8 @@ SlashCmdList["TEMPEREDWORKS"] = function(msg)
         CW.Errors.Show()
     elseif cmd == "selftest" then
         CW.SelfTest.Show()
+    elseif cmd == "apiscan" then -- developer tool: what this client really exposes (see ApiScan.lua)
+        if arg == "clear" then CW.ApiScan.Clear(say) else CW.ApiScan.Run(say) end
     elseif cmd == "modules" then
         local mods = CW.Modules.List()
         if #mods == 0 then say(L["No optional module installed."]) end

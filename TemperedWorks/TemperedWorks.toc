@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.137.2
+## Version: 1.138.1
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
 
@@ -60,6 +60,7 @@ UI\Welcome.lua
 UI\ChangelogData.lua
 UI\Changelog.lua
 SelfTest.lua
+ApiScan.lua
 Modules\Pacing.lua
 Modules\RepBar.lua
 Modules\ClassTrainer.lua
