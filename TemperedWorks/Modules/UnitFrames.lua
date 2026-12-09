@@ -768,17 +768,33 @@ function U:HealSpell()
     return MAIN_HEAL[class] and spellName(MAIN_HEAL[class]) or nil
 end
 
---- Dim the party frames of members out of range. In range means in range of the heal spell, or UnitInRange without one. The answers are
---- only read inside pcall, so a value the game hides leaves the frame as it is.
+--- A member somewhere else: not visible to the client (another zone, or far beyond any spell), or on another map than the player.
+--- Read inside pcall by the caller.
+local function elsewhere(unit, playerMap)
+    if UnitIsVisible and not UnitIsVisible(unit) then return true end
+    local map = playerMap and C_Map.GetBestMapForUnit(unit)
+    return map ~= nil and map ~= playerMap
+end
+
+--- Dim the party frames of members out of range. A member in another zone is out of range without asking anything else; otherwise in
+--- range means in range of the heal spell, or UnitInRange without one. The answers are only read inside pcall, so a value the game hides
+--- leaves the frame as it is.
 function U:UpdateRange()
     local db = self.db
     local spell = db.dimRange and self:HealSpell()
+    local playerMap
+    if db.dimRange and C_Map and C_Map.GetBestMapForUnit then
+        local ok, m = pcall(C_Map.GetBestMapForUnit, "player")
+        playerMap = ok and m or nil
+    end
     for unit in pairs(PARTY) do
         local f = frames[unit]
         if f and UnitExists(unit) then
             local out = false
             if db.dimRange then
                 pcall(function()
+                    local okE, far = pcall(elsewhere, unit, playerMap) -- a hidden answer falls back to the range checks
+                    if okE and far then out = true return end
                     local r
                     if spell and C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
                     elseif spell and IsSpellInRange then r = IsSpellInRange(spell, unit) end

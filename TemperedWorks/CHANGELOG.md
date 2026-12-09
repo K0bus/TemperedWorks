@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.156.1 - Unit frames: a member in another zone is out of range
+- Party range: a member the client cannot see (another zone, or far away) or on another map than you is dimmed straight away, without asking the healing spell or `UnitInRange`.
+- Not checked in game.
+
 ## 1.156.0 - Dungeon guide: recap on the way in, the current target on the nameplates
 - **Walking into the dungeon**: a toast lists what to do there, grouped by where it is done ("Trash: ...", "<boss>: ...", in the steps' order). The summary on the way out uses the same lines.
 - **Nameplates** (Quest marker option): the creature the current step asks for (to kill, or that drops the item) gets a bigger green marker, above the ordinary quest marker. Its creature id is read from `UnitGUID`; a secret guid (in combat, in an instance) keeps the ordinary marker. The markers are redrawn when the guide moves to another step.
