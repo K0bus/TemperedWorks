@@ -9,12 +9,13 @@ local J = CW.Modules.Register("Journal", {
     title = L["Journal"],
     desc = L["Dungeons and raids with their bosses, in the Advisor's Journal tab."],
     icon = "pin",
-    defaults = { hideHigh = false, autoOpen = false, prices = true, tooltip = true, showNoData = false, imported = {}, bossWidget = true, bossInTracker = true, replaceQuests = true, bossBackground = true, bossOpacity = 85, cleared = {}, trophies = {} },
+    defaults = { hideHigh = false, autoOpen = false, prices = true, tooltip = true, showNoData = false, imported = {}, bossWidget = true, bossInTracker = true, replaceQuests = true, hereQuests = true, bossBackground = true, bossOpacity = 85, cleared = {}, trophies = {} },
     charDefaults = { hideDone = true, myLevel = false, mine = false, kills = {} }, -- the Quests and Loot tab filters
     options = {
         { key = "bossWidget", basic = true, group = L["Boss list"], type = "check", label = L["Show the boss list in instances"], hint = L["The bosses of the instance you are in, with a mark on the ones already killed."] },
         { key = "bossInTracker", basic = true, group = L["Boss list"], type = "check", label = L["Put the boss list in the quest tracker"], hint = L["The bosses become a section of the own quest tracker instead of a separate widget."] },
         { key = "replaceQuests", basic = true, group = L["Boss list"], type = "check", label = L["Only show the instance quests in instances"], hint = L["The own quest tracker hides the quests of other zones while the boss list is shown."] },
+        { key = "hereQuests", basic = true, group = L["Boss list"], type = "check", label = L["Show the quests to take and hand in inside"], hint = L["Under the bosses in the quest tracker: the quests of the instance whose giver or receiver is inside, ticked off as you take and hand them in."] },
         { key = "bossBackground", group = L["Boss list"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
         { key = "bossOpacity", group = L["Boss list"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget background (not the text)."] },
         { key = "hideHigh", basic = true, group = L["Journal"], type = "check", label = L["Hide instances above my level"], hint = L["Instances whose minimum level is higher than yours are left out of the list."] },

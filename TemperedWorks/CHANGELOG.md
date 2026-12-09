@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.158.0 - Boss list: quests to take and hand in inside
+- In the instance section of the quest tracker, under the bosses: **To take here** (quests whose giver is inside and that you can take now) and **To hand in here** (quests of your log whose receiver is inside), each with a done / total count. A quest taken or handed in during the run stays listed, greyed; a quest whose objectives are done shows *ready* in green. Updated with the quest log.
+- Option *Show the quests to take and hand in inside* (Boss list, on by default). Needs Questie for the places.
+- Checked in game: the section shows in a dungeon (frFR).
+
 ## 1.157.3 - Settings: Pawn scales page follows Pawn
 - Fix: a scale imported or ticked in Pawn after the *Pawn scales* settings page was first opened was missing from it until a /reload. The page is built again when Pawn's scale list has changed.
 - Not checked in game.

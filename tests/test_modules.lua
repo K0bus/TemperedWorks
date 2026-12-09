@@ -2741,6 +2741,20 @@ end
 -- ===== Journal: instances and bosses from the load-on-demand data addon =====
 do
   local Jn = M.Get("Journal"); assert(Jn and Jn.enabled, "Journal enabled")
+  do -- quests to take / hand in inside the instance, ticked off during the run
+    local list = { { id = 1, name = "A", status = "avail", take = true }, { id = 2, name = "B", status = "log", give = true },
+      { id = 3, name = "C", status = "done", take = true, give = true }, { id = 4, name = "D", status = "high", take = true },
+      { id = 5, name = "E", status = "avail", give = true } }
+    local seen = { take = {}, give = {} }
+    local t, td, tn, g, gd, gn = Jn.HereRows(list, { [2] = { done = false } }, { [3] = true }, seen)
+    assert(tn == 1 and t[1].name == "A" and td == 0, "takeable here: avail only, not done before nor too high")
+    assert(gn == 1 and g[1].name == "B" and not g[1].ready and gd == 0, "hand in here: quests in the log")
+    t, td, tn, g, gd, gn = Jn.HereRows(list, { [1] = { done = false }, [2] = { done = true } }, { [3] = true }, seen)
+    assert(tn == 1 and td == 1 and t[1].dead, "taken: greyed and counted")
+    assert(g[1].ready and not g[1].dead, "objectives done: ready")
+    t, td, tn, g, gd, gn = Jn.HereRows(list, { [1] = { done = false } }, { [2] = true, [3] = true }, seen)
+    assert(gn == 1 and gd == 1 and g[1].dead, "handed in: stays listed, greyed")
+  end
   local gear = M.Get("Gear"); local gearWas = gear.enabled; gear.enabled = false -- the upgrade marks are tested at the end
   assert(not Jn.Data() and select(2, Jn.Data()):find("TemperedWorks_Journal"), "no data addon: says how to install it")
   local sv = { C_AddOns = C_AddOns }

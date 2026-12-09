@@ -95,6 +95,84 @@ function J.BossRows(inst)
     return rows, done
 end
 
+--- Pure: the "to take here" and "to hand in here" rows of an instance. `list`: { id, name, status, take, give } (take / give: the quest
+--- starts / is handed in inside this instance); `log`: { [id] = { done } } (your quest log); `done`: { [id] = true } (handed in);
+--- `seen`: { take = {}, give = {} }, the quests listed during this run (filled here), so a quest taken or handed in stays listed,
+--- greyed. Returns takeRows, takeDone, takeTotal, giveRows, giveDone, giveTotal; rows: { name, dead, ready }.
+function J.HereRows(list, log, done, seen)
+    local take, give, td, gd = {}, {}, 0, 0
+    for _, q in ipairs(list) do
+        local inLog, isDone = log[q.id], done[q.id] and not log[q.id]
+        if q.take and (seen.take[q.id] or (not isDone and (inLog or q.status == "avail"))) then
+            seen.take[q.id] = true
+            local got = inLog or isDone
+            if got then td = td + 1 end
+            take[#take + 1] = { name = q.name, dead = got and true or false }
+        end
+        if q.give and (seen.give[q.id] or inLog) then
+            seen.give[q.id] = true
+            if isDone then gd = gd + 1 end
+            give[#give + 1] = { name = q.name, dead = isDone and true or false, ready = inLog and inLog.done or false }
+        end
+    end
+    return take, td, #take, give, gd, #give
+end
+
+local here = { places = {}, run = nil } -- places: instance id -> { [quest id] = { take, give } } (fixed); run: { inst, take, give }
+
+--- The instance's quests with where they start and end, cached until your quest log changes (`sig`). nil without Questie.
+local function hereList(inst, sig)
+    if here.inst == inst.id and here.sig == sig then return here.list end
+    local level = UnitLevel and UnitLevel("player") or 1
+    local all = J.Quests(inst.id, level)
+    if not all then return nil end
+    local entrance = J.Entrance(inst.id, J.Name(inst))
+    local places = here.places[inst.id] or {}
+    here.places[inst.id] = places
+    local function inside(p) return p and p.inside and entrance and p.map == entrance.map and p.x == entrance.x and p.y == entrance.y or false end
+    local list = {}
+    for _, q in ipairs(all) do
+        local pl = places[q.id]
+        if not pl then
+            pl = { take = inside(J.QuestPlace(q)), give = inside(J.QuestPlace(q, true)) }
+            places[q.id] = pl
+        end
+        if pl.take or pl.give then list[#list + 1] = { id = q.id, name = q.name, status = q.status, take = pl.take, give = pl.give } end
+    end
+    here.inst, here.sig, here.list = inst.id, sig, list
+    return list
+end
+
+--- Rows of the "quests here" part of the instance section (nil when there is nothing to show).
+function J.HereQuestRows(inst)
+    if not J.db.hereQuests then return nil end
+    local log, ids = {}, {}
+    local Log = CW.QuestTracker.Log
+    for _, e in ipairs(Log and Log.Entries() or {}) do
+        if e.id then log[e.id] = { done = e.done }; ids[#ids + 1] = e.id .. (e.done and "+" or "") end
+    end
+    table.sort(ids)
+    local list = hereList(inst, table.concat(ids, ","))
+    if not list or #list == 0 then return nil end
+    if not (here.run and here.run.inst == inst.id) then here.run = { inst = inst.id, take = {}, give = {} } end
+    local complete = _G.Questie and Questie.db and Questie.db.char and Questie.db.char.complete or {}
+    local take, td, tn, give, gd, gn = J.HereRows(list, log, complete, here.run)
+    if tn + gn == 0 then return nil end
+    local rows = {}
+    if tn > 0 then
+        rows[#rows + 1] = { name = ("%s  %d/%d"):format(L["To take here"], td, tn), head = true }
+        for _, r in ipairs(take) do rows[#rows + 1] = { name = "- " .. r.name .. (r.dead and " - " .. L["taken"] or ""), dead = r.dead, sub = true } end
+    end
+    if gn > 0 then
+        rows[#rows + 1] = { name = ("%s  %d/%d"):format(L["To hand in here"], gd, gn), head = true }
+        for _, r in ipairs(give) do
+            local tag = r.dead and (" - " .. L["handed in"]) or r.ready and (" - " .. L["ready"]) or ""
+            rows[#rows + 1] = { name = "- " .. r.name .. tag, dead = r.dead, ready = r.ready, sub = true }
+        end
+    end
+    return rows
+end
+
 --- Boss section drawn inside the own quest tracker (nil outside an instance or when the widget is used instead).
 local function integrated()
     local qm = CW.QuestTracker.mod
@@ -113,6 +191,8 @@ table.insert(CW.QuestTracker.Providers, function()
         local list, done = J.BossRows(inst)
         rows[#rows + 1] = { name = ("%s  %d/%d"):format(L["Bosses"], done, #list), head = true }
         for _, r in ipairs(list) do rows[#rows + 1] = { name = "- " .. r.name, dead = r.dead, sub = true } end
+        local ok, qrows = pcall(J.HereQuestRows, inst) -- Questie's data may be missing or change shape: never break the section
+        if ok and qrows then for _, r in ipairs(qrows) do rows[#rows + 1] = r end end
     end
     if gains then
         rows[#rows + 1] = { name = L["Gains"], head = true }

@@ -12,7 +12,7 @@ local ipairs, pairs, next, max = ipairs, pairs, next, math.max
 
 local List = {}
 Q.List = List
-Q.Providers = {} -- functions returning { title, rows = { { name, dead, head, sub } } } or nil: sections drawn above the quests
+Q.Providers = {} -- functions returning { title, rows = { { name, dead, ready, head, sub } } } or nil: sections drawn above the quests
 
 ----------------------------------------------------------------------
 -- Pure helpers (tested offline)
@@ -453,7 +453,7 @@ function List.Refresh()
             fs:SetWidth(w - 2 * PAD - ind)
             Q.SetFont(fs, row.head and ts - 1 or os)
             fs:SetText(row.name)
-            local c = row.head and { Theme.Color("gold") } or row.dead and db.doneColor or db.todoColor
+            local c = row.head and { Theme.Color("gold") } or row.ready and { Theme.Color("green") } or row.dead and db.doneColor or db.todoColor
             colorText(fs, c[1], c[2], c[3])
             y = y - ((fs:GetStringHeight() or os) + 2)
         end
