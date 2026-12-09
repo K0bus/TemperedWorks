@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.159.0 - Unit frames: druid mana in forms
+- Player frame, druids: in bear or cat form (rage or energy on the power bar) a thin mana bar shows under the frame, in the mana colour; the cast bar moves down under it. Option *Druid mana in forms* (Unit frames > Content, on by default). Mana read with `UnitPower("player", 0)` / `UnitPowerMax`, handed to the bar only (secret values).
+- Not checked in game.
+
 ## 1.158.0 - Boss list: quests to take and hand in inside
 - In the instance section of the quest tracker, under the bosses: **To take here** (quests whose giver is inside and that you can take now) and **To hand in here** (quests of your log whose receiver is inside), each with a done / total count. A quest taken or handed in during the run stays listed, greyed; a quest whose objectives are done shows *ready* in green. Updated with the quest log.
 - Option *Show the quests to take and hand in inside* (Boss list, on by default). Needs Questie for the places.

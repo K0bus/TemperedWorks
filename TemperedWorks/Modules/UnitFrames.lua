@@ -143,7 +143,7 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "" },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", druidMana = true, vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "" },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -175,6 +175,7 @@ local U = CW.Modules.Register("UnitFrames", {
           label = L["Mana text format"], hint = L["What is written for the mana: a percentage, the value, or both."] },
         { key = "manaColor", group = L["Content"], type = "color", label = L["Mana colour"], hint = L["Colour of the mana bar. The default is a lighter blue than the game's, easier to read on the dark groove."] },
         { key = "powerBar", group = L["Content"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
+        { key = "druidMana", group = L["Content"], type = "check", label = L["Druid mana in forms"], hint = L["Druids: in bear or cat form, a thin mana bar stays under your frame, so you still see your mana."] },
         { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
         { key = "showLevel", group = L["Content"], type = "check", label = L["Level"], hint = L["The unit's level on the health bar."] },
         { key = "levelColor", group = L["Content"], type = "check", label = L["Level colour by difficulty"], hint = L["The target's level is coloured like the game's own: red for much higher than you, orange, yellow for your level, green, grey for no experience. A skull-level unit is red."] },
@@ -438,6 +439,11 @@ local function build(unit)
     b.raid:SetSize(16, 16)
     b.raid:SetPoint("TOP", b.rf, "TOP", 0, 6)
     b.raid:Hide()
+    if unit == "player" then
+        -- druids: the mana bar kept under the frame while a form shows rage or energy
+        b.druid = newBar(b, lvl + 2)
+        b.druid.groove:Hide()
+    end
     if CASTERS[unit] then
         b.cast = newBar(b, lvl + 2)
         b.cast:SetStatusBarColor(Theme.Color("gold"))
@@ -482,6 +488,17 @@ local function build(unit)
     return f
 end
 
+--- The cast bar under the frame, pushed below the druid mana bar while that one shows. Neither is a secure frame: also fine in combat.
+local function placeCast(b)
+    if not b.cast then return end
+    local y = -2 - (b.druid and b.druid.groove:IsShown() and POWER_H + 2 or 0)
+    local lead, mirror = b.lead or 0, b.mirror
+    b.cast.groove:ClearAllPoints()
+    b.cast.groove:SetPoint("TOPLEFT", b, "BOTTOMLEFT", mirror and PAD or lead + 4, y)
+    b.cast.groove:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", mirror and -(lead + 4) or -PAD, y)
+    b.cast.groove:SetHeight(CAST_H)
+end
+
 --- Size and arrange everything from the options (not in combat: secure frames cannot be resized then).
 function U:Layout()
     local db = self.db
@@ -489,7 +506,7 @@ function U:Layout()
         local b = f.btn
         local H = db.height
         local tex = Theme.BarTexture(db.barTexture)
-        for _, bar in ipairs({ b.health, b.power, b.cast }) do bar:SetStatusBarTexture(tex) end
+        for _, bar in ipairs({ b.health, b.power, b.cast, b.druid }) do bar:SetStatusBarTexture(tex) end
         local mirror = unit == "target" and db.mirrorTarget
         local portrait = db.portrait
         local lead = portrait and H or 0
@@ -556,12 +573,14 @@ function U:Layout()
         b.power.groove:SetPoint("TOPRIGHT", b.health.groove, "BOTTOMRIGHT", 0, -2)
         b.power.groove:SetHeight(max(pw, 1))
         b.power.groove:SetShown(pw > 0)
-        if b.cast then
-            b.cast.groove:ClearAllPoints()
-            b.cast.groove:SetPoint("TOPLEFT", b, "BOTTOMLEFT", mirror and PAD or lead + 4, -2)
-            b.cast.groove:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", mirror and -(lead + 4) or -PAD, -2)
-            b.cast.groove:SetHeight(CAST_H)
+        b.lead, b.mirror = lead, mirror
+        if b.druid then
+            b.druid.groove:ClearAllPoints()
+            b.druid.groove:SetPoint("TOPLEFT", b, "BOTTOMLEFT", lead + 4, -2)
+            b.druid.groove:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", -PAD, -2)
+            b.druid.groove:SetHeight(POWER_H)
         end
+        placeCast(b)
         -- aura rows under the frame (target only): buffs, then debuffs
         if b.auras then
             local size, gap = db.auraSize, 2
@@ -629,6 +648,7 @@ function U:Update(unit)
         if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3])
         elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
     end
+    if b.druid then self:UpdateDruidMana(b) end
     local mt = db.manaText
     local showMp = db.powerBar and (mt == "always" or (mt == "hover" and b.hover))
     if showMp then
@@ -700,6 +720,25 @@ function U:Update(unit)
     self:UpdateCombat(unit)
     self:UpdatePvp(unit)
     if PARTY[unit] then self:UpdateRange() end
+end
+
+--- Druids only: while a form shows rage or energy, the thin bar under the player frame keeps showing the mana (power type 0).
+function U:UpdateDruidMana(b)
+    local db = self.db
+    local _, class = UnitClass("player")
+    local _, token = UnitPowerType("player")
+    local show = db.druidMana and class == "DRUID" and token ~= nil and token ~= "MANA" or false
+    if show then
+        local MANA = Enum and Enum.PowerType and Enum.PowerType.Mana or 0
+        setBar(b.druid, UnitPower("player", MANA), UnitPowerMax("player", MANA),
+            function() return UnitPowerPercent("player", MANA, false, CurveConstants and CurveConstants.ScaleTo100) end)
+        local mc = db.manaColor
+        b.druid:SetStatusBarColor(mc[1], mc[2], mc[3])
+    end
+    if b.druid.groove:IsShown() ~= show then
+        b.druid.groove:SetShown(show)
+        placeCast(b)
+    end
 end
 
 --- Show the cast or channel bar of a unit. The game hands out a duration object (not a secret) that drives the bar by itself; the

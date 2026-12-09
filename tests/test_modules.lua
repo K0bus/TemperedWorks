@@ -2632,6 +2632,20 @@ do
   for _, mode in ipairs({ "both", "value", "percent", "none" }) do U.db.healthText = mode; U:UpdateAll() end
   U.db.healthText = "both"; U.db.powerBar = false; U.db.showAbsorb = false; U.db.showLevel = false; U.db.classColor = false; U.db.portrait = false; U.db.mirrorTarget = false; U.db.nameOnBar = true; U.db.levelColor = false; U:OnOption(); U:UpdateAll(); U.db.levelColor = true; U.db.nameOnBar = false; U.db.powerBar = true; U:OnOption(); U.db.powerBar = false
   U.db.powerBar, U.db.showAbsorb, U.db.showLevel, U.db.classColor, U.db.portrait, U.db.mirrorTarget = true, true, true, true, true, true
+  -- druid mana: shown under the player frame only for a druid in a form without mana, and only with the option
+  do
+    local pb0 = U.frames.player.btn
+    assert(pb0.druid and not pb0.druid.groove:IsShown(), "no druid bar for a mage")
+    UnitClass = function() return "Druid", "DRUID" end
+    U:Update("player"); assert(not pb0.druid.groove:IsShown(), "caster form: mana already on the power bar")
+    local asked
+    UnitPowerType = function() return 3, "ENERGY" end
+    UnitPower = function(_, t) asked = t; return 50 end
+    fire(M.bus, "UNIT_DISPLAYPOWER", "player"); assert(pb0.druid.groove:IsShown() and asked ~= nil, "cat form: mana bar shown, mana asked")
+    U.db.druidMana = false; U:Update("player"); assert(not pb0.druid.groove:IsShown(), "option off")
+    U.db.druidMana = true; UnitPowerType = function() return 0, "MANA" end; U:Update("player"); assert(not pb0.druid.groove:IsShown(), "back to caster form")
+    UnitClass, UnitPowerType, UnitPower = stubs.UnitClass, stubs.UnitPowerType, stubs.UnitPower
+  end
   -- options in combat wait too; changing them out of combat re-lays out
   inCombat = true; U.db.width = 300; U:OnOption(); assert(U.pending); inCombat = false; fire(M.bus, "PLAYER_REGEN_ENABLED"); assert(not U.pending)
   U.db.showTarget = false; U:OnOption(); U.db.showTarget = true; U:OnOption()
