@@ -551,7 +551,7 @@ function M:DoLine(step)
     local u = DG.Unlucky(kills, est)
     if u then
         local lines = { L["Unlucky..."], L["Unlucky! RNG is not on your side."], L["Cursed by RNG. Hang in there!"] }
-        return line .. "  " .. lines[u], "bad"
+        return line .. "  " .. lines[u], "remaining"
     end
     return line, "muted"
 end
