@@ -3499,3 +3499,33 @@ do
   AS.Apply()
   M.SetEnabled("AuctionHouse", false); AuctionHouseFrame, Auctionator = nil
 end
+
+-- ===== Talent routes: pending order, edit helpers, share string =====
+do
+  local TR = CW.TalentRoutes
+  local steps = { { n = 10 }, { n = 11 }, { n = 10 }, { n = 12, e = 7 }, { n = 10 } }
+  local ranks = { [10] = 1, [11] = 0 }
+  local p = TR.Pending(steps, function(n) return ranks[n] end)
+  assert(#p == 4 and p[1].index == 2 and p[2].index == 3 and p[2].rank == 2 and p[3].step.e == 7 and p[4].rank == 3, "pending in route order, rank reached")
+  ranks[10] = 5 -- more than planned: nothing pending for it
+  p = TR.Pending(steps, function(n) return ranks[n] end)
+  assert(#p == 2 and p[1].index == 2 and p[2].index == 4, "over-spent talent is not pending")
+  local pl, ix = TR.Planned(steps), TR.Indexes(steps)
+  assert(pl[10] == 3 and pl[12] == 1 and #ix[10] == 3 and ix[10][3] == 5, "planned counts and indexes")
+  local s2 = { { n = 1 }, { n = 2 }, { n = 1 } }
+  assert(TR.RemoveLast(s2, 1) and #s2 == 2 and s2[2].n == 2 and not TR.RemoveLast(s2, 9), "remove last point of a talent")
+  local txt = TR.Encode({ name = "Arms; leveling", class = "WARRIOR", steps = steps })
+  local back = assert(TR.Decode("  " .. txt .. "\n"))
+  assert(back.name == "Arms; leveling" and back.class == "WARRIOR" and #back.steps == 5 and back.steps[4].e == 7 and back.steps[4].n == 12 and back.steps[1].e == nil, "share string round trip")
+  assert(not TR.Decode("TW1:abc") and not TR.Decode("TWT1;MAGE;1,x;Bad"), "bad share text refused")
+  assert(TR.Decode("TWT1;;;").name ~= "" and #TR.Decode("TWT1;;;").steps == 0, "empty route imports with a default name")
+  -- profiles and module wiring with the fake client (no talent frame: nothing breaks)
+  UnitClass = function() return "Warrior", "WARRIOR" end
+  M.SetEnabled("TalentRoutes", true)
+  local id = TR.Create("Test", { { n = 3 } })
+  assert(TR.Active() and select(2, TR.Active()) == id and #TR.Profiles() >= 1, "created route is active")
+  TR.mod.db.profiles.other = { name = "Mage", class = "MAGE", steps = {} }
+  for _, r in ipairs(TR.Profiles()) do assert(r.p.class ~= "MAGE", "other classes' routes hidden") end
+  TR.Refresh(); TR.Delete(id); assert(not TR.Active(), "deleted route no longer active")
+  M.SetEnabled("TalentRoutes", false)
+end

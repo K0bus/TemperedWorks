@@ -32,7 +32,7 @@ Addon WoW **Forever** (Interface 16001, client francais) : customisation d'inter
 [[bags/index]] ([[bags/donnees-et-tri]], [[bags/fenetre]], [[bags/banque-et-cache]], [[bags/bouton-extra]], [[bags/integrations]])
 
 ## Modules majeurs
-[[modules/auction-house]] - [[modules/navigation]] - [[modules/journal]] - [[modules/unit-frames]] - [[modules/bags]] - [[modules/gear]] - [[modules/infobar]] - [[modules/chat]] - [[modules/visibility]] - [[modules/nameplates]] - [[modules/lootroll]]
+[[modules/auction-house]] - [[modules/navigation]] - [[modules/journal]] - [[modules/unit-frames]] - [[modules/bags]] - [[modules/gear]] - [[modules/infobar]] - [[modules/chat]] - [[modules/visibility]] - [[modules/nameplates]] - [[modules/lootroll]] - [[modules/talent-routes]]
 
 ## API Lua en jeu
 [[blizzard-api/index]] - [[blizzard-api/endpoints-verifies]] - [[blizzard-api/impossible-ou-non-expose]] - [[blizzard-api/auth-et-limites]] - [[blizzard-api/pieges]]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.160.0 - Talent routes
+- New module **Talent routes** (Advisor and guides group): profiles of talent points in order, shown on the game's talent tree. A panel beside the talent window picks, creates (*New*, or *From tree* with the points spent now), edits, undoes, exports and imports the routes (share text).
+- Editing: left click on a talent adds a point to the route, right click removes one, Shift + click on a choice talent picks the next choice; the badge on each talent lists its positions in the route. Nothing is spent while editing.
+- Guide: the talents to spend now glow and pulse with their number in the route, the next ones (*Upcoming points shown*, 3 by default) are dimmed, points spent off the route are tinted red. The panel lists the next points with their rank. `/tw talents` prints them in the chat.
+- Not checked in game (talent tree hooks, overlay placement on the buttons, panel position).
+
 ## 1.159.0 - Unit frames: druid mana in forms
 - Player frame, druids: in bear or cat form (rage or energy on the power bar) a thin mana bar shows under the frame, in the mana colour; the cast bar moves down under it. Option *Druid mana in forms* (Unit frames > Content, on by default). Mana read with `UnitPower("player", 0)` / `UnitPowerMax`, handed to the bar only (secret values).
 - Not checked in game.
