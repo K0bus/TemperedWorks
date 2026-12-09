@@ -3529,3 +3529,35 @@ do
   TR.Refresh(); TR.Delete(id); assert(not TR.Active(), "deleted route no longer active")
   M.SetEnabled("TalentRoutes", false)
 end
+
+-- ===== Talent routes: taking the next point (fake C_Traits) =====
+do
+  local TR = CW.TalentRoutes
+  local errors = {}
+  UIErrorsFrame = { AddMessage = function(_, m) errors[#errors + 1] = m end }
+  local nodes = { [1] = { ranksPurchased = 0, maxRanks = 2, entryIDs = { 100 } }, [2] = { ranksPurchased = 0, maxRanks = 1, entryIDs = { 200, 201 } },
+                  [3] = { ranksPurchased = 0, maxRanks = 1, entryIDs = { 300 }, locked = true } }
+  local points, starter, calls = 3, false, {}
+  C_ClassTalents = { GetActiveConfigID = function() return 7 end, GetStarterBuildActive = function() return starter end,
+    HasUnspentTalentPoints = function() return points > 0, points, 0 end }
+  C_Traits = {
+    GetNodeInfo = function(cfg, n) assert(cfg == 7); return nodes[n] end,
+    PurchaseRank = function(_, n) calls[#calls + 1] = "buy" .. n
+      local i = nodes[n]; if i.locked or points == 0 or i.ranksPurchased >= i.maxRanks then return false end
+      i.ranksPurchased = i.ranksPurchased + 1; points = points - 1; return true end,
+    SetSelection = function(_, n, e) calls[#calls + 1] = "pick" .. n .. ":" .. e
+      nodes[n].ranksPurchased = 1; nodes[n].activeEntry = { entryID = e }; points = points - 1; return true end,
+  }
+  M.SetEnabled("TalentRoutes", true)
+  local id = TR.Create("Take", { { n = 1 }, { n = 2, e = 201 }, { n = 1 }, { n = 3 } })
+  TR.editing = true; assert(select(2, TR.NextPoint()) and TR.TakeNext() == 0, "nothing taken while editing"); TR.editing = false
+  starter = true; assert(TR.TakeNext() == 0 and #calls == 0, "starter build: left to the tree"); starter = false
+  assert(TR.TakeNext() == 1 and nodes[1].ranksPurchased == 1 and calls[1] == "buy1", "one point taken")
+  assert(TR.TakeNext(true) == 2 and calls[2] == "pick2:201" and calls[3] == "buy1" and points == 0, "all points, choice picked with its route entry")
+  assert(select(2, TR.NextPoint()) and TR.TakeNext() == 0, "no point left: refused")
+  points = 1; errors = {}
+  assert(TR.TakeNext() == 0 and #errors == 1, "a locked talent reports why")
+  nodes[3].locked = nil; assert(TR.TakeNext() == 1 and select(2, TR.NextPoint()), "route done")
+  TR.Delete(id); M.SetEnabled("TalentRoutes", false)
+  C_Traits, C_ClassTalents, UIErrorsFrame = nil, nil, nil
+end

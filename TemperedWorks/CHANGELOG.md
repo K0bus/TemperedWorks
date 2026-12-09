@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.161.0 - Talent routes: take the next point
+- Routes panel: a **Take the next point** button stages the next point of the route on the tree, like a click on the talent (a choice talent gets the route's choice); Shift + click takes every point you can spend now, in route order. The game's *Apply changes* button still learns them. Dimmed, with the reason in its tooltip, while editing, with no point to spend, once the route is done or while the starter build is active. A talent that cannot be taken yet (prerequisite) shows an error and stops there.
+- Not checked in game.
+
+## 1.160.1 - Talent routes: readable panel and upcoming points
+- Fix: in French the status line of the routes panel takes two lines and covered the first point of the list; the list now starts under it.
+- The upcoming talents (when you have no point to spend) get a steady gold outline and glow instead of a faint grey one, and the next point of the list is shown in a lighter colour.
+- Checked in game (1.160.0): panel, route reading and numbered badges on the tree (frFR). Not checked: this fix.
+
 ## 1.160.0 - Talent routes
 - New module **Talent routes** (Advisor and guides group): profiles of talent points in order, shown on the game's talent tree. A panel beside the talent window picks, creates (*New*, or *From tree* with the points spent now), edits, undoes, exports and imports the routes (share text).
 - Editing: left click on a talent adds a point to the route, right click removes one, Shift + click on a choice talent picks the next choice; the badge on each talent lists its positions in the route. Nothing is spent while editing.

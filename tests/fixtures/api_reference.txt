@@ -35,6 +35,7 @@ present C_ChatInfo
 present C_ChatInfo.InChatMessagingLockdown
 present C_ClassTalents
 present C_ClassTalents.GetActiveConfigID
+present C_ClassTalents.GetStarterBuildActive
 present C_ClassTalents.HasUnspentTalentPoints
 absent C_ClassTrainer
 present C_Container
@@ -189,6 +190,8 @@ present C_Traits.GetDefinitionInfo
 present C_Traits.GetEntryInfo
 present C_Traits.GetNodeInfo
 present C_Traits.GetTreeCurrencyInfo
+present C_Traits.PurchaseRank
+present C_Traits.SetSelection
 present C_UnitAuras
 present C_UnitAuras.GetAuraApplicationDisplayCount
 present C_UnitAuras.GetAuraDataByAuraInstanceID

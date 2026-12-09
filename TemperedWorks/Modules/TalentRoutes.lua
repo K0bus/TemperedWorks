@@ -329,10 +329,11 @@ local function paint()
         o.nodeID = nodeID
         local m = nodeID and mark[nodeID]
         if m then
-            local key = m.now and "goldBright" or "muted"
+            -- now: bright gold, pulsing; upcoming: plain gold, steady (must still read on a greyed, unaffordable talent)
+            local key = m.now and "goldBright" or "gold"
             local r, g, bl = Theme.Color(key)
-            o.glow:SetVertexColor(r, g, bl, m.now and 0.9 or 0.35); o.glow:Show()
-            showEdges(o, true); setOutline(o, key, m.now and 1 or 0.6)
+            o.glow:SetVertexColor(r, g, bl, m.now and 0.9 or 0.6); o.glow:Show()
+            showEdges(o, true); setOutline(o, key, m.now and 1 or 0.9)
             badge(o, m.count > 1 and format("%d +%d", m.first, m.count - 1) or tostring(m.first), key)
             if m.now then o.pulse:Play() end
         elseif planned and nodeID then
@@ -420,6 +421,61 @@ end
 ----------------------------------------------------------------------
 -- Panel beside the talent window
 ----------------------------------------------------------------------
+----------------------------------------------------------------------
+-- Taking the next point: stage it in the config, as a click on the talent would. The game's own "Apply changes" button
+-- still commits (a click by the player, never by us). C_Traits is called directly, not through the talent frame's methods,
+-- so none of the frame's own state is written by addon code.
+----------------------------------------------------------------------
+
+--- The next route point and why it cannot be taken now (nil when it can).
+function TR.NextPoint()
+    local p = TR.Active()
+    if not p then return nil, L["Pick or create a route."] end
+    if TR.editing then return nil, L["Finish editing first."] end
+    local q = TR.Pending(p.steps, rankOf)[1]
+    if not q then return nil, L["The route is done."] end
+    if unspent() <= 0 then return q, L["No talent point to spend."] end
+    if C_ClassTalents and C_ClassTalents.GetStarterBuildActive and C_ClassTalents.GetStarterBuildActive() then
+        return q, L["The starter build is active: take this point on the tree."]
+    end
+    return q, nil
+end
+
+--- Stage one point (the next of the route); true if the talent gained a rank.
+local function stage(q)
+    local cfg, n = configID(), q.step.n
+    local info = nodeInfo(n)
+    if not (cfg and info) then return false end
+    local before = info.ranksPurchased or 0
+    local entries = info.entryIDs or {}
+    local ok, done
+    if #entries > 1 and before == 0 then -- a choice talent is bought by picking its entry
+        ok, done = pcall(C_Traits.SetSelection, cfg, n, q.step.e or entries[1])
+    else
+        ok, done = pcall(C_Traits.PurchaseRank, cfg, n)
+    end
+    return ok and done and rankOf(n) > before or false
+end
+
+--- Take the next point of the route, or with `all` every point you can spend now, in route order.
+function TR.TakeNext(all)
+    local q, why = TR.NextPoint()
+    if why then UIErrorsFrame:AddMessage(why, Theme.Color("remaining")); return 0 end
+    local taken = 0
+    for _ = 1, 100 do
+        if not stage(q) then
+            if taken == 0 then UIErrorsFrame:AddMessage(format(L["%s cannot be taken yet (prerequisite or points missing)."], (TR.NodeLabel(q.step.n, q.step.e))), Theme.Color("remaining")) end
+            break
+        end
+        taken = taken + 1
+        if not all then break end
+        q, why = TR.NextPoint()
+        if why then break end
+    end
+    refresh()
+    return taken
+end
+
 local panel
 
 local function profileChoices()
@@ -434,7 +490,7 @@ local function buildPanel()
     if panel then return end
     local psf = _G.PlayerSpellsFrame
     panel = CreateFrame("Frame", nil, tf, "BackdropTemplate")
-    panel:SetSize(230, 420)
+    panel:SetSize(230, 500)
     panel:SetPoint("TOPLEFT", psf or tf, "TOPRIGHT", 4, -24)
     panel:SetFrameStrata(tf:GetFrameStrata())
     panel:EnableMouse(true)
@@ -525,7 +581,8 @@ local function buildPanel()
     for i = 1, 8 do
         local l = CreateFrame("Frame", nil, panel)
         l:SetSize(210, 20)
-        l:SetPoint("TOPLEFT", 10, y - (i - 1) * 22)
+        -- chained under the status line, which wraps to two lines in French: the list follows its real height
+        if i == 1 then l:SetPoint("TOPLEFT", panel.status, "BOTTOMLEFT", -2, -8) else l:SetPoint("TOPLEFT", panel.lines[i - 1], "BOTTOMLEFT", 0, -2) end
         l.icon = l:CreateTexture(nil, "ARTWORK")
         l.icon:SetSize(18, 18); l.icon:SetPoint("LEFT", 0, 0)
         l.text = Theme.CreateFontString(l, 12, "text")
@@ -535,6 +592,20 @@ local function buildPanel()
     end
     panel.hint = Theme.CreateFontString(panel, 11, "muted")
     panel.hint:SetPoint("BOTTOMLEFT", 12, 10); panel.hint:SetPoint("RIGHT", -12, 0)
+    panel.take = Theme.CreatePrimaryButton(panel, 210, 26, L["Take the next point"])
+    panel.take:SetPoint("BOTTOMLEFT", 10, 44)
+    panel.take:SetScript("OnClick", function() TR.TakeNext(IsShiftKeyDown()) end)
+    panel.take:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L["Take the next point"])
+        local q, why = TR.NextPoint()
+        if q then GameTooltip:AddLine(format("%d. %s (%d)", q.index, (TR.NodeLabel(q.step.n, q.step.e)), q.rank), Theme.Color("goldBright")) end
+        if why then GameTooltip:AddLine(why, Theme.Color("remaining")) end
+        GameTooltip:AddLine(L["Shift + click: every point you can spend now, in route order."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["The points are staged: click Apply changes on the talent window to learn them."], Theme.Color("muted"))
+        GameTooltip:Show()
+    end)
+    panel.take:SetScript("OnLeave", GameTooltip_Hide)
     panel.hint:SetJustifyH("LEFT")
 end
 
@@ -547,6 +618,9 @@ local function paintPanel()
     panel.dd:SetValue(id or "")
     if not panel.name:HasFocus() then panel.name:SetText(p and p.name or "") end
     for _, k in ipairs({ "editBtn", "undoBtn", "exportBtn", "delBtn" }) do panel[k]:SetEnabled(p and true or false) end
+    local _, why = TR.NextPoint()
+    panel.take:SetEnabled(not why)
+    panel.take:SetAlpha(why and 0.45 or 1) -- the themed button has no disabled look of its own; its tooltip still says why
     panel.name:SetEnabled(p and true or false)
     panel.editBtn.text:SetText(TR.editing and L["Done"] or L["Edit"])
     Theme.SetBorderColor(panel.editBtn, TR.editing and "gold" or "border")
@@ -568,6 +642,7 @@ local function paintPanel()
             local name, icon = TR.NodeLabel(s.n, s.e)
             l.icon:SetTexture(icon or Theme.IconPath("star"))
             l.text:SetText(format("%d. %s", k, name))
+            l.text:SetTextColor(Theme.Color(i == 1 and "sand" or "text"))
             l:Show()
         end
         return
@@ -587,7 +662,7 @@ local function paintPanel()
         local name, icon = TR.NodeLabel(q.step.n, q.step.e)
         l.icon:SetTexture(icon or Theme.IconPath("star"))
         l.text:SetText(format("%d. %s (%d)", q.index, name, q.rank))
-        l.text:SetTextColor(Theme.Color(i <= now and "goldBright" or "muted"))
+        l.text:SetTextColor(Theme.Color(i <= now and "goldBright" or (i == 1 and "sand" or "muted")))
         l:Show()
     end
 end
