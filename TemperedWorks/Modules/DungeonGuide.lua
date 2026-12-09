@@ -324,12 +324,14 @@ local function distance(a, b)
     if a.map == b.map then return ((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) ^ 0.5 * 30 end
     return 1e5
 end
+DG.Distance = distance -- the zone guide orders its places the same way
 
 --- Where the player stands, as a place for Plan.
 local function here()
     local map, x, y = CW.Sources.Position()
     return map and x and { map = map, x = x, y = y } or nil
 end
+DG.Here = here
 
 --- Build the guide of instance `inst` (a Journal entry) and start it. Returns true, or false and why ("quests" | "entrance" | "empty").
 function M:Start(inst)
@@ -698,6 +700,8 @@ for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do M:O
 function M:UpdateZone()
     local NM = CW.NavMap
     if not NM then return end
+    local act = CW.Guides.Active()
+    if act and act.mod ~= self then self.zoneKey = false; return end -- the guide shown owns the map area (false: drawn again when it is back)
     local steps = self.cdb.steps
     local step = steps and self.db.zone and self.enabled and steps[self.cdb.i or 1]
     local key = step and step.t == "DO" and step.target and not step.inside and (step.q .. ":" .. step.target.kind .. step.target.id) or nil
@@ -758,7 +762,7 @@ function M:OnEnable()
         onStop = function() M:Stop() end,
         -- target the nearest creature of the objective and mark it with a skull: a secure macro button
         extra = { { key = "target", icon = "role_skull", tip = L["Target the nearest one and mark it (skull to kill, star for a quest giver)"], secure = true } },
-        after = function(step) M:ApplyTarget(step) end,
+        after = function(step) M:ApplyTarget(step); M:UpdateZone() end,
         hideExtra = function() local W = CW.Guides.W; if W then W.extra.target.setShown(false) end end,
         onWidget = function(W) W.extra.target.act:SetAttribute("type", "macro") end,
     })
@@ -772,14 +776,21 @@ for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED" })
 ----------------------------------------------------------------------
 -- Automatic take / hand-in: only the quests of the running guide
 ----------------------------------------------------------------------
---- The quest ids to handle now, or nil: guide running, option on, Shift not held, and the Comfort option (every quest) off so the
---- two never act on the same dialog.
+--- The quest ids to handle now, or nil: a guide running (this one or the zone guide: one handler for both, so a dialog is answered
+--- once), option on, Shift not held, and the Comfort option (every quest) off so the two never act on the same dialog.
 local function mine(self)
-    if not (self.db.auto and self.cdb.steps) or (IsShiftKeyDown and IsShiftKeyDown()) then return nil end
+    if not self.db.auto or (IsShiftKeyDown and IsShiftKeyDown()) then return nil end
     local comfort = CW.Modules.Get("Comfort")
     if comfort and comfort.enabled and comfort.db.quests then return nil end
+    local Z = CW.ZoneGuideModule
+    local zs = Z and Z.enabled and Z:QuestSet() or nil
+    if not self.cdb.steps then return zs end
     self.qset = self.qset or DG.QuestSet(self.cdb.steps)
-    return self.qset
+    if not zs then return self.qset end
+    local set = {}
+    for id in pairs(self.qset) do set[id] = true end
+    for id in pairs(zs) do set[id] = true end
+    return set
 end
 
 local function currentQuest() return GetQuestID and GetQuestID() or 0 end

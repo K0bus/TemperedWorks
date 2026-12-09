@@ -5,6 +5,156 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.161.1", "2026-12-10 00:40", L["What's new is up to date"], {
+        L["This window lists again every release since 1.135.0 (it had stopped at 1.134.0)."],
+    } },
+    { "1.161.0", "2026-12-10 00:07", L["Talent routes: take the next point"], {
+        L["A Take the next point button under the routes panel stages the next point of the route, like a click on the talent; Shift + click takes every point you can spend now. Apply changes still learns them."],
+    } },
+    { "1.160.1", "2026-12-10 00:07", L["Talent routes: readable panel"], {
+        L["The list of the routes panel no longer hides under its status line in French, and the upcoming talents get a steady gold outline."],
+    } },
+    { "1.160.0", "2026-12-09 23:52", L["Talent routes"], {
+        L["New module: profiles of talent points in order. The next points to spend glow on the game's talent tree with their number, points off the route are tinted red."],
+        L["A panel beside the talent window creates the routes (empty or from your current talents), edits them by clicking the talents, and shares them as a text to export and import."],
+    } },
+    { "1.159.0", "2026-12-09 22:39", L["Unit frames: druid mana in forms"], {
+        L["Druids: in bear or cat form a thin mana bar shows under the player frame (option, on by default)."],
+    } },
+    { "1.158.0", "2026-12-09 22:30", L["Boss list: quests inside the instance"], {
+        L["Under the bosses in the quest tracker: the quests to take and to hand in inside the instance, ticked off during the run (needs Questie)."],
+    } },
+    { "1.157.3", "2026-12-09 22:21", L["Settings: Pawn scales"], {
+        L["A scale imported in Pawn during the session now shows in the Pawn scales page without a reload."],
+    } },
+    { "1.157.2", "2026-12-09 21:34", L["Boss list: the dungeon's quests"], {
+        L["The dungeon's quests stay in the tracker even when the quest log files them under another header."],
+    } },
+    { "1.157.1", "2026-12-09 20:55", L["Bags: compact keyring"], {
+        L["The Keys section shows only the keys you hold and one free slot."],
+    } },
+    { "1.157.0", "2026-12-09 20:55", L["Bags: the keyring"], {
+        L["A key button in the bag window adds a Keys section with the keyring, in every layout."],
+        L["The bank no longer reads the keyring as its own slots."],
+    } },
+    { "1.156.1", "2026-12-09 20:48", L["Unit frames: members far away"], {
+        L["A party member in another zone is shown out of range straight away."],
+    } },
+    { "1.156.0", "2026-12-09 20:46", L["Dungeon guide: recap and target marker"], {
+        L["Walking into the dungeon, a toast lists what to do there, trash first then boss by boss; the same list on the way out."],
+        L["The creature the current step asks for gets a bigger green marker on its nameplate."],
+    } },
+    { "1.155.0", "2026-12-09 20:46", L["Dungeon guide: inside the dungeon"], {
+        L["One step per objective inside the dungeon, in boss order, with the kill counter and the target button."],
+        L["Loot reminders: a quest item left in the loot, or a boss not looted that drops an item you need."],
+    } },
+    { "1.154.2", "2026-12-09 20:46", L["Dungeon guide: quests first"], {
+        L["The guide picks up every quest it can before sending you to any objective."],
+    } },
+    { "1.154.1", "2026-12-09 01:49", L["One Guides module"], {
+        L["The profession and dungeon guides are one Guides module and share one widget; a button switches between them when both run."],
+    } },
+    { "1.154.0", "2026-12-09 01:04", L["Journal: dungeon guide"], {
+        L["New Guide button on a dungeon: a step-by-step order for its quests (take, objectives, the dungeon, hand-ins) with waypoints, progress and a target button."],
+        L["The Quests tab follows prerequisite chains, and a button leads you to the dungeon's entrance."],
+    } },
+    { "1.153.0", "2026-12-08 23:56", L["Automatic route: real cast times"], {
+        L["The route counts each recipe's own cast time instead of a flat guess."],
+    } },
+    { "1.152.3", "2026-12-08 23:56", L["Guide: craft step icon"], {
+        L["A craft step shows the icon of the item it makes."],
+    } },
+    { "1.152.2", "2026-12-08 23:56", L["Guide: learning a recipe item"], {
+        L["Learning a recipe from its item no longer triggers a blocked action; the bank step lists what to take out."],
+    } },
+    { "1.152.1", "2026-12-08 23:56", L["Guide: card click"], {
+        L["The guide card's click also works with the key-down option of the game."],
+    } },
+    { "1.152.0", "2026-12-08 23:56", L["Guide: craft from the card"], {
+        L["On a craft step, the card opens the profession out of sight and crafts the number asked."],
+    } },
+    { "1.151.1", "2026-12-08 23:56", L["Guide: purchases at the auction house"], {
+        L["The purchase click opens the Shopping list tab of the auction house."],
+    } },
+    { "1.151.0", "2026-12-08 23:56", L["Automatic route: crafting time"], {
+        L["Crafting time now has a value (setting): no more routes asking for a hundred crafts to save a few coppers."],
+    } },
+    { "1.150.0", "2026-12-08 23:56", L["Guide: bank step and step list"], {
+        L["A step reminds you to take your materials out of the bank."],
+        L["A new button lists every step of the guide; click one to jump to it."],
+    } },
+    { "1.149.0", "2026-12-08 23:56", L["Guide: buying modes and mail"], {
+        L["Buying mode option: buy per recipe, per stage or for the whole route at once."],
+        L["A Collect your mail step after auction purchases, with the nearest mailbox on the map."],
+    } },
+    { "1.148.0", "2026-12-08 23:56", L["Guide: nearest vendors"], {
+        L["The guide reads every vendor of an item from Questie and picks the nearest one."],
+        L["Auction purchases on their way by mail already count for the guide."],
+    } },
+    { "1.147.0", "2026-12-08 23:56", L["Guide: auction house and clickable card"], {
+        L["Reagents no vendor sells are bought at the auction house; a vendor is used only when it is cheaper."],
+        L["The guide card is a button: it crafts, buys, learns or targets the NPC depending on the step."],
+    } },
+    { "1.146.1", "2026-12-08 23:56", L["Pattern row wording"], {
+        L["Pattern rows no longer repeat the word Pattern."],
+    } },
+    { "1.146.0", "2026-12-08 23:56", L["Route window: what to learn"], {
+        L["The route lists the ranks, trainer recipes, patterns and quest recipes to learn, and their price joins the cost."],
+    } },
+    { "1.145.0", "2026-12-08 23:56", L["Routes: better skill-up estimate"], {
+        L["Skill-up chances follow the usual model: fewer crafts per route."],
+        L["Resale counts only what a vendor pays, and the guide adds a step to train the next rank."],
+    } },
+    { "1.144.0", "2026-12-08 23:56", L["Automatic route: quests and cooldowns"], {
+        L["Recipes taught by a quest and recipe cooldowns now come from the game's data."],
+    } },
+    { "1.143.0", "2026-12-08 23:56", L["Automatic route: resale"], {
+        L["Resale value drops with the quantity, and materials the route makes itself are priced from their own reagents."],
+    } },
+    { "1.142.0", "2026-12-08 23:56", L["Automatic route: tools and quantity prices"], {
+        L["The tools a recipe needs are priced once, free when you already have them."],
+        L["Prices rise with the quantity the route needs (option)."],
+    } },
+    { "1.141.0", "2026-12-08 23:56", L["Automatic route: reputation"], {
+        L["Recipes needing more reputation than you have are left out; cooldowns seen in game are remembered."],
+    } },
+    { "1.140.0", "2026-12-08 23:56", L["Automatic route: green recipes and trips"], {
+        L["Option to avoid green recipes; short switches between two recipes are folded together."],
+        L["With Shortest Path Forever, trips to trainers are measured and the guide picks the quickest NPC to reach."],
+    } },
+    { "1.139.0", "2026-12-08 19:20", L["Performance"], {
+        L["Lighter visibility, buttons and auras updates: about a third less CPU for the whole addon."],
+    } },
+    { "1.138.1", "2026-12-08 19:01", L["API scan"], {
+        L["/tw apiscan also checks every name the addon uses."],
+    } },
+    { "1.138.0", "2026-12-08 19:01", L["API scan"], {
+        L["New developer command /tw apiscan: lists what this client exposes to addons."],
+    } },
+    { "1.137.2", "2026-12-08 02:47", L["Back to the original textures"], {
+        L["The test art of 1.137.1 is removed; the Hub keeps its split Heritage layout."],
+    } },
+    { "1.137.1", "2026-12-08 02:34", L["Hub: Heritage layout"], {
+        L["Crafting profession cards are split: general XP on the left, Heritage points on the right."],
+    } },
+    { "1.137.0", "2026-12-08 01:31", L["Heritage points in the Hub"], {
+        L["Crafting professions show three stars (skill 150, 225, 300) lit as you pass each one."],
+    } },
+    { "1.136.2", "2026-12-08 01:31", L["Raid opening time"], {
+        L["Raids not out yet show their opening date and time in your time zone."],
+    } },
+    { "1.136.1", "2026-12-08 01:31", L["Banner gradients"], {
+        L["The dungeon picture fades into the window under the title and the portraits."],
+    } },
+    { "1.136.0", "2026-12-08 01:31", L["Dungeon pictures in the Journal"], {
+        L["The banner of a dungeon in the Journal shows its picture."],
+    } },
+    { "1.135.1", "2026-12-08 01:31", L["Home: to-do list on hover"], {
+        L["Hovering a Spelunker panel lists every dungeon still to do."],
+    } },
+    { "1.135.0", "2026-12-08 01:31", L["Journal home redesign"], {
+        L["Home: Heritage progress, a road of milestones, one panel per challenge and achievements as badges."],
+    } },
     { "1.134.0", "2026-12-08 12:00", L["Journal home page and Onyxia guide"], {
         L["The Journal opens on a Home page: Heritage points, the Spelunker challenges, dungeon and quest statistics and 16 achievements."],
         L["Raids lists only the raids that are out: Onyxia's Lair, Hyjal Summit and Barrow Deeps."],

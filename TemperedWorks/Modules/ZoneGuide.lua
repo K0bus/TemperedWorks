@@ -1,0 +1,483 @@
+local ADDON_NAME, CW = ...
+local L = CW.L
+
+-- ZoneGuide: every quest of a zone as one step-by-step route, started from the Advisor (Leveling > Quests, a zone unfolded) or
+-- /tw zguide. Quests come from Questie (its Journey groups them by zone), places from the Journal's Questie helpers. The plan is
+-- pure (ZG.Plan) and holds two priorities at once:
+--   1. the lowest quest level first (a level 5 quest before a level 8 one), in the zone first (a hand-in in a city comes last);
+--   2. unless something else is on the way: an action near you, or one that makes only a short detour on the road to the lowest one,
+--      is done first, the nearest first. Everything at the place you reach (one camp, one quest hub) is done while there.
+-- The player's level is followed as quests are handed in (Questie's quest XP, Classic XP curve), so a quest that needs a level you do
+-- not have yet comes in once the plan reaches it. Steps use the dungeon guide's shape and its "done" rules (DG.StepDone):
+--   { t = "TAKE" | "TURN", q, name, lv, at, route, place }   { t = "DO", q, name, text, tname, target, lv, at, route, place }
+-- `lv` the quest level, `at` the level the plan expects you to be, `route` true when done because it is on the way.
+local Theme = CW.Theme
+local format, ipairs = string.format, ipairs
+
+local ZG = {}
+CW.ZoneGuide = ZG
+
+-- XP from a level to the next (Classic curve: 400 at 1, 209 800 at 59), for the level the plan expects. Only an estimate: kills
+-- give XP too, so the plan is behind your real level, and it is built again when you level up with quests waiting on it.
+ZG.XP_TO_NEXT = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000, 17700, 19400,
+    21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600, 62800, 67100, 71600, 76100,
+    80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200, 147500, 153900, 160400, 167100, 173900,
+    180800, 187900, 195000, 202300, 209800 }
+
+--- Pure: level and XP once `gain` XP is added; `need(level)` = XP to the next level (nil: the level cap, XP stops there).
+function ZG.AddXP(level, xp, gain, need)
+    xp = xp + (gain or 0)
+    while true do
+        local n = need(level)
+        if not n or xp < n then break end
+        xp, level = xp - n, level + 1
+    end
+    return level, xp
+end
+
+local KIND_ORDER = { TURN = 1, TAKE = 2, DO = 3 } -- at one place: hand in first (it may open the next quest), then take, then do
+
+--- Pure: the steps for `quests`: { id, name, level, req, status ("avail" | "log" | "next" | "done"), single, group (prerequisite ids
+--- still to do: any one of `single`, all of `group`), excl (quests that cannot be taken with it), ready (its objectives are done),
+--- a / b (where it starts / is handed in: { key, map, x, y, npc } | nil), o = { { text, kind, id, name, place } } }.
+--- env = { level, xp, need(level) -> XP to next | nil, questXP(q, level) -> XP | nil, pos = place | nil, dist(a, b) -> yards,
+---         home(place) -> true when in the zone, near (yards: "here", default 60), detour (share of the road, default 0.35) }.
+--- Returns steps, skipped (quest ids not placed), waiting (those of them that need a level the plan does not reach).
+--- shortcut: distances are straight lines (no paths, no cliffs), and only quest XP moves the expected level.
+function ZG.Plan(quests, env)
+    local by, done, taken, dropped, did = {}, {}, {}, {}, {}
+    for _, q in ipairs(quests) do
+        by[q.id] = q
+        if q.status == "done" then done[q.id] = true elseif q.status == "log" then taken[q.id] = true end
+        did[q.id] = {}
+        if q.ready then for i in ipairs(q.o or {}) do did[q.id][i] = true end end
+    end
+    local lvl, xp, need = env.level or 1, env.xp or 0, env.need or function() return nil end
+    local near, detour = env.near or 60, env.detour or 0.35
+    local pos, steps = env.pos, {}
+    local function dist(a, b) if not (a and b) then return 0 end return env.dist(a, b) end
+    local function home(p) return not p or not env.home or env.home(p) end
+    local function met(q)
+        local single = q.single or {}
+        if #single > 0 then
+            local any = false
+            for _, p in ipairs(single) do if done[p] then any = true end end
+            if not any then return false end
+        end
+        for _, p in ipairs(q.group or {}) do if not done[p] then return false end end
+        return true
+    end
+    local function left(q)
+        local out = {}
+        for i in ipairs(q.o or {}) do if not did[q.id][i] then out[#out + 1] = i end end
+        return out
+    end
+    local function actions()
+        local out = {}
+        for _, q in ipairs(quests) do
+            if not done[q.id] and not dropped[q.id] then
+                if not taken[q.id] then
+                    if q.a and met(q) and (q.req or 0) <= lvl then out[#out + 1] = { k = "TAKE", q = q, p = q.a } end
+                else
+                    local l = left(q)
+                    for _, i in ipairs(l) do out[#out + 1] = { k = "DO", q = q, p = q.o[i].place, i = i } end
+                    if #l == 0 then out[#out + 1] = { k = "TURN", q = q, p = q.b } end
+                end
+            end
+        end
+        return out
+    end
+    local function emit(a, route)
+        local q = a.q
+        if done[q.id] or dropped[q.id] then return end
+        if a.k == "TAKE" and taken[q.id] then return end
+        if a.k == "DO" and did[q.id][a.i] then return end
+        local st = { t = a.k, q = q.id, name = q.name, lv = q.level or q.req, at = lvl, route = route or nil, place = a.p }
+        if a.k == "TAKE" then
+            taken[q.id] = true
+            for _, x in ipairs(q.excl or {}) do if not taken[x] then dropped[x] = true end end -- one of them only
+        elseif a.k == "DO" then
+            local o = q.o[a.i]
+            st.text, st.tname = o.text, o.name
+            if o.kind ~= "area" then st.target = { kind = o.kind, id = o.id } end
+            did[q.id][a.i] = true
+        else
+            done[q.id] = true
+            lvl, xp = ZG.AddXP(lvl, xp, env.questXP and env.questXP(q, lvl) or 0, need)
+        end
+        steps[#steps + 1] = st
+        if a.p then pos = a.p end
+    end
+    for _ = 1, 4000 do -- each round emits at least one step: this only bounds a broken input
+        local acts = actions()
+        if #acts == 0 then break end
+        local target
+        for _, a in ipairs(acts) do
+            a.d, a.home, a.lv = (pos and a.p) and dist(pos, a.p) or 0, home(a.p), a.q.level or a.q.req or 0
+            if not target or (a.home and not target.home)
+                or (a.home == target.home and (a.lv < target.lv or (a.lv == target.lv and a.d < target.d))) then target = a end
+        end
+        -- on the way: a place in the zone near you, or one whose detour on the road to the target is short; the nearest goes first
+        local chosen = target
+        if target.p then
+            for _, a in ipairs(acts) do
+                if a ~= target and a.p and a.home and a.d < chosen.d then
+                    local via = a.d + dist(a.p, target.p)
+                    if a.d <= near or via <= target.d * (1 + detour) + near then chosen = a end
+                end
+            end
+        end
+        local route = chosen ~= target and chosen.lv > target.lv
+        if not chosen.p then emit(chosen, route) -- nowhere known: on its own, the plan does not move
+        else
+            local here = { chosen }
+            for _, a in ipairs(acts) do if a ~= chosen and a.p and dist(a.p, chosen.p) <= near then here[#here + 1] = a end end
+            local at = chosen.p
+            table.sort(here, function(x, y)
+                if KIND_ORDER[x.k] ~= KIND_ORDER[y.k] then return KIND_ORDER[x.k] < KIND_ORDER[y.k] end
+                local dx, dy = dist(at, x.p), dist(at, y.p)
+                if dx ~= dy then return dx < dy end
+                return x.q.id < y.q.id
+            end)
+            for _, a in ipairs(here) do emit(a, a.lv > target.lv and a ~= target) end
+        end
+    end
+    local skipped, waiting = {}, {}
+    for _, q in ipairs(quests) do
+        if not done[q.id] and not dropped[q.id] then
+            skipped[#skipped + 1] = q.id
+            if not taken[q.id] and (q.req or 0) > lvl then waiting[#waiting + 1] = q.id end
+        end
+    end
+    return steps, skipped, waiting
+end
+
+--- Pure: the text of a step.
+function ZG.Describe(step)
+    local who = step.place and step.place.npc and step.place.npc ~= "" and (" (" .. step.place.npc .. ")") or ""
+    if step.t == "TAKE" then return format(L["Take %s"], step.name) .. who end
+    if step.t == "TURN" then return format(L["Turn in %s"], step.name) .. who end
+    if step.text then return format(L["%s (quest: %s)"], step.text, step.name) end
+    return format(L["Finish %s"], step.name)
+end
+
+--- Pure: the hint line of a step: the quest's level, the level the plan expects you to be when it is not yours, and "on the way".
+function ZG.Hint(step, level)
+    local parts = { format(L["Quest level %d"], step.lv or 0) }
+    if step.at and step.at > (level or 0) then parts[#parts + 1] = format(L["expected at level %d"], step.at) end
+    if step.route then parts[#parts + 1] = L["on the way"] end
+    if not step.place then parts[#parts + 1] = L["Position unknown"] end
+    return table.concat(parts, "  ·  ")
+end
+
+----------------------------------------------------------------------
+-- Questie: the quests of a zone
+----------------------------------------------------------------------
+--- The quests of zone `zone` (a Guide.ZONES entry) the plan works on, or nil and why ("questie" | "empty"). Kept: those in your log,
+--- those Questie says you can take (whatever their level: up to `ahead` levels above yours), those that wait only on quests of
+--- the same list. Left out: dungeon quests, group quests unless `group`, quests a profession or reputation gates.
+function ZG.Collect(zone, level, ahead, group)
+    local Gd, J = CW.Modules.Get("Guide"), CW.Modules.Get("Journal")
+    if not (Gd and J and J.Qmod and Gd.QuestieState() == "ready") then return nil, "questie" end
+    local ok, res = pcall(function()
+        local DB, Jy, A, Z = J.Qmod("QuestieDB"), J.Qmod("QuestieJourney"), J.Qmod("ActiveQuests"), J.Qmod("ZoneDB")
+        local complete, active, Q = Questie.db.char.complete or {}, A.GetAll() or {}, DB.QueryQuestSingle
+        local QL = C_QuestLog
+        local rows, set = {}, {}
+        local function open(list)
+            local out = {}
+            for _, p in ipairs(list or {}) do if p and p > 0 and not complete[p] then out[#out + 1] = p end end
+            return out
+        end
+        for id in pairs(Jy.zoneMap[zone.area] or {}) do
+            if not complete[id] and not (DB.IsDungeonQuest and DB.IsDungeonQuest(id)) and (group or not (DB.IsGroupQuest and DB.IsGroupQuest(id))) then
+                local req, status = Q(id, "requiredLevel") or 0, nil
+                local single, group2 = {}, {}
+                if active[id] then status = "log"
+                elseif req <= level + ahead then
+                    if DB.IsDoable(id) then status = "avail"
+                    elseif not (Q(id, "requiredSkill") or Q(id, "requiredMinRep") or Q(id, "requiredMaxRep")) then
+                        local s0 = Q(id, "preQuestSingle") or {}
+                        single, group2 = open(s0), open(Q(id, "preQuestGroup"))
+                        if #single < #s0 then single = {} end -- one of them is done: that condition is met
+                        if #single + #group2 > 0 then status = "next" end
+                    end
+                end
+                if status then
+                    local ref = J.QuestRef(id) or { id = id }
+                    rows[#rows + 1] = { id = id, name = Q(id, "name") or ("#" .. id), level = Q(id, "questLevel") or req, req = req, status = status,
+                        single = single, group = group2, excl = Q(id, "exclusiveTo"), starterId = ref.starterId, starterKind = ref.starterKind, starter = ref.starter,
+                        ready = status == "log" and QL and QL.IsComplete and QL.IsComplete(id) or nil }
+                    set[id] = true
+                end
+            end
+        end
+        -- a quest that waits on one outside the list can never be taken here: out, and what waited on it too
+        local changed = true
+        while changed do
+            changed = false
+            for _, q in ipairs(rows) do
+                if set[q.id] and q.status == "next" then
+                    local okAny = #q.single == 0
+                    for _, p in ipairs(q.single) do if set[p] then okAny = true end end
+                    local okAll = true
+                    for _, p in ipairs(q.group) do if not set[p] then okAll = false end end
+                    if not (okAny and okAll) then set[q.id] = nil; changed = true end
+                end
+            end
+        end
+        local out = {}
+        for _, q in ipairs(rows) do
+            if set[q.id] then
+                if q.status ~= "log" then q.a = J.QuestPlace(q) end
+                q.b = J.QuestPlace(q, true)
+                q.o = q.ready and {} or J.Objectives(q.id, zone.map)
+                -- an area to reach (explore): Questie's triggerEnd = { text, { [areaId] = { { x, y } } } }
+                local te = Q(q.id, "triggerEnd")
+                if not q.ready and type(te) == "table" and type(te[2]) == "table" and Z and Z.GetUiMapIdByAreaId then
+                    for area, pts in pairs(te[2]) do
+                        local map, xy = Z:GetUiMapIdByAreaId(area), pts[1]
+                        if map and xy and xy[1] then
+                            q.o[#q.o + 1] = { text = type(te[1]) == "string" and te[1] or q.name, kind = "area", id = area,
+                                place = { key = "area" .. q.id, map = map, x = xy[1], y = xy[2] } }
+                            break
+                        end
+                    end
+                end
+                for _, o in ipairs(q.o) do if o.place and o.place.inside then o.place = nil end end -- inside a dungeon: no route there
+                out[#out + 1] = q
+            end
+        end
+        table.sort(out, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.id < b.id end)
+        return out
+    end)
+    if not ok then return nil, "questie" end
+    if #res == 0 then return nil, "empty" end
+    return res
+end
+
+----------------------------------------------------------------------
+-- Module
+----------------------------------------------------------------------
+local M = CW.Modules.Register("ZoneGuide", {
+    parent = "Guides", -- its widget and its options are the Guides module's
+    category = "advisor", order = 6,
+    title = L["Zone guide"],
+    desc = L["Every quest of a zone in one route: the lowest levels first, the others when they are on the way. Started from the Advisor (Leveling > Quests)."],
+    icon = "list",
+    charDefaults = { area = nil, name = nil, i = 1, steps = nil, waiting = nil },
+})
+CW.ZoneGuideModule = M
+
+local QUEST_ICON = { TAKE = "quest_take", TURN = "quest_turn" }
+local DGM = CW.DungeonGuideModule
+local DG = CW.DungeonGuide
+-- the dungeon guide's target button works on any step of this shape: its methods run on this module (own cache, same options)
+M.TargetNames, M.NpcSet, M.ApplyTarget = DGM.TargetNames, DGM.NpcSet, DGM.ApplyTarget
+
+local function context()
+    local QL = C_QuestLog
+    return {
+        completed = function(id) return QL and QL.IsQuestFlaggedCompleted and QL.IsQuestFlaggedCompleted(id) or false end,
+        inLog = function(id) return QL and QL.GetLogIndexForQuestID and (QL.GetLogIndexForQuestID(id) or 0) > 0 or false end,
+        ready = function(id) return QL and QL.IsComplete and QL.IsComplete(id) or false end,
+        objective = function(step) local o = DGM.LogObjective(step); if o then return o.finished and true or false end end,
+    }
+end
+
+local function playerLevel() return UnitLevel and UnitLevel("player") or 1 end
+
+--- The zone entry (Guide.ZONES) of area `area`.
+local function zoneOf(area)
+    local Gd = CW.Modules.Get("Guide")
+    for _, z in ipairs(Gd and Gd.ZONES or {}) do if z.area == area then return z end end
+end
+
+--- Build the guide of zone `zone` (a Guide.ZONES entry) and start it. Returns true, or false and why ("questie" | "empty").
+function M:Start(zone)
+    local Gd = CW.Modules.Get("Guide")
+    local level = playerLevel()
+    local ahead = Gd and Gd.db and Gd.db.ahead or 5
+    local quests, why = ZG.Collect(zone, level, ahead, self.db.groupQuests)
+    if not quests then return false, why end
+    local cur = UnitXP and UnitXP("player") or 0
+    local steps, _, waiting = ZG.Plan(quests, {
+        level = level, xp = cur,
+        need = function(l)
+            if l == level and UnitXPMax then local n = UnitXPMax("player"); if n and n > 0 then return n end end
+            return ZG.XP_TO_NEXT[l]
+        end,
+        questXP = function(q, l) return Gd.QuestXP(q.id, l) end,
+        pos = DG.Here(), dist = DG.Distance,
+        home = function(p) return p.map == zone.map end,
+    })
+    if #steps == 0 then return false, "empty" end
+    local c = self.cdb
+    c.area, c.name, c.i, c.steps = zone.area, Gd.Name(zone), 1, steps
+    local w = {}
+    for _, id in ipairs(waiting) do for _, q in ipairs(quests) do if q.id == id then w[#w + 1] = q.req; break end end end
+    c.waiting = #w > 0 and w or nil -- required levels of the quests the plan could not reach yet
+    self.qset = nil
+    CW.Guides:Activate(self)
+    self:Update()
+    if self.db.waypoint then self:Waypoint(true) end
+    return true
+end
+
+local function say(t) print("|cffd4af37TemperedWorks:|r " .. t) end
+
+--- What the Advisor's button does: switches Guides on when needed, builds and shows the guide, tells why when it cannot.
+function M:Open(zone)
+    if not self.enabled then CW.Modules.SetEnabled("Guides", true) end
+    local ok, why = self:Start(zone)
+    if not ok then
+        say(why == "questie" and L["Install Questie to see the quests."] or L["No quest to do in this zone for now."])
+        return false
+    end
+    say(format(L["Zone guide started: %s (%d steps)."], self.cdb.name, #self.cdb.steps))
+    return true
+end
+
+function M:Stop()
+    local c = self.cdb
+    c.area, c.name, c.i, c.steps, c.waiting, self.qset = nil, nil, 1, nil, nil, nil
+    self:Refresh()
+end
+
+--- Is the guide running on zone `area`?
+function M:Running(area) return self.cdb.steps ~= nil and (area == nil or self.cdb.area == area) end
+
+--- The quest ids of the running guide ({ [id] = true }), nil when it does not run (the automatic take / hand-in reads it).
+function M:QuestSet()
+    if not self.cdb.steps then return nil end
+    self.qset = self.qset or DG.QuestSet(self.cdb.steps)
+    return self.qset
+end
+
+function M:Waypoint(quiet)
+    local step = self.cdb.steps and self.cdb.steps[self.cdb.i or 1]
+    local p = step and step.place
+    if not quiet and step and step.t == "DO" and step.target then -- Questie's own icons for the objective, on a click only (it opens the map)
+        local J = CW.Modules.Get("Journal")
+        if J and J.ShowOnMap then pcall(J.ShowOnMap, { starterKind = step.target.kind, starterId = step.target.id }) end
+    end
+    if p and CW.Sources.SetWaypoint({ map = p.map, x = p.x, y = p.y, npc = p.npc or step.text or step.name or self.cdb.name }) then return true end
+    if not quiet and step then say(L["No NPC position known for this step (Questie is needed)."]) end
+    return false
+end
+
+function M:Update()
+    local steps = self.cdb.steps
+    if steps then
+        local i = DG.Resume(steps, self.cdb.i, context())
+        if i ~= self.cdb.i then
+            self.cdb.i = i
+            if self.db.waypoint then self:Waypoint(true) end
+        end
+    end
+    self:Refresh()
+end
+
+function M:Jump(i)
+    local steps = self.cdb.steps
+    if not steps then return end
+    self.cdb.i = math.max(1, math.min(#steps + 1, i))
+    self:Refresh()
+    if self.db.waypoint then self:Waypoint(true) end
+end
+
+function M:Move(delta) self:Jump((self.cdb.i or 1) + delta) end
+
+--- The objective area of the current step on the world map (NavMap), when this guide is the one shown.
+function M:UpdateZone()
+    local NM = CW.NavMap
+    if not NM then return end
+    local act = CW.Guides.Active()
+    if act and act.mod ~= self then self.zoneKey = false; return end
+    local steps = self.cdb.steps
+    local step = steps and self.db.zone and self.enabled and steps[self.cdb.i or 1]
+    local key = step and step.t == "DO" and step.target and (step.q .. ":" .. step.target.kind .. step.target.id) or nil
+    if key == self.zoneKey then if key then NM.Ensure() end return end
+    self.zoneKey = key
+    if not key then NM.zone = nil; return end
+    local J = CW.Modules.Get("Journal")
+    local spawns = J and J.ObjectiveSpawns(step.target) or {}
+    local area = self.cdb.area
+    local z = area and zoneOf(area)
+    if z then -- the spawns of this zone only, when it has some
+        local here = {}
+        for _, s in ipairs(spawns) do if s.map == z.map then here[#here + 1] = s end end
+        if #here > 0 then spawns = here end
+    end
+    NM.zone = #spawns > 0 and spawns or nil
+    NM.zoneInfo = { text = step.text, quest = step.name }
+    NM.Ensure()
+end
+
+function M:Refresh()
+    self:UpdateZone()
+    CW.Guides:Refresh()
+end
+
+function M:OnInit() self.db = CW.Guides.db end -- the options are the Guides module's
+
+function M:OnEnable()
+    CW.Guides.Register(self, {
+        steps = function() return M.cdb.steps end,
+        index = function() return M.cdb.i end,
+        title = function(i, n) return format(L["%s guide: step %d of %d"], M.cdb.name or "", i, n) end,
+        describe = function(step)
+            local text = ZG.Describe(step)
+            local cur = M.cdb.steps and M.cdb.steps[M.cdb.i or 1]
+            local o = step == cur and step.t == "DO" and DGM.LogObjective(step)
+            if o and (o.numRequired or 0) > 0 then
+                text = text .. "  " .. Theme.Hex(o.finished and "done" or "goldBright") .. format("%d/%d", o.numFulfilled or 0, o.numRequired) .. "|r"
+            end
+            return text
+        end,
+        hint = function(step) return ZG.Hint(step, playerLevel()), step.route and "goldBright" or "muted" end,
+        icon = function(step)
+            local q = QUEST_ICON[step.t]
+            return { tex = Theme.IconPath(q or "pin"), tint = q and "goldBright" or "gold" }
+        end,
+        listIcon = function(step) return Theme.IconPath(QUEST_ICON[step.t] or "pin") end,
+        canMap = function(step) return step.place ~= nil end,
+        onMove = function(d) M:Move(d) end,
+        onJump = function(i) M:Jump(i) end,
+        onMap = function() M:Waypoint() end,
+        onStop = function() M:Stop() end,
+        -- the dungeon guide's target button (it registers it): shown again here for a creature or a quest giver
+        after = function(step) M:ApplyTarget(step); M:UpdateZone() end,
+    })
+    self:Update()
+end
+function M:OnOption() self.zoneKey = nil; self:Refresh() end
+function M:OnDisable() self.zoneKey = nil; CW.Guides:Refresh() end
+
+for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED" }) do M:On(ev, function(self) self:Update() end) end
+
+--- A level up: when quests were waiting on a level now reached, the plan is built again from where you are.
+M:On("PLAYER_LEVEL_UP", function(self, _, level)
+    local c = self.cdb
+    if not (c.steps and c.waiting) then return end
+    level = level or playerLevel()
+    local reached = false
+    for _, req in ipairs(c.waiting) do if req <= level then reached = true end end
+    local zone = reached and zoneOf(c.area)
+    if not zone then return end
+    local function rebuild()
+        if self:Start(zone) then say(format(L["Zone guide rebuilt: new quests at level %d."], level)) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(1, rebuild) else rebuild() end -- Questie updates what you can take first
+end)
+
+--- /tw zguide: the guide of the zone you are in; /tw zguide stop.
+CW.Modules.RegisterCommand(M, "zguide", function(self, arg)
+    if arg == "stop" then self:Stop(); say(L["Zone guide stopped."]); return end
+    local Gd = CW.Modules.Get("Guide")
+    local map = Gd and Gd.CurrentMap()
+    for _, z in ipairs(Gd and Gd.ZONES or {}) do
+        if z.map == map then self:Open(z); return end
+    end
+    say(L["This zone has no zone guide."])
+end)

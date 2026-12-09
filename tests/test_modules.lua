@@ -3561,3 +3561,18 @@ do
   TR.Delete(id); M.SetEnabled("TalentRoutes", false)
   C_Traits, C_ClassTalents, UIErrorsFrame = nil, nil, nil
 end
+
+-- ===== What's new: the newest entry is the shipped version (/tw changelog stayed 30 versions behind once) =====
+do
+  local tocVersion
+  for line in io.lines(base .. "TemperedWorks.toc") do tocVersion = tocVersion or line:match("^## Version:%s*([%d%.]+)") end
+  local newest = CW.ChangelogData[1]
+  assert(newest and newest[1] == tocVersion, "UI/ChangelogData.lua: add an entry for " .. tostring(tocVersion) .. " (newest is " .. tostring(newest and newest[1]) .. ")")
+  local function key(v) local a, b, c = v:match("^(%d+)%.(%d+)%.(%d+)$"); return tonumber(a) * 1e6 + tonumber(b) * 1e3 + tonumber(c) end
+  -- older entries keep their historical order (a few versions were numbered backwards): only "nothing newer than the top" is checked
+  for i = 2, #CW.ChangelogData do
+    local e = CW.ChangelogData[i]
+    assert(key(e[1]) < key(newest[1]), "ChangelogData: " .. e[1] .. " is not under the newest " .. newest[1])
+    assert(type(e[3]) == "string" and e[3] ~= "" and type(e[4]) == "table", "ChangelogData entry " .. e[1])
+  end
+end

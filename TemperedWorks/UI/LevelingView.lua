@@ -535,6 +535,14 @@ function LAYOUT.quests(pg)
         if open and ready then
             local list = G.Quests(zone.area, lvl, ahead) or {}
             y = cell(pg, y, { title = L["Open map"], chev = "right", click = function() if OpenWorldMap then pcall(OpenWorldMap, zone.map) end end })
+            local ZM = CW.Modules.Get("ZoneGuide")
+            if ZM and ZM.Start then -- the zone guide: every quest here in one route
+                local on = ZM:Running(zone.area)
+                y = cell(pg, y, { title = on and L["Stop the zone guide"] or L["Start the zone guide"], chev = "right", hl = on,
+                    text = on and format(L["Step %d of %d"], math.min(ZM.cdb.i or 1, #ZM.cdb.steps), #ZM.cdb.steps)
+                        or L["Every quest of the zone in one route: the lowest levels first, the others when they are on the way."],
+                    click = function() if on then ZM:Stop() else ZM:Open(zone) end; V:Layout() end })
+            end
             if #list == 0 then y = para(pg, y, L["No quest to do here for now."], "muted") end
             for _, st in ipairs(QSTATUS) do
                 local n = 0

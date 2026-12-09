@@ -932,8 +932,9 @@ J.Densest = densest
 --- Objectives of quest `id` from Questie: { { text, kind = "npc"|"object"|"item", id, place = { key, map, x, y, inside } | nil } }.
 --- place = the densest cluster of spawns of the creature / object (an item: of what drops it) outside dungeons, else the entrance of
 --- the dungeon they are in. {} without Questie data.
+--- `map` (optional): the spawns on that uiMapID are preferred (a zone guide keeps its objectives in its zone), all of them when it has none.
 --- shortcut: the densest cluster wherever it is, not the one nearest to the player.
-function J.Objectives(id)
+function J.Objectives(id, map)
     local DB = qmod("QuestieDB")
     local ok, out = pcall(function()
         local obj = DB and DB.QueryQuestSingle and DB.QueryQuestSingle(id, "objectives")
@@ -948,7 +949,13 @@ function J.Objectives(id)
                     local name = sp[4] and sp[4](oid, "name")
                     local text = (type(e[2]) == "string" and e[2] ~= "" and e[2]) or (name and string.format(sp[3], name))
                     local place
-                    local d = densest(J.ObjectiveSpawns({ kind = sp[2], id = oid })) -- where the most of them are, outside any dungeon
+                    local spawns = J.ObjectiveSpawns({ kind = sp[2], id = oid })
+                    if map then
+                        local here = {}
+                        for _, s in ipairs(spawns) do if s.map == map then here[#here + 1] = s end end
+                        if #here > 0 then spawns = here end
+                    end
+                    local d = densest(spawns) -- where the most of them are, outside any dungeon
                     if d then
                         place = { key = sp[2] .. oid, id = oid, kind = sp[2], map = d.map, x = d.x, y = d.y, inside = false }
                     else

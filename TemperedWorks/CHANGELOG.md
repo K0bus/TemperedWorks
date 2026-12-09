@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.161.1 - What's new caught up
+- `/tw changelog` (*What's new*) had stopped at 1.134.0: `UI/ChangelogData.lua` gets the 45 releases 1.135.0-1.161.0, one short player-facing card each, in English and French.
+- `tests/test_modules.lua` now fails when the newest entry of `ChangelogData` is not the `.toc` version; the release skill lists the step.
+- Not checked in game: the window with the new cards (French titles fit on one line).
+
 ## 1.161.0 - Talent routes: take the next point
 - Routes panel: a **Take the next point** button stages the next point of the route on the tree, like a click on the talent (a choice talent gets the route's choice); Shift + click takes every point you can spend now, in route order. The game's *Apply changes* button still learns them. Dimmed, with the reason in its tooltip, while editing, with no point to spend, once the route is done or while the starter build is active. A talent that cannot be taken yet (prerequisite) shows an error and stops there.
 - Not checked in game.
