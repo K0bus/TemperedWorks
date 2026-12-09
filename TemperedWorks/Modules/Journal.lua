@@ -715,7 +715,17 @@ function J.ScanQuests(onDone)
     step()
 end
 
-local STATUS_RANK = { log = 1, avail = 2, high = 3, locked = 4, done = 5 }
+--- Ids of the quests of instance `instId` ({ [id] = true }): Questie's zone grouping plus the scan (J.index). nil unless Questie is ready.
+function J.QuestSet(instId)
+    if J.QuestieState() ~= "ready" then return nil end
+    local _, Z, Jy = questie()
+    local set = {}
+    for id in pairs(Jy.zoneMap[Z.instanceIdToAreaId[instId]] or {}) do set[id] = true end
+    for id in pairs(J.index and J.index[instId] or {}) do set[id] = true end
+    return set
+end
+
+local STATUS_RANK ={ log = 1, avail = 2, high = 3, locked = 4, done = 5 }
 
 --- Quests that must be done before `id`: `single` (any one of them, Questie's preQuestSingle) and `group` (all of them, preQuestGroup).
 local function prereqs(Q, id)
@@ -735,9 +745,7 @@ function J.Quests(instId, level)
     if J.QuestieState() ~= "ready" then return nil end
     local DB, Z, Jy, A = questie()
     local complete, active, Q = Questie.db.char.complete or {}, A.GetAll() or {}, DB.QueryQuestSingle
-    local set = {}
-    for id in pairs(Jy.zoneMap[Z.instanceIdToAreaId[instId]] or {}) do set[id] = true end
-    for id in pairs(J.index and J.index[instId] or {}) do set[id] = true end
+    local set = J.QuestSet(instId)
     local memo = {}
     local function statusOf(id)
         local m = memo[id]

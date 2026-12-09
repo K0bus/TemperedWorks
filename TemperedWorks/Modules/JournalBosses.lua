@@ -34,6 +34,7 @@ end
 --- True when the boss list is on screen: the quest list keeps only the instance's quests.
 function J.BossesShown() return J.enabled and J.db.bossWidget and current() ~= nil end
 CW.QuestTracker.OnlyHere = function() return J.BossesShown() and J.db.replaceQuests end
+CW.QuestTracker.HereIds = function() local inst = current(); return inst and J.QuestSet(inst.id) end
 
 --- Boss killed in this run? Marks stored by encounter id, lockouts for raids.
 function J.BossKilled(inst, boss, kills, lockouts)

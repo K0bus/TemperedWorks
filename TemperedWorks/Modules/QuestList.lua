@@ -36,6 +36,27 @@ function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched)
     return groups
 end
 
+--- Pure: the groups kept inside an instance: the one of `zone`, plus every quest whose id is in `ids` (the instance's own
+--- quests, which the quest log often files under another header: the zone of the quest giver, another name of the dungeon).
+--- Those are moved into the `zone` group, created when missing.
+function Q.KeepHere(groups, zone, ids)
+    local here
+    for _, g in ipairs(groups) do if g.zone == zone then here = g end end
+    for _, g in ipairs(groups) do
+        if g ~= here and ids then
+            for _, list in ipairs({ "quests", "ready" }) do
+                for _, e in ipairs(g[list]) do
+                    if e.id and ids[e.id] then
+                        here = here or { zone = zone, quests = {}, ready = {} }
+                        table.insert(here[list], e)
+                    end
+                end
+            end
+        end
+    end
+    return { here }
+end
+
 --- Quests drawn under a zone: the unfinished ones, plus the finished ones when the zone's "to turn in" line was clicked;
 --- the pinned (active) quest first.
 function Q.Shown(g, showReady, active)
@@ -400,9 +421,7 @@ function List.Refresh()
 
     local groups = Q.GroupByZone(Log.Entries(), zone, db.zonePriority, not db.showAll)
     if Q.OnlyHere and Q.OnlyHere() then -- boss list on: only the quests of the instance stay
-        local keep = {}
-        for _, g in ipairs(groups) do if g.zone == zone then keep[#keep + 1] = g end end
-        groups = keep
+        groups = Q.KeepHere(groups, zone, Q.HereIds and Q.HereIds())
     end
     local w = max(db.listWidth or 260, 150) -- never narrower than the settings allow
     local ts, os = db.titleSize, db.objSize

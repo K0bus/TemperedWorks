@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.157.2 - Boss list: the dungeon's quests in the tracker
+- Fix: with *Only show the instance quests in instances*, a quest of the dungeon was hidden when the quest log filed it under another header than the zone's name (quest giver's zone, another name of the dungeon). The tracker now keeps every quest Questie places in the instance, under the zone's header.
+- Checked in game: the Sunken Temple's quests show under the boss list, in frFR.
+
 ## 1.157.1 - Bags: compact keyring
 - The *Keys* section shows only the keys you hold (in slot order) and one free slot to drop a new key on, instead of all 32 slots. Its header still reads keys / slots. A new or removed key redoes the layout (the keyring's key count is part of the bags' signature).
 - Not checked in game.

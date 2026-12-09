@@ -1619,6 +1619,13 @@ do
   gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", false, true); assert(#gs == 1 and gs[1].zone == "Elwynn Forest")
   local rg = Q.GroupByZone({ { zone = "Z", title = "a", done = true, xp = 140 }, { zone = "Z", title = "b", done = true, xp = 140 }, { zone = "Z", title = "c" } }, "Z", true, false)
   assert(#rg[1].ready == 2 and #rg[1].quests == 1, "finished quests are split out")
+  local kh = Q.KeepHere({ { zone = "Swamp", quests = { { id = 7, title = "in" }, { id = 8, title = "out" } }, ready = { { id = 9 } } },
+    { zone = "Other", quests = { { id = 10 } }, ready = {} } }, "Temple", { [7] = true, [9] = true })
+  assert(#kh == 1 and kh[1].zone == "Temple" and #kh[1].quests == 1 and kh[1].quests[1].id == 7 and #kh[1].ready == 1,
+    "instance quests filed under another header are kept, the rest dropped")
+  assert(#Q.KeepHere({ { zone = "Other", quests = { { id = 1 } }, ready = {} } }, "Temple", nil) == 0, "no ids: only the zone group")
+  kh = Q.KeepHere({ { zone = "Temple", quests = { { id = 1 } }, ready = {} }, { zone = "X", quests = { { id = 2 } }, ready = {} } }, "Temple", { [2] = true })
+  assert(#kh == 1 and #kh[1].quests == 2, "merged into the zone group")
   assert(Q.ReadyXPPercent(rg[1].ready, 1000) == 28 and not Q.ReadyXPPercent(rg[1].ready, 0) and not Q.ReadyXPPercent({}, 1000))
   local sh = Q.Shown({ quests = { { key = 1 }, { key = 2 } }, ready = { { key = 3 } } }, true, 2)
   assert(#sh == 3 and sh[1].key == 2 and #Q.Shown(rg[1], false) == 1 and #Q.Shown(rg[1], true) == 3, "ready quests only when revealed, pinned first")
