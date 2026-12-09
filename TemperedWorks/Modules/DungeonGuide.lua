@@ -623,7 +623,7 @@ function M:Refresh()
         box.step:SetText(text)
         local line, colour = self:DoLine(step)
         box.hint:SetText(line or (step.place and "" or L["Position unknown"]))
-        box.hint:SetTextColor(Theme.Color(colour or "muted"))
+        box.hint:SetTextColor(Theme.Color(Theme.Palette[colour] and colour or "muted")) -- an unknown key must never break the refresh
     else
         box.step:SetText(L["Guide finished."]); box.hint:SetText("")
     end
