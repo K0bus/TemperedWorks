@@ -16,7 +16,7 @@ local G = CW.Modules.Register("Gear", {
           desc = L["What item tooltips show: Pawn, TemperedWorks's upgrade and stats blocks."] },
         { title = L["Bags and detection"], icon = "pin", groups = { L["Bag upgrades"], L["Detection"] },
           desc = L["The bag upgrades widget, notifications and outdated pieces."] },
-        { title = L["Pawn scales"], icon = "role_melee", extra = true,
+        { title = L["Pawn scales"], icon = "role_melee", extra = true, stale = function() local g = CW.Modules.Get("Gear"); return g.ScalesSig() ~= g.scalesBuilt end,
           desc = L["Which Pawn scales appear in item tooltips, the name shown for each (type it in the box), and its icon."] },
     },
     defaults = { usePawn = true, pawnScale = "all", scaleRoles = {}, scaleHidden = {}, scaleNames = {}, lootSort = "total", lootScale = "all", tooltipMode = "both", tooltipShow = "up", statsMode = "both", tooltipCompare = "auto", bagWidget = true, bagToast = true, focus = "auto", questAdvice = true, vendorMark = true, lateBy = 8, alertOnLevel = true, showBackground = true, opacity = 85 },
@@ -267,6 +267,13 @@ function G.PawnScales()
     end
     table.sort(out, function(a, b) return a.label < b.label end)
     return out
+end
+
+--- The scale list as one string: the settings page is built again when it changes (a scale imported or ticked in Pawn).
+function G.ScalesSig()
+    local t = { (PawnGetItemData and PawnIsItemAnUpgrade) and "pawn" or "none" }
+    for _, sc in ipairs(G.PawnScales()) do t[#t + 1] = sc.name end
+    return table.concat(t, "\n")
 end
 
 local pawnCache = {}
@@ -1276,6 +1283,7 @@ G.def.extra = function(B, m)
     local Theme = CW.Theme
     B:section(L["Pawn scales"])
     local scales = G.PawnScales()
+    G.scalesBuilt = G.ScalesSig()
     if not (PawnGetItemData and PawnIsItemAnUpgrade) then
         B:row(L["Pawn is not installed"], L["Install Pawn to compare with your own scales; the built-in score is used meanwhile."], function(rw)
             return Theme.CreateFontString(rw, 11, "muted")

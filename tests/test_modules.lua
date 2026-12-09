@@ -1209,6 +1209,11 @@ do
     local rows = 0
     Gr.def.extra({ section = function() end, row = function(_, label, hint, fn) rows = rows + 1; fn(CreateFrame("Frame")) end }, Gr)
     assert(rows == 4, "preferred scale + DPS, Heal and S (seen in earlier upgrade results): " .. rows)
+    local stale = Gr.def.subpages[3].stale
+    assert(not stale(), "settings page up to date after its build")
+    PawnCommon.Scales.Leveling = {}
+    assert(stale(), "a scale added in Pawn makes the page stale")
+    PawnCommon.Scales.Leveling = nil
     PawnCommon = nil
     Gr.db.pawnScale = "all"; Gr.db.scaleRoles = {}
     PawnIsItemAnUpgrade = function(item)
@@ -2569,6 +2574,14 @@ do
   A.db.chores, A.db.leveling = true, true
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Advisor", "Advisor error: " .. e.msg) end
   CW.Settings:OpenPage("mod:Advisor"); CW.Settings:Refresh()
+  do -- a stale page (scale added in Pawn after its first opening) is built again on the next opening
+    local gp = CW.Modules.Get("Gear")
+    CW.Settings:OpenPage("mod:Gear:3"); local before = gp.scalesBuilt
+    gp.knownScales["Imported later"] = true
+    CW.Settings:OpenPage("mod:Gear:1"); CW.Settings:OpenPage("mod:Gear:3")
+    assert(gp.scalesBuilt ~= before and gp.scalesBuilt:find("Imported later"), "Pawn scales page rebuilt")
+    gp.knownScales["Imported later"] = nil
+  end
   assert(#errors == 0, "no error from the gatherers: " .. tostring(errors[1]))
   for k, v in pairs(save) do _G[k] = v end
   M.SetEnabled("Advisor", false); assert(not A.frame:IsShown())

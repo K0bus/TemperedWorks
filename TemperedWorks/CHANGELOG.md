@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.157.3 - Settings: Pawn scales page follows Pawn
+- Fix: a scale imported or ticked in Pawn after the *Pawn scales* settings page was first opened was missing from it until a /reload. The page is built again when Pawn's scale list has changed.
+- Not checked in game.
+
 ## 1.157.2 - Boss list: the dungeon's quests in the tracker
 - Fix: with *Only show the instance quests in instances*, a quest of the dungeon was hidden when the quest log filed it under another header than the zone's name (quest giver's zone, another name of the dungeon). The tracker now keeps every quest Questie places in the instance, under the zone's header.
 - Checked in game: the Sunken Temple's quests show under the boss list, in frFR.

@@ -1410,6 +1410,13 @@ function S:OpenPage(id)
     local page = pageById[id] or pages[1]
     if not page or not self.scroll then return end
     self.pageId = page.id
+    if page.builder and page.stale and page.stale() then -- its data changed since it was built (a scale added in Pawn): build it anew
+        page.frame:Hide()
+        if page.pinFrame then page.pinFrame:Hide(); page.pinFrame, page.pinH = nil, nil end
+        page.frame = CreateFrame("Frame", nil, self.scroll)
+        page.frame:SetSize(1, 1)
+        page.builder, page.rows, page.pending, index = nil, nil, true, nil
+    end
     if page.pending then -- built on first opening, once the addons it reads from (Pawn) have filled their data
         page.pending = nil
         buildPage(self, page)
@@ -1716,7 +1723,7 @@ function S:Create(parent)
             addPage(main)
             for i, sp in ipairs(m.def.subpages or {}) do -- a module can split its settings into sub-pages under its entry
                 addPage({ id = main.id .. ":" .. i, title = sp.title, icon = sp.icon or "list", group = cat, parent = main.id,
-                    module = m, desc = sp.desc, lazy = sp.extra, build = buildModule(m, sp) })
+                    module = m, desc = sp.desc, lazy = sp.extra, stale = sp.stale, build = buildModule(m, sp) })
             end
         end
     end end
