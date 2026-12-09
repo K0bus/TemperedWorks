@@ -194,26 +194,16 @@ end
 -- Module
 ----------------------------------------------------------------------
 local M = CW.Modules.Register("DungeonGuide", {
+    parent = "Guides", -- its widget and its options (auto take / hand-in, objective area, look) are the Guides module's
     category = "advisor", order = 5,
     title = L["Dungeon guide"],
     desc = L["Step-by-step order for the quests of a dungeon (prerequisites included), with a waypoint to each step. Started from the Journal."],
     icon = "list",
-    defaults = { waypoint = true, lock = false, background = true, auto = false, zone = true },
     charDefaults = { inst = nil, name = nil, i = 1, steps = nil, kills = {} },
-    options = {
-        { key = "lock", basic = true, group = L["Dungeon guide"], type = "check", label = L["Lock the widget in place"], hint = L["Stops dragging the guide widget. It can still be moved in layout edit mode."] },
-        { key = "background", basic = true, group = L["Dungeon guide"], type = "check", label = L["Show the background"], hint = L["Off: the widget is transparent (text and buttons only)."] },
-        { key = "auto", basic = true, group = L["Dungeon guide"], type = "check", label = L["Take and hand in the guide's quests automatically"],
-          hint = L["Accepts and hands in only the quests of the running guide when you talk to their NPC (hold Shift to do it by hand). Does nothing while the Comfort option for every quest is on."] },
-        { key = "zone", basic = true, group = L["Dungeon guide"], type = "check", label = L["Show the objective area on the map"],
-          hint = L["Draws, on the world map, the area where the current step's creatures or objects are found, in the accent colour (needs Questie)."] },
-        { key = "waypoint", group = L["Dungeon guide"], type = "check", label = L["Set a waypoint for each step"], hint = L["Marks the next step on the map (needs Questie for NPC positions)."] },
-    },
 })
 CW.DungeonGuideModule = M
 
-local box
-local WIDTH, BTN_H, PORTRAIT = 280, 22, 32
+local PORTRAIT = 32
 local QUEST_ICON = { TAKE = "quest_take", TURN = "quest_turn" } -- our own 32 px markers, shown 1:1 so they stay sharp
 
 local function context()
@@ -289,6 +279,7 @@ function M:Start(inst)
     local steps = DG.Plan(list, { level = level, pos = here(), dungeon = entrance, dist = distance })
     if #steps == 0 then return false, "empty" end
     self.cdb.inst, self.cdb.name, self.cdb.i, self.cdb.steps = inst.id, J.Name(inst), 1, steps
+    CW.Guides:Activate(self)
     self.qset, self.cdb.kills = nil, {}
     self:Update()
     if self.db.waypoint then self:Waypoint(true) end -- the first step's point (Update only marks the ones it moves to)
@@ -297,7 +288,7 @@ end
 
 --- What the Guide button of the Journal does: switches the module on when needed, builds and shows the guide, tells why when it cannot.
 function M:Open(inst)
-    if not self.enabled then CW.Modules.SetEnabled("DungeonGuide", true) end
+    if not self.enabled then CW.Modules.SetEnabled("Guides", true) end
     local ok, why = self:Start(inst)
     local say = function(t) print("|cffd4af37TemperedWorks:|r " .. t) end
     if not ok then
@@ -307,7 +298,6 @@ function M:Open(inst)
         return false
     end
     say(format(L["Dungeon guide started: %s."], self.cdb.name))
-    if box then box:Show() end
     return true
 end
 
@@ -339,11 +329,7 @@ function M:Update()
     self:Refresh()
 end
 
-----------------------------------------------------------------------
--- Step list: every step, the current one lit; a click jumps to it
-----------------------------------------------------------------------
-local listFrame
-
+--- Jump to step `i` (the guide is a plan: you may skip ahead or go back).
 function M:Jump(i)
     local steps = self.cdb.steps
     if not steps then return end
@@ -352,111 +338,12 @@ function M:Jump(i)
     if self.db.waypoint then self:Waypoint(true) end
 end
 
-local function createListRow(parent)
-    local r = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    Theme.ApplyBackdrop(r, "bgRow", "bgRow")
-    r.check = Theme.CreateIcon(r, "check", 12, "done")
-    r.check:SetPoint("RIGHT", -6, 0)
-    r.text = Theme.CreateFontString(r, 11, "text")
-    r.text:SetPoint("LEFT", 6, 0)
-    r.text:SetPoint("RIGHT", r.check, "LEFT", -4, 0)
-    r.text:SetWordWrap(false)
-    r.text:SetJustifyH("LEFT")
-    r:SetScript("OnClick", function(self) if self.index then M:Jump(self.index) end end)
-    r:SetScript("OnEnter", function(self) Theme.SetBorderColor(self, "gold") end)
-    r:SetScript("OnLeave", function(self) Theme.SetBorderColor(self, "bgRow") end)
-    return r
-end
-
-local function bindListRow(r, step, index)
-    local cur = M.cdb.i or 1
-    r.index = index
-    r.text:SetText(format("%d. %s", index, DG.Describe(step, M.cdb.name)))
-    r.text:SetTextColor(Theme.Color(index == cur and "goldBright" or index < cur and "muted" or "text"))
-    r.check:SetShown(index < cur)
-    r:SetBackdropColor(Theme.Color(index == cur and "goldDim" or "bgRow"))
-end
-
-function M:RefreshList()
-    if not (listFrame and listFrame:IsShown()) then return end
-    local steps = self.cdb.steps or {}
-    listFrame.list:SetItems(steps)
-    listFrame.list:Refresh()
-    listFrame.title:SetText(format(L["Guide steps (%d)"], #steps))
-end
-
-function M:ToggleList()
-    if not listFrame then
-        listFrame = CreateFrame("Frame", "TemperedWorksDungeonGuideSteps", UIParent, "BackdropTemplate")
-        listFrame:SetSize(360, 320)
-        listFrame:SetFrameStrata("DIALOG")
-        Theme.Surface(listFrame, "bg", "border")
-        listFrame.title = Theme.CreateFontString(listFrame, 12, "goldBright")
-        listFrame.title:SetPoint("TOPLEFT", 10, -9)
-        local close = Theme.CreateIconButton(listFrame, 20, "x", L["Close"], "common-icon-redx")
-        close:SetPoint("TOPRIGHT", -6, -6)
-        close:SetScript("OnClick", function() listFrame:Hide() end)
-        listFrame.list = CW.VirtualList.Create(listFrame, 26, createListRow, bindListRow)
-        listFrame.list.frame:SetPoint("TOPLEFT", 8, -32)
-        listFrame.list.frame:SetPoint("BOTTOMRIGHT", -8, 8)
-        tinsert(UISpecialFrames, "TemperedWorksDungeonGuideSteps")
-        listFrame:Hide()
-    end
-    if listFrame:IsShown() then listFrame:Hide(); return end
-    listFrame:ClearAllPoints()
-    listFrame:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -4)
-    listFrame:Show()
-    self:RefreshList()
-    listFrame.list:ScrollTo(math.max(1, (self.cdb.i or 1) - 2))
-end
-
 function M:Move(delta)
     local steps = self.cdb.steps
     if not steps then return end
     self.cdb.i = math.max(1, math.min(#steps + 1, (self.cdb.i or 1) + delta))
     self:Refresh()
     if self.db.waypoint then self:Waypoint(true) end
-end
-
-local function iconButton(parent, icon, tip, onClick, double, flip)
-    local b = Theme.CreateButton(parent, 26, BTN_H)
-    b.icons = {}
-    for k = 1, double and 2 or 1 do
-        local t = Theme.CreateIcon(b, icon, double and 12 or 14, "text")
-        t:SetPoint("CENTER", double and (k == 1 and -3.5 or 3.5) or 0, 0)
-        if flip then t:SetRotation(math.pi) end
-        b.icons[k] = t
-    end
-    b:SetScript("OnClick", onClick)
-    b:HookScript("OnEnter", function(self)
-        for _, t in ipairs(self.icons) do t:SetVertexColor(Theme.Color("goldBright")) end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(tip); GameTooltip:Show()
-    end)
-    b:HookScript("OnLeave", function(self)
-        for _, t in ipairs(self.icons) do t:SetVertexColor(Theme.Color("text")) end
-        GameTooltip:Hide()
-        if self.bare and not self.skin then self:SetBackdropBorderColor(0, 0, 0, 0) end -- Theme's leave script put the border back
-    end)
-    return b
-end
-
---- Panel on or off (transparent): the buttons lose their own background too, keeping the icons and a hover highlight; the text gets a shadow.
-function M:ApplyLook()
-    if not box then return end
-    local on = self.db.background ~= false
-    CW.HUD.SetBackground(box, on)
-    for _, b in ipairs({ box.back, box.skip, box.list, box.map, box.stop, box.target }) do
-        b.bare = not on
-        if b.skin then b.skin:SetShown(on)
-        else
-            b:SetBackdropColor(Theme.Color("bgRow")); b:SetBackdropBorderColor(Theme.Color("border"))
-            if not on then b:SetBackdropColor(0, 0, 0, 0); b:SetBackdropBorderColor(0, 0, 0, 0) end
-        end
-    end
-    for _, fs in ipairs({ box.title, box.step, box.hint }) do
-        fs:SetShadowColor(0, 0, 0, on and 0 or 1)
-        fs:SetShadowOffset(on and 0 or 1, on and 0 or -1)
-    end
 end
 
 ----------------------------------------------------------------------
@@ -494,6 +381,10 @@ end
 --- Names to target for a step, best first (at most 4: a macro holds 255 characters): the creature itself, or those that drop the
 --- item, the likeliest drop first.
 function M:TargetNames(step)
+    if step.t == "TAKE" or step.t == "TURN" then -- the quest giver / receiver (a creature; an object or the dungeon has no name to target)
+        local p = step.place
+        return p and p.kind == "npc" and p.npc and { p.npc } or {}
+    end
     local J = CW.Modules.Get("Journal")
     if not J then return {} end
     if step.target.kind == "npc" then
@@ -517,24 +408,26 @@ end
 --- The target button follows the step: shown for creatures, with a macro that targets the first of their names found nearby.
 --- Secure attributes and show / hide are forbidden in combat: done when it ends.
 function M:ApplyTarget(step)
-    if not (box and box.targetAct) then return end
-    if InCombatLockdown and InCombatLockdown() then self.pendingTarget = true; return end
-    self.pendingTarget = nil
-    local names = step and step.t == "DO" and step.target and step.target.kind ~= "object" and self:TargetNames(step) or {}
-    box.target:SetShown(#names > 0); box.targetAct:SetShown(#names > 0)
+    local ex = CW.Guides.W and CW.Guides.W.extra.target
+    if not ex then return end
+    if InCombatLockdown and InCombatLockdown() then return end -- the widget refreshes again when combat ends
+    local giver = step and (step.t == "TAKE" or step.t == "TURN")
+    local kill = step and step.t == "DO" and step.target and step.target.kind ~= "object"
+    local names = self.db.target ~= false and (giver or kill) and self:TargetNames(step) or {}
+    ex.setShown(#names > 0)
     if #names == 0 then return end
-    -- the first name found stays targeted; the skull is set by the macro itself (SetRaidTarget is protected, forbidden to an addon)
-    local lines, tail = { "/cleartarget" }, "/tm [harm,nodead] 8"
+    -- the first name found stays targeted; the mark is set by the macro itself (SetRaidTarget is protected, forbidden to an addon):
+    -- a skull on what is to be killed, a star on a quest giver
+    local lines, tail = { "/cleartarget" }, giver and "/tm [exists,nodead] 1" or "/tm [harm,nodead] 8"
     for _, n in ipairs(names) do
         local try = table.concat(lines, "\n") .. "\n/target [noexists] " .. n .. "\n" .. tail
         if #try > 250 then break end -- a macro holds 255 characters
         lines[#lines + 1] = "/target [noexists] " .. n
     end
     lines[#lines + 1] = tail
-    box.targetAct:SetAttribute("macrotext", table.concat(lines, "\n"))
+    ex.act:SetAttribute("macrotext", table.concat(lines, "\n"))
 end
 
-M:On("PLAYER_REGEN_ENABLED", function(self) if self.pendingTarget or self.pendingRefresh then self.pendingRefresh = nil; self:Refresh() end end)
 
 --- The hint line of a "do" step and its colour: kills so far against what is needed or expected, and the unlucky remark.
 function M:DoLine(step)
@@ -606,115 +499,51 @@ end
 
 function M:Refresh()
     self:UpdateZone()
-    if not box then return end
-    -- the target button is secure, which protects the whole widget: no show / hide / resize in combat (redone when it ends)
-    if InCombatLockdown and InCombatLockdown() then self.pendingRefresh = true; return end
-    local steps = self.cdb.steps
-    if not steps then box:SetShown(CW.HUD.editing and true or false); return end
-    local i = self.cdb.i or 1
-    box.title:SetText(format(L["%s guide: step %d of %d"], self.cdb.name or "", math.min(i, #steps), #steps))
-    local step = steps[i]
-    if step then
-        local text = DG.Describe(step, self.cdb.name)
-        local o = step.t == "DO" and M.LogObjective(step)
-        if o and (o.numRequired or 0) > 0 then -- progress of the objective, from the quest log
-            text = text .. "  " .. Theme.Hex(o.finished and "done" or "goldBright") .. format("%d/%d", o.numFulfilled or 0, o.numRequired) .. "|r"
-        end
-        box.step:SetText(text)
-        local line, colour = self:DoLine(step)
-        box.hint:SetText(line or (step.place and "" or L["Position unknown"]))
-        box.hint:SetTextColor(Theme.Color(Theme.Palette[colour] and colour or "muted")) -- an unknown key must never break the refresh
-    else
-        box.step:SetText(L["Guide finished."]); box.hint:SetText("")
-    end
-    local icon = step and (QUEST_ICON[step.t] or nil)
-    box.portrait.tex:SetTexture(Theme.IconPath(icon or (step and "pin" or "check")))
-    box.portrait.tex:SetVertexColor(Theme.Color(icon and "goldBright" or step and "gold" or "done"))
-    local sh = math.max(PORTRAIT, (box.step:GetStringHeight() or 14) + 2 + (box.hint:GetStringHeight() or 10))
-    box:SetHeight(6 + 14 + 6 + sh + 8 + BTN_H + 6)
-    box:Show()
-    self:ApplyTarget(step)
-    self:RefreshList()
+    CW.Guides:Refresh()
 end
+function M:ToggleList() CW.Guides:ToggleList() end
+function M:RefreshList() CW.Guides:RefreshList() end
 
+function M:OnInit() self.db = CW.Guides.db end -- the options are the Guides module's
+
+--- This guide hands its callbacks to the Guides module, whose widget shows them (UI/GuideWidget.lua).
 function M:OnEnable()
-    if not box then
-        box = CW.HUD.Create("dungeonguide", { w = WIDTH, h = 100, point = "TOPLEFT", x = 20, y = -340, label = L["Dungeon guide"] })
-        box.title = Theme.CreateFontString(box, 11, "gold")
-        box.title:SetPoint("TOPLEFT", 8, -6); box.title:SetPoint("TOPRIGHT", -8, -6)
-        box.title:SetJustifyH("LEFT"); box.title:SetWordWrap(false)
-        -- what the step asks: a gold ! to take a quest, a gold ? to hand one in
-        box.portrait = CreateFrame("Frame", nil, box) -- no border or fill: the markers sit on the panel, or on nothing when transparent
-        box.portrait:SetSize(PORTRAIT, PORTRAIT)
-        box.portrait:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -6)
-        box.portrait.tex = box.portrait:CreateTexture(nil, "ARTWORK")
-        box.portrait.tex:SetAllPoints()
-        box.step = Theme.CreateFontString(box, 12, "text")
-        box.step:SetPoint("TOPLEFT", box.portrait, "TOPRIGHT", 8, -2); box.step:SetPoint("RIGHT", box, "RIGHT", -8, 0)
-        box.step:SetJustifyH("LEFT"); box.step:SetWordWrap(true)
-        box.hint = Theme.CreateFontString(box, 10, "muted")
-        box.hint:SetPoint("TOPLEFT", box.step, "BOTTOMLEFT", 0, -2)
-        box.back = iconButton(box, "chevron_right", L["Previous step"], function() M:Move(-1) end, true, true)
-        box.back:SetPoint("BOTTOMLEFT", 8, 6)
-        box.skip = iconButton(box, "chevron_right", L["Skip this step"], function() M:Move(1) end, true)
-        box.skip:SetPoint("BOTTOMLEFT", 38, 6)
-        box.list = iconButton(box, "list", L["Steps of the guide"], function() M:ToggleList() end)
-        box.list:SetPoint("BOTTOMLEFT", 68, 6)
-        box.list:HookScript("OnEnter", function() -- the next steps under the tooltip, without opening the list
-            local steps = M.cdb.steps
-            if not steps then return end
-            local i = M.cdb.i or 1
-            GameTooltip:AddLine(" ")
-            for k = i, math.min(#steps, i + 3) do
-                local cur = k == i
-                GameTooltip:AddLine(format("%d. %s", k, DG.Describe(steps[k], M.cdb.name)), cur and 1 or 0.7, cur and 0.82 or 0.7, cur and 0 or 0.7, true)
+    CW.Guides.Register(self, {
+        steps = function() return M.cdb.steps end,
+        index = function() return M.cdb.i end,
+        title = function(i, n) return format(L["%s guide: step %d of %d"], M.cdb.name or "", i, n) end,
+        describe = function(step)
+            local text = DG.Describe(step, M.cdb.name)
+            local cur = M.cdb.steps and M.cdb.steps[M.cdb.i or 1]
+            local o = step == cur and step.t == "DO" and M.LogObjective(step)
+            if o and (o.numRequired or 0) > 0 then -- progress of the objective, from the quest log
+                text = text .. "  " .. Theme.Hex(o.finished and "done" or "goldBright") .. format("%d/%d", o.numFulfilled or 0, o.numRequired) .. "|r"
             end
-            GameTooltip:Show()
-        end)
-        -- target the nearest creature of the objective and mark it with a skull: a secure macro button over a plain icon button
-        box.target = iconButton(box, "role_skull", L["Target the nearest one and mark it with a skull"], function() end)
-        box.target:SetPoint("BOTTOMRIGHT", -68, 6)
-        box.targetAct = CreateFrame("Button", nil, box, "SecureActionButtonTemplate")
-        box.targetAct:SetAllPoints(box.target)
-        box.targetAct:SetFrameLevel(box.target:GetFrameLevel() + 5)
-        box.targetAct:RegisterForClicks("AnyUp", "AnyDown") -- the secure action fires on key down when ActionButtonUseKeyDown is on
-        box.targetAct:SetAttribute("type", "macro")
-        box.targetAct:SetScript("OnEnter", function(self)
-            for _, t in ipairs(box.target.icons) do t:SetVertexColor(Theme.Color("goldBright")) end
-            GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Target the nearest one and mark it with a skull"]); GameTooltip:Show()
-        end)
-        box.targetAct:SetScript("OnLeave", function() for _, t in ipairs(box.target.icons) do t:SetVertexColor(Theme.Color("text")) end; GameTooltip:Hide() end)
-        box.target:Hide(); box.targetAct:Hide()
-        box.stop = iconButton(box, "cross", L["Stop the guide"], function() M:Stop() end)
-        box.stop:SetPoint("BOTTOMRIGHT", -8, 6)
-        box.map = iconButton(box, "pin", L["Mark on the map"], function() M:Waypoint() end)
-        box.map:SetPoint("BOTTOMRIGHT", -38, 6)
-        -- the step text is a button: a click marks its point on the map
-        box.click = CreateFrame("Button", nil, box)
-        box.click:SetPoint("TOPLEFT", box.step, "TOPLEFT", -2, 2)
-        box.click:SetPoint("BOTTOMRIGHT", box.hint, "BOTTOMRIGHT", 2, -2)
-        box.click:SetPoint("RIGHT", box, "RIGHT", -6, 0)
-        box.click:SetScript("OnClick", function() M:Waypoint() end)
-        box.click:SetScript("OnEnter", function(self)
-            box.step:SetTextColor(Theme.Color("goldBright"))
-            GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Click to mark this step on the map."]); GameTooltip:Show()
-        end)
-        box.click:SetScript("OnLeave", function() box.step:SetTextColor(Theme.Color("text")); GameTooltip:Hide() end)
-        local function dragStart() if M.db.lock or CW.HUD.editing or not CW.HUD.CanMove(box) then return end box:StartMoving() end
-        local function dragStop() box:StopMovingOrSizing(); CW.HUD.SavePosition(box) end
-        box:EnableMouse(true)
-        box:RegisterForDrag("LeftButton")
-        box:SetScript("OnDragStart", dragStart)
-        box:SetScript("OnDragStop", dragStop)
-        box.click:RegisterForDrag("LeftButton")
-        box.click:SetScript("OnDragStart", dragStart)
-        box.click:SetScript("OnDragStop", dragStop)
-    end
-    self:ApplyLook()
+            return text
+        end,
+        hint = function(step)
+            local line, colour = M:DoLine(step)
+            return line or (step.place and "" or L["Position unknown"]), colour
+        end,
+        icon = function(step)
+            local q = QUEST_ICON[step.t] -- a gold ! to take a quest, a gold ? to hand one in
+            return { tex = Theme.IconPath(q or "pin"), tint = q and "goldBright" or "gold" }
+        end,
+        listIcon = function(step) return Theme.IconPath(QUEST_ICON[step.t] or "pin") end,
+        onMove = function(d) M:Move(d) end,
+        onJump = function(i) M:Jump(i) end,
+        onMap = function() M:Waypoint() end,
+        onStop = function() M:Stop() end,
+        -- target the nearest creature of the objective and mark it with a skull: a secure macro button
+        extra = { { key = "target", icon = "role_skull", tip = L["Target the nearest one and mark it (skull to kill, star for a quest giver)"], secure = true } },
+        after = function(step) M:ApplyTarget(step) end,
+        hideExtra = function() local W = CW.Guides.W; if W then W.extra.target.setShown(false) end end,
+        onWidget = function(W) W.extra.target.act:SetAttribute("type", "macro") end,
+    })
     self:Update()
 end
-function M:OnOption() if self.enabled then self:ApplyLook() end end
-function M:OnDisable() if box then box:Hide() end; self.zoneKey = nil; if CW.NavMap then CW.NavMap.zone = nil end end
+function M:OnOption() self.zoneKey = nil; self:Refresh() end -- the zone / target options may have changed
+function M:OnDisable() self.zoneKey = nil; if CW.NavMap then CW.NavMap.zone = nil end; CW.Guides:Refresh() end
 
 for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED" }) do M:On(ev, function(self) self:Update() end) end
 

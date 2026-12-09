@@ -11,23 +11,15 @@ local format, ipairs = string.format, ipairs
 local NEAR = 2 -- percent of the map: an NPC this close counts as "next to you" (not measured)
 
 local M = CW.Modules.Register("ProfGuide", {
+    parent = "Guides", -- its widget and its options (buying mode, look) are the Guides module's
     category = "advisor", order = 4,
     title = L["Profession guide"],
     desc = L["Step-by-step profession levelling guide, built from your route: what to learn, buy, gather and craft, with a waypoint to the nearest NPC."],
     icon = "list",
-    defaults = { waypoint = true, lock = false, buyMode = "stage" },
     charDefaults = { line = nil, i = 1, steps = nil, onWay = {} },
-    options = {
-        { key = "lock", basic = true, group = L["Profession guide"], type = "check", label = L["Lock the widget in place"], hint = L["Stops dragging the guide widget. It can still be moved in layout edit mode."] },
-        { key = "buyMode", basic = true, group = L["Profession guide"], type = "choice", label = L["Buying mode"],
-          hint = L["How the guide groups what you buy: by recipe step, by stage (the skills between two profession ranks) or for the whole route in one go. Changing it rebuilds the guide."],
-          choices = { { "step", L["Each recipe step"] }, { "stage", L["Each stage (between two ranks)"] }, { "route", L["The whole route"] } } },
-        { key = "waypoint", group = L["Profession guide"], type = "check", label = L["Set a waypoint for each step"], hint = L["Marks the nearest NPC of the step on the map (needs Questie for NPC positions)."] },
-    },
 })
 CW.ProfGuideModule = M
 
-local box
 local WIDTH = 280
 
 --- What the game knows, in the shape PG.StepDone wants.
@@ -265,6 +257,7 @@ function M:Start(line)
     local steps = PG.Group(PG.Build(route, self:Env(line)), mode)
     if #steps == 0 then return false, "empty" end
     self.cdb.line, self.cdb.i, self.cdb.steps, self.cdb.mode = line, 1, steps, mode
+    CW.Guides:Activate(self)
     self:Update()
     return true
 end
@@ -272,7 +265,7 @@ end
 --- Build the guide of profession `line` from its route and show it (what the route view's Guide button does): switches the module
 --- on when needed, tells why when there is nothing to build. `name`: the profession's name, for the message.
 function M:Open(line, name)
-    if not self.enabled then CW.Modules.SetEnabled("ProfGuide", true) end
+    if not self.enabled then CW.Modules.SetEnabled("Guides", true) end
     local ok, why = self:Start(line)
     local say = function(t) print("|cffd4af37TemperedWorks:|r " .. t) end
     if not ok then
@@ -280,7 +273,6 @@ function M:Open(line, name)
             or L["The route has nothing left to do."])
         return false
     end
-    if box then box:Show() end
     if name then say(format(L["Guide started: %s."], name)) end
     return true
 end
@@ -385,14 +377,15 @@ end
 
 --- Put the step's macro on the card's secure button (not in combat: it is retried when combat ends).
 function M:ApplyAction(step)
-    if not (box and box.act) then return end
+    local W = CW.Guides.W
+    if not (W and W.act) then return end
     local _, macro, text = self:Plan(step)
     self.actionText = text
-    box.act:EnableMouse(not CW.HUD.editing)
+    W.act:EnableMouse(not CW.HUD.editing)
     if InCombatLockdown and InCombatLockdown() then self.pendingAction = true; return end
     self.pendingAction = nil
-    box.act:SetAttribute("type", macro and "macro" or nil)
-    box.act:SetAttribute("macrotext", macro)
+    W.act:SetAttribute("type", macro and "macro" or nil)
+    W.act:SetAttribute("macrotext", macro)
 end
 
 --- A purchase at the auction house went through (called by the Shopping list tab): it counts until it comes out of the mailbox.
@@ -544,8 +537,6 @@ M:On("TRADE_SKILL_CLOSE", function(self) self:Refresh() end)
 ----------------------------------------------------------------------
 -- Step list: every step of the guide, with the current one lit; a click jumps to it
 ----------------------------------------------------------------------
-local listFrame
-
 --- Jump to step `i` (the guide is a plan: you may skip ahead or go back).
 function M:Jump(i)
     local steps = self:Steps()
@@ -556,204 +547,49 @@ function M:Jump(i)
     if self.db.waypoint then self:Waypoint(true) end
 end
 
-local function createListRow(parent)
-    local r = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    Theme.ApplyBackdrop(r, "bgRow", "bgRow")
-    r.icon = Theme.CreateIconFrame(r, 20)
-    r.icon:SetPoint("LEFT", 4, 0)
-    r.check = Theme.CreateIcon(r, "check", 12, "done")
-    r.check:SetPoint("RIGHT", -6, 0)
-    r.text = Theme.CreateFontString(r, 11, "text")
-    r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-    r.text:SetPoint("RIGHT", r.check, "LEFT", -4, 0)
-    r.text:SetWordWrap(false)
-    r.text:SetJustifyH("LEFT")
-    r:SetScript("OnClick", function(self) if self.index then M:Jump(self.index) end end)
-    r:SetScript("OnEnter", function(self) Theme.SetBorderColor(self, "gold") end)
-    r:SetScript("OnLeave", function(self) Theme.SetBorderColor(self, "bgRow") end)
-    return r
-end
-
-local function bindListRow(r, step, index)
-    local cur = M.cdb.i or 1
-    r.index = index
-    r.icon.tex:SetTexture(M.StepTexture(step, M.cdb.line) or Theme.IconPath(PG.IconFor(step)))
-    r.text:SetText(format("%d. %s", index, PG.Describe(step, names)))
-    r.text:SetTextColor(Theme.Color(index == cur and "goldBright" or index < cur and "muted" or "text"))
-    r.check:SetShown(index < cur)
-    r:SetBackdropColor(Theme.Color(index == cur and "goldDim" or "bgRow"))
-end
-
-function M:RefreshList()
-    if not (listFrame and listFrame:IsShown()) then return end
-    local steps = self:Steps() or {}
-    listFrame.list:SetItems(steps)
-    listFrame.list:Refresh()
-    listFrame.title:SetText(format(L["Guide steps (%d)"], #steps))
-end
-
-function M:ToggleList()
-    if not listFrame then
-        listFrame = CreateFrame("Frame", "TemperedWorksGuideSteps", UIParent, "BackdropTemplate")
-        listFrame:SetSize(340, 320)
-        listFrame:SetFrameStrata("DIALOG")
-        Theme.Surface(listFrame, "bg", "border")
-        listFrame.title = Theme.CreateFontString(listFrame, 12, "goldBright")
-        listFrame.title:SetPoint("TOPLEFT", 10, -9)
-        local close = Theme.CreateIconButton(listFrame, 20, "x", L["Close"], "common-icon-redx")
-        close:SetPoint("TOPRIGHT", -6, -6)
-        close:SetScript("OnClick", function() listFrame:Hide() end)
-        listFrame.list = CW.VirtualList.Create(listFrame, 26, createListRow, bindListRow)
-        listFrame.list.frame:SetPoint("TOPLEFT", 8, -32)
-        listFrame.list.frame:SetPoint("BOTTOMRIGHT", -8, 8)
-        tinsert(UISpecialFrames, "TemperedWorksGuideSteps")
-        listFrame:Hide()
-    end
-    if listFrame:IsShown() then listFrame:Hide(); return end
-    listFrame:ClearAllPoints()
-    listFrame:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -4)
-    listFrame:Show()
-    self:RefreshList()
-    listFrame.list:ScrollTo(math.max(1, (self.cdb.i or 1) - 2))
-end
-
 ----------------------------------------------------------------------
--- Widget
+-- Widget: the Guides module's (UI/GuideWidget.lua); this guide hands over what it shows
 ----------------------------------------------------------------------
-local BTN_H, ICON = 22, 32
+local ICON = 32
 
---- Small square button carrying one of our icons. opts.double: two chevrons side by side (chapter navigation: previous / next),
---- opts.flip: pointing left.
-local function iconButton(parent, icon, tip, onClick, opts)
-    opts = opts or {}
-    local b = Theme.CreateButton(parent, 26, BTN_H)
-    b.icons = {}
-    for k = 1, opts.double and 2 or 1 do
-        local t = Theme.CreateIcon(b, icon, opts.double and 12 or 14, "text")
-        t:SetPoint("CENTER", opts.double and (k == 1 and -3.5 or 3.5) or 0, 0)
-        if opts.flip then t:SetRotation(math.pi) end
-        b.icons[k] = t
-    end
-    b:SetScript("OnClick", onClick)
-    local function tint(self, key) for _, t in ipairs(self.icons) do t:SetVertexColor(Theme.Color(key)) end end
-    b:HookScript("OnEnter", function(self)
-        tint(self, "goldBright")
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(tip)
-        GameTooltip:Show()
-    end)
-    b:HookScript("OnLeave", function(self) tint(self, "text"); GameTooltip:Hide() end)
-    return b
-end
+function M:Refresh() CW.Guides:Refresh() end
+function M:ToggleList() CW.Guides:ToggleList() end
+function M:RefreshList() CW.Guides:RefreshList() end
 
---- Previous / next on the left; Map (only while a position is known for the step) and Stop on the right.
-local function layoutButtons(showMap)
-    box.back:ClearAllPoints(); box.back:SetPoint("BOTTOMLEFT", 8, 6)
-    box.skip:ClearAllPoints(); box.skip:SetPoint("BOTTOMLEFT", 38, 6)
-    box.list:ClearAllPoints(); box.list:SetPoint("BOTTOMLEFT", 68, 6)
-    box.stop:ClearAllPoints(); box.stop:SetPoint("BOTTOMRIGHT", -8, 6)
-    box.map:SetShown(showMap)
-    box.map:ClearAllPoints(); box.map:SetPoint("BOTTOMRIGHT", -38, 6)
-end
-
-function M:Refresh()
-    if not box then return end
-    -- the card holds a secure button, which makes the whole widget protected: no show / hide / resize in combat (redone when it ends)
-    if InCombatLockdown and InCombatLockdown() then self.pendingAction = true; return end
-    local steps = self:Steps()
-    if not steps then box:SetShown(CW.HUD.editing and true or false); return end
-    local p = CW.RouteManager and CW.RouteManager:GetProfession(self.cdb.line)
-    local i = self.cdb.i or 1
-    box.title:SetText(format(L["%s guide: step %d of %d"], p and p.name or tostring(self.cdb.line), math.min(i, #steps), #steps))
-    local step = steps[i]
-    if not step then
-        box.step:SetText(L["Guide finished."]); box.hint:SetText("")
-        box.iconFrame.tex:SetTexture(Theme.IconPath("check")); box.iconFrame.tex:SetVertexColor(Theme.Color("done"))
-        box.stepIcon:Hide()
-    else
-        box.step:SetText(PG.Describe(step, names))
-        local c = step.c or 0
-        box.hint:SetText(c == 0 and L["Source unknown"] or (c < 3 and L["Not confirmed yet"]) or "")
-        box.iconFrame.tex:SetVertexColor(1, 1, 1)
-        box.iconFrame.tex:SetTexture(M.StepTexture(step, self.cdb.line) or Theme.IconPath(PG.IconFor(step)))
-        box.stepIcon:SetTexture(Theme.IconPath(PG.IconFor(step))); box.stepIcon:SetVertexColor(Theme.Color("gold")); box.stepIcon:Show()
-    end
-    self:ApplyAction(step)
-    layoutButtons(self:CurrentPlace() ~= nil)
-    -- as tall as its text: title, step (an icon tall at least), hint, buttons
-    local sh = math.max(ICON + 4, box.step:GetStringHeight() or 14)
-    box:SetHeight(6 + 14 + 6 + sh + 2 + (box.hint:GetStringHeight() or 10) + 8 + BTN_H + 6)
-    box:Show()
-    self:RefreshList()
-end
+function M:OnInit() self.db = CW.Guides.db end -- the options are the Guides module's
 
 function M:OnEnable()
-    if not box then
-        box = CW.HUD.Create("profguide", { w = WIDTH, h = 100, point = "TOPLEFT", x = 20, y = -240, label = L["Profession guide"] })
-        box.title = Theme.CreateFontString(box, 11, "gold")
-        box.title:SetPoint("TOPLEFT", 8, -6); box.title:SetPoint("TOPRIGHT", -8, -6)
-        box.title:SetJustifyH("LEFT"); box.title:SetWordWrap(false)
+    CW.Guides.Register(self, {
+        steps = function() return M:Steps() end,
+        index = function() return M.cdb.i end,
+        title = function(i, n)
+            local p = CW.RouteManager and CW.RouteManager:GetProfession(M.cdb.line)
+            return format(L["%s guide: step %d of %d"], p and p.name or tostring(M.cdb.line), i, n)
+        end,
+        describe = function(step) return PG.Describe(step, names) end,
+        hint = function(step)
+            local c = step.c or 0
+            return c == 0 and L["Source unknown"] or (c < 3 and L["Not confirmed yet"]) or "", "muted"
+        end,
         -- the icon of what the step targets (item or recipe), with the kind of step as a small glyph on its corner
-        box.iconFrame = Theme.CreateIconFrame(box, ICON)
-        box.iconFrame:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -6)
-        box.stepIcon = box.iconFrame:CreateTexture(nil, "OVERLAY")
-        box.stepIcon:SetSize(14, 14)
-        box.stepIcon:SetPoint("BOTTOMRIGHT", 4, -4)
-        box.step = Theme.CreateFontString(box, 12, "text")
-        box.step:SetPoint("TOPLEFT", box.iconFrame, "TOPRIGHT", 8, -2); box.step:SetPoint("RIGHT", box, "RIGHT", -8, 0)
-        box.step:SetJustifyH("LEFT"); box.step:SetWordWrap(true)
-        box.hint = Theme.CreateFontString(box, 10, "muted")
-        box.hint:SetPoint("TOPLEFT", box.step, "BOTTOMLEFT", 0, -2)
-        box.hint:SetJustifyH("LEFT")
-        box.back = iconButton(box, "chevron_right", L["Previous step"], function() M:Move(-1) end, { double = true, flip = true })
-        box.skip = iconButton(box, "chevron_right", L["Skip this step"], function() M:Move(1) end, { double = true })
-        box.list = iconButton(box, "list", L["Steps of the guide"], function() M:ToggleList() end)
-        box.list:HookScript("OnEnter", function() -- the next steps under the tooltip: a preview without opening the list
-            local steps = M:Steps()
-            if not steps then return end
-            local i = M.cdb.i or 1
-            GameTooltip:AddLine(" ")
-            for k = i, math.min(#steps, i + 3) do
-                local cur = k == i
-                GameTooltip:AddLine(format("%d. %s", k, PG.Describe(steps[k], names)), cur and 1 or 0.7, cur and 0.82 or 0.7, cur and 0 or 0.7, true)
-            end
-            GameTooltip:Show()
-        end)
-        box.map = iconButton(box, "pin", L["Mark on the map"], function() M:Waypoint() end)
-        box.stop = iconButton(box, "cross", L["Stop the guide"], function() M:Stop() end)
-        -- free dragging outside the layout edit mode (which has its own overlay), unless locked in the options
-        local function dragStart()
-            if M.db.lock or CW.HUD.editing or not CW.HUD.CanMove(box) then return end
-            box:StartMoving()
-        end
-        local function dragStop() box:StopMovingOrSizing(); CW.HUD.SavePosition(box) end
-        box:EnableMouse(true)
-        box:RegisterForDrag("LeftButton")
-        box:SetScript("OnDragStart", dragStart)
-        box:SetScript("OnDragStop", dragStop)
+        icon = function(step)
+            local tex = M.StepTexture(step, M.cdb.line)
+            return { tex = tex or Theme.IconPath(PG.IconFor(step)), glyph = PG.IconFor(step), crop = tex ~= nil, tint = (not tex) and "gold" or nil }
+        end,
+        listIcon = function(step) return M.StepTexture(step, M.cdb.line) or Theme.IconPath(PG.IconFor(step)) end,
+        canMap = function() return M:CurrentPlace() ~= nil end,
+        onMove = function(d) M:Move(d) end,
+        onJump = function(i) M:Jump(i) end,
+        onMap = function() M:Waypoint() end,
+        onStop = function() M:Stop() end,
         -- The card is the step's button: a click does what the step asks, from what is open (M:Click). A secure button, so that a
-        -- click can also cast the profession spell or target the NPC (macros), which an addon cannot do by itself; those macros
-        -- are set out of combat (M:ApplyAction).
-        box.act = CreateFrame("Button", nil, box, "SecureActionButtonTemplate")
-        box.act:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -22)
-        box.act:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, BTN_H + 12)
-        box.act:RegisterForClicks("AnyUp", "AnyDown") -- the secure action fires on key down when ActionButtonUseKeyDown is on (as Takeover.AttachOpener)
-        box.act:RegisterForDrag("LeftButton")
-        box.act:SetScript("OnDragStart", dragStart)
-        box.act:SetScript("OnDragStop", dragStop)
-        box.act:HookScript("OnClick", function(_, _, down) if not down then M:Click() end end) -- Lua part once, on release
-        box.act:SetScript("OnEnter", function(self)
-            local text = M.actionText
-            if not text then return end
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(text, 1, 0.82, 0, 1, true)
-            GameTooltip:Show()
-        end)
-        box.act:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    end
+        -- click can also cast the profession spell or target the NPC (macros); those macros are set out of combat (M:ApplyAction).
+        card = { click = function() M:Click() end, tip = function() return M.actionText end },
+        after = function(step) M:ApplyAction(step) end,
+    })
     self:Update()
 end
-function M:OnDisable() if box then box:Hide() end end
+function M:OnDisable() CW.Guides:Refresh() end
 function M:OnOption()
     if not self.enabled then return end
     if self.cdb.line and self.cdb.mode and self.cdb.mode ~= (self.db.buyMode or "stage") then self:Start(self.cdb.line) return end -- a new buying mode

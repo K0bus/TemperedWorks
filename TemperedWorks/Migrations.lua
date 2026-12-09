@@ -161,6 +161,20 @@ local steps = {
         if ct and not ctOn then ct.remind, ct.ranks = false, false end
         fold("Navigation", true, nil, { { "Flight", "flight", true, "width", "routes", "speed" } })
     end,
+    -- the profession and dungeon guides became children of one "Guides" module: their account-wide options move to it
+    function(db)
+        db.mod, db.modules = db.mod or {}, db.modules or {}
+        local into = db.mod.Guides or {}
+        local moved
+        for _, name in ipairs({ "ProfGuide", "DungeonGuide" }) do
+            for k, v in pairs(db.mod[name] or {}) do
+                if into[k] == nil then into[k], moved = v, true end
+            end
+            db.mod[name] = nil
+            if db.modules[name] == false and db.modules.Guides == nil then db.modules.Guides = false end -- a guide switched off by hand: keep it off
+        end
+        if moved then db.mod.Guides = into end
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

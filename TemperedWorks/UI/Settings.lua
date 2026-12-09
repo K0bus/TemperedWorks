@@ -1701,7 +1701,7 @@ function S:Create(parent)
     addPage({ id = "layout", group = "addon", title = L["Layout"], icon = "list", build = buildLayout, lazy = true,
         desc = L["Every movable widget and window: scale and reset. Drag them while the game's Edit Mode is open."] })
     local sorted = {} -- `order` in a module's definition puts it first in its group (default 100, then load order)
-    for i, m in ipairs(CW.Modules.List()) do sorted[i] = { m = m, i = i } end
+    for i, m in ipairs(CW.Modules.List()) do if not m.def.parent then sorted[#sorted + 1] = { m = m, i = i } end end -- children live on their parent's page
     table.sort(sorted, function(x, y)
         local ox, oy = x.m.def.order or 100, y.m.def.order or 100
         if ox ~= oy then return ox < oy end

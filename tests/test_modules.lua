@@ -3109,7 +3109,7 @@ do
   for _, st in ipairs(PGm.cdb.steps) do if st.t == "MAIL" then hasMail = true; PGm.cdb.i = 1 end end
   assert(#PGm:Places({ t = "MAIL", items = {} }) > 40, "a mail step points to the mailboxes")
   assert(PGm.cdb.steps[n].t == "CRAFT" and PGm.cdb.steps[n].u == 60 and PGm.cdb.steps[n].r == ids[2])
-  local W = CW.HUD.Get("profguide")
+  local W = CW.HUD.Get("guide")
   assert(W and W.map and not W.map:IsShown() and W.back:IsShown() and W.stop:IsShown(), "no position known (no Questie): no Map button")
   W.map:Show(); PGm:Update(); assert(not W.map:IsShown(), "the Map button hides again when the position is unknown")
   local moved
@@ -3192,6 +3192,35 @@ do
   local okStart, why = PGm:Start(171)                  -- no route and (in this test) no prices to build one
   assert(not okStart and why == "route" and PGm.cdb.line == nil, "no route, no guide")
   CW.RouteManager, CW.Recipes = oldRM, oldR
+  -- one module and one widget for every guide: the children follow "Guides", the widget shows the active guide
+  local Gd, DGm = M.Get("Guides"), M.Get("DungeonGuide")
+  assert(Gd and DGm.def.parent == "Guides" and PGm.def.parent == "Guides" and Gd.enabled and DGm.enabled, "guides are children of the Guides module")
+  assert(PGm.db == Gd.db and DGm.db == Gd.db, "their options are the Guides module's")
+  CW.RouteManager = { GetProfession = function(_, line) return { key = line, name = "Alchemy", rank = rank } end,
+                      GetProfessions = function() return { { key = 171, name = "Alchemy", rank = rank } } end,
+                      GetRoute = function(_, line) return line == 171 and route or nil end }
+  assert(PGm:Start(171) and Gd.Active().mod == PGm, "the profession guide is the active one")
+  DGm.cdb.steps, DGm.cdb.i, DGm.cdb.name = { { t = "TAKE", q = 1, name = "A quest" } }, 1, "Somewhere"
+  Gd:Activate(DGm)
+  assert(Gd.Active().mod == DGm and CW.HUD.Get("guide"):IsShown(), "the dungeon guide becomes the one shown, in the same widget")
+  -- the dungeon guide's own buttons: the skull target button shows on a creature step, not on another guide's
+  DGm.cdb.steps = { { t = "DO", q = 1, name = "A quest", text = "Kill Wolf", tname = "Wolf", target = { kind = "npc", id = 5 } } }
+  Gd:Activate(DGm)
+  local tg = Gd.W.extra.target
+  assert(tg.btn:IsShown() and tg.act:IsShown(), "the target button shows on a creature objective")
+  DGm.cdb.steps = { { t = "TAKE", q = 1, name = "A quest", place = { kind = "npc", npc = "Bob", map = 1, x = 1, y = 1, key = "npc9" } } }
+  Gd:Activate(DGm); assert(tg.btn:IsShown(), "the target button shows on a quest giver too")
+  DGm.cdb.steps = { { t = "TAKE", q = 1, name = "A quest", place = { kind = "object", map = 1, x = 1, y = 1, key = "object9" } } }
+  Gd:Activate(DGm); assert(not tg.btn:IsShown(), "an object has no name to target")
+  Gd:Activate(PGm); assert(not tg.btn:IsShown(), "another guide: no target button")
+  DGm.cdb.steps = { { t = "TAKE", q = 1, name = "A quest" } }
+  Gd:Activate(DGm)
+  Gd:Cycle(); assert(Gd.Active().mod == PGm, "the switch button goes back to the other guide")
+  DGm.cdb.steps = nil; Gd:Cycle(); assert(Gd.Active().mod == PGm, "a stopped guide is not offered")
+  CW.RouteManager, CW.Recipes = oldRM, oldR
+  M.SetEnabled("Guides", false)
+  assert(not PGm.enabled and not DGm.enabled, "switching Guides off switches the guides off")
+  M.SetEnabled("Guides", true)
   M.SetEnabled("ProfGuide", false)
 end
 

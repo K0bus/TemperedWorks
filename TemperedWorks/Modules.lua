@@ -251,6 +251,10 @@ end
 
 --- Wanted state from the saved settings (default from the module definition).
 local function wanted(mod)
+    if mod.def.parent then -- a child module (`def.parent` = a module name) is on exactly when its parent is
+        local par = byName[mod.def.parent]
+        return par and wanted(par) or false
+    end
     local v = CW.db and CW.db.modules and CW.db.modules[mod.name]
     if v == nil then v = mod.def.default ~= false end
     return v and true or false
@@ -286,6 +290,11 @@ function M.SetEnabled(name, on)
         mod:Enable()
     else
         mod:Disable()
+    end
+    for _, child in ipairs(list) do -- the children follow their parent
+        if child.def.parent == name then
+            if on then child.errTimes, child.tripping = nil, nil; child:Enable() else child:Disable() end
+        end
     end
     return true
 end

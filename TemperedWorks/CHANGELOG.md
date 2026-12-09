@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.154.1 - One Guides module and one widget for every guide
+- The profession guide and the dungeon guide are now children of a single **Guides** module (one entry in the settings, with a sub-page each for their options) and share one widget, drawn after the dungeon guide's look: a bare icon (no frame), a clickable step text, optional transparent background. The widget shows the guide last started; when two guides run, a switch button changes which one it shows. Stopping one falls back to the other.
+- New `UI/GuideWidget.lua` (the widget component: step icon, text, hint, previous / skip / step list / pin / stop, the list popup, dragging, combat rule) and `Modules/Guides.lua` (the module and the registry of guides). A new guide registers its callbacks with `CW.Guides.Register`. New module field `def.parent`: a child follows its parent's on / off and has no settings page of its own.
+- Migration 8 moves the guides' account-wide options (buying mode, lock, auto take / hand-in, ...) to the Guides module. The widget's saved position is new (it was one per guide); the guides' progress is kept.
+- Not checked in game: the profession guide's secure card and the dungeon guide's target button in the shared widget, and the look.
+
 ## 1.154.0 - Journal: prerequisite quests and the dungeon guide
 - **Quests tab**: the quests Questie says are blocked by a prerequisite are kept (group "Prerequisite needed"), and the prerequisite chain of every quest is followed, even outside the dungeon (marked "Prerequisite"). Level shown as `level (required)`.
 - **Dungeon guide** (new module `Modules/DungeonGuide.lua`, **Guide** button on the instance banner): a step-by-step order for the instance's quests: pick up place by place (nearest next), objectives outside the dungeon, one visit inside, hand-ins. A HUD widget with previous / next / step list / map pin / stop, a clickable step text that sets the waypoint (also set by itself on each step), optional transparent background, quest markers (our own `quest_take` / `quest_turn` icons), automatic take and hand-in of the guide's quests only (off by default, yields to the Comfort quest option).
