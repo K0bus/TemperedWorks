@@ -123,7 +123,7 @@ end
 
 --- Hover on a live slot: the game's own item tooltip (compare with Shift, sell cursor at a vendor...), as Bagnon does.
 local function liveTip(b)
-    if b.bag == (BANK_CONTAINER or -1) and BankButtonIDToInvSlotID then -- the bank's main slots are inventory slots
+    if b.bag == (BANK_CONTAINER or -1) and b.bag ~= Bags.KeyringID() and BankButtonIDToInvSlotID then -- the bank's main slots are inventory slots
         GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
         GameTooltip:SetInventoryItem("player", BankButtonIDToInvSlotID(b.slot))
         GameTooltip:Show()
@@ -220,7 +220,7 @@ function V.EnsureCells()
     if not grid and V.Build then V.Build() end
     if not grid then return end
     local n = 0
-    for _, ids in ipairs({ Bags.BagIDs(), Bags.IsBankOpen() and Bags.BankIDs() or {} }) do
+    for _, ids in ipairs({ Bags.BagIDs(), M.db.keys and Bags.KeyIDs() or {}, Bags.IsBankOpen() and Bags.BankIDs() or {} }) do
         for _, bag in ipairs(ids) do n = n + ((C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bag)) or 0) end
     end
     for i = #cells + 1, n do cells[i] = newCell(); cells[i]:Hide() end
@@ -248,8 +248,14 @@ end
 
 --- What the window shows: kind "bags" (live), "bank" (live: this character at the banker) or "cache" (read only).
 local function liveBank() return Bags.IsBankOpen() and (state.char or Bags.CharKey()) == Bags.CharKey() end
+--- Bags shown: the four bags (and the reagent bag), plus the keyring when the key button is on.
+local function bagIDs()
+    local ids = Bags.BagIDs()
+    if M.db.keys then for _, id in ipairs(Bags.KeyIDs()) do ids[#ids + 1] = id end end
+    return ids
+end
 local function containers()
-    if M.db.view ~= "bank" then return Bags.Scan(Bags.BagIDs()), nil, "bags" end
+    if M.db.view ~= "bank" then return Bags.Scan(bagIDs()), nil, "bags" end
     if liveBank() then return Bags.Scan(Bags.BankIDs()), nil, "bank" end
     local c, data = Bags.FromCache(state.char or Bags.CharKey())
     return c or {}, data, "cache"
@@ -278,6 +284,12 @@ local function updateFooter(cont, data, kind)
     f.money:SetShown(kind ~= "cache"); f.moneyHit:SetShown(kind ~= "cache"); f.bank.text:SetText(live and L["Bank"] or L["Bags"])
     f.sort:SetShown(live)
     f.bagbtn:SetShown(live)
+    local keys = live and Bags.HasKeyring()
+    f.keybtn:SetShown(keys)
+    if keys then
+        f.keybtn.tex:SetVertexColor(Theme.Color(M.db.keys and "goldBright" or "muted"))
+        Theme.SetBorderColor(f.keybtn, M.db.keys and "gold" or "border")
+    end
 end
 
 -- Round bag slots (like the info bar's): the backpack big, equipped bags medium, the reagent bag medium, another colour and apart.
@@ -605,6 +617,16 @@ local function build()
         GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Replace a bag"]); GameTooltip:Show()
     end)
     f.bagbtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    -- keyring: a section at the bottom of the bags (option "keys"); the button shows whether it is on
+    f.keybtn = Theme.CreateButton(f, 24, 22)
+    f.keybtn:SetPoint("RIGHT", f.bagbtn, "LEFT", -4, 0)
+    f.keybtn.tex = Theme.CreateIcon(f.keybtn, "key", 14, "muted", "ARTWORK")
+    f.keybtn.tex:SetPoint("CENTER")
+    f.keybtn:SetScript("OnClick", function() M.db.keys = not M.db.keys; V.EnsureCells(); V.Refresh() end)
+    f.keybtn:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(M.db.keys and L["Hide the keys"] or L["Show the keys"]); GameTooltip:Show()
+    end)
+    f.keybtn:HookScript("OnLeave", function(self) GameTooltip:Hide(); if M.db.keys then Theme.SetBorderColor(self, "gold") end end)
     f.strip = CreateFrame("Frame", nil, f)
     f.strip:SetPoint("BOTTOMLEFT", PAD, PAD + 34)
     f.strip:SetSize(34 * #Bags.BagIDs(), BIG)

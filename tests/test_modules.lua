@@ -1413,6 +1413,27 @@ do
   Bg.OpenBank(); assert(Bm.db.view == "bank")
   hooks.CloseAllBags(); assert(not V.IsShown())
   Bm.db.view = "bags"
+  -- keyring (Forever: Enum.BagIndex.Keyring = -1, no BANK_CONTAINER): its own section last, out of the bank and the totals
+  local oldEnum, oldBank = Enum, BANK_CONTAINER
+  Enum = setmetatable({ BagIndex = { Keyring = -1 } }, { __index = oldEnum }); BANK_CONTAINER = nil; HasKey = function() return true end
+  assert(Bg.KeyringID() == -1 and Bg.HasKeyring() and Bg.KeyIDs()[1] == -1 and Bg.BagName(-1) == CW.L["Keys"])
+  for _, id in ipairs(Bg.BankIDs()) do assert(id ~= -1, "the keyring is not the bank") end
+  local kc = Bg.Scan({ 0, -1 }); assert(kc[2].keyring and not kc[1].keyring)
+  for _, mode in ipairs({ "merged", "bags", "category" }) do
+    local ks = Bg.Layout(kc, mode); assert(ks[#ks].keyring and ks[#ks].title == CW.L["Keys"] and #ks[#ks].cells == 2, "keys last in " .. mode)
+  end
+  -- compact: keys in slot order then one free slot; full keyring: no free cell
+  local big = { { bag = -1, size = 32, free = 30, keyring = true, items = { [4] = { bag = -1, slot = 4, link = "[k1]" }, [9] = { bag = -1, slot = 9, link = "[k2]" } } } }
+  local bs = Bg.Layout(big, "merged"); local kcells = bs[#bs].cells
+  assert(#kcells == 3 and kcells[1].slot == 4 and kcells[2].slot == 9 and kcells[3].empty and kcells[3].slot == 1 and bs[#bs].right == "2/32", "compact keyring")
+  local full = { { bag = -1, size = 1, free = 0, keyring = true, items = { { bag = -1, slot = 1, link = "[k]" } } } }
+  bs = Bg.Layout(full, "bags"); assert(#bs[#bs].cells == 1 and not bs[#bs].cells[1].empty)
+  assert(Bg.Signature(big) == "-1:32:2", "a new key changes the signature")
+  local kf, kt = Bg.Totals(kc); assert(kt == 4, "keyring out of the free count")
+  Bm.db.keys = true; V.Show(); V.Refresh(); V.Refresh("BAG_UPDATE_DELAYED"); Bm.db.keys = false; V.Refresh(); V.Hide()
+  HasKey = function() return false end; assert(not Bg.HasKeyring() and #Bg.KeyIDs() == 0)
+  Enum, BANK_CONTAINER, HasKey = oldEnum, oldBank, nil
+  assert(Bg.KeyringID() == nil or Bg.KeyringID() ~= -1, "classic bank id is never taken for the keyring")
   local out = {}
   M.commands.bank.fn(Bm, "item912", "", function(t) out[#out + 1] = t end); assert(#out == 2 and out[1]:find("Me"), "found in the cached bags and bank")
   M.commands.bank.fn(Bm, "nothing", "", function(t) out[#out + 1] = t end); assert(#out == 3)

@@ -62,7 +62,7 @@ Theme.Anim = { goblin = { path = ART_ROOT .. "Anim\\goblin", cols = 4, frames = 
 function Theme.TabGlyphPath(key) return Theme.BannerTint[key] and (ART_ROOT .. "Tab\\" .. key) or nil end
 
 local ICON_NAMES = { "star", "star_empty", "filter", "search", "list", "pin", "arrow", "back", "chevron_right",
-    "chevron_down", "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other", "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "micro_store", "micro_prof", "trash", "coin_gold", "coin_silver", "coin_copper", "bag" }
+    "chevron_down", "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other", "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "micro_store", "micro_prof", "trash", "coin_gold", "coin_silver", "coin_copper", "bag", "key" }
 
 --- Plays sprite sheet `name` on texture `tex` while `frame` is shown (manual texcoords: no FlipBook dependency).
 function Theme.PlayAnim(frame, tex, name)

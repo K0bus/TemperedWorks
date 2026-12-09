@@ -17,6 +17,22 @@ local function reagentID()
     if (NUM_REAGENTBAG_SLOTS or 0) > 0 then return (NUM_BAG_SLOTS or 4) + 1 end
 end
 
+--- The keyring's container id, or nil when the client has none. On Forever (build 1.60.1) Enum.BagIndex.Keyring = -1,
+--- the id older clients gave the bank (BANK_CONTAINER is nil there); classic-era clients name it KEYRING_CONTAINER (-2).
+function Bags.KeyringID()
+    local id = KEYRING_CONTAINER or (Enum and Enum.BagIndex and Enum.BagIndex.Keyring)
+    if id and id ~= BANK_CONTAINER then return id end
+end
+
+--- Does this character have a keyring to show? (HasKey is what the game's own key ring button asks.)
+function Bags.HasKeyring()
+    if not Bags.KeyringID() then return false end
+    if HasKey then return HasKey() and true or false end
+    return true
+end
+
+function Bags.KeyIDs() return Bags.HasKeyring() and { Bags.KeyringID() } or {} end
+
 function Bags.BagIDs()
     local t = {}
     for id = 0, NUM_BAG_SLOTS or 4 do t[#t + 1] = id end
@@ -31,7 +47,9 @@ function Bags.IsSpecial(c) return (c.family or 0) ~= 0 or (not c.readonly and c.
 local function firstBankBag() return (reagentID() or (NUM_BAG_SLOTS or 4)) + 1 end
 
 function Bags.BankIDs()
-    local t = { BANK_CONTAINER or -1 }
+    -- the bank's main slots: BANK_CONTAINER, else -1 unless -1 is the keyring (Forever: the bank is its bags only)
+    local main = BANK_CONTAINER or (Bags.KeyringID() ~= -1 and -1 or nil)
+    local t = { main }
     local first = firstBankBag()
     for id = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do t[#t + 1] = id end
     local rb = Enum and Enum.BagIndex and Enum.BagIndex.Reagentbank
@@ -42,13 +60,18 @@ end
 --- Display name of a container: the bag's own name when it is equipped, a generic one otherwise (cached banks).
 function Bags.BagName(bag)
     if bag == 0 then return L["Backpack"] end
+    if bag == Bags.KeyringID() then return L["Keys"] end
     if bag == (BANK_CONTAINER or -1) then return L["Bank"] end
     local n = C_Container and C_Container.GetBagName and C_Container.GetBagName(bag)
     if bag == reagentID() then return n or L["Reagent bag"] end
     return n or (bag >= firstBankBag() and L["Bank bag"] .. " " .. (bag - firstBankBag() + 1) or L["Bag"] .. " " .. bag)
 end
 
-local function slotsOf(bag) return (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bag)) or 0 end
+local function slotsOf(bag)
+    local n = (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bag)) or 0
+    if n == 0 and bag == Bags.KeyringID() and GetKeyRingSize then n = GetKeyRingSize() or 0 end -- keyring: its own size call on older clients
+    return n
+end
 
 function Bags.ItemID(link) return link and tonumber(link:match("item:(%d+)")) end
 function Bags.NameOf(link) return link and link:match("%[(.-)%]") or "" end
@@ -66,7 +89,8 @@ function Bags.Scan(ids)
         local size = slotsOf(bag)
         if size > 0 then
             local fam = C_Container.GetContainerNumFreeSlots and select(2, C_Container.GetContainerNumFreeSlots(bag))
-            local c = { bag = bag, size = size, items = {}, free = 0, name = Bags.BagName(bag), family = fam or 0 } -- family ~= 0: special bag (herbs, reagents...)
+            local c = { bag = bag, size = size, items = {}, free = 0, name = Bags.BagName(bag), family = fam or 0, -- family ~= 0: special bag (herbs, reagents...)
+                keyring = bag == Bags.KeyringID() or nil }
             for slot = 1, size do
                 local info = C_Container.GetContainerItemInfo(bag, slot)
                 if info and info.hyperlink then
@@ -138,6 +162,25 @@ end
 --- Sections to draw: { { title, right, cells = { entry | { bag, slot, empty = true } } } }.
 --- merged = one grid, bags = one section per container, category = items grouped by kind + one cell standing for the free slots.
 function Bags.Layout(containers, mode)
+    local keys, rest = {}, {}
+    for _, c in ipairs(containers) do if c.keyring then keys[#keys + 1] = c else rest[#rest + 1] = c end end
+    local sections = Bags.LayoutItems(rest, mode)
+    -- the keyring: always its own section at the end, whatever the layout (keys only fit there); compact: the keys it
+    -- holds, in slot order, then one free slot to drop a new key on (32 slots for a handful of keys is mostly void)
+    for _, c in ipairs(keys) do
+        local s = { title = L["Keys"], right = (c.size - c.free) .. "/" .. c.size, cells = {}, keyring = true }
+        local firstFree
+        for slot = 1, c.size do
+            if c.items[slot] then s.cells[#s.cells + 1] = c.items[slot]
+            else firstFree = firstFree or { bag = c.bag, slot = slot, empty = true } end
+        end
+        if firstFree then s.cells[#s.cells + 1] = firstFree end
+        sections[#sections + 1] = s
+    end
+    return sections
+end
+
+function Bags.LayoutItems(containers, mode)
     local sections = {}
     if mode == "bags" then
         for _, c in ipairs(containers) do
@@ -205,13 +248,14 @@ end
 --- "bag:size,..." of a scan: equal signatures mean the same slots in the same places (a repaint is enough).
 function Bags.Signature(containers)
     local t = {}
-    for i, c in ipairs(containers) do t[i] = c.bag .. ":" .. c.size end
+    -- the keyring's compact section moves with its number of keys: count them in, so a new key relayouts
+    for i, c in ipairs(containers) do t[i] = c.bag .. ":" .. c.size .. (c.keyring and (":" .. (c.size - c.free)) or "") end
     return table.concat(t, ",")
 end
 
 function Bags.Totals(containers)
     local free, total = 0, 0
-    for _, c in ipairs(containers) do free, total = free + c.free, total + c.size end
+    for _, c in ipairs(containers) do if not c.keyring then free, total = free + c.free, total + c.size end end
     return free, total
 end
 
@@ -367,7 +411,9 @@ function Bags.SnapshotBags()
     local c, key = cacheTable(), Bags.CharKey()
     local _, class = UnitClass("player")
     local data = c[key] or { t = time(), bank = {} }
-    data.name, data.class, data.bags = UnitName("player"), class, pack(Bags.Scan(Bags.BagIDs()))
+    local ids = Bags.BagIDs()
+    for _, id in ipairs(Bags.KeyIDs()) do ids[#ids + 1] = id end -- keys count in /tw bank and the holders too
+    data.name, data.class, data.bags = UnitName("player"), class, pack(Bags.Scan(ids))
     c[key] = data
 end
 
@@ -424,7 +470,7 @@ function Bags.FromCache(key, what)
     local out = {}
     for _, bag in ipairs(ids) do
         local p = src[bag]
-        local c = { bag = bag, size = p.n, items = {}, free = 0, readonly = true, name = Bags.BagName(bag) }
+        local c = { bag = bag, size = p.n, items = {}, free = 0, readonly = true, name = Bags.BagName(bag), keyring = bag == Bags.KeyringID() or nil }
         for slot = 1, p.n do
             local s = p[slot]
             if s then
@@ -487,7 +533,7 @@ local M = CW.Modules.Register("Bags", {
     desc = L["A bag window in three layouts (merged, per bag, by category), a button to replace your bags, and a cache of every character's bank you can browse from anywhere."],
     icon = "bag",
     default = false,
-    defaults = { mode = "merged", view = "bags", columns = 10, size = 36, qualityBorder = true, extraButton = true, extraArea = true, extraStarter = true, extraWatched = false, extraSkipTracked = false, replace = true, cache = true, pos = false },
+    defaults = { mode = "merged", view = "bags", columns = 10, size = 36, qualityBorder = true, extraButton = true, extraArea = true, extraStarter = true, extraWatched = false, extraSkipTracked = false, replace = true, cache = true, keys = false, pos = false },
     presetSkip = { pos = true },
     options = {
         { key = "replace", basic = true, group = L["Window"], type = "check", label = L["Replace the game's bags"], hint = L["Opening bags (B, the bag buttons, vendors, the bank) shows this window instead of the game's."] },
@@ -501,6 +547,7 @@ local M = CW.Modules.Register("Bags", {
         { key = "extraStarter", group = L["Window"], type = "check", label = L["Extra button: quest starters"], hint = L["Also shows items that start a quest, while you can use them and the quest is not already done."] },
         { key = "extraWatched", group = L["Window"], type = "check", label = L["Extra button: tracked quests only"], hint = L["Hides the items of quests you do not track."] },
         { key = "extraSkipTracked", group = L["Window"], type = "check", label = L["Extra button: not what the tracker shows"], hint = L["Hides the items the quest tracker already shows a button for."] },
+        { key = "keys", basic = true, group = L["Window"], type = "check", label = L["Show the keyring"], hint = L["Adds a Keys section at the bottom of the bags (also the key button in the window's footer)."] },
         { key = "cache", basic = true, group = L["Bank"], type = "check", label = L["Remember the bank"], hint = L["Saves what your bank holds each time you close it, to browse it from anywhere with /tw bank."] },
     },
 })

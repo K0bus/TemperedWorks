@@ -867,6 +867,11 @@ def draw_icon(name, S=32):
         d.rounded_rectangle((u(5), u(8), u(27), u(29)), radius=u(5), fill=255)
         pl([(7, 16), (25, 16)], int(1.6 * K), fill=0)
         d.rounded_rectangle((u(12.5), u(15), u(19.5), u(21)), radius=u(1.5), fill=0)
+    elif name == "key":  # old key: ring bow at the top left, shaft down to the right, two bits
+        d.ellipse((u(3), u(3), u(15), u(15)), outline=255, width=int(3.2 * K))
+        pl([(13, 13), (27, 27)], int(3.4 * K))
+        pl([(20, 20), (16, 24)], int(3 * K))
+        pl([(24.5, 24.5), (21, 28)], int(3 * K))
     elif name == "hearth":  # the spiral of a hearthstone
         tmax = 4.6 * math.pi
         pts = []
@@ -1083,7 +1088,7 @@ ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back
          "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "coin_gold", "coin_silver", "coin_copper",
          "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other",
          "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "quest_take", "quest_turn", "micro_map",
-         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "sun", "moon", "navarrow", "teleport", "portal", "boat"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
+         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "key", "sun", "moon", "navarrow", "teleport", "portal", "boat"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
 
 
 

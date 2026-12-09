@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.157.1 - Bags: compact keyring
+- The *Keys* section shows only the keys you hold (in slot order) and one free slot to drop a new key on, instead of all 32 slots. Its header still reads keys / slots. A new or removed key redoes the layout (the keyring's key count is part of the bags' signature).
+- Not checked in game.
+
+## 1.157.0 - Bags: the keyring
+- **Keys**: a key button in the bag window's footer (and the *Show the keyring* option) adds a *Keys* section at the bottom of the bags, in every layout. Its slots are the game's own (use, drag, links). It stays out of the sort and of the free-slot count. Shown only when the client has a keyring (`Enum.BagIndex.Keyring` / `KEYRING_CONTAINER`) and `HasKey()` says you have one.
+- Keys are saved with each character's bags: `/tw bank <text>` and the holders' counts see them.
+- Fix: on this client container -1 is the keyring (`Enum.BagIndex.Keyring = -1`, no `BANK_CONTAINER`), so the bank no longer reads it as its main slots.
+- New icon `key`.
+- Checked in game (screenshot): the key button and the *Keys* section (32 slots, 3 keys) in the merged layout, in frFR. Not checked: the slots' clicks and tooltip on the keyring.
+
 ## 1.156.1 - Unit frames: a member in another zone is out of range
 - Party range: a member the client cannot see (another zone, or far away) or on another map than you is dimmed straight away, without asking the healing spell or `UnitInRange`.
 - Not checked in game.
