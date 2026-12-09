@@ -10,7 +10,7 @@ permalink: temperedworks/modules/guide-widget
 
 # GuideWidget (`UI/GuideWidget.lua`)
 
-Widget HUD commun a tous les guides pas a pas : guide de metier (`Modules/ProfGuide.lua`), guide de donjon (`Modules/DungeonGuide.lua`), et ceux a venir.
+Widget HUD commun a tous les guides pas a pas : guide de metier (`Modules/ProfGuide.lua`), guide de donjon (`Modules/DungeonGuide.lua`), guide de zone (`Modules/ZoneGuide.lua`, [[modules/zone-guide]]).
 
 - **Il possede** : l'apparence (titre, icone d'etape, texte, ligne d'indice), les boutons (precedent, suivant, liste, repere carte, stop, boutons en plus), la liste d'etapes en popup (clic = saut), le deplacement, le fond transparent (`mod.db.background`), la regle de combat (un widget qui contient un bouton securise est protege : rien n'est affiche/masque/redimensionne en combat, refait a la fin du combat).
 - **Il ne connait pas** les quetes ni les metiers : un guide lui passe des callbacks via `CW.GuideWidget.Create(mod, o)` (`steps`, `index`, `title`, `describe`, `hint`, `icon`, `listIcon`, `canMap`, `onMove/onJump/onMap/onStop`, `onTextClick`, `card` (carte securisee), `extra` (boutons en plus, dont un bouton securise), `after`). Voir l'en-tete du fichier.

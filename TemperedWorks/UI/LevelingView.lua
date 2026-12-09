@@ -433,13 +433,52 @@ function LAYOUT.now(pg, A)
     finish(pg, y)
 end
 
-local function zoneSection(pg, y, rows, lvl)
-    for _, r in ipairs(rows) do
+--- The Guide zone (Guide.ZONES entry) shown under the localized name `name` of Data/Leveling.lua, or nil.
+function V.ZoneByName(name)
+    local G = CW.Modules.Get("Guide")
+    for _, z in ipairs(G and G.ZONES or {}) do
+        if L[z.en] == name or z.en == name or G.Name(z) == name then return z end
+    end
+end
+
+--- One card per zone of an unfolded row: its quest counts (Questie) and the zone guide's start / stop.
+local function zoneGuideCells(pg, y, names, lvl)
+    local ZM, G = CW.Modules.Get("ZoneGuide"), CW.Modules.Get("Guide")
+    if not (ZM and ZM.Start and G) then return para(pg, y, L["Nothing to show yet: the Guide and Gear modules feed this tab."], "muted") end
+    local ready = G.QuestieState() == "ready"
+    if not ready then
+        return para(pg, y, G.QuestieState() == "loading" and L["Questie is still building its zone data: reopen the guide in a moment."]
+            or L["Install Questie to see the available and upcoming quests of each zone."], "muted")
+    end
+    local here = G.CurrentMap()
+    for _, name in ipairs(names) do
+        local z = V.ZoneByName(name)
+        if z then
+            local on = ZM:Running(z.area)
+            local c = G.Counts(z.area, lvl, G.db and G.db.ahead or 5)
+            local steps = ZM.cdb.steps
+            y = cell(pg, y, { badge = "", title = (on and L["Stop the zone guide"] or L["Start the zone guide"]) .. " : " .. G.Name(z),
+                text = on and format(L["Step %d of %d"], math.min(ZM.cdb.i or 1, #steps), #steps) or (c and V.CountsText(c) or nil),
+                right = z.map == here and L["You are here"] or nil, chev = "right", hl = on,
+                click = function() if on then ZM:Stop() else ZM:Open(z) end; V:Layout() end })
+        end
+    end
+    return y
+end
+
+V.zOpen = nil -- key of the unfolded row of the Zones sub-tab (one at a time)
+
+local function zoneSection(pg, y, rows, lvl, side)
+    for i, r in ipairs(rows) do
         local names = table.concat(r[3], ", ")
         local here = lvl >= r[1] and lvl <= r[2]
-        y = cell(pg, y, { badge = range(r[1], r[2]), title = names,
+        local key = side .. i
+        local open = V.zOpen == key
+        y = cell(pg, y, { badge = range(r[1], r[2]), title = (open and "- " or "+ ") .. names,
             text = #r[4] > 0 and format(L["Dungeons: %s"], table.concat(r[4], ", ")) or L["No dungeon on the way."],
-            right = here and L["Your level"] or nil, hl = here, dim = lvl > r[2] })
+            right = here and L["Your level"] or nil, hl = here or open, dim = lvl > r[2] and not open,
+            click = function() V.zOpen = (not open) and key or nil; V:Layout() end })
+        if open then y = zoneGuideCells(pg, y, r[3], lvl) end
     end
     return y
 end
@@ -447,14 +486,21 @@ end
 function LAYOUT.zones(pg)
     local G, T, lvl = DATA(), TEXT(), playerLevel()
     local y = para(pg, 0, T.zonesIntro or "", "muted")
+    y = para(pg, y, L["Click a line to unfold its zones and start a zone guide: every quest of the zone in one route."], "goldBright")
     y = label(pg, y, L["Levels 1-30"])
     y = para(pg, y, (V.faction == "horde" and T.zonesHorde or T.zonesAlliance) or "")
-    y = zoneSection(pg, y, G.zones[V.faction], lvl)
+    y = zoneSection(pg, y, G.zones[V.faction], lvl, V.faction)
     y = label(pg, y + 4, L["Levels 30-60, both factions"])
     y = para(pg, y, T.zonesBoth or "")
-    y = zoneSection(pg, y, G.zones.both, lvl)
+    y = zoneSection(pg, y, G.zones.both, lvl, "both")
     y = label(pg, y + 4, L["New zones"])
-    for _, z in ipairs(T.newZones or {}) do y = cell(pg, y, { title = z.name, text = z.text }) end
+    for i, z in ipairs(T.newZones or {}) do
+        local key, open = "new" .. i, V.zOpen == "new" .. i
+        local known = V.ZoneByName(z.name) ~= nil
+        y = cell(pg, y, { title = (known and (open and "- " or "+ ") or "") .. z.name, text = z.text, hl = open,
+            click = known and function() V.zOpen = (not open) and key or nil; V:Layout() end or nil })
+        if open then y = zoneGuideCells(pg, y, { z.name }, lvl) end
+    end
     finish(pg, y)
 end
 

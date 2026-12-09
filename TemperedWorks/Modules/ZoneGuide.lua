@@ -35,6 +35,105 @@ function ZG.AddXP(level, xp, gain, need)
     return level, xp
 end
 
+--- Pure: worth of the quests, in XP per distance. Each quest costs its own trip (start, objectives in order, hand-in; legs shorter
+--- than `near` are free, at least FLOOR yards in all) plus WORK yards per objective (the time spent killing or gathering, as yards
+--- walked: without it a quest handed in next to its giver looks endlessly better than one with something to do), and gives its XP
+--- at your level. A chain counts as one: a quest is worth its best
+--- rate alone or with the best chain it opens (xp and trips added). Kept: in your log, XP unknown (cannot be judged), or a rate of at
+--- least `pct` % of the zone's median rate (quests alone). Returns { [id] = { xp, cost, rate, best, keep, unlock } }, the median, and
+--- the ids left out (not worth the trip, or waiting on a quest left out).
+--- shortcut: objectives are visited in their listed order, a trip shared with other quests is counted for each of them.
+local FLOOR, WORK = 100, 300 -- WORK: about 45 seconds at running speed per objective
+ZG.WORK = WORK
+function ZG.Worth(quests, env, pct)
+    local near, work = env.near or 60, env.work or WORK
+    -- env.wdist (optional): like dist, but nil when the distance is not known (a map the game cannot place): such a leg costs
+    -- nothing rather than the "very far" figure env.dist gives it
+    local measure = env.wdist or env.dist
+    local by, kids, info = {}, {}, {}
+    for _, q in ipairs(quests) do
+        by[q.id] = q
+        for _, list in ipairs({ q.single or {}, q.group or {} }) do
+            for _, p in ipairs(list) do kids[p] = kids[p] or {}; table.insert(kids[p], q) end
+        end
+    end
+    local rates = {}
+    for _, q in ipairs(quests) do
+        local pts = {}
+        if q.status ~= "log" then pts[#pts + 1] = { q.a, "start" } end
+        if not q.ready then for _, o in ipairs(q.o or {}) do pts[#pts + 1] = { o.place, "objective" } end end
+        pts[#pts + 1] = { q.b, "end" }
+        local cost, last, far, unknown = 0, nil, nil, 0
+        for _, pt in ipairs(pts) do
+            local p = pt[1]
+            if p then
+                if last then
+                    local d = measure(last, p)
+                    if d == nil then unknown = unknown + 1
+                    elseif d > near then
+                        cost = cost + d
+                        if not far or d > far.d then far = { d = d, map = p.map, what = pt[2] } end
+                    end
+                end
+                last = p
+            end
+        end
+        if not q.ready then cost = cost + work * #(q.o or {}) end
+        cost = math.max(FLOOR, cost)
+        local xp = env.questXP and env.questXP(q, env.level or 1) or nil
+        info[q.id] = { xp = xp, cost = cost, rate = xp and xp / cost or nil, far = far, unknown = unknown > 0 and unknown or nil }
+        if xp and q.status ~= "log" then rates[#rates + 1] = xp / cost end
+    end
+    table.sort(rates)
+    local median = #rates > 0 and rates[math.floor((#rates + 1) / 2)] or nil
+    -- best rate of a quest with the chain it opens: { xp, cost, rate } (rate huge when some XP is unknown on the way)
+    local memo, busy = {}, {}
+    local function best(q, depth)
+        if memo[q.id] then return memo[q.id] end
+        local i = info[q.id]
+        if not i.xp then memo[q.id] = { xp = 0, cost = i.cost, rate = math.huge }; return memo[q.id] end
+        local b = { xp = i.xp, cost = i.cost, rate = i.rate }
+        busy[q.id] = true
+        if depth < 12 then
+            for _, c in ipairs(kids[q.id] or {}) do
+                if not busy[c.id] then
+                    local cb = best(c, depth + 1)
+                    local r = cb.rate == math.huge and math.huge or (i.xp + cb.xp) / (i.cost + cb.cost)
+                    if r > b.rate then b = { xp = i.xp + cb.xp, cost = i.cost + cb.cost, rate = r } end
+                end
+            end
+        end
+        busy[q.id] = nil
+        memo[q.id] = b
+        return b
+    end
+    local min = (median and pct and pct > 0) and median * pct / 100 or nil
+    for _, q in ipairs(quests) do
+        local i = info[q.id]
+        i.best = best(q, 0).rate
+        i.keep = q.status == "log" or q.status == "done" or not min or i.best >= min
+        i.unlock = i.keep and min and q.status ~= "log" and i.rate and i.rate < min or nil
+    end
+    -- a quest whose prerequisite is left out cannot be taken: out too
+    local changed = true
+    while changed do
+        changed = false
+        for _, q in ipairs(quests) do
+            local i = info[q.id]
+            if i.keep and q.status ~= "log" and q.status ~= "done" then
+                local single, anyIn = q.single or {}, false
+                for _, p in ipairs(single) do if not by[p] or info[p].keep then anyIn = true end end
+                local ok = #single == 0 or anyIn
+                for _, p in ipairs(q.group or {}) do if by[p] and not info[p].keep then ok = false end end
+                if not ok then i.keep = false; changed = true end
+            end
+        end
+    end
+    local out = {}
+    for _, q in ipairs(quests) do if not info[q.id].keep then out[#out + 1] = q.id end end
+    return info, median, out, min
+end
+
 local KIND_ORDER = { TURN = 1, TAKE = 2, DO = 3 } -- at one place: hand in first (it may open the next quest), then take, then do
 
 --- Pure: the steps for `quests`: { id, name, level, req, status ("avail" | "log" | "next" | "done"), single, group (prerequisite ids
@@ -42,7 +141,10 @@ local KIND_ORDER = { TURN = 1, TAKE = 2, DO = 3 } -- at one place: hand in first
 --- a / b (where it starts / is handed in: { key, map, x, y, npc } | nil), o = { { text, kind, id, name, place } } }.
 --- env = { level, xp, need(level) -> XP to next | nil, questXP(q, level) -> XP | nil, pos = place | nil, dist(a, b) -> yards,
 ---         home(place) -> true when in the zone, near (yards: "here", default 60), detour (share of the road, default 0.35) }.
---- Returns steps, skipped (quest ids not placed), waiting (those of them that need a level the plan does not reach).
+--- env.worth (optional, %): quests not worth their trip are left out first (ZG.Worth); steps carry `xp` and `unlock` (kept only for
+--- the quest it opens).
+--- Returns steps, skipped (quest ids not placed), waiting (those of them that need a level the plan does not reach), worthless (left out
+--- by the worth rule).
 --- shortcut: distances are straight lines (no paths, no cliffs), and only quest XP moves the expected level.
 function ZG.Plan(quests, env)
     local by, done, taken, dropped, did = {}, {}, {}, {}, {}
@@ -51,6 +153,13 @@ function ZG.Plan(quests, env)
         if q.status == "done" then done[q.id] = true elseif q.status == "log" then taken[q.id] = true end
         did[q.id] = {}
         if q.ready then for i in ipairs(q.o or {}) do did[q.id][i] = true end end
+    end
+    local worth, worthless, report = nil, {}, nil
+    if env.worth and env.worth > 0 then
+        local median, min
+        worth, median, worthless, min = ZG.Worth(quests, env, env.worth)
+        report = { info = worth, median = median, min = min }
+        for _, id in ipairs(worthless) do dropped[id] = true end
     end
     local lvl, xp, need = env.level or 1, env.xp or 0, env.need or function() return nil end
     local near, detour = env.near or 60, env.detour or 0.35
@@ -93,6 +202,7 @@ function ZG.Plan(quests, env)
         if a.k == "TAKE" and taken[q.id] then return end
         if a.k == "DO" and did[q.id][a.i] then return end
         local st = { t = a.k, q = q.id, name = q.name, lv = q.level or q.req, at = lvl, route = route or nil, place = a.p }
+        if a.k == "TAKE" and worth then st.xp, st.unlock = worth[q.id].xp, worth[q.id].unlock end
         if a.k == "TAKE" then
             taken[q.id] = true
             for _, x in ipairs(q.excl or {}) do if not taken[x] then dropped[x] = true end end -- one of them only
@@ -149,7 +259,52 @@ function ZG.Plan(quests, env)
             if not taken[q.id] and (q.req or 0) > lvl then waiting[#waiting + 1] = q.id end
         end
     end
-    return steps, skipped, waiting
+    return steps, skipped, waiting, worthless, report
+end
+
+--- Pure: names with their count once ("A, B (x2)"), in first-seen order (two quests can share a name: other versions of it).
+function ZG.Names(list)
+    local n, order = {}, {}
+    for _, name in ipairs(list) do
+        if not n[name] then order[#order + 1] = name end
+        n[name] = (n[name] or 0) + 1
+    end
+    for i, name in ipairs(order) do if n[name] > 1 then order[i] = format("%s (x%d)", name, n[name]) end end
+    return table.concat(order, ", ")
+end
+
+--- Pure: the lines of /tw zguide why: the zone's median and threshold, then every quest judged, best first:
+--- "kept|out|opens  Name: 1234 XP, 2300 yd, 54 XP/100 yd (chain 80)". `report` from ZG.Plan, `quests` its input.
+local FAR_LEG = 5000 -- a leg this long is named in /tw zguide why (yards)
+function ZG.WhyLines(report, quests, mapName)
+    local out = {}
+    if not (report and report.median) then return { L["No worth computed (option at 0, or no quest XP known)."] } end
+    out[1] = format(L["Zone median: %.0f XP per 100 yards; threshold: %.0f."], report.median * 100, (report.min or 0) * 100)
+    local rows = {}
+    for _, q in ipairs(quests) do if report.info[q.id] then rows[#rows + 1] = { q = q, i = report.info[q.id] } end end
+    table.sort(rows, function(a, b)
+        local function key(i) return (i.xp and i.best and i.best ~= math.huge) and i.best or -1 end -- XP unknown: last
+        local ra, rb = key(a.i), key(b.i)
+        if ra ~= rb then return ra > rb end
+        return a.q.id < b.q.id
+    end)
+    for _, r in ipairs(rows) do
+        local i = r.i
+        local tag = not i.keep and L["out"] or (i.unlock and L["opens"] or L["kept"])
+        local line
+        if not i.xp then line = format(L["%s: XP unknown, %d yd"], r.q.name, i.cost)
+        else
+            line = format(L["%s: %d XP, %d yd, %.0f XP/100 yd"], r.q.name, i.xp, i.cost, i.rate * 100)
+            if i.best and i.best ~= math.huge and i.best > i.rate then line = line .. format(L[" (chain %.0f)"], i.best * 100) end
+        end
+        if i.far and i.far.d >= FAR_LEG then
+            local what = ({ start = L["start"], objective = L["objective"], ["end"] = L["hand-in"] })[i.far.what] or ""
+            line = line .. format(L["; longest leg %d yd (%s) on %s"], i.far.d, what, mapName and mapName(i.far.map) or ("#" .. tostring(i.far.map)))
+        end
+        if i.unknown then line = line .. format(L["; %d legs of unknown distance"], i.unknown) end
+        out[#out + 1] = format("[%s] %s", tag, line)
+    end
+    return out
 end
 
 --- Pure: the text of a step.
@@ -164,6 +319,8 @@ end
 --- Pure: the hint line of a step: the quest's level, the level the plan expects you to be when it is not yours, and "on the way".
 function ZG.Hint(step, level)
     local parts = { format(L["Quest level %d"], step.lv or 0) }
+    if step.xp then parts[#parts + 1] = format(L["%s XP"], step.xp) end
+    if step.unlock then parts[#parts + 1] = L["opens a better quest"] end
     if step.at and step.at > (level or 0) then parts[#parts + 1] = format(L["expected at level %d"], step.at) end
     if step.route then parts[#parts + 1] = L["on the way"] end
     if not step.place then parts[#parts + 1] = L["Position unknown"] end
@@ -173,9 +330,40 @@ end
 ----------------------------------------------------------------------
 -- Questie: the quests of a zone
 ----------------------------------------------------------------------
+--- Pure: is objective place `p` out of reach of the zone (another continent, or a map the game cannot place)? Such a place is a
+--- spawn of the same creature / object somewhere else (an object used in several zones, a sub-zone spawn the map does not know):
+--- the objective is kept without a place rather than sending the route across the world. `place(map, x, y)` -> { cont } | nil
+--- (Navigation's N.Place, x and y in 0..1). An objective on another map of the same continent is kept.
+function ZG.Away(zoneMap, p, place)
+    if not (p and place) or p.map == zoneMap then return false end
+    local z = place(zoneMap, 0.5, 0.5)
+    if not z then return false end -- the zone itself cannot be placed: nothing to compare with
+    local o = place(p.map, (p.x or 0) / 100, (p.y or 0) / 100)
+    return not o or o.cont ~= z.cont
+end
+
+--- Distance in yards when the game can tell it: same continent (Navigation's world positions) or same map (a rough figure from the
+--- map percent); 1e5 between continents; nil when a map cannot be placed (the rentability then leaves that leg out).
+function ZG.KnownDistance(a, b)
+    if a.key and a.key == b.key then return 0 end
+    if a.map == b.map then return CW.DungeonGuide.Distance(a, b) end
+    local N = CW.Modules.Get("Navigation")
+    local pa = N and N.Place and N.Place(a.map, a.x / 100, a.y / 100)
+    local pb = N and N.Place and N.Place(b.map, b.x / 100, b.y / 100)
+    if not (pa and pb) then return nil end
+    if pa.cont ~= pb.cont then return 1e5 end
+    return ((pa.x - pb.x) ^ 2 + (pa.y - pb.y) ^ 2) ^ 0.5
+end
+
+--- Is quest `id` repeatable (reputation hand-ins: almost no XP, and never "done")? Questie's IsRepeatable, else its specialFlags bit 1.
+local function repeatable(DB, id)
+    if DB.IsRepeatable then local ok, r = pcall(DB.IsRepeatable, id); if ok then return r and true or false end end
+    local f = DB.QueryQuestSingle(id, "specialFlags")
+    return type(f) == "number" and f % 2 == 1
+end
 --- The quests of zone `zone` (a Guide.ZONES entry) the plan works on, or nil and why ("questie" | "empty"). Kept: those in your log,
 --- those Questie says you can take (whatever their level: up to `ahead` levels above yours), those that wait only on quests of
---- the same list. Left out: dungeon quests, group quests unless `group`, quests a profession or reputation gates.
+--- the same list. Left out: repeatable quests, dungeon quests, group quests unless `group`, quests a profession or reputation gates.
 function ZG.Collect(zone, level, ahead, group)
     local Gd, J = CW.Modules.Get("Guide"), CW.Modules.Get("Journal")
     if not (Gd and J and J.Qmod and Gd.QuestieState() == "ready") then return nil, "questie" end
@@ -190,7 +378,8 @@ function ZG.Collect(zone, level, ahead, group)
             return out
         end
         for id in pairs(Jy.zoneMap[zone.area] or {}) do
-            if not complete[id] and not (DB.IsDungeonQuest and DB.IsDungeonQuest(id)) and (group or not (DB.IsGroupQuest and DB.IsGroupQuest(id))) then
+            if not complete[id] and not repeatable(DB, id) and not (DB.IsDungeonQuest and DB.IsDungeonQuest(id))
+                and (group or not (DB.IsGroupQuest and DB.IsGroupQuest(id))) then
                 local req, status = Q(id, "requiredLevel") or 0, nil
                 local single, group2 = {}, {}
                 if active[id] then status = "log"
@@ -229,8 +418,8 @@ function ZG.Collect(zone, level, ahead, group)
         local out = {}
         for _, q in ipairs(rows) do
             if set[q.id] then
-                if q.status ~= "log" then q.a = J.QuestPlace(q) end
-                q.b = J.QuestPlace(q, true)
+                if q.status ~= "log" then q.a = J.QuestPlace(q, false, zone.map) end
+                q.b = J.QuestPlace(q, true, zone.map) -- a receiver standing in several zones: this one
                 q.o = q.ready and {} or J.Objectives(q.id, zone.map)
                 -- an area to reach (explore): Questie's triggerEnd = { text, { [areaId] = { { x, y } } } }
                 local te = Q(q.id, "triggerEnd")
@@ -244,7 +433,11 @@ function ZG.Collect(zone, level, ahead, group)
                         end
                     end
                 end
-                for _, o in ipairs(q.o) do if o.place and o.place.inside then o.place = nil end end -- inside a dungeon: no route there
+                local N = CW.Modules.Get("Navigation")
+                local place = N and N.Place
+                for _, o in ipairs(q.o) do
+                    if o.place and (o.place.inside or ZG.Away(zone.map, o.place, place)) then o.place = nil end -- inside a dungeon / elsewhere: no route there
+                end
                 out[#out + 1] = q
             end
         end
@@ -265,7 +458,7 @@ local M = CW.Modules.Register("ZoneGuide", {
     title = L["Zone guide"],
     desc = L["Every quest of a zone in one route: the lowest levels first, the others when they are on the way. Started from the Advisor (Leveling > Quests)."],
     icon = "list",
-    charDefaults = { area = nil, name = nil, i = 1, steps = nil, waiting = nil },
+    charDefaults = { area = nil, name = nil, i = 1, steps = nil, waiting = nil, worthless = nil },
 })
 CW.ZoneGuideModule = M
 
@@ -301,14 +494,15 @@ function M:Start(zone)
     local quests, why = ZG.Collect(zone, level, ahead, self.db.groupQuests)
     if not quests then return false, why end
     local cur = UnitXP and UnitXP("player") or 0
-    local steps, _, waiting = ZG.Plan(quests, {
+    local steps, _, waiting, worthless, report = ZG.Plan(quests, {
+        worth = self.db.zoneWorth, near = 60,
         level = level, xp = cur,
         need = function(l)
             if l == level and UnitXPMax then local n = UnitXPMax("player"); if n and n > 0 then return n end end
             return ZG.XP_TO_NEXT[l]
         end,
         questXP = function(q, l) return Gd.QuestXP(q.id, l) end,
-        pos = DG.Here(), dist = DG.Distance,
+        pos = DG.Here(), dist = DG.Distance, wdist = ZG.KnownDistance,
         home = function(p) return p.map == zone.map end,
     })
     if #steps == 0 then return false, "empty" end
@@ -317,6 +511,13 @@ function M:Start(zone)
     local w = {}
     for _, id in ipairs(waiting) do for _, q in ipairs(quests) do if q.id == id then w[#w + 1] = q.req; break end end end
     c.waiting = #w > 0 and w or nil -- required levels of the quests the plan could not reach yet
+    local names = {}
+    for _, id in ipairs(worthless) do for _, q in ipairs(quests) do if q.id == id then names[#names + 1] = q.name; break end end end
+    c.worthless = #names > 0 and names or nil -- left out as not worth their trip (the start message lists them)
+    self.why = ZG.WhyLines(report, quests, function(map) -- /tw zguide why (this session only)
+        local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+        return format("%s (%d)", info and info.name or "?", map)
+    end)
     self.qset = nil
     CW.Guides:Activate(self)
     self:Update()
@@ -335,12 +536,17 @@ function M:Open(zone)
         return false
     end
     say(format(L["Zone guide started: %s (%d steps)."], self.cdb.name, #self.cdb.steps))
+    local out = self.cdb.worthless
+    if out then
+        say(format(L["Left out, not worth the trip (%d): %s"], #out, ZG.Names(out)))
+        say(L["/tw zguide why: the XP and distance of every quest."])
+    end
     return true
 end
 
 function M:Stop()
     local c = self.cdb
-    c.area, c.name, c.i, c.steps, c.waiting, self.qset = nil, nil, 1, nil, nil, nil
+    c.area, c.name, c.i, c.steps, c.waiting, c.worthless, self.qset = nil, nil, 1, nil, nil, nil, nil
     self:Refresh()
 end
 
@@ -474,6 +680,11 @@ end)
 --- /tw zguide: the guide of the zone you are in; /tw zguide stop.
 CW.Modules.RegisterCommand(M, "zguide", function(self, arg)
     if arg == "stop" then self:Stop(); say(L["Zone guide stopped."]); return end
+    if arg == "why" then
+        if not self.why then say(L["Start a zone guide first (the details are kept until the next /reload)."]); return end
+        for _, line in ipairs(self.why) do say(line) end
+        return
+    end
     local Gd = CW.Modules.Get("Guide")
     local map = Gd and Gd.CurrentMap()
     for _, z in ipairs(Gd and Gd.ZONES or {}) do

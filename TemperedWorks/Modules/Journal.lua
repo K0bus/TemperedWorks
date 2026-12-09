@@ -851,7 +851,9 @@ local function starterTargets(kind, id)
 end
 
 --- First spawn of a target: uiMapId, x, y (0-100); a dungeon spawn gives the dungeon entrance. nil if unknown.
-local function spawnOf(t)
+--- `prefer` (optional uiMapID): a spawn on that map wins (an NPC standing in several zones: the zone a guide works in), else the
+--- first zone by id as before.
+local function spawnOf(t, prefer)
     local DB, Z = qmod("QuestieDB"), qmod("ZoneDB")
     local query = DB and (t.kind == "object" and DB.QueryObjectSingle or DB.QueryNPCSingle)
     local spawns = query and query(t.id, "spawns")
@@ -859,6 +861,12 @@ local function spawnOf(t)
     local areas = {}
     for area in pairs(spawns) do areas[#areas + 1] = area end
     table.sort(areas)
+    if prefer then
+        for _, area in ipairs(areas) do
+            local xy = spawns[area][1]
+            if xy and xy[1] and Z:GetUiMapIdByAreaId(area) == prefer then return prefer, xy[1], xy[2], false end
+        end
+    end
     for _, area in ipairs(areas) do
         local entrance = Z.GetDungeonLocation and Z:GetDungeonLocation(area)
         local e = entrance and entrance[1]
@@ -868,7 +876,13 @@ local function spawnOf(t)
     end
 end
 
-local function firstSpawn(q)
+local function firstSpawn(q, prefer)
+    if prefer then -- any of the targets on the preferred map first
+        for _, t in ipairs(starterTargets(q.starterKind, q.starterId)) do
+            local map, x, y, inside = spawnOf(t, prefer)
+            if map == prefer then return map, x, y, inside end
+        end
+    end
     for _, t in ipairs(starterTargets(q.starterKind, q.starterId)) do
         local map, x, y, inside = spawnOf(t)
         if map then return map, x, y, inside end
@@ -900,12 +914,13 @@ end
 
 --- Where quest `q` starts, or (`finish`) is handed in: { key, map, x, y, npc, inside } (percent coordinates; `inside`: a dungeon spawn,
 --- x, y = that dungeon's entrance), nil without Questie or a known position.
-function J.QuestPlace(q, finish)
+--- `map` (optional): a giver / receiver standing in several zones is taken in that one when it stands there.
+function J.QuestPlace(q, finish, map)
     local ref = finish and J.QuestRef(q.id, true) or q
     if not (ref and ref.starterId) then return nil end
-    local map, x, y, inside = firstSpawn(ref)
-    if not map then return nil end
-    return { key = (ref.starterKind or "npc") .. ref.starterId, id = ref.starterId, kind = ref.starterKind or "npc", map = map, x = x, y = y, npc = ref.starter, inside = inside or false }
+    local m, x, y, inside = firstSpawn(ref, map)
+    if not m then return nil end
+    return { key = (ref.starterKind or "npc") .. ref.starterId, id = ref.starterId, kind = ref.starterKind or "npc", map = m, x = x, y = y, npc = ref.starter, inside = inside or false }
 end
 
 --- The place with the most spawns around it: { map, x, y, n } (the centre of the biggest cluster, `n` spawns within CLUSTER percent of

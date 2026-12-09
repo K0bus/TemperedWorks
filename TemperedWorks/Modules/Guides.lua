@@ -12,7 +12,7 @@ local G = CW.Modules.Register("Guides", {
     title = L["Guides"],
     desc = L["Step-by-step guides in one widget: profession levelling, dungeon quests and the quests of a zone, each with a waypoint to every step."],
     icon = "list",
-    defaults = { waypoint = true, lock = false, background = true, buyMode = "stage", auto = false, zone = true, target = true, groupQuests = false },
+    defaults = { waypoint = true, lock = false, background = true, buyMode = "stage", auto = false, zone = true, target = true, groupQuests = false, zoneWorth = 25 },
     charDefaults = { active = nil },
     options = {
         { key = "lock", basic = true, group = L["Guides"], type = "check", label = L["Lock the widget in place"], hint = L["Stops dragging the guide widget. It can still be moved in layout edit mode."] },
@@ -27,6 +27,8 @@ local G = CW.Modules.Register("Guides", {
           hint = L["A button that targets the creature of the step (to kill, or the quest giver) and marks it: a skull to kill, a star for a quest giver."] },
         { key = "groupQuests", basic = true, group = L["Zone guide"], type = "check", label = L["Include group quests"],
           hint = L["Off: the zone guide leaves out the quests marked for a group (elite creatures). Dungeon quests are always left out. Applies to the next guide started."] },
+        { key = "zoneWorth", group = L["Zone guide"], type = "number", min = 0, max = 100, step = 5, label = L["Minimum worth of a quest (% of the zone's median)"],
+          hint = L["XP for the distance walked: a quest whose XP per yard is under this share of the zone's typical quest is left out, unless it opens a chain worth it. 0: every quest. Applies to the next guide started."] },
         { key = "zone", basic = true, group = L["Dungeon guide"], type = "check", label = L["Show the objective area on the map"],
           hint = L["Draws, on the world map, the area where the current step's creatures or objects are found, in the accent colour (needs Questie)."] },
     },

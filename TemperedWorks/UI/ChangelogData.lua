@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.162.0", "2026-12-10 00:50", L["Zone guide"], {
+        L["Advisor > Leveling > Zones or Quests: unfold a zone and start its guide. Every quest of the zone in one route, in the Guides widget."],
+        L["The lowest levels first, unless another quest is on the way; the plan follows your level as you hand quests in."],
+        L["Quests not worth their trip (XP for the distance) are left out, unless they open a quest that is."],
+    } },
     { "1.161.1", "2026-12-10 00:40", L["What's new is up to date"], {
         L["This window lists again every release since 1.135.0 (it had stopped at 1.134.0)."],
     } },

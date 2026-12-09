@@ -3576,3 +3576,134 @@ do
     assert(type(e[3]) == "string" and e[3] ~= "" and type(e[4]) == "table", "ChangelogData entry " .. e[1])
   end
 end
+
+-- ===== Zone guide: the quests of a zone, the lowest level first unless something else is on the way =====
+do
+  local ZG = CW.ZoneGuide
+  assert(select(1, ZG.AddXP(8, 5300, 200, function(l) return l < 60 and ZG.XP_TO_NEXT[l] or nil end)) == 9, "XP carries over to the next level")
+  local lv, rest = ZG.AddXP(59, 209000, 5000, function(l) return l < 60 and ZG.XP_TO_NEXT[l] or nil end)
+  assert(lv == 60 and rest == 4200, "the level cap stops the climb")
+  local function pl(key, x, map) return { key = key, map = map or 1, x = x, y = 0, npc = key } end
+  local hub, city = pl("hub", 0), pl("city", 0, 2)
+  -- A (5) kills far east, B (7) on the road to it, C (6) to the west; G and H exclusive; D needs level 9 (reached by quest XP);
+  -- E follows A; F is handed in a city (another map: last); I needs level 20 (waiting)
+  local qs = {
+    { id = 1, name = "A", level = 5, req = 1, status = "avail", a = hub, b = hub, o = { { text = "Kill A", kind = "npc", id = 51, place = pl("a", 50) } } },
+    { id = 2, name = "B", level = 7, req = 1, status = "avail", a = hub, b = hub, o = { { text = "Kill B", kind = "npc", id = 52, place = pl("b", 20) } } },
+    { id = 3, name = "C", level = 6, req = 1, status = "avail", a = hub, b = hub, o = { { text = "Explore C", kind = "area", id = 9, place = pl("c", -40) } } },
+    { id = 4, name = "D", level = 9, req = 9, status = "avail", a = hub, b = hub },
+    { id = 5, name = "E", level = 6, req = 1, status = "next", single = { 1 }, a = hub, b = hub },
+    { id = 6, name = "F", level = 5, req = 1, status = "avail", a = city, b = city },
+    { id = 7, name = "G", level = 5, req = 1, status = "avail", excl = { 8 }, a = hub, b = hub },
+    { id = 8, name = "H", level = 5, req = 1, status = "avail", excl = { 7 }, a = hub, b = hub },
+    { id = 9, name = "I", level = 20, req = 20, status = "avail", a = hub, b = hub },
+  }
+  local env = { level = 8, xp = 5300, need = function(l) return ZG.XP_TO_NEXT[l] end, questXP = function() return 200 end, pos = pl("me", 0), near = 2,
+    dist = function(a, b) if a.map ~= b.map then return 1000 end return math.abs(a.x - b.x) end, home = function(p) return p.map == 1 end }
+  local steps, skipped, waiting = ZG.Plan(qs, env)
+  local seq = {}; for _, st in ipairs(steps) do seq[#seq + 1] = st.t .. st.q end
+  assert(table.concat(seq, ",") == "TAKE1,TAKE2,TAKE3,TAKE7,TURN7,TAKE4,TURN4,DO2,DO1,TURN1,TURN2,TAKE5,TURN5,DO3,TURN3,TAKE6,TURN6", "zone plan: " .. table.concat(seq, ","))
+  assert(steps[8].route and not steps[9].route and steps[6].route and steps[7].route, "B and D are done on the way to A")
+  assert(steps[6].at == 9 and steps[1].at == 8, "the expected level follows the quest XP")
+  assert(steps[14].text == "Explore C" and steps[14].target == nil and steps[8].target.id == 52, "an area to reach has no creature to target")
+  assert(#skipped == 1 and skipped[1] == 9 and #waiting == 1 and waiting[1] == 9, "H gives way to G (exclusive), I (level 20) waits on a level")
+  -- no position: the lowest level first; a quest ready to hand in has no objective step
+  local s2 = ZG.Plan({ { id = 1, name = "A", level = 5, req = 1, status = "log", ready = true, b = hub, o = { { text = "x", kind = "npc", id = 1, place = pl("a", 50) } } },
+    { id = 2, name = "B", level = 3, req = 1, status = "avail", a = pl("b", 90), b = pl("b", 90) } },
+    { level = 10, dist = function(a, b) return math.abs(a.x - b.x) end })
+  local q2 = {}; for _, st in ipairs(s2) do q2[#q2 + 1] = st.t .. st.q end
+  assert(table.concat(q2, ",") == "TAKE2,TURN2,TURN1", "lowest level first, ready quest handed in: " .. table.concat(q2, ","))
+  do -- worth: XP per distance; a poor quest stays when it opens a rich one, a poor chain goes
+    local h = pl("hub", 0)
+    local function o(x) return { { text = "o", kind = "npc", id = x, place = pl("o" .. x, x) } } end
+    local wq = {
+      { id = 1, name = "Good", level = 5, req = 1, status = "avail", a = h, b = h, o = o(10) },
+      { id = 2, name = "Mid", level = 5, req = 1, status = "avail", a = h, b = h, o = o(20) },
+      { id = 3, name = "Far", level = 5, req = 1, status = "avail", a = h, b = h, o = o(200) },
+      { id = 4, name = "Gate", level = 5, req = 1, status = "avail", a = h, b = h, o = o(100) },
+      { id = 5, name = "Prize", level = 5, req = 1, status = "next", single = { 4 }, a = h, b = h },
+      { id = 6, name = "After far", level = 5, req = 1, status = "next", single = { 3 }, a = h, b = h },
+      { id = 7, name = "Taken", level = 5, req = 1, status = "log", b = pl("x", 900), o = o(900) },
+      { id = 8, name = "Unknown", level = 5, req = 1, status = "avail", a = h, b = h, o = o(300) },
+    }
+    local xpOf = { 1000, 500, 100, 50, 5000, 10, 1 }
+    local wenv = { level = 5, near = 2, work = 0, dist = function(a, b) return math.abs(a.x - b.x) end, questXP = function(q) return xpOf[q.id] end }
+    local info, median, out = ZG.Worth(wq, wenv, 400)
+    assert(median == 0.25 and info[1].rate == 10 and info[4].cost == 200, "rates: XP / trip (100 yards at least)")
+    assert(#out == 2 and out[1] == 3 and out[2] == 6, "the far quest and what it opens are left out")
+    assert(info[4].keep and info[4].unlock and info[7].keep and info[8].keep, "kept: opens a rich quest, in the log, XP unknown")
+    wenv.worth = 400
+    local ws, _, _, wout = ZG.Plan(wq, wenv)
+    local ids = {}; for _, st in ipairs(ws) do ids[st.q] = true; if st.t == "TAKE" and st.q == 4 then assert(st.unlock and st.xp == 50, "the step says why") end end
+    assert(not ids[3] and not ids[6] and ids[4] and ids[5] and #wout == 2, "the plan leaves them out")
+    assert(ZG.Hint({ lv = 5, xp = 50, unlock = true }, 5):find("50", 1, true), "the hint shows the XP")
+    local winfo = ZG.Worth(wq, { level = 5, near = 2, dist = wenv.dist, questXP = wenv.questXP }, 400)
+    assert(winfo[1].cost == 20 + ZG.WORK and winfo[5].cost == 100, "each objective adds its work; a plain hand-in keeps the floor")
+    local why = ZG.WhyLines(select(5, ZG.Plan(wq, wenv)), wq)
+    assert(why[1]:find("25", 1, true) and why[2]:find("Prize", 1, true) and table.concat(why, "|"):find("Far", 1, true), "why: median, best first, every quest")
+    assert(ZG.Names({ "A", "B", "A" }) == "A (x2), B", "a name shared by two quests is listed once")
+    do -- a leg of unknown distance costs nothing; the longest leg is named in the details
+      local lost = { id = 1, name = "Lost", level = 5, req = 1, status = "avail", a = pl("g", 0), b = pl("far", 9000), o = o(10) }
+      lost.b.map = 7
+      local lenv = { level = 5, near = 2, work = 0, questXP = function() return 900 end, dist = function(a, b) return a.map ~= b.map and 1e5 or math.abs(a.x - b.x) end }
+      lenv.wdist = function(a, b) if a.map ~= b.map then return nil end return math.abs(a.x - b.x) end
+      local li = ZG.Worth({ lost }, lenv, 25)
+      assert(li[1].cost == 100 and li[1].unknown == 1, "unknown leg: not counted, but reported")
+      lenv.wdist = function(a, b) if a.map ~= b.map then return 9000 end return math.abs(a.x - b.x) end
+      lenv.worth = 25
+      local lines = ZG.WhyLines(select(5, ZG.Plan({ lost }, lenv)), { lost }, function(m) return "Map" .. m end)
+      assert(lines[2]:find("9000", 1, true) and lines[2]:find("Map7", 1, true), "the longest leg is named: " .. lines[2])
+    end
+    local cont = { [1452] = 1, [1447] = 1, [1423] = 0 }
+    local fakePlace = function(map) return cont[map] and { cont = cont[map] } or nil end
+    assert(not ZG.Away(1452, { map = 1452, x = 1, y = 1 }, fakePlace) and not ZG.Away(1452, { map = 1447, x = 1, y = 1 }, fakePlace), "same zone, same continent: kept")
+    assert(ZG.Away(1452, { map = 1423, x = 1, y = 1 }, fakePlace) and ZG.Away(1452, { map = 9999, x = 1, y = 1 }, fakePlace), "another continent or an unknown map: no place")
+    assert(not ZG.Away(9999, { map = 1423, x = 1, y = 1 }, fakePlace), "the zone itself unknown: nothing to compare")
+    assert(#select(4, ZG.Plan(wq, { level = 5, near = 2, dist = wenv.dist, questXP = wenv.questXP, worth = 0 })) == 0, "0: every quest")
+  end
+  assert(ZG.Describe({ t = "DO", name = "Q" }):find("Q", 1, true) and ZG.Hint({ lv = 5, at = 7, route = true }, 6):find("7", 1, true), "texts")
+
+  -- the module: quests of Elwynn from a fake Questie (2 follows 1, 3 is a dungeon quest, 4 is too high)
+  local lvls = { [1] = 5, [2] = 6, [3] = 7, [4] = 40, [5] = 5 }
+  QuestieLoader = { ImportModule = function(_, n)
+    if n == "QuestieDB" then return {
+      QueryQuestSingle = function(id, k)
+        if k == "requiredLevel" or k == "questLevel" then return lvls[id] end
+        if k == "name" then return "Quest" .. id end
+        if k == "preQuestSingle" then return id == 2 and { 1 } or nil end
+        if k == "specialFlags" then return id == 5 and 1 or 0 end
+        if k == "startedBy" or k == "finishedBy" then return { { 800 + id } } end end,
+      QueryNPCSingle = function(npc, k)
+        if k == "name" then return "Npc" .. npc end
+        if k == "spawns" then -- 802 also stands in another zone with a lower id (the receiver of Kel'Theril's spirits, in game)
+          if npc == 802 then return { [1] = { { 50, 50 } }, [12] = { { 20, 20 } } } end
+          return { [12] = { { (npc % 10) * 10, 20 } } } end end,
+      IsDoable = function(id) return id ~= 2 end, IsDungeonQuest = function(id) return id == 3 end, IsGroupQuest = function() return false end } end
+    if n == "ZoneDB" then return { instanceIdToAreaId = {}, GetUiMapIdByAreaId = function(_, a) return a == 12 and 1429 or a == 1 and 1423 or nil end } end
+    if n == "ActiveQuests" then return { GetAll = function() return {} end } end
+    if n == "QuestieJourney" then return { zoneMap = { [12] = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true } } } end end }
+  Questie = { db = { char = { complete = {} } } }
+  M.SetEnabled("Guides", true)
+  local ZM, Gq = M.Get("ZoneGuide"), M.Get("Guide")
+  Gq.Invalidate()
+  local elwynn; for _, z in ipairs(Gq.ZONES) do if z.area == 12 then elwynn = z end end
+  assert(ZM.enabled and ZM.def.parent == "Guides" and ZM.db == M.Get("Guides").db, "a child of Guides")
+  assert(ZM:Open(elwynn) and ZM:Running(12), "zone guide started")
+  local zs = {}; for _, st in ipairs(ZM.cdb.steps) do zs[#zs + 1] = st.t .. st.q end
+  assert(table.concat(zs, ",") == "TAKE1,TURN1,TAKE2,TURN2", "zone quests: " .. table.concat(zs, ","))
+  local Jq = M.Get("Journal")
+  assert(Jq.QuestPlace({ id = 2 }, true).map == 1423 and Jq.QuestPlace({ id = 2 }, true, 1429).map == 1429, "a receiver in two zones: the guide's zone wins")
+  assert(ZM.cdb.steps[4].place.map == 1429, "the zone guide hands it in here")
+  local set = ZM:QuestSet(); assert(set[1] and set[2] and not set[3] and not set[4] and not set[5], "dungeon, repeatable and too-high quests left out")
+  assert(M.Get("Guides").Active().mod == ZM, "the zone guide is the one shown")
+  ZM:Stop(); assert(not ZM:Running() and ZM:QuestSet() == nil, "stopped")
+  local LVz = CW.LevelingView
+  assert(LVz.ZoneByName(CW.L["Elwynn Forest"]) == elwynn and LVz.ZoneByName("Nowhere") == nil, "the Zones tab finds the guide's zone by its name")
+  if LVz.frame then -- the Zones sub-tab: a row unfolded shows one start card per zone
+    LVz.mode, LVz.faction, LVz.zOpen = "zones", "alliance", "alliance1"; LVz:Refresh()
+    LVz.zOpen, LVz.mode = nil, "now"
+  end
+  Questie.db.char.complete = { [1] = true, [2] = true }; Gq.Invalidate()
+  assert(not ZM:Open(elwynn), "nothing left to do here")
+  QuestieLoader, Questie = nil, nil
+end

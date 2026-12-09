@@ -21,6 +21,7 @@ Idee : des textes de guide **ecrits pour TemperedWorks** (a partir des faits des
 ## Contenus
 - Guide de leveling par zone, ordre style Classic avec zones ajoutees apres 30, recap de niveau (quetes en cours, XP restante dans la zone, prochaine zone). Courbe d'XP : 400 XP niveau 2 -> 209 800 niveau 60 (texte du guide).
 - Guides (page Guides) dont la frise d'attunement d'Onyxia (ligne verticale qui verdit derriere les etapes finies), Journal (donjons/raids), guide de metier pas a pas (`Modules/ProfGuide.lua`), guide de collecte (`Data/Gathering.lua`, ecrit a la main, zones recoupees avec GatherMate2).
+- Guide de zone : toutes les quetes d'une zone en parcours, plus bas niveau d'abord sauf detour court ([[modules/zone-guide]]).
 - Sans Questie : message d'installation, pas de compteur ; le reste fonctionne.
 
 Verification : tout ce qui touche l'XP de quete via Questie (`QuestXP`) est marque **non verifie en jeu** dans `TemperedWorks/CHANGELOG.md` (1.126.1).

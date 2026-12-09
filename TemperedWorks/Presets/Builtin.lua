@@ -5,7 +5,7 @@ local L = CW.L
 -- level of the Settings window; module settings stay as they are. Presets saved in game are added as files with
 -- Tools/make_preset.py (it wraps an exported string in a file of this folder).
 local ALL = { "Pacing", "RepBar", "Tonic", "Gear", "InfoBar", "Skin", "Chat", "Visibility", "QuestTracker", "Tooltip", "ZoneBanner", "Notices",
-    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionHouse", "CraftCooldowns", "Guides", "ProfGuide", "DungeonGuide", "Comfort", "Advisor", "Cooldowns", "Buttons", "Auras", "CastBar", "UnitFrames", "Nameplates", "RaidFrames", "Tracker", "Journal", "TomTomSkin", "Navigation", "Minimap", "ClassTrainer", "TalentRoutes" }
+    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionHouse", "CraftCooldowns", "Guides", "ProfGuide", "DungeonGuide", "ZoneGuide", "Comfort", "Advisor", "Cooldowns", "Buttons", "Auras", "CastBar", "UnitFrames", "Nameplates", "RaidFrames", "Tracker", "Journal", "TomTomSkin", "Navigation", "Minimap", "ClassTrainer", "TalentRoutes" }
 
 local function modules(on)
     local set, t = {}, {}
@@ -23,7 +23,7 @@ CW.Presets.RegisterShipped("leveling", {
     title = L["Leveling"], desc = L["A levelling character: XP, quests, gear upgrades, loot, buffs, guide and comfort options."],
     data = { core = { settingsMode = "simple" }, mod = { AuctionHouse = { shopping = true, sell = true, quick = true }, Tooltip = { look = true, price = true, farm = true }, Navigation = { flight = true }, ClassTrainer = { book = true } }, hud = {},
         modules = modules({ "Pacing", "Navigation", "Tonic", "Gear", "QuestTracker", "ZoneBanner", "Guide", "Loot", "BuffReminder",
-            "Comfort", "Dungeon", "AuctionHouse", "Tooltip", "Advisor", "Journal", "Guides", "ProfGuide", "DungeonGuide", "ClassTrainer", "TalentRoutes" }) },
+            "Comfort", "Dungeon", "AuctionHouse", "Tooltip", "Advisor", "Journal", "Guides", "ProfGuide", "DungeonGuide", "ZoneGuide", "ClassTrainer", "TalentRoutes" }) },
 })
 
 CW.Presets.RegisterShipped("full", {
