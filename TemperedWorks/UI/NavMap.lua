@@ -18,8 +18,8 @@ local ICON_OF = { fly = "flight", boat = "boat", zeppelin = "boat", airship = "b
 local COLOR_OF = { walk = "walk", fly = "fly", boat = "ride", zeppelin = "ride", airship = "ride", tram = "ride", portal = "magic", hearth = "magic" }
 
 local overlay
-local pool = { line = {}, dot = {}, icon = {} } -- reused objects; `used` counts what this redraw took
-local used = { line = 0, dot = 0, icon = 0 }
+local pool = { line = {}, dot = {}, icon = {}, glow = {}, blob = {} } -- reused objects; `used` counts what this redraw took
+local used = { line = 0, dot = 0, icon = 0, glow = 0, blob = 0 }
 
 local function canvas()
     local wm = _G.WorldMapFrame
@@ -33,6 +33,8 @@ local function take(kind)
     if not o then
         if kind == "line" then o = overlay:CreateLine(nil, "OVERLAY")
         elseif kind == "dot" then o = overlay:CreateTexture(nil, "OVERLAY"); o:SetSize(DOT, DOT); o:SetRotation(math.pi / 4)
+        elseif kind == "blob" then o = overlay:CreateTexture(nil, "OVERLAY", nil, -1); o:SetTexture(Theme.Art.glow)
+        elseif kind == "glow" then o = overlay:CreateTexture(nil, "OVERLAY", nil, 1); o:SetTexture(Theme.Art.glow); o:SetBlendMode("ADD")
         else o = overlay:CreateTexture(nil, "OVERLAY", nil, 2) end
         pool[kind][used[kind]] = o
     end
@@ -64,6 +66,17 @@ local function icon(name, x, y, size, r, g, b, a)
     t:SetPoint("CENTER", overlay, "TOPLEFT", x, -y)
 end
 
+--- Soft pulsing halo behind the flight icon (the point to take the flight at): breathes in size and brightness.
+local function glow(x, y, size, r, g, b, live)
+    local t = take("glow")
+    local s = math.sin(GetTime() * 3.5)
+    t:SetSize(size * (2.6 + 0.35 * s), size * (2.6 + 0.35 * s))
+    t:SetVertexColor(r, g, b)
+    t:SetAlpha((live and 0.95 or 0.5) * (0.7 + 0.3 * s))
+    t:ClearAllPoints()
+    t:SetPoint("CENTER", overlay, "TOPLEFT", x, -y)
+end
+
 --- Draw one segment of the route. `live`: the step the player is on (brighter, dots flowing towards the target).
 local function segment(nav, kind, a, b, conv, live, phase)
     local r, g, bl = nav:Color(COLOR_OF[kind] or "walk")
@@ -87,8 +100,56 @@ local function segment(nav, kind, a, b, conv, live, phase)
         l:SetStartPoint("TOPLEFT", overlay, px1, -py1)
         l:SetEndPoint("TOPLEFT", overlay, px2, -py2)
         local name = ICON_OF[kind]
+        if kind == "fly" then glow((px1 + px2) / 2, (py1 + py2) / 2, ICON, r, g, bl, live) end
         if name then icon(name, (px1 + px2) / 2, (py1 + py2) / 2, ICON, r, g, bl, alpha) end
     end
+end
+
+--- The area where a quest objective is found (M.zone = { { map, x, y (percent) } }, set by the dungeon guide): a soft accent-coloured
+--- blob on every spawn, overlapping into one zone like the game's own quest areas. Placed on any map of the continent.
+local function drawZone(mapID, conv, w, k)
+    local N = CW.Modules.Get("Navigation")
+    local r, g, b = Theme.Color("goldBright") -- the brightest accent: the zone has to stand out on any map
+    local size = w * k * 0.05
+    local hit = false
+    local pulse = 0.55 + 0.15 * math.sin(GetTime() * 3)
+    local cx, cy = GetCursorPosition()
+    local os = overlay:GetEffectiveScale()
+    local mx, my = cx / os - (overlay:GetLeft() or 0), (overlay:GetTop() or 0) - cy / os -- the cursor in the overlay's own coordinates
+    local hover = overlay:IsMouseOver()
+    for _, p in ipairs(M.zone) do
+        local nx, ny
+        if p.map == mapID then nx, ny = p.x / 100, p.y / 100
+        else
+            local pl = N and N.Place and N.Place(p.map, p.x / 100, p.y / 100)
+            nx, ny = onMap(mapID, pl)
+        end
+        if nx and nx > -0.05 and nx < 1.05 and ny > -0.05 and ny < 1.05 then
+            local t = take("blob")
+            local px, py = conv(nx, ny)
+            t:SetSize(size, size)
+            t:SetVertexColor(r, g, b)
+            t:SetAlpha(pulse)
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", overlay, "TOPLEFT", px, -py)
+            if hover and (mx - px) ^ 2 + (my - py) ^ 2 < (size * 0.4) ^ 2 then hit = true end
+        end
+    end
+    -- hover: what the zone is. The overlay takes no mouse (see the top of the file), so the cursor is compared by hand.
+    local info = M.zoneInfo
+    if hit and info then
+        GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
+        GameTooltip:SetText(info.text or "", Theme.Color("goldBright"))
+        if info.quest then GameTooltip:AddLine(format(L["Quest: %s"], info.quest), 1, 1, 1, true) end
+        GameTooltip:AddLine(L["Where to find it (from Questie)."], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+        M.tipShown = true
+    elseif M.tipShown then M.HideTip() end
+end
+
+--- Hide the zone's tooltip if it is the one on screen.
+function M.HideTip()
+    if M.tipShown then M.tipShown = false; GameTooltip:Hide() end
 end
 
 --- Redraw the whole route for the map shown.
@@ -96,11 +157,13 @@ function M.Redraw()
     local nav = CW.Modules.Get("Navigation")
     local wm = _G.WorldMapFrame
     release()
-    if not (nav and nav.enabled and nav.route and nav.db.mapRoute and wm and wm.GetMapID) then return end
+    local wantRoute = nav and nav.enabled and nav.route and nav.db.mapRoute
+    if not M.zone then M.HideTip() end
+    if not (wm and wm.GetMapID and (wantRoute or M.zone)) then return end
     local mapID = wm:GetMapID()
     local c = canvas()
     if c and overlay:GetFrameStrata() ~= c:GetFrameStrata() then overlay:SetFrameStrata(c:GetFrameStrata()) end -- a reparent can reset it
-    local r, c = nav.route, canvas()
+    local r = wantRoute and nav.route
     local w, h = c and c:GetWidth(), c and c:GetHeight()
     if not (mapID and w and w > 0 and overlay:GetLeft() and c:GetLeft()) then return end
     -- the overlay is not in the canvas: place a canvas fraction by the canvas' own screen position and scale
@@ -109,6 +172,8 @@ function M.Redraw()
     local oy = (overlay:GetTop() * os - c:GetTop() * cs) / os
     local k = cs / os
     local function conv(nx, ny) return ox + nx * w * k, oy + ny * h * k end
+    if M.zone then drawZone(mapID, conv, w, k) end
+    if not r then return end
     local phase = (GetTime() * 14) % SPACING -- dots flow towards the target
     M.last = { map = mapID, w = w, h = h, steps = {} }
     for i = r.i, #r.steps do

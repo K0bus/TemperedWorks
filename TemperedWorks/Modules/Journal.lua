@@ -715,12 +715,22 @@ function J.ScanQuests(onDone)
     step()
 end
 
-local STATUS_RANK = { log = 1, avail = 2, high = 3, done = 4 }
+local STATUS_RANK = { log = 1, avail = 2, high = 3, locked = 4, done = 5 }
 
---- Quests of an instance for a player of `level`: { id, name, level, req, status, starterId, starter }, best first.
---- status: "log" (in your quest log), "avail" (doable now), "high" (doable, needs a higher level), "done".
---- A quest Questie says you cannot take (other faction, class, a prerequisite missing) is left out.
+--- Quests that must be done before `id`: `single` (any one of them, Questie's preQuestSingle) and `group` (all of them, preQuestGroup).
+local function prereqs(Q, id)
+    local single, group = {}, {}
+    for _, p in ipairs(Q(id, "preQuestSingle") or {}) do if p and p > 0 then single[#single + 1] = p end end
+    for _, p in ipairs(Q(id, "preQuestGroup") or {}) do if p and p > 0 then group[#group + 1] = p end end
+    return single, group
+end
+
+--- Quests of an instance for a player of `level`: { id, name, level, req, status, pre, starterId, starter }, best first.
+--- status: "log" (in your quest log), "avail" (doable now), "high" (doable, needs a higher level), "locked" (a prerequisite
+--- quest is still to do), "done". `pre` marks a prerequisite found outside the instance's own quests (its chain is followed).
+--- A quest Questie says you cannot take for another reason (other faction, class) is left out.
 --- nil unless Questie is ready.
+--- shortcut: "locked" = not doable and a prerequisite still open that is itself takeable; an exclusive quest done elsewhere can show as locked.
 function J.Quests(instId, level)
     if J.QuestieState() ~= "ready" then return nil end
     local DB, Z, Jy, A = questie()
@@ -728,24 +738,49 @@ function J.Quests(instId, level)
     local set = {}
     for id in pairs(Jy.zoneMap[Z.instanceIdToAreaId[instId]] or {}) do set[id] = true end
     for id in pairs(J.index and J.index[instId] or {}) do set[id] = true end
-    local out = {}
-    for id in pairs(set) do
-        local req, status = Q(id, "requiredLevel") or 0, nil
-        if complete[id] then status = "done"
-        elseif active[id] then status = "log"
-        elseif DB.IsDoable(id) then status = req <= (level or 0) and "avail" or "high" end
-        if status then
-            local by = Q(id, "startedBy")
-            -- startedBy = { creatures, objects, items }: take the first kind that has one
-            local npc, kind = by and by[1] and by[1][1], "npc"
-            if not npc then npc, kind = by and by[2] and by[2][1], "object" end
-            if not npc then npc, kind = by and by[3] and by[3][1], "item" end
-            local qname = kind == "item" and DB.QueryItemSingle or kind == "object" and DB.QueryObjectSingle or DB.QueryNPCSingle
-            out[#out + 1] = { id = id, name = Q(id, "name") or ("#" .. id), level = Q(id, "questLevel") or req, req = req, status = status,
-                starterId = npc, starterKind = kind,
-                starter = npc and qname(npc, "name") or nil }
+    local memo = {}
+    local function statusOf(id)
+        local m = memo[id]
+        if m ~= nil then return m or nil end
+        memo[id] = false -- breaks a cycle in the chain
+        local st
+        if complete[id] then st = "done"
+        elseif active[id] then st = "log"
+        elseif DB.IsDoable(id) then st = (Q(id, "requiredLevel") or 0) <= (level or 0) and "avail" or "high"
+        else
+            local single, group = prereqs(Q, id)
+            for _, list in ipairs({ single, group }) do
+                for _, p in ipairs(list) do
+                    local ps = statusOf(p)
+                    if ps and ps ~= "done" then st = "locked"; break end
+                end
+            end
+        end
+        memo[id] = st or false
+        return st
+    end
+    local out, seen = {}, {}
+    local function add(id, depth)
+        if seen[id] then return end
+        seen[id] = true
+        local status = statusOf(id)
+        if not status then return end
+        local req = Q(id, "requiredLevel") or 0
+        local by = Q(id, "startedBy")
+        -- startedBy = { creatures, objects, items }: take the first kind that has one
+        local npc, kind = by and by[1] and by[1][1], "npc"
+        if not npc then npc, kind = by and by[2] and by[2][1], "object" end
+        if not npc then npc, kind = by and by[3] and by[3][1], "item" end
+        local qname = kind == "item" and DB.QueryItemSingle or kind == "object" and DB.QueryObjectSingle or DB.QueryNPCSingle
+        local single, group = prereqs(Q, id)
+        out[#out + 1] = { id = id, name = Q(id, "name") or ("#" .. id), level = Q(id, "questLevel") or req, req = req, status = status,
+            pre = not set[id] or nil, single = single, group = group, starterId = npc, starterKind = kind,
+            starter = npc and qname(npc, "name") or nil }
+        if depth < 12 then
+            for _, list in ipairs({ single, group }) do for _, p in ipairs(list) do add(p, depth + 1) end end
         end
     end
+    for id in pairs(set) do add(id, 0) end
     table.sort(out, function(a, b)
         if a.status ~= b.status then return STATUS_RANK[a.status] < STATUS_RANK[b.status] end
         if a.level ~= b.level then return a.level < b.level end
@@ -820,14 +855,14 @@ local function spawnOf(t)
         local e = entrance and entrance[1]
         local map = Z:GetUiMapIdByAreaId(e and e[1] or area)
         local xy = e and { e[2], e[3] } or spawns[area][1]
-        if map and xy and xy[1] then return map, xy[1], xy[2], t end
+        if map and xy and xy[1] then return map, xy[1], xy[2], e ~= nil end -- e: the spawn is inside a dungeon (xy = its entrance)
     end
 end
 
 local function firstSpawn(q)
     for _, t in ipairs(starterTargets(q.starterKind, q.starterId)) do
-        local map, x, y = spawnOf(t)
-        if map then return map, x, y end
+        local map, x, y, inside = spawnOf(t)
+        if map then return map, x, y, inside end
     end
 end
 
@@ -852,6 +887,147 @@ function J.Waypoint(q)
     local map, x, y = firstSpawn(q)
     if not map then say(L["No known location for this quest start."]); return false end
     return CW.Sources.SetWaypoint({ map = map, x = x, y = y, npc = q.starter or q.name })
+end
+
+--- Where quest `q` starts, or (`finish`) is handed in: { key, map, x, y, npc, inside } (percent coordinates; `inside`: a dungeon spawn,
+--- x, y = that dungeon's entrance), nil without Questie or a known position.
+function J.QuestPlace(q, finish)
+    local ref = finish and J.QuestRef(q.id, true) or q
+    if not (ref and ref.starterId) then return nil end
+    local map, x, y, inside = firstSpawn(ref)
+    if not map then return nil end
+    return { key = (ref.starterKind or "npc") .. ref.starterId, id = ref.starterId, kind = ref.starterKind or "npc", map = map, x = x, y = y, npc = ref.starter, inside = inside or false }
+end
+
+--- The place with the most spawns around it: { map, x, y, n } (the centre of the biggest cluster, `n` spawns within CLUSTER percent of
+--- one point of one map), or nil for an empty list. O(n^2), so at most 150 spawns are looked at (thinned evenly).
+local CLUSTER = 6
+local function densest(spawns)
+    local pts = spawns
+    if #spawns > 150 then
+        pts = {}
+        for i = 1, 150 do pts[i] = spawns[math.floor((i - 1) * #spawns / 150) + 1] end
+    end
+    local best
+    for _, a in ipairs(pts) do
+        local n, sx, sy = 0, 0, 0
+        for _, b in ipairs(pts) do
+            if b.map == a.map and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 <= CLUSTER * CLUSTER then n, sx, sy = n + 1, sx + b.x, sy + b.y end
+        end
+        if not best or n > best.n then best = { map = a.map, x = sx / n, y = sy / n, n = n } end
+    end
+    return best
+end
+J.Densest = densest
+
+--- Objectives of quest `id` from Questie: { { text, kind = "npc"|"object"|"item", id, place = { key, map, x, y, inside } | nil } }.
+--- place = the densest cluster of spawns of the creature / object (an item: of what drops it) outside dungeons, else the entrance of
+--- the dungeon they are in. {} without Questie data.
+--- shortcut: the densest cluster wherever it is, not the one nearest to the player.
+function J.Objectives(id)
+    local DB = qmod("QuestieDB")
+    local ok, out = pcall(function()
+        local obj = DB and DB.QueryQuestSingle and DB.QueryQuestSingle(id, "objectives")
+        local res = {}
+        if type(obj) ~= "table" then return res end
+        local specs = { { obj[1], "npc", L["Kill %s"], DB.QueryNPCSingle }, { obj[2], "object", L["Use %s"], DB.QueryObjectSingle },
+                        { obj[3], "item", L["Collect %s"], DB.QueryItemSingle } }
+        for _, sp in ipairs(specs) do
+            for _, e in ipairs(sp[1] or {}) do
+                local oid = e[1]
+                if type(oid) == "number" then
+                    local name = sp[4] and sp[4](oid, "name")
+                    local text = (type(e[2]) == "string" and e[2] ~= "" and e[2]) or (name and string.format(sp[3], name))
+                    local place
+                    local d = densest(J.ObjectiveSpawns({ kind = sp[2], id = oid })) -- where the most of them are, outside any dungeon
+                    if d then
+                        place = { key = sp[2] .. oid, id = oid, kind = sp[2], map = d.map, x = d.x, y = d.y, inside = false }
+                    else
+                        for _, t in ipairs(starterTargets(sp[2], oid)) do -- only in a dungeon (or no spawn data): its entrance
+                            local map, x, y, inside = spawnOf(t)
+                            if map and not place then place = { key = sp[2] .. oid, id = oid, kind = sp[2], map = map, x = x, y = y, inside = inside or false } end
+                        end
+                    end
+                    if text then res[#res + 1] = { text = text, kind = sp[2], id = oid, name = name, place = place } end
+                end
+            end
+        end
+        return res
+    end)
+    return ok and out or {}
+end
+
+--- Every spawn where a quest objective is found: { { map, x, y } } (percent), the creature's / object's, or those of what drops an item.
+--- Dungeon spawns are left out (no map position); at most MAX_SPAWNS, thinned evenly.
+local MAX_SPAWNS = 400
+function J.ObjectiveSpawns(target)
+    local DB, Z = qmod("QuestieDB"), qmod("ZoneDB")
+    local ok, out = pcall(function()
+        local res = {}
+        if not (target and DB and Z and Z.GetUiMapIdByAreaId) then return res end
+        for _, t in ipairs(starterTargets(target.kind, target.id)) do
+            local query = t.kind == "object" and DB.QueryObjectSingle or DB.QueryNPCSingle
+            for area, list in pairs(query(t.id, "spawns") or {}) do
+                if not (Z.GetDungeonLocation and Z:GetDungeonLocation(area)) then
+                    local map = Z:GetUiMapIdByAreaId(area)
+                    if map then
+                        for _, xy in ipairs(list) do
+                            if xy[1] and xy[1] >= 0 then res[#res + 1] = { map = map, x = xy[1], y = xy[2] } end
+                        end
+                    end
+                end
+            end
+        end
+        if #res > MAX_SPAWNS then
+            local thin, step = {}, #res / MAX_SPAWNS
+            for i = 1, MAX_SPAWNS do thin[i] = res[math.floor((i - 1) * step) + 1] end
+            res = thin
+        end
+        return res
+    end)
+    return ok and out or {}
+end
+
+--- Creature ids that drop item `itemId` (Questie's npcDrops), {} when unknown.
+function J.DropNpcs(itemId)
+    local DB = qmod("QuestieDB")
+    local ok, list = pcall(function() return DB and DB.QueryItemSingle and DB.QueryItemSingle(itemId, "npcDrops") end)
+    return ok and type(list) == "table" and list or {}
+end
+
+--- Drop chance in percent of item `itemId` from creature `npcId` (Questie's DropDB via QuestieDB.GetItemDroprate, which answers
+--- { percent, source }: Wowhead, private-server data or a correction), nil when it has none.
+function J.DropRate(itemId, npcId)
+    local DB = qmod("QuestieDB")
+    local ok, d = pcall(function() return DB and DB.GetItemDroprate and DB.GetItemDroprate(itemId, npcId) end)
+    return ok and type(d) == "table" and tonumber(d[1]) or nil
+end
+
+--- Name Questie has for creature `npcId` (localised when Questie localises it), nil when unknown.
+function J.NpcName(npcId)
+    local DB = qmod("QuestieDB")
+    local ok, n = pcall(function() return DB and DB.QueryNPCSingle and DB.QueryNPCSingle(npcId, "name") end)
+    return ok and type(n) == "string" and n or nil
+end
+
+--- Entrance of instance `instId`: { map, x, y, npc = name } (percent), nil without Questie or a known entrance.
+--- shortcut: the first entrance Questie lists; a dungeon with several (Blackrock) is not told apart, upgrade with Travel.Pick.
+function J.Entrance(instId, name)
+    local Z = qmod("ZoneDB")
+    local area = Z and Z.instanceIdToAreaId and Z.instanceIdToAreaId[instId]
+    local e = area and Z.GetDungeonLocation and Z:GetDungeonLocation(area)
+    e = e and e[1]
+    local map = e and Z.GetUiMapIdByAreaId and Z:GetUiMapIdByAreaId(e[1])
+    if not (map and e[2] and e[3]) then return nil end
+    return { map = map, x = e[2], y = e[3], npc = name }
+end
+
+--- Waypoint to the entrance of an instance (Shortest Path Forever, else TomTom, else the built-in one). false and a message when unknown.
+function J.GoToDungeon(inst)
+    local p = J.QuestieState() ~= "none" and J.Entrance(inst.id, J.Name(inst))
+    if not p then say(L["No known entrance for this instance (Questie is needed)."]); return false end
+    if not CW.Sources.SetWaypoint(p) then say(L["Could not set a waypoint."]); return false end
+    return true
 end
 
 -- Quest log or level changes: counts are computed again, the open window refreshes once per burst.

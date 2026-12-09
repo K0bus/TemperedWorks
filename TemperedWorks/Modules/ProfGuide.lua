@@ -658,6 +658,8 @@ end
 
 function M:Refresh()
     if not box then return end
+    -- the card holds a secure button, which makes the whole widget protected: no show / hide / resize in combat (redone when it ends)
+    if InCombatLockdown and InCombatLockdown() then self.pendingAction = true; return end
     local steps = self:Steps()
     if not steps then box:SetShown(CW.HUD.editing and true or false); return end
     local p = CW.RouteManager and CW.RouteManager:GetProfession(self.cdb.line)

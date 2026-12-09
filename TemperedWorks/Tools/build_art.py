@@ -820,6 +820,13 @@ def draw_icon(name, S=32):
     elif name == "micro_quest":
         d.rounded_rectangle((u(13), u(3), u(19), u(20)), radius=u(3), fill=255)
         d.ellipse((u(12.5), u(23), u(19.5), u(30)), fill=255)
+    elif name == "quest_take":  # "!": the pick-up marker of the dungeon guide
+        d.rounded_rectangle((u(12.3), u(3), u(19.7), u(20.5)), radius=u(3.6), fill=255)
+        d.ellipse((u(13.4), u(24), u(18.6), u(29.2)), fill=255)
+    elif name == "quest_turn":  # "?": the hand-in marker of the dungeon guide (shown 1:1 at 32 px)
+        arc = [(16 + 6.5 * math.cos(math.radians(t)), 10.5 + 6.5 * math.sin(math.radians(t))) for t in range(170, 431, 10)]
+        L(arc + [(16, 19.5)], 4.2)
+        d.ellipse((u(13.6), u(24), u(18.4), u(28.8)), fill=255)
     elif name == "micro_map":
         d.polygon([(u(3), u(8)), (u(11), u(5.5)), (u(11), u(25)), (u(3), u(27.5))], fill=255)
         d.polygon([(u(12.5), u(5.5)), (u(19.5), u(8)), (u(19.5), u(27.5)), (u(12.5), u(25))], fill=255)
@@ -1075,7 +1082,7 @@ def draw_icon(name, S=32):
 ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back", "chevron_right", "chevron_down",
          "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "coin_gold", "coin_silver", "coin_copper",
          "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other",
-         "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "micro_map",
+         "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "quest_take", "quest_turn", "micro_map",
          "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "sun", "moon", "navarrow", "teleport", "portal", "boat"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
 
 

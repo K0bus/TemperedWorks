@@ -381,7 +381,7 @@ local function bindLoot(r, row)
     r.price:SetText(price and CW.Loot and CW.Loot.Money and CW.Loot.Money(price) or "")
 end
 
-local STATUS = { log = { L["In log"], "goldBright" }, avail = { L["Available"], "done" }, high = { L["Too high"], "muted" }, done = { L["Done"], "muted" } }
+local STATUS = { log = { L["In log"], "goldBright" }, avail = { L["Available"], "done" }, high = { L["Too high"], "muted" }, locked = { L["Prerequisite needed"], "muted" }, done = { L["Done"], "muted" } }
 
 --- Row of the quest list: a status header ({ header, key }; the Done one folds) or a quest card with a status stripe,
 --- its level, quest giver, XP (Guide module) and a chevron when the giver can be shown on the map.
@@ -464,7 +464,8 @@ local function bindQuest(r, q)
     r.name:SetTextColor(Theme.Color(q.status == "done" and "muted" or "text"))
     r.level:SetText(q.req > q.level and format("%d (%d)", q.level, q.req) or tostring(q.level))
     r.stripe:SetVertexColor(Theme.Color(st[2]))
-    r.who:SetText(q.starter and format(L["Starts with %s"], q.starter) or "")
+    local who = q.starter and format(L["Starts with %s"], q.starter) or ""
+    r.who:SetText(q.pre and (L["Prerequisite"] .. (who ~= "" and " - " .. who or "")) or who)
     local G = q.status ~= "done" and CW.Modules.Get("Guide")
     local ok, xp = false, nil
     if G and G.QuestXP then ok, xp = pcall(G.QuestXP, q.id, level() or 1) end
@@ -564,11 +565,11 @@ function V:RefreshLoot()
     if #rows == 0 then note:SetText(L["No loot matches the filters."]) end
 end
 
---- The quests under a header per status (in log, available, too high, done); the Done group is folded until it is clicked.
+--- The quests under a header per status (in log, available, too high, locked, done); the Done group is folded until it is clicked.
 function V.GroupQuests(items)
     local by, out = {}, {}
     for _, q in ipairs(items) do by[q.status] = by[q.status] or {}; table.insert(by[q.status], q) end
-    for _, key in ipairs({ "log", "avail", "high", "done" }) do
+    for _, key in ipairs({ "log", "avail", "high", "locked", "done" }) do
         local g = by[key]
         if g then
             out[#out + 1] = { header = format("%s (%d)", STATUS[key][1], #g), key = key }
@@ -785,6 +786,23 @@ local function build()
     bossTitle:SetWordWrap(false)
     bossSub = Theme.CreateFontString(banner, 12, "muted")
     bossSub:SetPoint("TOPLEFT", bossTitle, "BOTTOMLEFT", 0, -4)
+    -- top right of the banner: go to the entrance (Shortest Path Forever / TomTom) and start the quest guide
+    banner.guide = Theme.CreateButton(banner, 90, 22, L["Guide"])
+    banner.guide:SetPoint("TOPRIGHT", -10, -8)
+    banner.guide:SetScript("OnClick", function() local g = CW.Modules.Get("DungeonGuide"); if V.inst and g then g:Open(V.inst) end end)
+    banner.guide:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(L["Guide"])
+        GameTooltip:AddLine(L["Step-by-step order for this instance's quests, prerequisites included."], 0.7, 0.7, 0.7, true); GameTooltip:Show()
+    end)
+    banner.guide:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    banner.go = Theme.CreateButton(banner, 170, 22, L["Go to the dungeon"])
+    banner.go:SetPoint("RIGHT", banner.guide, "LEFT", -6, 0)
+    banner.go:SetScript("OnClick", function() if V.inst then J().GoToDungeon(V.inst) end end)
+    banner.go:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(L["Go to the dungeon"])
+        GameTooltip:AddLine(L["Sets a waypoint to the entrance (Shortest Path Forever, TomTom or the map pin)."], 0.7, 0.7, 0.7, true); GameTooltip:Show()
+    end)
+    banner.go:HookScript("OnLeave", function() GameTooltip:Hide() end)
     banner.stats = Theme.CreateFontString(banner, 12, "text") -- bosses killed, quests done, upgrades
     banner.stats:SetPoint("BOTTOMRIGHT", banner, "BOTTOMRIGHT", -12, 12)
     banner.stats:SetJustifyH("RIGHT")

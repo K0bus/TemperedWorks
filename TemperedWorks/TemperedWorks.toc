@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.153.0
+## Version: 1.154.0
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -99,6 +99,7 @@ Modules\Dungeon.lua
 Modules\Journal.lua
 Modules\JournalBosses.lua
 Modules\JournalLegacy.lua
+Modules\DungeonGuide.lua
 Modules\Farm.lua
 Modules\Cooldowns.lua
 Modules\Buttons.lua

@@ -2794,20 +2794,21 @@ do
   -- quests from Questie: the zone grouping plus the scan (quest 5 starts inside, quest 6 has a creature to kill in a sub-zone)
   assert(Jn.QuestieState() == "none" and Jn.Quests(33, 25) == nil and Jn.OpenCount(33, 25) == nil, "no Questie: nothing")
   local journey, shown = {}, {}
-  local qlvl = { [1] = 20, [2] = 20, [3] = 25, [4] = 40, [5] = 22, [6] = 22, [7] = 22 }
+  local qlvl = { [1] = 20, [2] = 20, [3] = 25, [4] = 40, [5] = 22, [6] = 22, [7] = 22, [8] = 30, [9] = 28 }
   QuestieLoader = { ImportModule = function(_, n)
     if n == "QuestieDB" then return {
       QuestPointers = { [1] = 1, [2] = 1, [3] = 1, [4] = 1, [5] = 1, [6] = 1, [7] = 1 },
       QueryQuestSingle = function(id, k)
         if k == "requiredLevel" or k == "questLevel" then return qlvl[id] end
         if k == "name" then return "Quest" .. id end
+        if k == "preQuestSingle" then return id == 8 and { 9 } or nil end
         if k == "startedBy" then return { { id == 5 and 900 or 800 } } end
         if k == "objectives" and id == 6 then return { { { 901, "kill" } } } end end,
       QueryNPCSingle = function(npc, k)
         if k == "minLevel" or k == "maxLevel" then return npc == 900 and 20 or npc == 901 and 24 or npc == 902 and 63 or nil end
         if k == "name" then return "Bob" end
         if k == "spawns" then return npc == 900 and { [209] = {} } or npc == 901 and { [99999] = {} } or { [1] = {} } end end,
-      IsDoable = function(id) return id ~= 2 end } end
+      IsDoable = function(id) return id ~= 2 and id ~= 8 end } end
     if n == "ZoneDB" then return { instanceIdToAreaId = { [33] = 209, [409] = 2717 }, GetParentZoneId = function(_, z) if z == 99999 then return 209 end end } end
     if n == "ActiveQuests" then return { GetAll = function() return { [3] = true } end } end
     if n == "QuestieMap" then return { ShowNPC = function(_, id) shown[#shown + 1] = id end } end
@@ -2828,6 +2829,58 @@ do
   local pd, pt = Jn.Progress(33, 25); assert(pd == 1 and pt == 5, "progress: done / total whatever the filters")
   local oc, ot = Jn.OpenCount(33, 25); assert(oc == 4 and ot == 5, "badge counts what is left to do")
   oc, ot = Jn.OpenCount(409, 25); assert(oc == 0 and ot == 0, "no quest: no check mark")
+  -- dungeon guide: the plan is pure. A (outside chain: 10 -> 11), B in the dungeon needs 11, C starts in the dungeon
+  do local DGp = CW.DungeonGuide
+  local function pl(key, x, inside) return { key = key, map = 1, x = x, y = 0, npc = key, inside = inside or false } end
+  local ent = pl("dungeon", 50, true)
+  local near, far = pl("near", 10), pl("far", 90)
+  local qs = {
+    { id = 10, name = "A1", status = "avail", req = 20, pre = true, single = {}, group = {}, a = near, b = near },
+    { id = 11, name = "A2", status = "locked", req = 20, pre = true, single = { 10 }, group = {}, a = near, b = far },
+    { id = 12, name = "B", status = "locked", req = 20, single = { 11 }, group = {}, a = far, b = far },
+    { id = 13, name = "C", status = "avail", req = 20, single = {}, group = {}, a = ent, b = ent },
+    { id = 14, name = "High", status = "high", req = 60, single = {}, group = {}, a = near, b = near },
+    { id = 15, name = "NeedsHigh", status = "locked", req = 20, single = { 14 }, group = {}, a = near, b = near },
+    { id = 16, name = "Old", status = "done", req = 10, single = {}, group = {}, a = near, b = near },
+  }
+  local steps, skipped = DGp.Plan(qs, { level = 30, pos = pl("me", 0), dungeon = ent, dist = function(a, b) return math.abs(a.x - b.x) end })
+  local seq = {}; for _, st in ipairs(steps) do seq[#seq + 1] = st.t .. (st.q or "") end
+  assert(table.concat(seq, ",") == "TAKE10,TURN10,TAKE11,TURN11,TAKE12,TAKE13,DUNGEON,TURN13,TURN12", "plan order: " .. table.concat(seq, ","))
+  assert(#skipped == 2 and not DGp.StepDone(steps[1], { completed = function() return false end, inLog = function() return false end }), "chain behind a too-high quest is skipped")
+  local ctxd = { completed = function(id) return id == 10 end, inLog = function(id) return id == 11 end, ready = function() return false end }
+  assert(DGp.Resume(steps, 1, ctxd) == 4, "resume skips what is done")
+  -- objectives: A1 needs a kill outside (place "wolf"), C a kill in the dungeon (no place), B nothing known
+  qs[1].o = { { text = "Kill Wolf", kind = "npc", id = 5, place = pl("wolf", 20) } }
+  qs[4].o = { { text = "Kill Boss", kind = "npc", id = 6, place = ent } }
+  steps = DGp.Plan(qs, { level = 30, pos = pl("me", 0), dungeon = ent, dist = function(a, b) return math.abs(a.x - b.x) end })
+  seq = {}; for _, st in ipairs(steps) do seq[#seq + 1] = st.t .. (st.q or "") end
+  assert(table.concat(seq, ",") == "TAKE10,DO10,TURN10,TAKE11,TURN11,TAKE12,TAKE13,DUNGEON,TURN13,TURN12", "objective step before the hand-in: " .. table.concat(seq, ","))
+  assert(steps[2].text == "Kill Wolf" and steps[2].place.key == "wolf" and table.concat(steps[8].names, "|"):find("C (Kill Boss)", 1, true), "DO carries text and place; the dungeon step lists its objectives")
+  local dn = Jn.Densest({ { map = 1, x = 5, y = 5 }, { map = 1, x = 80, y = 80 }, { map = 1, x = 82, y = 81 }, { map = 1, x = 79, y = 79 }, { map = 2, x = 5, y = 5 } })
+  assert(dn.n == 3 and dn.map == 1 and dn.x > 78 and dn.x < 83, "the densest cluster wins, at its centre")
+  assert(DGp.Estimate(3, 12) == 25 and DGp.Estimate(0, 12) == nil and DGp.Estimate(3, nil) == nil, "kills to expect")
+  assert(DGp.Unlucky(25, 25) == nil and DGp.Unlucky(26, 25) == 1 and DGp.Unlucky(100, 25) == 3, "unlucky once past the estimate")
+  local one = { t = "DO", q = 1, target = { kind = "item", id = 9 } }
+  assert(DGp.StepDone(one, { completed = function() return false end, inLog = function() return true end, ready = function() return false end, objective = function() return true end }), "its own objective done: next step")
+  assert(not DGp.StepDone(one, { completed = function() return false end, inLog = function() return true end, ready = function() return true end, objective = function() return false end }), "objective not done even if the quest says ready")
+  do -- a kill: the creature id is the 6th part of the guid (select(6, ...) returns the rest too: tonumber needs the parentheses)
+    strsplit = strsplit or function(sep, str) local out = {}; for part in (str .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do out[#out + 1] = part end; return unpack(out) end
+    local dg = CW.DungeonGuideModule
+    dg.cdb.steps, dg.cdb.i, dg.cdb.kills = { { t = "DO", q = 1, target = { kind = "npc", id = 1234 } } }, 1, {}
+    dg:OnKill("Creature-0-4379-1-9-1234-0000ABCDEF")
+    assert(dg.cdb.kills["1:npc1234"] == 1, "OnKill counts a creature of the step")
+    dg.cdb.steps = nil
+  end
+  local set = DGp.QuestSet(steps); assert(set[10] and set[13] and not set[14] and not set[16], "the guide handles only its own quests") end
+
+  journey.zoneMap[2717] = { [8] = true } -- quest 8 is blocked by quest 9, which belongs to no instance
+  local pq = Jn.Quests(409, 25); journey.zoneMap[2717] = nil
+  local pby = {}; for _, q in ipairs(pq) do pby[q.id] = q end
+  assert(#pq == 2 and pby[8].status == "locked" and not pby[8].pre and pby[9].status == "high" and pby[9].pre and pby[9].level == 28, "prerequisite quests are listed with their level")
+  journey.zoneMap[2717] = { [8] = true } -- quest 8 is blocked by quest 9, which belongs to no instance
+  local pq = Jn.Quests(409, 25); journey.zoneMap[2717] = nil
+  local pby = {}; for _, q in ipairs(pq) do pby[q.id] = q end
+  assert(#pq == 2 and pby[8].status == "locked" and not pby[8].pre and pby[9].status == "high" and pby[9].pre and pby[9].level == 28, "prerequisite quests are listed with their level")
   local doneBefore = Questie.db.char.complete; Questie.db.char.complete = { 1, 2, 3, 4, 5, 6 }; for i = 1, 6 do Questie.db.char.complete[i] = true end
   Jn.counts = nil; oc, ot = Jn.OpenCount(33, 25); assert(oc == 0 and ot == 6, "all quests done (the blocked one counts once done): check mark")
   Questie.db.char.complete = doneBefore; Jn.counts = nil
