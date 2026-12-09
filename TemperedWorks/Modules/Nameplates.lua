@@ -323,14 +323,31 @@ function N.QuestKind(unit)
     return kind or (truthy(UnitCanAttack, "player", unit) and "kill" or "loot")
 end
 
+--- What the dungeon guide's current step asks of this unit ("kill" | "loot"), nil when it is not its target. The guid can be a secret
+--- value (in combat, in an instance): then nothing is read and the ordinary marker stays.
+function N.GuideKind(unit)
+    local G = CW.DungeonGuideModule
+    if not (G and G.enabled and G.StepKind and UnitGUID) then return nil end
+    local ok, kind = pcall(function() return G:StepKind(CW.DungeonGuide.NpcOf(UnitGUID(unit))) end)
+    return ok and kind or nil
+end
+
 local QUEST_ICON = { kill = "role_skull", loot = "bag" }
-local function showQuest(f, db, kind)
+local function showQuest(f, db, kind, guide)
     local icon = db.showQuest and kind and QUEST_ICON[kind]
     f.quest:SetShown(icon and true or false)
     if icon then
         f.quest:SetTexture(Theme.IconPath(icon))
-        f.quest:SetVertexColor(Theme.Color(kind == "kill" and "goldBright" or "yellow"))
+        -- the guide's current target: bigger and green, so it stands out among the other quest units
+        f.quest:SetSize(guide and 22 or 16, guide and 22 or 16)
+        f.quest:SetVertexColor(Theme.Color(guide and "done" or kind == "kill" and "goldBright" or "yellow"))
     end
+end
+
+--- Redraw the quest markers (the dungeon guide moved to another step).
+function N.RefreshQuestMarks()
+    if not N.enabled then return end
+    for unit in pairs(byUnit) do N:Update(unit) end
 end
 
 --- Health text (a unit's values can be secret: only handed to SetFormattedText, in pcall).
@@ -592,7 +609,8 @@ function N:Update(unit)
         local i = GetRaidTargetIndex(unit)
         if i then SetRaidTargetIconTexture(f.raid, i); f.raid:Show() else f.raid:Hide() end
     end)
-    showQuest(f, db, db.showQuest and N.QuestKind(unit) or nil)
+    local guide = db.showQuest and N.GuideKind(unit)
+    showQuest(f, db, guide or (db.showQuest and N.QuestKind(unit)) or nil, guide and true or false)
     self:UpdatePower(unit)
     self:UpdateTarget(f, unit)
 end

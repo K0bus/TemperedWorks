@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.156.0 - Dungeon guide: recap on the way in, the current target on the nameplates
+- **Walking into the dungeon**: a toast lists what to do there, grouped by where it is done ("Trash: ...", "<boss>: ...", in the steps' order). The summary on the way out uses the same lines.
+- **Nameplates** (Quest marker option): the creature the current step asks for (to kill, or that drops the item) gets a bigger green marker, above the ordinary quest marker. Its creature id is read from `UnitGUID`; a secret guid (in combat, in an instance) keeps the ordinary marker. The markers are redrawn when the guide moves to another step.
+- Not done: a point on the dungeon map for objects to use inside (Questie's dungeon spawns and this client's dungeon maps are unchecked; a probe first).
+- Not checked in game: the recap toast, the green marker (and whether `UnitGUID` on a nameplate is secret in combat here).
+
+## 1.155.0 - Dungeon guide: inside the dungeon
+- The dungeon visit is no longer one step: **Go to the dungeon** (done as soon as you are inside), then one step per objective to do inside, the trash first then boss by boss in the encounter order (the boss that is the target or drops the item; its name in the hint line), and last the quests with no known objective ("Finish X in the dungeon"). Each step is ticked from the quest log, with the kill counter, the drop-chance estimate and the target button (skull) as outside.
+- **Loot reminders**: a quest item of the guide still in the loot when the window closes ("Quest item left in the loot": bags full, closed too soon), and a boss that drops an item you still need, down and not looted 20 s later (after combat), gets a "Loot <boss>" toast. The boss kill is read from `BOSS_KILL` / `ENCOUNTER_END`, and failing that from a dead boss still targeted when the fight ends; a looted corpse is seen through `GetLootSourceInfo`. No combat log (forbidden to addons).
+- **Leaving the dungeon** with objectives left: a toast and a chat line list them.
+- No map point inside a dungeon. frFR strings of the Guides module that were missing are added.
+- Not checked in game: everything above (the 8th value of `GetInstanceInfo` as the instance id, `LOOT_SLOT_CLEARED` / `LOOT_CLOSED` order, `GetLootSlotLink`, the reminders' timing). Rebuild the guide (stop it, **Guide** again in the Journal) to get the new steps.
+
+## 1.154.2 - Dungeon guide: every quest taken before any is done
+- The dungeon guide's plan picks up every quest it can before sending you to any quest objective: takes first, then the objectives and hand-ins that open another quest to take (prerequisite chains), and only then the dungeon quests' own objectives outside, the dungeon and the hand-ins. Before, the nearest step came next whatever it was, so an objective close by could come before a quest giver further away. The route can be a little longer.
+- Not checked in game: a dungeon guide rebuilt with the new order (stop it and click **Guide** again in the Journal).
+
 ## 1.154.1 - One Guides module and one widget for every guide
 - The profession guide and the dungeon guide are now children of a single **Guides** module (one entry in the settings, with a sub-page each for their options) and share one widget, drawn after the dungeon guide's look: a bare icon (no frame), a clickable step text, optional transparent background. The widget shows the guide last started; when two guides run, a switch button changes which one it shows. Stopping one falls back to the other.
 - New `UI/GuideWidget.lua` (the widget component: step icon, text, hint, previous / skip / step list / pin / stop, the list popup, dragging, combat rule) and `Modules/Guides.lua` (the module and the registry of guides). A new guide registers its callbacks with `CW.Guides.Register`. New module field `def.parent`: a child follows its parent's on / off and has no settings page of its own.

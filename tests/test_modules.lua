@@ -2845,7 +2845,7 @@ do
   }
   local steps, skipped = DGp.Plan(qs, { level = 30, pos = pl("me", 0), dungeon = ent, dist = function(a, b) return math.abs(a.x - b.x) end })
   local seq = {}; for _, st in ipairs(steps) do seq[#seq + 1] = st.t .. (st.q or "") end
-  assert(table.concat(seq, ",") == "TAKE10,TURN10,TAKE11,TURN11,TAKE12,TAKE13,DUNGEON,TURN13,TURN12", "plan order: " .. table.concat(seq, ","))
+  assert(table.concat(seq, ",") == "TAKE10,TURN10,TAKE11,TURN11,TAKE12,TAKE13,DUNGEON,DO12,DO13,TURN13,TURN12", "plan order: " .. table.concat(seq, ","))
   assert(#skipped == 2 and not DGp.StepDone(steps[1], { completed = function() return false end, inLog = function() return false end }), "chain behind a too-high quest is skipped")
   local ctxd = { completed = function(id) return id == 10 end, inLog = function(id) return id == 11 end, ready = function() return false end }
   assert(DGp.Resume(steps, 1, ctxd) == 4, "resume skips what is done")
@@ -2854,8 +2854,39 @@ do
   qs[4].o = { { text = "Kill Boss", kind = "npc", id = 6, place = ent } }
   steps = DGp.Plan(qs, { level = 30, pos = pl("me", 0), dungeon = ent, dist = function(a, b) return math.abs(a.x - b.x) end })
   seq = {}; for _, st in ipairs(steps) do seq[#seq + 1] = st.t .. (st.q or "") end
-  assert(table.concat(seq, ",") == "TAKE10,DO10,TURN10,TAKE11,TURN11,TAKE12,TAKE13,DUNGEON,TURN13,TURN12", "objective step before the hand-in: " .. table.concat(seq, ","))
+  assert(table.concat(seq, ",") == "TAKE10,DO10,TURN10,TAKE11,TURN11,TAKE12,TAKE13,DUNGEON,DO13,DO12,TURN13,TURN12", "objective step before the hand-in: " .. table.concat(seq, ","))
   assert(steps[2].text == "Kill Wolf" and steps[2].place.key == "wolf" and table.concat(steps[8].names, "|"):find("C (Kill Boss)", 1, true), "DO carries text and place; the dungeon step lists its objectives")
+  do -- every quest is taken before any objective: X's kill is near, Y's giver far, yet Y is taken first
+    local xq = { id = 20, name = "X", status = "avail", req = 20, single = {}, group = {}, a = pl("gx", 10), b = ent, o = { { text = "Kill Rat", kind = "npc", id = 7, place = pl("rat", 15) } } }
+    local yq = { id = 21, name = "Y", status = "avail", req = 20, single = {}, group = {}, a = pl("gy", 90), b = ent }
+    local st2 = DGp.Plan({ xq, yq }, { level = 30, pos = pl("me", 0), dungeon = ent, dist = function(a, b) return math.abs(a.x - b.x) end })
+    local s2 = {}; for _, st in ipairs(st2) do s2[#s2 + 1] = st.t .. (st.q or "") end
+    assert(table.concat(s2, ",") == "TAKE20,TAKE21,DO20,DUNGEON,DO21,TURN20,TURN21", "takes before objectives: " .. table.concat(s2, ","))
+  end
+  do -- inside: one step per objective, trash first then boss by boss; the dungeon step is done once inside
+    local zq = { id = 30, name = "Z", status = "avail", req = 20, single = {}, group = {}, a = pl("gz", 10), b = pl("gz", 10), o = {
+      { text = "Kill Boss Two", kind = "npc", id = 2, place = ent }, { text = "Collect Fang", kind = "item", id = 99, place = ent },
+      { text = "Kill Boss One", kind = "npc", id = 1, place = ent } } }
+    local rank = { [2] = 2, [1] = 1 }
+    local st3 = DGp.Plan({ zq }, { level = 30, pos = pl("me", 0), dungeon = ent, dist = function(a, b) return math.abs(a.x - b.x) end,
+      rank = function(o) return o.kind == "npc" and rank[o.id] or 0 end, boss = function(o) return o.kind == "npc" and ("B" .. o.id) or nil end })
+    local s3 = {}; for _, st in ipairs(st3) do s3[#s3 + 1] = st.t .. (st.text and (":" .. st.text) or "") end
+    assert(table.concat(s3, ",") == "TAKE,DUNGEON,DO:Collect Fang,DO:Kill Boss One,DO:Kill Boss Two,TURN", "boss order: " .. table.concat(s3, ","))
+    assert(st3[3].inside and st3[4].boss == "B1" and st3[3].boss == nil and st3[3].target.id == 99, "inside steps carry target and boss")
+    local no = function() return false end
+    assert(not DGp.StepDone(st3[2], { completed = no, inLog = no, ready = no }) and DGp.StepDone(st3[2], { completed = no, inLog = no, ready = no, inside = function() return true end }), "dungeon step done once inside")
+    assert(DGp.Describe({ t = "DO", q = 1, name = "Q" }, "D"):find("Q", 1, true), "an inside step without objective names its quest")
+  end
+  do -- the recap groups what is left by boss, trash first as the steps go
+    local yes, no = function() return true end, function() return false end
+    local rs = { { t = "DO", q = 1, name = "Q1", inside = true, text = "Collect A", target = { kind = "item", id = 1 } },
+      { t = "DO", q = 2, name = "Q2", inside = true, text = "Kill B", target = { kind = "npc", id = 2 }, boss = "Boss B" },
+      { t = "DO", q = 1, name = "Q1", inside = true, text = "Collect C", target = { kind = "item", id = 3 }, boss = "Boss B" },
+      { t = "DO", q = 3, name = "Q3", inside = true } }
+    local lines = DGp.InsideRecap(rs, { completed = no, inLog = yes, ready = no }, "Trash")
+    assert(#lines == 3 and lines[1] == "Trash : Collect A (Q1)" and lines[2] == "Boss B : Kill B (Q2), Collect C (Q1)" and lines[3] == "Q3", "recap: " .. table.concat(lines, " | "))
+    assert(DGp.NpcOf("Creature-0-1-1-1-77-0") == 77 and DGp.NpcOf("Player-1-0ABC") == nil and DGp.NpcOf(nil) == nil, "creature id of a guid")
+  end
   local dn = Jn.Densest({ { map = 1, x = 5, y = 5 }, { map = 1, x = 80, y = 80 }, { map = 1, x = 82, y = 81 }, { map = 1, x = 79, y = 79 }, { map = 2, x = 5, y = 5 } })
   assert(dn.n == 3 and dn.map == 1 and dn.x > 78 and dn.x < 83, "the densest cluster wins, at its centre")
   assert(DGp.Estimate(3, 12) == 25 and DGp.Estimate(0, 12) == nil and DGp.Estimate(3, nil) == nil, "kills to expect")
@@ -2869,6 +2900,47 @@ do
     dg.cdb.steps, dg.cdb.i, dg.cdb.kills = { { t = "DO", q = 1, target = { kind = "npc", id = 1234 } } }, 1, {}
     dg:OnKill("Creature-0-4379-1-9-1234-0000ABCDEF")
     assert(dg.cdb.kills["1:npc1234"] == 1, "OnKill counts a creature of the step")
+    -- inside the dungeon: an item left in the loot, a boss not looted, objectives left when walking out
+    local sQL, sII, sGI, sTimer, sShow = C_QuestLog, IsInInstance, GetInstanceInfo, C_Timer, CW.Toast.Show
+    local toasts, timers, inside = {}, {}, true
+    CW.Toast.Show = function(o) toasts[#toasts + 1] = o end
+    C_Timer = { After = function(_, f) timers[#timers + 1] = f end }
+    IsInInstance = function() return inside end
+    GetInstanceInfo = function() return "D", "party", 1, "", 5, 0, false, 33 end
+    C_QuestLog = { IsQuestFlaggedCompleted = function() return false end, GetLogIndexForQuestID = function() return 1 end, IsComplete = function() return false end,
+      GetQuestObjectives = function() return { { type = "item", numFulfilled = 0, numRequired = 1, finished = false, text = "Fang" } } end }
+    Jn.data.instances[#Jn.data.instances + 1] = { id = 33, en = "D", bosses = { { id = 77, npc = 4321, en = "Big" } } }
+    dg.cdb.inst, dg.cdb.name, dg.npcSets = 33, "D", { ["5:item99"] = { [4321] = true } }
+    dg.cdb.steps, dg.cdb.i = { { t = "DUNGEON", qs = { 5 } }, { t = "DO", q = 5, name = "Q", text = "Collect Fang", inside = true, target = { kind = "item", id = 99 } } }, 2
+    assert(dg:InDungeon() and dg:PendingItems()[99], "in the guide's dungeon, the fang is still needed")
+    local sGN, sLink, sSrc = GetNumLootItems, GetLootSlotLink, GetLootSourceInfo
+    GetNumLootItems = function() return 1 end
+    GetLootSlotLink = function() return "|Hitem:99::|h[Fang]|h" end
+    GetLootSourceInfo = function() return "Creature-0-1-1-1-555-0", 1 end
+    fire(M.bus, "LOOT_OPENED"); fire(M.bus, "LOOT_CLOSED"); timers[#timers]()
+    assert(#toasts == 1 and toasts[1].key == "dgLootLeft", "a quest item left in the loot is reported")
+    fire(M.bus, "LOOT_OPENED"); fire(M.bus, "LOOT_SLOT_CLEARED", 1); fire(M.bus, "LOOT_CLOSED")
+    assert(#toasts == 1, "nothing when it was taken")
+    fire(M.bus, "ENCOUNTER_END", 77, "Big", 1, 5, 1); timers[#timers]()
+    assert(#toasts == 2 and toasts[2].key == "dgBoss4321", "a boss down and not looted: reminder")
+    dg.bossWatch = nil; fire(M.bus, "ENCOUNTER_END", 77, "Big", 1, 5, 1); local check = timers[#timers]
+    GetLootSourceInfo = function() return "Creature-0-1-1-1-4321-0", 1 end; fire(M.bus, "LOOT_OPENED"); fire(M.bus, "LOOT_SLOT_CLEARED", 1); fire(M.bus, "LOOT_CLOSED"); check()
+    assert(#toasts == 2, "no reminder once its corpse was opened")
+    local before = #toasts
+    dg.wasIn = true; inside = false; dg:CheckZone()
+    assert(#toasts == before + 1 and toasts[#toasts].key == "dgLeft" and toasts[#toasts].text:find("Fang", 1, true), "leaving with objectives left: summary")
+    inside = true; dg:CheckZone()
+    assert(toasts[#toasts].key == "dgIn" and toasts[#toasts].text:find("Collect Fang (Q)", 1, true), "walking in: recap of what to do there")
+    dg.npcSets["5:item99"] = { [4321] = true }
+    assert(dg:StepKind(4321) == "loot" and dg:StepKind(1) == nil, "the current step's creatures, for the nameplates")
+    dg.enabled = true
+    local sGuid = UnitGUID; UnitGUID = function() return "Creature-0-1-1-1-4321-0" end
+    assert(M.Get("Nameplates").GuideKind("nameplate1") == "loot", "nameplate: the guide's target"); UnitGUID = function() return "Player-1-0ABC" end
+    assert(M.Get("Nameplates").GuideKind("nameplate1") == nil, "a player is nobody's target"); UnitGUID = sGuid
+    Jn.data.instances[#Jn.data.instances] = nil
+    GetNumLootItems, GetLootSlotLink, GetLootSourceInfo = sGN, sLink, sSrc
+    C_QuestLog, IsInInstance, GetInstanceInfo, C_Timer, CW.Toast.Show = sQL, sII, sGI, sTimer, sShow
+    dg.cdb.inst, dg.cdb.name, dg.npcSets, dg.bossWatch, dg.wasIn = nil, nil, nil, nil, nil
     dg.cdb.steps = nil
   end
   local set = DGp.QuestSet(steps); assert(set[10] and set[13] and not set[14] and not set[16], "the guide handles only its own quests") end
