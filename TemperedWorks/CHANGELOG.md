@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.166.0 - Unit frames: combo points, Maelstrom Weapon, druid mana bar settings
+- **Combo points** on the player frame (Editor > Combo points): a row of 5 points above or below the frame (as wide as the bars; below, it sits under the druid mana bar and pushes the cast bar down), for rogues and druids in cat form. Each point is a small bar of range [i-1, i] handed the same count, so a secret count (`GetComboPoints("player", "target")`, else `UnitPower("player", 4)`) lights the right points without being compared.
+- **Shamans**: option *Maelstrom Weapon for shamans* shows the buff's charges in the row instead (`C_UnitAuras.GetPlayerAuraBySpellID` with the Wrath, Season of Discovery and current ids, then the localized name). `/tw uf combo` says what the client answers.
+- **Druid mana bar**: at the left under the power bar by default, with *alignment* (left / centre / right), *width* (% of the power bar, default 60) and *thickness* (3-14 px, default 8).
+- The Editor preview shows the row (3 sample points, 4 charges for a shaman).
+- Not checked in game: the combo count in combat, the Maelstrom Weapon id of this client, the layout.
+
+## 1.165.2 - Raid frames: aura strips fill from their corner
+- A buff or debuff strip in a right corner now starts at the frame's right edge and fills leftwards; a bottom strip grows upwards; the centre one starts at its left. Live frames: the container's flow layout (`SetFlowLayoutAnchorPoint`, `SetFlowLayoutGrowthDirection`, `SetFlowLayoutMaximumLineSize`, as oUF sets them, each in a pcall). The editor's sample icons follow the same rule (`R.StripFlow`).
+- Checked in game (screenshot, 1.165.1): the editor drew right-corner icons from the strip's left. The fix is not checked in game.
+
+## 1.165.1 - Unit frames: the editors follow the settings
+- Fix: the simulated frames of the Editor and Raid frames pages were only painted when the page opened (and by their sample buttons). A setting changed in the page goes to the module's `Changed`, not to the settings refresh: `U:OnOption` now repaints both editors on every change, raid part on or off, also in combat.
+- Not checked in game.
+
 ## 1.165.0 - Raid frames merged into Unit frames
 - The Raid frames module is now a part of Unit frames (switch *Raid frames* on the main page, under the frames list). Its settings live on a new **Raid frames** sub-page, right after Editor: layout, bars and text, auras, range; *Hide the game's raid frames* moves to Game frames.
 - Settings carry over (migration step 11): every raid setting moves to the unit frames as `raid` + its old name (`width` -> `raidWidth`), and the switch keeps its state. Raid frames on with Unit frames off: Unit frames come on with only the raid part (player, target, focus, pet, target of target and party frames off, the game's own frames kept). Presets: *Complete* turns the raid part on; a preset saved before this version no longer carries raid settings.

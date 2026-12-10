@@ -133,7 +133,7 @@ end
 local U = CW.Modules.Register("UnitFrames", {
     category = "combat",
     subpages = {
-        { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, pinned = true, groups = { L["Size"], L["Portrait"], L["Bars"], L["Text"] },
+        { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, pinned = true, groups = { L["Size"], L["Portrait"], L["Bars"], L["Combo points"], L["Text"] },
           desc = L["Change the look of the frames and see it at once on a simulated player and target frame."] },
         { title = L["Indicators"], icon = "list", groups = { L["Indicators"] }, desc = L["The small badges on the portrait: group role, PvP state and resting."] },
         { title = L["Auras"], icon = "list", groups = { L["Auras"] }, desc = L["The target's buff and debuff icons."] },
@@ -146,7 +146,7 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", druidMana = true, vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "" },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", druidMana = true, druidAlign = "left", druidWidth = 60, druidHeight = 8, comboPoints = true, comboPos = "below", shamanMaelstrom = true, vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "" },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -164,6 +164,13 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "powerBar", group = L["Bars"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
         { key = "manaColor", group = L["Bars"], type = "color", label = L["Mana colour"], hint = L["Colour of the mana bar. The default is a lighter blue than the game's, easier to read on the dark groove."] },
         { key = "druidMana", group = L["Bars"], type = "check", label = L["Druid mana in forms"], hint = L["Druids: in bear or cat form, a thin mana bar stays under your frame, so you still see your mana."] },
+        { key = "druidAlign", group = L["Bars"], type = "choice", choices = { { "left", L["Left"] }, { "center", L["Center"] }, { "right", L["Right"] } },
+          label = L["Druid mana: alignment"], hint = L["Where the druid mana bar sits under the power bar."] },
+        { key = "druidWidth", group = L["Bars"], type = "number", min = 20, max = 100, step = 5, label = L["Druid mana: width (%)"], hint = L["Width of the druid mana bar, in percent of the power bar."] },
+        { key = "druidHeight", group = L["Bars"], type = "number", min = 3, max = 14, step = 1, label = L["Druid mana: thickness"], hint = L["Thickness of the druid mana bar, in pixels."] },
+        { key = "comboPoints", group = L["Combo points"], type = "check", label = L["Combo points"], hint = L["A row of points on your frame: combo points for rogues and druids in cat form."] },
+        { key = "comboPos", group = L["Combo points"], type = "choice", choices = { { "above", L["Above"] }, { "below", L["Below"] } }, label = L["Position"], hint = L["Above or below your frame."] },
+        { key = "shamanMaelstrom", group = L["Combo points"], type = "check", label = L["Maelstrom Weapon for shamans"], hint = L["Shamans: the row shows the Maelstrom Weapon charges instead."] },
         { key = "showAbsorb", group = L["Bars"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
         { key = "showCast", group = L["Bars"], type = "check", label = L["Cast bar"], hint = L["A bar under the player, target and focus frames while they cast or channel."] },
         { key = "healthText", basic = true, group = L["Text"], type = "choice",
@@ -263,6 +270,7 @@ local frames = {}
 U.frames = frames
 
 local PAD, TOP, NAME_H, POWER_H = 6, 22, 13, 8
+local MAX_PIPS = 10
 
 --- A health / power / absorb bar: a groove (sliced art, flat without it) holding a StatusBar with the glossy bar tile.
 local function newBar(parent, level)
@@ -457,6 +465,17 @@ local function build(unit, preview)
         -- druids: the mana bar kept under the frame while a form shows rage or energy
         b.druid = newBar(b, lvl + 2)
         b.druid.groove:Hide()
+        -- combo points (or a shaman's Maelstrom Weapon charges): one small bar per point, range [i-1, i], all handed the same value,
+        -- so a secret count still lights the right ones without being compared
+        b.combo = CreateFrame("Frame", nil, b)
+        b.combo:SetFrameLevel(lvl + 2)
+        b.combo:Hide()
+        b.pips = {}
+        for i = 1, MAX_PIPS do
+            local pip = newBar(b.combo, lvl + 3)
+            pip:SetMinMaxValues(i - 1, i)
+            b.pips[i] = pip
+        end
     end
     if CASTERS[unit] then
         b.cast = newBar(b, lvl + 2)
@@ -504,11 +523,45 @@ local function build(unit, preview)
     return f
 end
 
-local DRUID_GAP, DRUID_INSET = 1, 12 -- the druid mana bar: right under the power bar, a little shorter on both sides
+local DRUID_GAP = 1 -- the druid mana bar: right under the power bar (its alignment, width and thickness are options)
+local COMBO_H, COMBO_GAP = 8, 3
 
 --- Height the druid mana bar adds under the frame while it shows (0 otherwise).
 local function druidExtra(b)
-    return b.druid and b.druid.groove:IsShown() and POWER_H + (b.druidGap or DRUID_GAP) or 0
+    return b.druid and b.druid.groove:IsShown() and (b.druidH or POWER_H) + (b.druidGap or DRUID_GAP) or 0
+end
+
+--- Height the combo row takes under the frame while it shows there (0 otherwise).
+local function comboExtra(b)
+    return b.combo and b.combo:IsShown() and b.comboPos ~= "above" and COMBO_H + 2 or 0
+end
+
+--- The combo row: above the frame, or under it (under the plate when the druid mana bar pushes it down), as wide as the bars.
+local function placeCombo(b)
+    if not b.combo then return end
+    local lead = b.lead or 0
+    b.combo:ClearAllPoints()
+    if b.comboPos == "above" then
+        b.combo:SetPoint("BOTTOMLEFT", b, "TOPLEFT", lead + 4, 0)
+        b.combo:SetPoint("BOTTOMRIGHT", b, "TOPRIGHT", -PAD, 0)
+    else
+        local y = -2 - druidExtra(b)
+        b.combo:SetPoint("TOPLEFT", b, "BOTTOMLEFT", lead + 4, y)
+        b.combo:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", -PAD, y)
+    end
+    b.combo:SetHeight(COMBO_H)
+    local n = b.pipCount or 5
+    local w = ((b.barW or 100) - (n - 1) * COMBO_GAP) / n
+    for i, pip in ipairs(b.pips) do
+        pip.groove:ClearAllPoints()
+        if i <= n then
+            pip.groove:SetPoint("TOPLEFT", b.combo, "TOPLEFT", (i - 1) * (w + COMBO_GAP), 0)
+            pip.groove:SetSize(math.max(w, 2), COMBO_H)
+            pip.groove:Show()
+        else
+            pip.groove:Hide()
+        end
+    end
 end
 
 --- The plate behind the bars; while the druid mana bar shows it reaches further down to hold it. The plate is not a secure frame:
@@ -527,8 +580,9 @@ end
 
 --- The cast bar under the frame, pushed below the druid mana bar while that one shows. Neither is a secure frame: also fine in combat.
 local function placeCast(b)
+    placeCombo(b)
     if not b.cast then return end
-    local y = -2 - druidExtra(b)
+    local y = -2 - druidExtra(b) - comboExtra(b)
     local lead, mirror = b.lead or 0, b.mirror
     b.cast.groove:ClearAllPoints()
     b.cast.groove:SetPoint("TOPLEFT", b, "BOTTOMLEFT", mirror and PAD or lead + 4, y)
@@ -608,14 +662,19 @@ local function layoutFrame(f, db)
         b.power.groove:SetHeight(max(pw, 1))
         b.power.groove:SetShown(pw > 0)
         b.lead = lead
+        b.barW = db.width * (UNITS[unit].scale or 1) - left - right
+        b.comboPos = db.comboPos
+        if b.combo then for _, pip in ipairs(b.pips) do pip:SetStatusBarTexture(tex) end end
         if b.druid then -- under the power bar (under the health bar when there is no power bar), as thick, a little shorter
             local above = pw > 0 and b.power.groove or b.health.groove
             local gap = pw > 0 and DRUID_GAP or 2
-            b.druidGap = gap
+            b.druidGap, b.druidH = gap, db.druidHeight
+            local barW = db.width * (UNITS[unit].scale or 1) - left - right
+            local w = math.max(barW * db.druidWidth / 100, 10)
+            local a = db.druidAlign == "right" and "RIGHT" or (db.druidAlign == "center" and "" or "LEFT")
             b.druid.groove:ClearAllPoints()
-            b.druid.groove:SetPoint("TOPLEFT", above, "BOTTOMLEFT", DRUID_INSET, -gap)
-            b.druid.groove:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", -DRUID_INSET, -gap)
-            b.druid.groove:SetHeight(POWER_H)
+            b.druid.groove:SetPoint("TOP" .. a, above, "BOTTOM" .. a, 0, -gap)
+            b.druid.groove:SetSize(w, db.druidHeight)
         end
         placeCast(b)
         -- aura rows under the frame (target only): buffs, then debuffs
@@ -719,6 +778,7 @@ function U:Update(unit)
         elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
     end
     if b.druid then self:UpdateDruidMana(b) end
+    if b.combo then self:UpdateCombo(b) end
     local mt = db.manaText
     local showMp = db.powerBar and (mt == "always" or (mt == "hover" and b.hover))
     if showMp then
@@ -767,6 +827,63 @@ function U:Update(unit)
     self:UpdateCombat(unit)
     self:UpdatePvp(unit)
     if PARTY[unit] then self:UpdateRange() end
+end
+
+-- Maelstrom Weapon buff: the ids of the versions that have it (Wrath, Season of Discovery, current); the localized name as last resort
+local MAELSTROM_IDS = { 53817, 408505, 344179, 187881 }
+
+--- Pure: what the combo row shows for a class and power type: "combo" (rogue, cat form), "maelstrom" (shaman with the option) or nil.
+function U.ComboKind(class, token, db)
+    if not db.comboPoints then return nil end
+    if class == "ROGUE" or (class == "DRUID" and token == "ENERGY") then return "combo" end
+    if class == "SHAMAN" and db.shamanMaelstrom then return "maelstrom" end
+    return nil
+end
+
+--- The Maelstrom Weapon stacks of the player (may be a secret value: only handed to the bars), or 0, and which id matched.
+function U.MaelstromStacks()
+    local C = C_UnitAuras
+    if C and C.GetPlayerAuraBySpellID then
+        for _, id in ipairs(MAELSTROM_IDS) do
+            local ok, a = pcall(C.GetPlayerAuraBySpellID, id)
+            if ok and type(a) == "table" then return a.applications, id end
+        end
+    end
+    local name = L["Maelstrom Weapon"]
+    for _, d in ipairs(CW.UnitAuras("player", "HELPFUL", 40)) do
+        local ok, same = pcall(function() return d.name == name end)
+        if ok and same then return d.applications, "name" end
+    end
+    return 0
+end
+
+--- The combo row of the player frame: combo points or Maelstrom Weapon charges, 5 points.
+function U:UpdateCombo(b)
+    local _, class = UnitClass("player")
+    local _, token = UnitPowerType("player")
+    local kind = U.ComboKind(class, token, self.db)
+    local was = b.combo:IsShown()
+    b.combo:SetShown(kind and true or false)
+    if kind then
+        b.pipCount = 5
+        local v = 0
+        if kind == "combo" then
+            local ok, c = pcall(GetComboPoints, "player", "target")
+            if ok then v = c else
+                local ok2, c2 = pcall(UnitPower, "player", Enum and Enum.PowerType and Enum.PowerType.ComboPoints or 4)
+                if ok2 then v = c2 end
+            end
+        else
+            v = U.MaelstromStacks()
+        end
+        if type(v) ~= "number" then v = 0 end -- type() only: a secret count is never compared, only handed to the bars
+        local col = kind == "combo" and "remaining" or "rested"
+        for _, pip in ipairs(b.pips) do
+            pcall(pip.SetValue, pip, v)
+            pip:SetStatusBarColor(Theme.Color(col))
+        end
+    end
+    if was ~= (kind and true or false) then placeCast(b) else placeCombo(b) end
 end
 
 --- Druids only: while a form shows rage or energy, the thin bar under the player frame keeps showing the mana (power type 0).
@@ -1172,6 +1289,15 @@ end
 CW.Modules.RegisterCommand(U, "uf", function(self, arg, _, say)
     if arg == "auras" then self:DiagnoseAuras(say)
     elseif arg == "container" then self:DiagnoseContainer(say)
+    elseif arg == "combo" then
+        local _, class = UnitClass("player")
+        local _, token = UnitPowerType("player")
+        local okc, c = pcall(GetComboPoints, "player", "target")
+        local okp, p = pcall(UnitPower, "player", 4)
+        local stacks, id = U.MaelstromStacks()
+        say(format("class %s, power %s, row: %s", tostring(class), tostring(token), tostring(U.ComboKind(class, token, self.db))))
+        say(format("GetComboPoints: %s; UnitPower(player, 4): %s", okc and tostring(c) or "error", okp and tostring(p) or "error"))
+        say(format("Maelstrom Weapon: %s stacks, found by %s", tostring(stacks), tostring(id or "nothing")))
     elseif arg == "blizz" then self:DiagnoseBlizzard(say)
     else self:Diagnose(say) end
 end)
@@ -1359,6 +1485,10 @@ function U:OnDisable()
 end
 
 function U:OnOption()
+    -- the settings editors follow every change at once (also with the module or the raid part off, and in combat: nothing secure there)
+    if U.PaintPreview then U.PaintPreview() end
+    local R = self.raidPart
+    if R and R.PaintPreview then R.PaintPreview() end
     if inCombat() then self.pending = "setup" else self:Setup() end
 end
 
@@ -1413,6 +1543,13 @@ function U.PaintSample(f, db, sm)
     if b.druid and druid then
         b.druid:SetMinMaxValues(0, 100); b.druid:SetValue(70)
         b.druid:SetStatusBarColor(db.manaColor[1], db.manaColor[2], db.manaColor[3])
+    end
+    if b.combo then -- sample: 3 combo points, or 4 Maelstrom Weapon charges for a shaman
+        local _, class = UnitClass("player")
+        local kind = db.comboPoints and (class == "SHAMAN" and db.shamanMaelstrom and "maelstrom" or "combo") or nil
+        b.combo:SetShown(kind and true or false)
+        b.pipCount = 5
+        for _, pip in ipairs(b.pips) do pip:SetValue(kind == "maelstrom" and 4 or 3); pip:SetStatusBarColor(Theme.Color(kind == "maelstrom" and "rested" or "remaining")) end
     end
     placePlate(b); placeCast(b)
     b.absorb:SetMinMaxValues(0, 100); b.absorb:SetValue(db.showAbsorb and 25 or 0)
@@ -1532,7 +1669,7 @@ for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED", "UNIT_FACTION", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
     U:On(ev, onUnit)
 end
-U:On("PLAYER_TARGET_CHANGED", function(self) self:Update("target"); self:Update("targettarget"); self:UpdateCast("target"); self:UpdateAuras(true); self:Reassert() end)
+U:On("PLAYER_TARGET_CHANGED", function(self) if frames.player then self:UpdateCombo(frames.player.btn) end; self:Update("target"); self:Update("targettarget"); self:UpdateCast("target"); self:UpdateAuras(true); self:Reassert() end)
 U:On("PLAYER_FOCUS_CHANGED", function(self) self:Update("focus"); self:UpdateCast("focus"); self:Reassert() end)
 U:On("UNIT_TARGET", function(self, _, unit) if unit == "target" then self:Update("targettarget") end end)
 U:On("UNIT_PET", function(self, _, unit) if unit == "player" then self:Update("pet") end end)
@@ -1546,7 +1683,11 @@ U:Every(0.5, function(self) self:UpdateRange() end)
 U:Every(0.5, function() if takenAuras then placeGameAuras() end end) -- the game re-anchors its pieces on its own updates
 U:On("PLAYER_FLAGS_CHANGED", function(self) self:UpdatePvp("player") end)
 U:On("PLAYER_UPDATE_RESTING", function(self) self:UpdateRest() end)
-U:On("UNIT_AURA", function(self, _, unit) if unit == "target" then self:UpdateAuras() end end)
+U:On("UNIT_AURA", function(self, _, unit)
+    if unit == "target" then self:UpdateAuras() end
+    local f = unit == "player" and frames.player
+    if f and f.btn.combo then self:UpdateCombo(f.btn) end -- Maelstrom Weapon charges
+end)
 U:On("UNIT_PORTRAIT_UPDATE", onUnit)
 U:On("UNIT_MODEL_CHANGED", onUnit)
 U:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)

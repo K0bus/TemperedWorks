@@ -5,6 +5,16 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.166.0", "2026-12-10 18:55", L["Combo points on your frame"], {
+        L["Rogues and druids in cat form get a row of combo points above or below their frame; shamans can show their Maelstrom Weapon charges there instead."],
+        L["The druid mana bar sits at the left under the power bar, with settings for its alignment, width and thickness."],
+    } },
+    { "1.165.2", "2026-12-10 18:51", L["Raid frames: icons from the corner"], {
+        L["Buff and debuff icons placed in a right corner now fill from the right edge, and those at the bottom grow upwards."],
+    } },
+    { "1.165.1", "2026-12-10 18:46", L["Unit frames editors follow your settings"], {
+        L["The previews of the Editor and Raid frames pages now change as soon as you change a setting."],
+    } },
     { "1.165.0", "2026-12-10 18:45", L["Raid frames join the unit frames"], {
         L["Raid frames are now part of Unit frames: switch them on under the frames list, and set them on the new Raid frames page. Your settings carry over."],
         L["The Raid frames page shows simulated members (5, 10 or 20) that follow your size, layout, content and aura settings as you change them."],

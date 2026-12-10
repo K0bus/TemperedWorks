@@ -28,4 +28,4 @@ permalink: temperedworks/blizzard-api/pieges
 
 ## Trousseau de cles = conteneur -1 (scan en jeu, build 1.60.1)
 - `Enum.BagIndex.Keyring = -1` (verifie : scan `/tw apiscan`), `BANK_CONTAINER` et `KEYRING_CONTAINER` **absents**, `HasKey`, `GetKeyRingSize`, `PutKeyInKeyRing`, `C_ActionBar.ShouldShowKeyring` **presents**. Donc `BANK_CONTAINER or -1` vise le trousseau, pas la banque (corrige dans `Bags.BankIDs`, 1.157.0). **Verifie en jeu (capture 2026-12-09)** : `C_Container.GetContainerItemInfo(-1, slot)` lit les cles, taille 32 (via `GetContainerNumSlots(-1)` ou le repli `GetKeyRingSize()`, on ne sait pas lequel), `HasKey()` vaut vrai.
-
+- **AuraContainer, sens de remplissage** : les icones partent du coin haut-gauche par defaut. `SetFlowLayoutAnchorPoint(point)`, `SetFlowLayoutGrowthDirection(x, y)` (1/-1), `SetFlowLayoutMaximumLineSize(px)`, `SetFlowLayoutAxis`, `SetFlowLayoutPadding` : vus dans oUF (elements/auras.lua) ; non-teste sur ce client (1.165.2, cadres de raid, chaque appel en pcall).

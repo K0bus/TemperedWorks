@@ -2644,6 +2644,33 @@ do
     fire(M.bus, "UNIT_DISPLAYPOWER", "player"); assert(pb0.druid.groove:IsShown() and asked ~= nil, "cat form: mana bar shown, mana asked")
     U.db.druidMana = false; U:Update("player"); assert(not pb0.druid.groove:IsShown(), "option off")
     U.db.druidMana = true; UnitPowerType = function() return 0, "MANA" end; U:Update("player"); assert(not pb0.druid.groove:IsShown(), "back to caster form")
+    -- druid mana bar: alignment, width and thickness re-lay it out
+    for _, al in ipairs({ "left", "center", "right" }) do U.db.druidAlign = al; U.db.druidWidth = 40; U.db.druidHeight = 5; U:OnOption() end
+    U.db.druidAlign, U.db.druidWidth, U.db.druidHeight = "left", 60, 8; U:OnOption()
+    -- combo row: what it shows by class and form, and the points handed to every pip
+    local cdb = { comboPoints = true, shamanMaelstrom = true }
+    assert(U.ComboKind("ROGUE", "ENERGY", cdb) == "combo" and U.ComboKind("DRUID", "ENERGY", cdb) == "combo", "rogue, cat form")
+    assert(U.ComboKind("DRUID", "RAGE", cdb) == nil and U.ComboKind("MAGE", "MANA", cdb) == nil, "bear form, mage: no row")
+    assert(U.ComboKind("SHAMAN", "MANA", cdb) == "maelstrom", "shaman: Maelstrom Weapon")
+    cdb.shamanMaelstrom = false; assert(U.ComboKind("SHAMAN", "MANA", cdb) == nil, "shaman option off")
+    cdb.comboPoints = false; assert(U.ComboKind("ROGUE", "ENERGY", cdb) == nil, "row off")
+    local gcp = GetComboPoints
+    GetComboPoints = function() return 3 end
+    UnitClass = function() return "Rogue", "ROGUE" end; UnitPowerType = function() return 3, "ENERGY" end
+    U:Update("player"); assert(pb0.combo:IsShown(), "rogue: combo row shown")
+    local vals = {}; for i, pip in ipairs(pb0.pips) do local old = pip.SetValue; pip.SetValue = function(self, v) vals[i] = v end end
+    fire(M.bus, "PLAYER_TARGET_CHANGED"); assert(vals[1] == 3 and vals[5] == 3, "every pip gets the count")
+    for _, pip in ipairs(pb0.pips) do pip.SetValue = nil end
+    GetComboPoints = function() error("secret") end; U:Update("player") -- refused: falls back without error
+    for _, pos in ipairs({ "above", "below" }) do U.db.comboPos = pos; U:OnOption() end
+    UnitClass = function() return "Shaman", "SHAMAN" end; UnitPowerType = function() return 0, "MANA" end
+    local auras0 = C_UnitAuras
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) if id == 408505 then return { applications = 4 } end end }
+    local st, by = U.MaelstromStacks(); assert(st == 4 and by == 408505, "Maelstrom Weapon found by id")
+    fire(M.bus, "UNIT_AURA", "player"); assert(pb0.combo:IsShown(), "shaman: Maelstrom row")
+    C_UnitAuras = {}; st = U.MaelstromStacks(); assert(st == nil or st == 0, "no aura: nothing")
+    C_UnitAuras = auras0; GetComboPoints = gcp
+    U.db.comboPoints = false; U:Update("player"); assert(not pb0.combo:IsShown(), "row switched off"); U.db.comboPoints = true
     UnitClass, UnitPowerType, UnitPower = stubs.UnitClass, stubs.UnitPowerType, stubs.UnitPower
   end
   -- options in combat wait too; changing them out of combat re-lays out
@@ -2709,6 +2736,10 @@ do
     p, x, y = RF.AuraAnchor("bottomleft"); assert(p == "BOTTOMLEFT" and x == 2 and y == 4, "bottom left strip, over the absorb line")
     p, x, y = RF.AuraAnchor("center"); assert(p == "CENTER" and x == 0 and y == 0, "centre strip")
     assert(RF.AuraAnchor("bogus") == "TOPRIGHT", "unknown position falls back")
+    local fp, fx, fy = RF.StripFlow("topright"); assert(fp == "TOPRIGHT" and fx == -1 and fy == -1, "top right strip fills leftwards")
+    fp, fx, fy = RF.StripFlow("bottomright"); assert(fp == "BOTTOMRIGHT" and fx == -1 and fy == 1, "bottom right strip fills leftwards, upwards")
+    fp, fx, fy = RF.StripFlow("bottomleft"); assert(fp == "BOTTOMLEFT" and fx == 1 and fy == 1, "bottom left strip fills rightwards")
+    fp, fx = RF.StripFlow("center"); assert(fp == "LEFT" and fx == 1, "centre strip from its left")
     local fb = newFake("Button"); TemperedWorksRaid_OnLoad(fb)
     for _, v in ipairs({ { "none", "none" }, { "all", "dispel" }, { "raid", "all" }, { "mine", "all" } }) do
       RF.db.buffs, RF.db.debuffs = v[1], v[2]; RF:OnOption()
@@ -2728,6 +2759,18 @@ do
     RF.db.sortByGroup, RF.db.anchor, RF.db.buffPos, RF.db.debuffPos = true, "left", "topright", "bottomleft"
     RF.db.showPower, RF.db.healthText, RF.db.classColor = true, "percent", false; RF.PaintPreview()
     RF.db.showPower, RF.db.healthText, RF.db.classColor = false, "none", true
+    -- every option change repaints both editors, raid part on or off (the settings call Changed, not Refresh)
+    do
+      local Uf = M.Get("UnitFrames")
+      local up, rp = Uf.PaintPreview, RF.PaintPreview
+      local nu, nr = 0, 0
+      Uf.PaintPreview = function(...) nu = nu + 1; return up(...) end
+      RF.PaintPreview = function(...) nr = nr + 1; return rp(...) end
+      Uf:Changed("width"); assert(nu >= 1 and nr >= 1, "a unit frames option repaints the editors")
+      Uf.db.raid = false; nu, nr = 0, 0; Uf:Changed("raidWidth"); assert(nr >= 1, "raid part off: the raid editor still follows")
+      Uf.db.raid = true; Uf:Changed("raid")
+      Uf.PaintPreview, RF.PaintPreview = up, rp
+    end
     -- a setting of the other unit frames does not rebuild the raid headers; a raid one does
     local setups = 0; local real = RF.Setup; RF.Setup = function(...) setups = setups + 1; return real(...) end
     RF:OnOption("width"); assert(setups == 0, "unit frame width: raid untouched"); RF:OnOption("raidWidth"); assert(setups == 1, "raid width: raid set up again")

@@ -182,14 +182,28 @@ function R.AuraAnchor(pos)
     return p, x, y
 end
 
+--- Pure: where a strip at `pos` starts its icons and which way it grows (x: 1 right, -1 left; y: 1 up, -1 down). A strip in a right
+--- corner fills from the right edge leftwards, at the bottom upwards; the centre one starts at its left.
+function R.StripFlow(pos)
+    local p = CORNER[pos] or "TOPRIGHT"
+    if p == "CENTER" then return "LEFT", 1, -1 end
+    return p, p:find("RIGHT", 1, true) and -1 or 1, p:find("BOTTOM", 1, true) and 1 or -1
+end
+
 local function placeStrip(b, c, pos, count, size)
     if not c then return end
     local p, x, y = R.AuraAnchor(pos)
+    local start, gx, gy = R.StripFlow(pos)
+    local width = count * (size + 1) - 1
     pcall(function()
         c:ClearAllPoints()
-        c:SetSize(count * (size + 1) - 1, size)
+        c:SetSize(width, size)
         c:SetPoint(p, b, p, x, y)
     end)
+    -- the container's flow layout (as oUF sets it): icons start at the strip's own corner and grow inwards
+    pcall(c.SetFlowLayoutAnchorPoint, c, start)
+    pcall(c.SetFlowLayoutGrowthDirection, c, gx, gy)
+    pcall(c.SetFlowLayoutMaximumLineSize, c, width)
 end
 
 --- The raid marker steps to the top centre when buffs or debuffs take its top right corner.
@@ -521,9 +535,10 @@ local function sampleStrip(b, key, list, n, pos, db)
         if i <= n then
             ic:SetSize(size, size)
             ic:ClearAllPoints()
-            -- icons flow left to right inside a strip as wide as the count, like the game's container
-            local left = (p == "CENTER") and -width / 2 or (p:find("RIGHT", 1, true) and -width or 0)
-            ic:SetPoint(p:find("TOP", 1, true) and "TOPLEFT" or (p:find("BOTTOM", 1, true) and "BOTTOMLEFT" or "LEFT"), b, p, x + left + (i - 1) * (size + 1), y)
+            -- same flow as the live strip: from its corner inwards (right corners fill leftwards), the centre strip from its left
+            local start, gx = R.StripFlow(pos)
+            local left = (p == "CENTER") and -width / 2 or 0
+            ic:SetPoint(start, b, p, x + left + gx * (i - 1) * (size + 1), y)
             ic.tex:SetTexture(list[(i - 1) % #list + 1])
             ic:Show()
         else

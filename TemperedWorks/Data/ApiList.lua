@@ -284,6 +284,7 @@ CW.ApiList = {
     "GetCategoryNumAchievements",
     "GetChatWindowInfo",
     "GetCoinTextureString",
+    "GetComboPoints",
     "GetContainerItemInfo",
     "GetContainerNumFreeSlots",
     "GetContainerNumSlots",
