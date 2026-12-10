@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.167.0 - Design rework
+- Frames, buttons and fields have new textures, cut from the sheets in `assets/` (`frames`, `controls`). Buttons, fields and dropdowns are cut in three parts (left cap, centre, right cap, `Theme.Slice3`): their height is fixed, only their width stretches. Frames stay nine-sliced.
+- Solid icon set (`assets/<family>/solid`, 75 icons): module entries, the Settings pages and the profession hubs use it. Several modules share an icon where the set has no fitting one.
+- Accent colour: fields and buttons are tinted too (grey copies in `Art/mono/Control`, `Theme.CtrlPath` / `Theme.TintCtrl`).
+- `assets/` keeps every sheet split into single icons (navy, white, solid variants, grey copies in `assets/gray`) with `manifest.csv`.
+- Not checked in game: all of the above (needs `/reload` and captures).
+
 ## 1.166.1 - Maelstrom Weapon charges in combat
 - Fix: the Maelstrom Weapon row froze in combat (the client refuses `GetPlayerAuraBySpellID` and aura lists to addon code then; checked in game: `/tw uf combo` finds 408505 out of combat). The charges are now drawn by the game's aura display: one AuraContainer on the player, five aura slots filtered on the buff's ids (`candidateFilters.includeSpellIDs`, a map), each slot frame laid over its point and holding a bar bound with `SetApplicationBar(bar, { minApplications = i - 1, maxApplications = i })`, the way KstyleUI shows Lightning Shield charges on Forever. The addon never reads the count. Without the container, the old reading stays (out of combat only).
 - `/tw uf combo` also says whether the game's display took.

@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.167.0", "2026-12-10 19:55", L["Design rework: new frames, icons and fields"], {
+        L["Windows, panels, buttons and fields have new textures. Buttons, fields and dropdowns are cut in three parts so their shape holds at any width."],
+        L["Settings pages, modules and profession hubs use a new set of solid icons."],
+        L["With an accent colour set, fields and buttons take that colour too."],
+    } },
     { "1.166.1", "2026-12-10 19:11", L["Maelstrom Weapon in combat"], {
         L["The Maelstrom Weapon charges on your frame now follow in combat: the game itself fills the points."],
     } },
