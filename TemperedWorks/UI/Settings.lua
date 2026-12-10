@@ -10,6 +10,25 @@ local Theme = CW.Theme
 local S = {}
 CW.Settings = S
 
+-- Icons of the page list (Art/Icon keys, drawn from the design sheets by Tools/build_art.py SETTINGS_ICONS).
+-- MODULE_ICON: one per optional module, by module name. PAGE_ICON: the generic names pages and sub-pages used before.
+local MODULE_ICON = {
+    AuctionHouse = "solid_nav_money_bag", Advisor = "solid_nav_advisor_hood", Auras = "solid_status_favorite_star", Bags = "solid_fantasy_winged_chest",
+    BuffReminder = "solid_status_warning", Buttons = "solid_actions_grid_layout", CastBar = "solid_ui_refresh",
+    Chat = "solid_nav_chat_wing", ClassTrainer = "solid_fantasy_knight_helm", Comfort = "solid_status_heart", Cooldowns = "solid_nav_clock",
+    CraftCooldowns = "solid_actions_duplicate", Dungeon = "solid_fantasy_skull_tome", DungeonGuide = "solid_fantasy_shield_wings", Gear = "solid_ui_settings_gear",
+    Guide = "solid_nav_treasure_map", Guides = "solid_nav_notebook_tag", InfoBar = "solid_ui_menu_sliders", Journal = "solid_actions_codex_book",
+    Loot = "solid_nav_download", Meter = "solid_ui_chevron_up", Minimap = "solid_fantasy_horse_mount", Nameplates = "solid_fantasy_swords_crest",
+    Navigation = "solid_ui_arrow_forward", Notices = "solid_status_notify_bell", Pacing = "solid_nav_calendar", ProfGuide = "solid_fantasy_spellbook_star",
+    QuestTracker = "solid_fantasy_quest_scroll", RepBar = "solid_fantasy_banner_guild", Skin = "solid_actions_edit_pencil", TalentRoutes = "solid_fantasy_talent_tree",
+    Tonic = "solid_nav_funnel_drop", Tooltip = "solid_status_info", TomTomSkin = "solid_ui_home", Tracker = "solid_ui_search",
+    UnitFrames = "solid_actions_image", Visibility = "solid_status_eye_show", ZoneBanner = "solid_actions_link_chain", ZoneGuide = "solid_nav_treasure_map",
+}
+local PAGE_ICON = {
+    gear = "solid_ui_settings_gear", coin_gold = "solid_nav_money_bag", pin = "solid_nav_treasure_map", star = "solid_status_favorite_star",
+    list = "solid_actions_sliders", arrow = "solid_ui_arrow_forward", chat = "solid_nav_chat_wing", check = "solid_status_check",
+}
+
 local CreateFrame, ipairs, pairs, format = CreateFrame, ipairs, pairs, string.format
 local PAD, ROW_H, NAV_W, HEAD_H, NAV_ITEM_H, BAR_H, RESULT_STEP = 24, 58, 188, 66, 32, 36, 46
 
@@ -780,6 +799,7 @@ end
 -- Pages
 ----------------------------------------------------------------------
 local function addPage(page)
+    page.icon = PAGE_ICON[page.icon] or page.icon
     pages[#pages + 1] = page
     pageById[page.id] = page
 end
@@ -1720,7 +1740,7 @@ function S:Create(parent)
     for _, g in ipairs(S.GROUPS) do for _, m in ipairs(sorted) do
         local cat = groupTitle[m.def.category] and m.def.category or "other"
         if cat == g[1] and g[1] ~= "addon" then
-            local main = { id = "mod:" .. m.name, title = m.title, icon = m.def.icon or "star", group = cat,
+            local main = { id = "mod:" .. m.name, title = m.title, icon = MODULE_ICON[m.name] or m.def.icon or "star", group = cat,
                 module = m, desc = m.desc, build = buildModule(m) }
             addPage(main)
             for i, sp in ipairs(m.def.subpages or {}) do -- a module can split its settings into sub-pages under its entry

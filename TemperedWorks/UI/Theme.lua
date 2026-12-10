@@ -36,6 +36,7 @@ Theme.BannerTint = {
     [164] = { 232, 112, 52 }, [165] = { 168, 112, 66 }, [171] = { 64, 176, 124 }, [185] = { 240, 196, 56 },
     [186] = { 150, 160, 176 }, [197] = { 226, 100, 160 }, [202] = { 84, 152, 214 }, [333] = { 140, 100, 236 },
     [129] = { 206, 74, 74 }, [182] = { 110, 190, 64 }, [393] = { 150, 56, 76 }, [356] = { 72, 172, 204 },
+    [773] = { 232, 206, 140 }, [755] = { 110, 220, 200 }, [794] = { 206, 164, 104 },
 }
 --- Tint of a profession banner (0-255): the player's override (db.bannerTints[key] = {r, g, b} in 0-1) or the default.
 function Theme.BannerRGB(key)
@@ -105,6 +106,19 @@ function Theme.Preload()
     C_Timer.After(2, function() f:Hide() end)
 end
 
+--- Art/Control texture of a field (build_art). With an accent colour set, the grey copy in Art/mono/Control is used
+--- and tinted by Theme.TintCtrl.
+function Theme.CtrlPath(key)
+    if Theme.accent then return ART_ROOT .. "mono\\Control\\" .. key end
+    return ART_ROOT .. "Control\\" .. key
+end
+
+--- Apply the accent colour to a field texture (no-op with the theme's own gold art).
+function Theme.TintCtrl(tex)
+    if Theme.accent then tex:SetVertexColor(unpack(Theme.accent)) end
+    return tex
+end
+
 local canSlice
 function Theme.CanSlice()
     if canSlice == nil then
@@ -121,10 +135,32 @@ function Theme.Slice(frame, path, margin, layer, sub, inset)
     t:SetTexture(path)
     t:SetPoint("TOPLEFT", inset or 0, -(inset or 0))
     t:SetPoint("BOTTOMRIGHT", -(inset or 0), inset or 0)
-    t:SetTextureSliceMargins(margin, margin, margin, margin)
+    if type(margin) == "table" then t:SetTextureSliceMargins(margin[1], margin[2], margin[3], margin[4])
+    else t:SetTextureSliceMargins(margin, margin, margin, margin) end
     t:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
     if Theme.accent and path:find("\\mono\\", 1, true) then t:SetVertexColor(unpack(Theme.accent)) end
     return t
+end
+
+--- Several textures handled as one (Show/Hide/SetShown), e.g. the pieces of a 9-slice.
+local function group(list)
+    local g = {}
+    function g:Show() for _, t in ipairs(list) do t:Show() end end
+    function g:Hide() for _, t in ipairs(list) do t:Hide() end end
+    function g:SetShown(v) for _, t in ipairs(list) do t:SetShown(v) end end
+    return g
+end
+
+--- Button field drawn from Art/Control/<key>_{l,m,r}.tga: left and right caps of `corner` px, centre stretched.
+function Theme.Slice3(frame, key, corner, layer, sub)
+    if not Theme.CanSlice() then return nil end
+    local L = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+    L:SetTexture(Theme.CtrlPath(key .. "_l")); Theme.TintCtrl(L); L:SetPoint("TOPLEFT"); L:SetPoint("BOTTOMLEFT"); L:SetWidth(corner)
+    local R = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+    R:SetTexture(Theme.CtrlPath(key .. "_r")); Theme.TintCtrl(R); R:SetPoint("TOPRIGHT"); R:SetPoint("BOTTOMRIGHT"); R:SetWidth(corner)
+    local M = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+    M:SetTexture(Theme.CtrlPath(key .. "_m")); Theme.TintCtrl(M); M:SetPoint("TOPLEFT", corner, 0); M:SetPoint("BOTTOMRIGHT", -corner, 0)
+    return group({ L, M, R })
 end
 
 --- Small icon from Art/Icon, tinted by a palette key (white icons). Returns the texture.
@@ -353,8 +389,8 @@ function Theme.SkinButton(b, primary)
     if not Theme.CanSlice() then return false end
     b:SetBackdropColor(0, 0, 0, 0)
     b:SetBackdropBorderColor(0, 0, 0, 0)
-    b.skin = Theme.Slice(b, primary and Theme.Art.buttonPrimary or Theme.Art.button, 10, "BACKGROUND", 6)
-    b.skinHover = Theme.Slice(b, primary and Theme.Art.buttonPrimaryHover or Theme.Art.buttonHover, 10, "BACKGROUND", 7)
+    b.skin = Theme.Slice3(b, primary and "button_primary" or "button", 6, "BACKGROUND", 6)
+    b.skinHover = Theme.Slice3(b, primary and "button_primary_hover" or "button_hover", 6, "BACKGROUND", 7)
     b.skinHover:Hide()
     return true
 end
@@ -503,6 +539,12 @@ function Theme.CreateEditBox(parent, width, height, numeric)
     e:SetTextInsets(6, 6, 0, 0)
     if numeric then e:SetNumeric(true); e:SetJustifyH("CENTER"); e:SetMaxLetters(4) end
     Theme.ApplyBackdrop(e, "bg", "border")
+    if Theme.CanSlice() then -- textured field; the focus state is the skinHover texture (SetBorderColor "gold")
+        e:SetBackdrop(nil)
+        e.skin = Theme.Slice3(e, "input", 6, "BACKGROUND", 6)
+        e.skinHover = Theme.Slice3(e, "input_focus", 6, "BACKGROUND", 7)
+        e.skinHover:Hide()
+    end
     e:SetScript("OnEditFocusGained", function(self) Theme.SetBorderColor(self, "gold"); self:HighlightText() end)
     e:SetScript("OnEditFocusLost", function(self) Theme.SetBorderColor(self, "border"); self:HighlightText(0, 0) end)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -697,8 +739,8 @@ function Theme.CreatePrimaryButton(parent, width, height, label)
     b.text:SetTextColor(Theme.Color(b.skin and "onGold" or "goldBright"))
     if b.skin then
         b.skin:Hide(); b.skinHover:Hide() -- swap to the primary art
-        b.skin = Theme.Slice(b, Theme.Art.buttonPrimary, 10, "BACKGROUND", 6)
-        b.skinHover = Theme.Slice(b, Theme.Art.buttonPrimaryHover, 10, "BACKGROUND", 7)
+        b.skin = Theme.Slice3(b, "button_primary", 6, "BACKGROUND", 6)
+        b.skinHover = Theme.Slice3(b, "button_primary_hover", 6, "BACKGROUND", 7)
         b.skinHover:Hide()
         b:SetScript("OnEnter", function(self) self.skinHover:Show() end)
         b:SetScript("OnLeave", function(self) self.skinHover:Hide() end)
@@ -716,12 +758,22 @@ end
 function Theme.CreateCheckbox(parent, label, onChange)
     local cb = CreateFrame("Button", nil, parent, "BackdropTemplate")
     cb:SetSize(16, 16)
-    Theme.ApplyBackdrop(cb, "bg", "border")
-    cb.fill = cb:CreateTexture(nil, "ARTWORK")
-    cb.fill:SetTexture(WHITE)
-    cb.fill:SetPoint("TOPLEFT", 3, -3)
-    cb.fill:SetPoint("BOTTOMRIGHT", -3, 3)
-    cb.fill:SetVertexColor(Theme.Color("gold"))
+    if Theme.CanSlice() then -- the box and its tick are design textures; the tick (fill) shows when checked
+        cb:SetBackdrop(nil)
+        cb.skin = cb:CreateTexture(nil, "BACKGROUND")
+        cb.skin:SetAllPoints(); cb.skin:SetTexture(Theme.CtrlPath("check_off")); Theme.TintCtrl(cb.skin)
+        cb.skinHover = cb:CreateTexture(nil, "BACKGROUND", nil, 1)
+        cb.skinHover:SetAllPoints(); cb.skinHover:SetTexture(Theme.CtrlPath("check_off_hover")); Theme.TintCtrl(cb.skinHover); cb.skinHover:Hide()
+        cb.fill = cb:CreateTexture(nil, "ARTWORK")
+        cb.fill:SetAllPoints(); cb.fill:SetTexture(Theme.CtrlPath("check_on")); Theme.TintCtrl(cb.fill)
+    else
+        Theme.ApplyBackdrop(cb, "bg", "border")
+        cb.fill = cb:CreateTexture(nil, "ARTWORK")
+        cb.fill:SetTexture(WHITE)
+        cb.fill:SetPoint("TOPLEFT", 3, -3)
+        cb.fill:SetPoint("BOTTOMRIGHT", -3, 3)
+        cb.fill:SetVertexColor(Theme.Color("gold"))
+    end
     cb.fill:Hide()
     if label then
         cb.label = Theme.CreateFontString(cb, 11, "text")
@@ -750,6 +802,12 @@ function Theme.CreateDropdown(parent, width, choices, onSelect)
     dd.text:SetJustifyH("LEFT"); dd.text:SetWordWrap(false)
     dd.arrow = Theme.CreateIcon(dd, "chevron_down", 10, "muted")
     dd.arrow:SetPoint("RIGHT", -7, 0)
+    if Theme.CanSlice() then -- the textured dropdown draws its own chevron on the right
+        Theme.Unskin(dd)
+        dd.skin = Theme.Slice3(dd, "dropdown", 6, "BACKGROUND", 6)
+        dd.skinHover = Theme.Slice3(dd, "dropdown_hover", 6, "BACKGROUND", 7)
+        dd.skinHover:Hide()
+    end
     local menu, catcher, items
     local function close() if menu then menu:Hide() end end
     local function build()
@@ -899,6 +957,19 @@ function Theme.CreateStepper(parent, minV, maxV, onChange, step)
     s.box:HookScript("OnEnterPressed", function(b) user(b:GetText()) end)
     s.box:HookScript("OnEditFocusLost", function(b) user(b:GetText()); b:SetText(tostring(s.value)) end)
     s.box:SetText("1")
+    if Theme.CanSlice() then -- one textured frame draws the whole stepper; buttons and box stay transparent
+        -- the +/- glyphs are baked into the stepper art: drop the button icons and labels so they are not drawn twice
+        s.minus.text:SetText(""); s.plus.text:SetText("")
+        if s.minus.tex then s.minus.tex:Hide() end
+        if s.plus.tex then s.plus.tex:Hide() end
+        local L = s:CreateTexture(nil, "BACKGROUND"); L:SetTexture(Theme.CtrlPath("stepper_l")); Theme.TintCtrl(L); L:SetPoint("TOPLEFT"); L:SetSize(22, 22)
+        local M = s:CreateTexture(nil, "BACKGROUND"); M:SetTexture(Theme.CtrlPath("stepper_m")); Theme.TintCtrl(M)
+        M:SetPoint("TOPLEFT", 22, 0); M:SetPoint("BOTTOMRIGHT", -22, 0)
+        local R = s:CreateTexture(nil, "BACKGROUND"); R:SetTexture(Theme.CtrlPath("stepper_r")); Theme.TintCtrl(R); R:SetPoint("TOPRIGHT"); R:SetSize(22, 22)
+        s.skin = group({ L, M, R })
+        Theme.Unskin(s.minus); Theme.Unskin(s.plus); Theme.Unskin(s.box)
+        s.box:SetBackdrop(nil)
+    end
     return s
 end
 

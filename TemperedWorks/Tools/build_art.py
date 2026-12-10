@@ -231,44 +231,12 @@ def make_die20(size=48):
 
 
 # ---------------------------------------------------------------- frames
-def make_frame():
-    """128x128 window border, 9-slice margin 32, transparent centre: soft shadow, thin outer line, bright inner line."""
-    W = 128 * SS
-    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    R = 22 * SS
-    # shadow just outside the border (kept inside the 3px safe margin)
-    outer = rrect((W, W), 0, R + 3 * SS)
-    inner = rrect((W, W), 3 * SS, R)
-    sh = ImageChops.subtract(outer, inner).filter(ImageFilter.GaussianBlur(1.5 * SS))  # ring outside the border only
-    shadow = Image.new("RGBA", (W, W), (0, 0, 0, 255))
-    shadow.putalpha(sh.point(lambda v: int(v * 0.55)))
-    layer.alpha_composite(shadow)
-    layer.alpha_composite(through(ring((W, W), 3 * SS, R, int(1.2 * SS)), vgrad_a(W, W, (255, 176, 0, 150), (200, 142, 35, 90))))
-    layer.alpha_composite(through(ring((W, W), 6 * SS, R - 3 * SS, SS), vgrad_a(W, W, (255, 196, 64, 230), (200, 142, 35, 150))))
-    # faint inner highlight along the top
-    layer.alpha_composite(through(ring((W, W), 8 * SS, R - 5 * SS, SS), vgrad_a(W, W, (255, 176, 0, 50), (255, 176, 0, 0))))
-    return down(layer, (128, 128))
-
-
 def make_window_bg():
     """128x128 window fill (opaque; the addon applies the user's opacity at runtime), 9-slice margin 32."""
     W = 128 * SS
     R = 22 * SS
     fill = vgrad(W, W, (30, 27, 24), (13, 13, 15))
     return down(through(rrect((W, W), 4 * SS, R - SS), fill), (128, 128))
-
-
-def make_panel(border=((89, 66, 24, 255), (60, 45, 22, 255)), fill=((31, 27, 23, 255), (21, 19, 17, 255))):
-    """64x64 translucent card, margin 10, radius 8 (border/fill are RGBA)."""
-    W = 64 * SS
-    R = 8 * SS
-    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    layer.alpha_composite(through(rrect((W, W), SS, R - SS), vgrad_a(W, W, fill[0], fill[1])))
-    layer.alpha_composite(through(ring((W, W), 0, R, SS), vgrad_a(W, W, border[0], border[1])))
-    hl = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(hl).line((R, 2 * SS, W - R, 2 * SS), fill=(255, 236, 190, 22), width=SS)
-    layer.alpha_composite(hl)
-    return down(layer, (64, 64))
 
 
 def make_hud_bg():
@@ -283,91 +251,6 @@ def make_hud_border():
     layer = through(ring((W, W), 0, 10 * SS, SS), vgrad_a(W, W, (170, 122, 34, 255), (110, 80, 24, 255)))
     layer.alpha_composite(through(ring((W, W), SS, 9 * SS, SS), vgrad_a(W, W, (255, 220, 140, 40), (255, 220, 140, 0))))
     return down(layer, (64, 64))
-
-
-def make_button(border, fill, top_hl=22):
-    """64x32 button, margin 10, radius 9. border/fill are RGBA (top, bottom)."""
-    W, H = 64 * SS, 32 * SS
-    R = 9 * SS
-    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    layer.alpha_composite(through(rrect((W, H), SS, R - SS), vgrad_a(W, H, fill[0], fill[1])))
-    layer.alpha_composite(through(ring((W, H), 0, R, SS), vgrad_a(W, H, border[0], border[1])))
-    hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(hl).line((R, 2 * SS, W - R, 2 * SS), fill=(255, 255, 255, top_hl), width=SS)
-    layer.alpha_composite(hl)
-    return down(layer, (64, 32))
-
-
-def _left_round(size, inset, radius):
-    m = Image.new("L", size, 0)
-    ImageDraw.Draw(m).rounded_rectangle((inset, inset, size[0] - inset - 1, size[1] - inset - 1), radius=radius, fill=255,
-                                        corners=(True, False, False, True))
-    return m
-
-
-def make_side_tab(state):
-    """64x64 vertical profession tab (9-slice margin 16), opaque, rounded on the LEFT only; no right border
-    (the tab slides under the window, or - when active - merges into it). 'idle', 'hover' or 'active'."""
-    W = 64 * SS
-    R = 13 * SS
-    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    if state == "active":
-        fill, border = ((74, 50, 14, 255), (36, 26, 12, 255)), ((255, 196, 64, 255), (214, 156, 40, 255))
-    elif state == "hover":
-        fill, border = ((46, 38, 27, 255), (28, 24, 20, 255)), ((214, 156, 40, 255), (160, 114, 30, 255))
-    else:
-        fill, border = ((30, 27, 23, 255), (20, 18, 16, 255)), ((126, 90, 28, 255), (88, 64, 22, 255))
-    body = _left_round((W, W), SS, R - SS)
-    layer.alpha_composite(through(body, vgrad_a(W, W, fill[0], fill[1])))
-    if state == "active":  # warm inner glow along the edges
-        inner = Image.new("L", (W, W), 0)
-        ImageDraw.Draw(inner).rounded_rectangle((7 * SS, 7 * SS, W + 20 * SS, W - 7 * SS - 1), radius=R - 6 * SS, fill=255,
-                                                corners=(True, False, False, True))
-        glow = ImageChops.subtract(body, inner).filter(ImageFilter.GaussianBlur(4 * SS))
-        g = Image.new("RGBA", (W, W), (255, 176, 0, 255))
-        g.putalpha(glow.point(lambda v: int(v * 0.45)))
-        layer.alpha_composite(through(body, g))
-    wd = int(1.6 * SS) if state != "idle" else int(1.2 * SS)
-    hole = Image.new("L", (W, W), 0)  # inner shape extended past the right edge: border on top, left and bottom only
-    ImageDraw.Draw(hole).rounded_rectangle((wd, wd, W + 30 * SS, W - wd - 1), radius=max(0, R - wd), fill=255,
-                                           corners=(True, False, False, True))
-    outline = ImageChops.subtract(_left_round((W, W), 0, R), hole)
-    layer.alpha_composite(through(outline, vgrad_a(W, W, border[0], border[1])))
-    return down(layer, (64, 64))
-
-
-def make_tab_glyph(key, size=64):
-    """Bevelled amber profession icon: light top edge, darker body and underside. Dimmed at runtime when inactive."""
-    name, _ = BANNERS[key]
-    W = size * SS
-    gm, gd = mask_of((W, W))
-    glyph(name, gd, W // 2, W // 2, W * 0.86)
-    m = np.array(gm, float) / 255
-    blur = np.array(gm.filter(ImageFilter.GaussianBlur(1.6 * SS)), float) / 255
-    off = int(1.6 * SS)
-    shifted = np.roll(np.roll(blur, off, axis=0), off, axis=1)
-    bevel = np.clip((blur - shifted) * 3.0, -1, 1)          # + on lit top-left edges, - on the far side
-    t = np.linspace(0, 1, W)[:, None]
-    base = np.array((255, 205, 98), float)[None, None, :] * (1 - t[..., None]) + np.array((222, 150, 34), float)[None, None, :] * t[..., None]
-    base = np.repeat(base, W, axis=1)
-    lit = np.clip(bevel, 0, 1)[..., None]
-    dark = np.clip(-bevel, 0, 1)[..., None]
-    rgb = base * (1 - 0.45 * dark) + (np.array((255, 244, 200), float) - base) * 0.7 * lit
-    rgb = np.clip(rgb, 0, 255)
-    out = np.concatenate([rgb, (m * 255)[..., None]], 2).astype(np.uint8)
-    return down(Image.fromarray(out, "RGBA"), (size, size))
-
-
-def make_bar_bg():
-    W, H = 64 * SS, 16 * SS
-    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    m, d = mask_of((W, H))
-    d.rounded_rectangle((0, 0, W - 1, H - 1), radius=4 * SS, fill=255)
-    layer.alpha_composite(through(m, vgrad(W, H, (96, 68, 24), (58, 42, 20))))
-    m2, d2 = mask_of((W, H))
-    d2.rounded_rectangle((SS, SS, W - SS - 1, H - SS - 1), radius=3 * SS, fill=255)
-    layer.alpha_composite(through(m2, vgrad(W, H, (8, 8, 11), (22, 23, 29))))
-    return down(layer, (64, 16))
 
 
 def make_bar_fill():
@@ -496,21 +379,6 @@ def make_book_medallion(size=72):
     return down(img, (size, size))
 
 
-def make_card_frame(hover=False):
-    """64x64 9-slice card frame (margin 16): rounded amber hairline + inner shadow, transparent centre."""
-    S = 64
-    W = S * SS
-    R = 12 * SS
-    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    inner = ImageChops.subtract(rrect((W, W), SS, R), rrect((W, W), 9 * SS, R - 6 * SS)).filter(ImageFilter.GaussianBlur(4 * SS))
-    sh = Image.new("RGBA", (W, W), (60, 36, 0, 255) if hover else (0, 0, 0, 255))
-    sh.putalpha(inner.point(lambda v: int(v * (0.35 if hover else 0.5))))
-    layer.alpha_composite(through(rrect((W, W), SS, R), sh))
-    top, bot = ((255, 196, 64, 255), (200, 142, 35, 255)) if hover else ((150, 106, 28, 255), (100, 72, 22, 255))
-    layer.alpha_composite(through(ring((W, W), 0, R, int(1.5 * SS) if hover else SS), vgrad_a(W, W, top, bot)))
-    return down(layer, (S, S))
-
-
 def make_tab_glow():
     w, h = 128, 32
     ys = np.linspace(1, 0, h)[:, None]
@@ -519,18 +387,6 @@ def make_tab_glow():
     arr = np.zeros((h, w, 4), np.uint8)
     arr[..., 0], arr[..., 1], arr[..., 2], arr[..., 3] = 255, 176, 0, a
     return Image.fromarray(arr, "RGBA")
-
-
-def make_glyph(key, size=128):
-    """Grey profession silhouette for the Hub card banners: tinted at runtime (Theme.SetBanner), so colours are free to change."""
-    name, _ = BANNERS[key]
-    W = size * SS
-    gm, gd = mask_of((W, W))
-    glyph(name, gd, W // 2, W // 2, W * 0.78)
-    g = through(gm, vgrad(W, W, (255, 255, 255), (160, 160, 160)))
-    ga = np.array(g, float)
-    ga[..., 3] *= 0.8
-    return down(Image.fromarray(ga.astype(np.uint8), "RGBA"), (size, size))
 
 
 # ---------------------------------------------------------------- logo
@@ -629,10 +485,20 @@ def make_wordmark(text="TEMPEREDWORKS", out=(256, 32)):
 
 
 # ---------------------------------------------------------------- banners
+BANNERS = {
+    164: ("anvil", (232, 112, 52)), 165: ("hide", (176, 112, 62)), 171: ("flask", (64, 176, 124)),
+    185: ("flame", (226, 160, 52)), 186: ("pick", (172, 152, 112)), 197: ("needle", (152, 104, 204)),
+    202: ("gear", (84, 152, 214)), 333: ("rune", (182, 94, 224)), 129: ("cross", (206, 74, 74)),
+    182: ("leaf", (96, 184, 74)), 393: ("claw", (164, 94, 74)), 356: ("fish", (72, 172, 204)),
+}
+
+
 def U(cx, cy, s):
     """Unit (-50..50) -> pixel mapper."""
     k = s / 100.0
     return lambda x, y: (cx + x * k, cy + y * k)
+
+
 
 
 def glyph(name, d, cx, cy, s):
@@ -704,43 +570,204 @@ def glyph(name, d, cx, cy, s):
         d.ellipse((a2 - 38 * k, b2 - 38 * k, a2 + 38 * k, b2 + 38 * k), fill=0)
 
 
-BANNERS = {
-    164: ("anvil", (232, 112, 52)), 165: ("hide", (176, 112, 62)), 171: ("flask", (64, 176, 124)),
-    185: ("flame", (226, 160, 52)), 186: ("pick", (172, 152, 112)), 197: ("needle", (152, 104, 204)),
-    202: ("gear", (84, 152, 214)), 333: ("rune", (182, 94, 224)), 129: ("cross", (206, 74, 74)),
-    182: ("leaf", (96, 184, 74)), 393: ("claw", (164, 94, 74)), 356: ("fish", (72, 172, 204)),
+
+
+def make_tab_glyph(key, size=64):
+    """Bevelled amber profession icon: light top edge, darker body and underside. Dimmed at runtime when inactive."""
+    name, _ = BANNERS[key]
+    W = size * SS
+    gm, gd = mask_of((W, W))
+    glyph(name, gd, W // 2, W // 2, W * 0.86)
+    m = np.array(gm, float) / 255
+    blur = np.array(gm.filter(ImageFilter.GaussianBlur(1.6 * SS)), float) / 255
+    off = int(1.6 * SS)
+    shifted = np.roll(np.roll(blur, off, axis=0), off, axis=1)
+    bevel = np.clip((blur - shifted) * 3.0, -1, 1)          # + on lit top-left edges, - on the far side
+    t = np.linspace(0, 1, W)[:, None]
+    base = np.array((255, 205, 98), float)[None, None, :] * (1 - t[..., None]) + np.array((222, 150, 34), float)[None, None, :] * t[..., None]
+    base = np.repeat(base, W, axis=1)
+    lit = np.clip(bevel, 0, 1)[..., None]
+    dark = np.clip(-bevel, 0, 1)[..., None]
+    rgb = base * (1 - 0.45 * dark) + (np.array((255, 244, 200), float) - base) * 0.7 * lit
+    rgb = np.clip(rgb, 0, 255)
+    out = np.concatenate([rgb, (m * 255)[..., None]], 2).astype(np.uint8)
+    return down(Image.fromarray(out, "RGBA"), (size, size))
+
+
+
+
+# Profession art: icons from the design sheets (repo root assets/professions/white/, transparent gold), one per skill line.
+# The tint is the hub banner colour; Theme.lua BannerTint must hold the same values.
+PROFESSION_TINT = {
+    164: (232, 112, 52), 165: (168, 112, 66), 171: (64, 176, 124), 185: (240, 196, 56), 186: (150, 160, 176),
+    197: (226, 100, 160), 202: (84, 152, 214), 333: (140, 100, 236), 129: (206, 74, 74), 182: (110, 190, 64),
+    393: (150, 56, 76), 356: (72, 172, 204),
+    773: (232, 206, 140), 755: (110, 220, 200), 794: (206, 164, 104),
 }
 
 
-def make_banner(key, size=(256, 64)):
+def fit_square(im, size):
+    """Crop an asset to its ink, scale it into a size x size transparent canvas (centred)."""
+    im = im.convert("RGBA")
+    im = im.crop(im.getbbox())
+    scale = size / max(im.size)
+    im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.alpha_composite(im, ((size - im.width) // 2, (size - im.height) // 2))
+    return canvas
+
+
+# Settings page icons (module entries, page entries, sub-pages): design sheet icons, gold as drawn, written to Art/Icon.
+# key (Theme.IconPath name, see UI/Settings.lua) -> (sheet folder, asset name in its white/ variant).
+SETTINGS_ICONS = {
+    "fantasy_settings_gear_sliders": ("fantasy", "settings_gear_sliders"), "fantasy_quest_scroll": ("fantasy", "quest_scroll"),
+    "fantasy_spellbook_star": ("fantasy", "spellbook_star"), "fantasy_skull_tome": ("fantasy", "skull_tome"),
+    "fantasy_winged_chest": ("fantasy", "winged_chest"), "fantasy_swords_crest": ("fantasy", "swords_crest"),
+    "fantasy_banner_guild": ("fantasy", "banner_guild"), "fantasy_talent_tree": ("fantasy", "talent_tree"),
+    "nav_advisor_hood": ("nav", "advisor_hood"), "nav_treasure_map": ("nav", "treasure_map"), "nav_chat_wing": ("nav", "chat_wing"),
+    "nav_clock": ("nav", "clock"), "nav_money_bag": ("nav", "money_bag"),
+    "widgets_sparkle_ring": ("widgets", "sparkle_ring"), "widgets_backpack": ("widgets", "backpack"),
+    "widgets_button_grid": ("widgets", "button_grid"), "widgets_timer_dial": ("widgets", "timer_dial"),
+    "widgets_progress_sparkle": ("widgets", "progress_sparkle"), "widgets_anvil_timer": ("widgets", "anvil_timer"),
+    "widgets_broom": ("widgets", "broom"), "widgets_gate_key": ("widgets", "gate_key"), "widgets_armor": ("widgets", "armor"),
+    "widgets_checklist_scroll": ("widgets", "checklist_scroll"), "widgets_bars_list": ("widgets", "bars_list"),
+    "widgets_compass": ("widgets", "compass"), "widgets_nav_arrow": ("widgets", "nav_arrow"),
+    "widgets_hammer_book": ("widgets", "hammer_book"), "widgets_corner_frame": ("widgets", "corner_frame"),
+    "widgets_grid_sparkle": ("widgets", "grid_sparkle"), "widgets_cooking_potion": ("widgets", "cooking_potion"),
+    "widgets_compass_rose": ("widgets", "compass_rose"), "widgets_roster_bars": ("widgets", "roster_bars"),
+    "widgets_map_signpost": ("widgets", "map_signpost"), "widgets_slider_toggle": ("widgets", "slider_toggle"),
+    "widgets_bell_shield": ("widgets", "bell_shield"), "widgets_book_compass": ("widgets", "book_compass"),
+    "status_notify_bell": ("status", "notify_bell"), "status_info": ("status", "info"), "status_eye_show": ("status", "eye_show"),
+    "status_check": ("status", "check"),
+    "actions_codex_book": ("actions", "codex_book"), "actions_sliders": ("actions", "sliders"),
+    "actions_save_disk": ("actions", "save_disk"), "actions_grid_layout": ("actions", "grid_layout"),
+}
+
+
+# Solid (single-colour) icons from the sheets 21-26, used for module entries in Settings.
+SOLID_ICONS = {
+    "solid_nav_money_bag": ("nav", "money_bag"), "solid_nav_advisor_hood": ("nav", "advisor_hood"),
+    "solid_status_favorite_star": ("status", "favorite_star"), "solid_fantasy_winged_chest": ("fantasy", "winged_chest"),
+    "solid_status_warning": ("status", "warning"), "solid_actions_grid_layout": ("actions", "grid_layout"),
+    "solid_ui_refresh": ("ui", "refresh"), "solid_nav_chat_wing": ("nav", "chat_wing"),
+    "solid_fantasy_knight_helm": ("fantasy", "knight_helm"), "solid_status_heart": ("status", "heart"),
+    "solid_nav_clock": ("nav", "clock"), "solid_actions_duplicate": ("actions", "duplicate"),
+    "solid_fantasy_skull_tome": ("fantasy", "skull_tome"), "solid_fantasy_shield_wings": ("fantasy", "shield_wings"),
+    "solid_ui_settings_gear": ("ui", "settings_gear"), "solid_nav_treasure_map": ("nav", "treasure_map"),
+    "solid_nav_notebook_tag": ("nav", "notebook_tag"), "solid_ui_menu_sliders": ("ui", "menu_sliders"),
+    "solid_actions_codex_book": ("actions", "codex_book"), "solid_nav_download": ("nav", "download"),
+    "solid_ui_chevron_up": ("ui", "chevron_up"), "solid_fantasy_horse_mount": ("fantasy", "horse_mount"),
+    "solid_fantasy_swords_crest": ("fantasy", "swords_crest"), "solid_ui_arrow_forward": ("ui", "arrow_forward"),
+    "solid_status_notify_bell": ("status", "notify_bell"), "solid_nav_calendar": ("nav", "calendar"),
+    "solid_fantasy_spellbook_star": ("fantasy", "spellbook_star"), "solid_fantasy_quest_scroll": ("fantasy", "quest_scroll"),
+    "solid_fantasy_banner_guild": ("fantasy", "banner_guild"), "solid_actions_edit_pencil": ("actions", "edit_pencil"),
+    "solid_fantasy_talent_tree": ("fantasy", "talent_tree"), "solid_nav_funnel_drop": ("nav", "funnel_drop"),
+    "solid_status_info": ("status", "info"), "solid_ui_home": ("ui", "home"), "solid_ui_search": ("ui", "search"),
+    "solid_actions_image": ("actions", "image"), "solid_status_eye_show": ("status", "eye_show"),
+    "solid_actions_link_chain": ("actions", "link_chain"),
+    "solid_actions_sliders": ("actions", "sliders"), "solid_status_check": ("status", "check"),
+}
+
+
+def make_sheet_icon(folder, name, size=64, variant="white"):
+    path = os.path.join(ASSET_ROOT, folder, variant, name + ".png")
+    return fit_square(Image.open(path), size)
+
+
+# Control textures (assets/controls). Fields have a fixed height (CONTROL_HEIGHT): they are cut into a left cap,
+# a right cap and a 1 px centre column, drawn by Theme.Slice3. Hover / focus / primary states are the same asset brightened.
+CONTROL_CORNER_SRC = 14
+CONTROL_CORNER = 6
+CONTROL_HEIGHT = 22
+CONTROL_THREE = {
+    "button": ("button_simple", 1.0, False), "button_hover": ("button_simple", 1.35, False),
+    "button_primary": ("button_ornate", 1.0, False), "button_primary_hover": ("button_ornate", 1.35, False),
+    "input": ("input_text", 1.0, False), "input_focus": ("input_text", 1.35, False),
+    # the design's chevron is removed: Theme draws its own chevron icon over the dropdown
+    "dropdown": ("dropdown", 1.0, True), "dropdown_hover": ("dropdown", 1.35, True),
+}
+CONTROL_SINGLE = {"check_off": ("checkbox_off", 1.0), "check_off_hover": ("checkbox_off", 1.35), "check_on": ("checkbox_on", 1.0)}
+
+
+def brighten_asset(name, factor, clear_chevron=False):
+    im = Image.open(os.path.join(ASSET_ROOT, "controls", name + ".png")).convert("RGBA")
+    arr = np.asarray(im).astype(np.float32)
+    if clear_chevron:
+        h, w = arr.shape[:2]
+        arr[h // 4:3 * h // 4, w - 50:w - 10] = arr[h // 2, w - 70].copy()
+    arr[..., :3] = np.clip(arr[..., :3] * factor, 0, 255)
+    return Image.fromarray(arr.round().astype(np.uint8), "RGBA")
+
+
+def pool_gold(region, out_w, out_h):
+    """Shrink a small RGBA region without blurring its thin gold border: each output pixel takes the most
+    golden (R+G) source pixel of its block, so a 1-2 px line survives instead of being averaged into the fill."""
+    arr = np.asarray(region.convert("RGBA"))
+    H, W = arr.shape[:2]
+    score = arr[..., 0].astype(int) + arr[..., 1].astype(int) + arr[..., 3].astype(int) // 4
+    out = np.zeros((out_h, out_w, 4), np.uint8)
+    for j in range(out_h):
+        ys, ye = j * H // out_h, max(j * H // out_h + 1, (j + 1) * H // out_h)
+        for i in range(out_w):
+            xs, xe = i * W // out_w, max(i * W // out_w + 1, (i + 1) * W // out_w)
+            block = score[ys:ye, xs:xe]
+            by, bx = np.unravel_index(np.argmax(block), block.shape)
+            out[j, i] = arr[ys + by, xs + bx]
+    return Image.fromarray(out, "RGBA")
+
+
+def three_slice_pieces(im, src=CONTROL_CORNER_SRC, out=CONTROL_CORNER, height=CONTROL_HEIGHT):
+    """Left cap, right cap (both full height) and a 1 px centre column, for Theme.Slice3."""
+    w, h = im.size
+    c = src
+    return {
+        "l": pool_gold(im.crop((0, 0, c, h)), out, height),
+        "r": pool_gold(im.crop((w - c, 0, w, h)), out, height),
+        "m": pool_gold(im.crop((w // 2, 0, w // 2 + 1, h)), 1, height),
+    }
+
+
+def stepper_cells(im):
+    # three display cells (22 px each side) + a stretched middle; the +/- glyphs are baked into the outer cells
+    w, h = im.size
+    return {
+        "l": im.crop((0, 0, 57, h)).resize((22, 22), Image.LANCZOS),
+        "m": im.crop((w // 2 + 20, 0, w // 2 + 21, h)).resize((1, 22), Image.LANCZOS),
+        "r": im.crop((w - 57, 0, w, h)).resize((22, 22), Image.LANCZOS),
+    }
+
+
+def make_profession_icon(key, size, grey):
+    """Profession icon (assets/professions/white). grey=True: grey silhouette, tinted at runtime (hub banners);
+    grey=False: the gold icon as drawn (profession tabs). Centred on a square canvas."""
+    # the solid sheet (25) is preferred; the white sheet is the fallback for any profession not on it
+    for variant in ("solid", "white"):
+        folder = os.path.join(ASSET_ROOT, "professions", variant)
+        names = [n for n in sorted(os.listdir(folder)) if n.startswith("%d_" % key) and n.endswith(".png")]
+        if names:
+            break
+    canvas = fit_square(Image.open(os.path.join(folder, names[0])), size)
+    return to_mono(canvas) if grey else canvas
+
+
+def tab_art(key):
+    """Profession tab icon for the infobar and the profession tabs: the drawn amber icon for the 12 original
+    professions, the sheet icon for the newer ones (no drawn version)."""
+    return make_tab_glyph(key) if key in BANNERS else make_profession_icon(key, 64, grey=False)
+
+
+def make_banner_preview(key, size=(256, 64)):
+    """Hub card banner, preview only: tinted gradient with the grey icon tinted to the same colour on the right."""
     w, h = size
-    name, tint = BANNERS[key]
-    W, H = w * SS, h * SS
-    base = hgrad(W, H, (20, 21, 26), tuple(int(t * 0.42) + 8 for t in tint))
-    rng = np.random.default_rng(key)
-    noise = rng.normal(0, 5, (H, W, 1))
-    arr = np.clip(np.array(base, float)[..., :3] + noise, 0, 255)
-    base = Image.fromarray(np.concatenate([arr, np.full((H, W, 1), 255.0)], 2).astype(np.uint8), "RGBA")
-    # warm glow behind the glyph
-    cx, cy = int(W * 0.84), int(H * 0.52)
-    glow = radial(W, H, cx, cy, H * 1.3, tuple(int(t * 0.8) for t in tint) + (255,), (0, 0, 0, 255))
-    ga = np.array(glow, float)
-    ga[..., 3] = np.clip(255 - (np.array(radial(W, H, cx, cy, H * 1.3, (0, 0, 0, 255), (255, 255, 255, 255)))[..., 0]), 0, 255) * 0.35
-    base.alpha_composite(Image.fromarray(ga.astype(np.uint8), "RGBA"))
-    # glyph
-    gm, gd = mask_of((W, H))
-    glyph(name, gd, cx, cy, H * 0.78)
-    light = tuple(min(255, int(t * 0.9 + 40)) for t in tint)
-    dark = tuple(int(t * 0.55) for t in tint)
-    g = through(gm, vgrad(W, H, light, dark))
-    ga = np.array(g, float)
-    ga[..., 3] *= 0.72
-    base.alpha_composite(Image.fromarray(ga.astype(np.uint8), "RGBA"))
-    # alpha ramp: transparent on the left (card text), solid on the right
-    ramp = np.clip((np.linspace(0, 1, W) - 0.22) / 0.55, 0, 1) ** 1.2 * np.clip((1 - np.linspace(0, 1, W)) / 0.06, 0, 1)
-    out = np.array(base)
-    out[..., 3] = (out[..., 3] * ramp[None, :]).astype(np.uint8)
-    return down(Image.fromarray(out, "RGBA"), (w, h))
+    tint = np.array(PROFESSION_TINT[key], float)
+    t = np.linspace(0, 1, w)[None, :, None]
+    left = np.clip(tint * 0.5 + 10, 0, 255)
+    rgb = np.broadcast_to(left * (1 - t) + np.array((20, 21, 26), float) * t, (h, w, 3))
+    base = Image.fromarray(np.dstack([rgb, np.full((h, w), 255.0)]).astype(np.uint8), "RGBA")
+    icon = make_profession_icon(key, h - 8, grey=True)
+    tinted = ImageChops.multiply(icon, Image.new("RGBA", icon.size, tuple(int(c) for c in tint) + (255,)))
+    base.alpha_composite(tinted, (w - icon.width - 8, 4))
+    return base
 
 
 # ---------------------------------------------------------------- icons
@@ -1484,7 +1511,7 @@ def make_preview(art, path):
     mock.alpha_composite(nine_slice(art["frame"], MW, MH, 32))
     mock.alpha_composite(art["logo"].resize((40, 40), Image.LANCZOS), (24, 12))
     mock.alpha_composite(art["divider"].resize((MW - 60, 16), Image.LANCZOS), (30, 58))
-    keys = list(BANNERS)
+    keys = list(PROFESSION_TINT)
     for i, k in enumerate(keys[:6]):
         x, y = 30 + (i % 2) * 350, 90 + (i // 2) * 110
         mock.alpha_composite(nine_slice(art["panel_hover" if i == 0 else "panel"], 340, 100, 10), (x, y))
@@ -1503,7 +1530,7 @@ def make_preview(art, path):
         state = "side_tab_active" if i == 0 else "side_tab"
         ty = MY + 60 + i * 80
         sheet.alpha_composite(nine_slice(art[state], 84, 70, 16), (MX - 76, ty))
-        gl = make_tab_glyph(k, 64).resize((38, 38), Image.LANCZOS)
+        gl = tab_art(k).resize((38, 38), Image.LANCZOS)
         if i:
             gl = ImageChops.multiply(gl, Image.new("RGBA", gl.size, (150, 120, 80, 255)))
         sheet.alpha_composite(gl, (MX - 76 + 19, ty + 6))
@@ -1564,11 +1591,73 @@ def make_preview(art, path):
     sheet.alpha_composite(art["unit_ring_elite"], (RX + 640, 200))
     sheet.alpha_composite(art["unit_ring_rare"], (RX + 640, 280))
     # tab glyphs (white, tinted amber)
-    for i, k in enumerate(BANNERS):
-        gl = make_tab_glyph(k, 64)
+    for i, k in enumerate(PROFESSION_TINT):
+        gl = tab_art(k)
         sheet.alpha_composite(gl, (30 + i * 76, 760))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     sheet.convert("RGB").save(path)
+
+
+# ---------------------------------------------------------------- frames (design rework)
+# The frames are the split sheets of the design rework (repo root assets/frames/, see assets/manifest.csv).
+# Each 9-slice slot takes one frame, resized to the height the slot always had, so the margins in UI/Theme.lua
+# stay valid. Hover and primary states are the same frame brightened.
+ASSET_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets"))
+ASSET_FRAMES = os.path.join(ASSET_ROOT, "frames")
+ASSET_GREY = os.path.join(ASSET_ROOT, "gray")  # grey copy of every asset (grey_assets), the source of the accent-tinted copies
+# key: (frame file, texture height px, brighten factor, hollow). hollow = remove the navy fill (window border overlay).
+FRAME_SLOTS = {
+    "frame": ("frame_large", 128, 1.0, True),
+    "panel": ("frame_medium", 64, 1.0, False),
+    "panel_hover": ("frame_medium", 64, 1.35, False),
+    "button": ("bar_short", 32, 1.0, False),
+    "button_hover": ("bar_short", 32, 1.35, False),
+    "button_primary": ("bar_short", 32, 1.6, False),
+    "button_primary_hover": ("bar_short", 32, 1.8, False),
+    "card_frame": ("badge_square", 64, 1.0, True),
+    "card_frame_hover": ("badge_square", 64, 1.35, True),
+    "side_tab": ("plate_small", 64, 1.0, False),
+    "side_tab_hover": ("plate_small", 64, 1.35, False),
+    "side_tab_active": ("plate_small", 64, 1.6, False),
+    "bar_bg": ("plate_thin", 16, 1.0, False),
+}
+
+
+def grey_assets():
+    """Write assets/gray/<same tree>/*.png: grey copy of every asset PNG (to_mono: luminance, alpha kept)."""
+    skip = {"gray", "_contact_sheets"}
+    count = 0
+    for root, dirs, files in os.walk(ASSET_ROOT):
+        dirs[:] = [d for d in dirs if d not in skip]
+        for name in files:
+            if not name.endswith(".png"):
+                continue
+            src = os.path.join(root, name)
+            dst = os.path.join(ASSET_GREY, os.path.relpath(src, ASSET_ROOT))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            to_mono(Image.open(src).convert("RGBA")).save(dst)
+            count += 1
+    return count
+
+
+def _load_frame(path, height):
+    im = Image.open(path).convert("RGBA")
+    im = im.crop(im.getbbox())
+    return im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+
+
+def make_frame_slot(asset, height, brighten=1.0, hollow=False, source=ASSET_FRAMES):
+    """`source` gives the colours (ASSET_FRAMES or the grey copy); the navy fill is always found on the coloured asset,
+    because a grey copy has no blue tint left to detect."""
+    arr = np.asarray(_load_frame(os.path.join(source, asset + ".png"), height)).astype(np.float32)
+    rgb, alpha = arr[..., :3], arr[..., 3]
+    if brighten != 1.0:
+        rgb = np.clip(rgb * brighten, 0, 255)
+    if hollow:
+        ref = np.asarray(_load_frame(os.path.join(ASSET_FRAMES, asset + ".png"), height)).astype(np.float32)
+        navy = (ref[..., 2] - ref[..., 0] >= 4) & (ref[..., :3].mean(axis=2) < 80)  # the frame's navy fill
+        alpha = np.where(navy, 0, alpha)
+    return Image.fromarray(np.dstack([rgb, alpha]).round().clip(0, 255).astype(np.uint8), "RGBA")
 
 
 def main():
@@ -1579,22 +1668,18 @@ def main():
     a = ap.parse_args()
     out = os.path.abspath(a.out)
 
+    print("grey copies of assets:", grey_assets())
     art = {
         "bg_slate": make_slate(), "vignette": make_vignette(), "glow": make_glow(),
-        "frame": make_frame(), "window_bg": make_window_bg(), "panel": make_panel(),
-        "panel_hover": make_panel(((255, 196, 64, 255), (200, 142, 35, 255)), ((44, 37, 28, 255), (28, 24, 20, 255))),
-        "button": make_button(((140, 100, 30, 255), (100, 72, 24, 255)), ((44, 37, 28, 255), (28, 24, 20, 255))),
-        "button_hover": make_button(((255, 196, 64, 255), (214, 156, 40, 255)), ((66, 52, 30, 255), (40, 32, 22, 255)), 34),
-        "button_primary": make_button(((255, 208, 96, 255), (200, 142, 35, 255)), ((255, 176, 0, 255), (200, 142, 35, 255)), 70),
-        "button_primary_hover": make_button(((255, 232, 150, 255), (230, 170, 50, 255)), ((255, 198, 52, 255), (222, 160, 44, 255)), 100),
+        "window_bg": make_window_bg(),
         "hud_bg": make_hud_bg(), "hud_border": make_hud_border(),
-        "side_tab": make_side_tab("idle"), "side_tab_hover": make_side_tab("hover"), "side_tab_active": make_side_tab("active"),
-        "bar_bg": make_bar_bg(), "bar_fill": make_bar_fill(), "divider": make_divider(), "zone_sep": make_zone_sep(), "hearth_badge": make_hearth_badge(), "bag_ring": make_bag_ring(),
+        "bar_fill": make_bar_fill(), "divider": make_divider(), "zone_sep": make_zone_sep(), "hearth_badge": make_hearth_badge(), "bag_ring": make_bag_ring(),
         "logo": make_logo(), "logo_small": make_logo(64), "wordmark": make_wordmark(),
-        "card_frame": make_card_frame(), "card_frame_hover": make_card_frame(True), "tab_glow": make_tab_glow(), "book_medallion": make_book_medallion(52),
-        "banner": {k: make_banner(k) for k in BANNERS},
+        "tab_glow": make_tab_glow(), "book_medallion": make_book_medallion(52),
+        "banner": {k: make_banner_preview(k) for k in PROFESSION_TINT},
         "icon": {n: (draw_icon(n).resize((16, 16), Image.LANCZOS) if n.startswith("tp_") else draw_icon(n)) for n in ICONS},
     }
+    art.update({key: make_frame_slot(*spec) for key, spec in FRAME_SLOTS.items()})
     art["minimap"] = art["logo"].resize((64, 64), Image.LANCZOS)
     for kind in SKIN_PANELS:
         art["skin_forge_" + kind] = make_skin_panel(kind)
@@ -1615,12 +1700,33 @@ def main():
         save(art[name], os.path.join(out, "forge", name + ".tga"))
         steel[name] = to_steel(art[name])
         save(steel[name], os.path.join(out, "steel", name + ".tga"))
+    # accent copies: frames come from the grey assets (same slot settings), the rest is grey-scaled from the Art
+    grey_frames = {key: make_frame_slot(asset, h, b, hollow, os.path.join(ASSET_GREY, "frames"))
+                   for key, (asset, h, b, hollow) in FRAME_SLOTS.items()}
     for name in ACCENT_ART:
-        save(to_mono(art[name]), os.path.join(out, "mono", name + ".tga"))
-    for k in BANNERS:
-        save(make_glyph(k), os.path.join(out, "Glyph", "%d.tga" % k))
-    for k in BANNERS:
-        save(make_tab_glyph(k), os.path.join(out, "Tab", "%d.tga" % k))
+        save(grey_frames.get(name) or to_mono(art[name]), os.path.join(out, "mono", name + ".tga"))
+    for k in PROFESSION_TINT:
+        save(make_profession_icon(k, 128, grey=True), os.path.join(out, "Glyph", "%d.tga" % k))
+    for k in PROFESSION_TINT:
+        save(tab_art(k), os.path.join(out, "Tab", "%d.tga" % k))
+    os.makedirs(os.path.join(out, "mono", "Control"), exist_ok=True)
+
+    def save_control(img, fname):
+        # the design colours as drawn, plus a grey copy that Theme tints with the accent colour
+        save(img, os.path.join(out, "Control", fname))
+        save(to_mono(img), os.path.join(out, "mono", "Control", fname))
+
+    for key, (name, factor) in CONTROL_SINGLE.items():
+        save_control(brighten_asset(name, factor), key + ".tga")
+    for key, (name, factor, clear) in CONTROL_THREE.items():
+        for pos, piece in three_slice_pieces(brighten_asset(name, factor, clear)).items():
+            save_control(piece, f"{key}_{pos}.tga")
+    for pos, piece in stepper_cells(brighten_asset("stepper", 1.0)).items():
+        save_control(piece, f"stepper_{pos}.tga")
+    for key, (folder, name) in SETTINGS_ICONS.items():
+        save(make_sheet_icon(folder, name), os.path.join(out, "Icon", key + ".tga"))
+    for key, (folder, name) in SOLID_ICONS.items():
+        save(make_sheet_icon(folder, name, variant="solid"), os.path.join(out, "Icon", key + ".tga"))
     for n, im in art["icon"].items():
         save(im, os.path.join(out, "Icon", n + ".tga"))
     gob = make_goblin_sheet()
