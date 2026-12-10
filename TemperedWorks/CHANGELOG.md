@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.166.1 - Maelstrom Weapon charges in combat
+- Fix: the Maelstrom Weapon row froze in combat (the client refuses `GetPlayerAuraBySpellID` and aura lists to addon code then; checked in game: `/tw uf combo` finds 408505 out of combat). The charges are now drawn by the game's aura display: one AuraContainer on the player, five aura slots filtered on the buff's ids (`candidateFilters.includeSpellIDs`, a map), each slot frame laid over its point and holding a bar bound with `SetApplicationBar(bar, { minApplications = i - 1, maxApplications = i })`, the way KstyleUI shows Lightning Shield charges on Forever. The addon never reads the count. Without the container, the old reading stays (out of combat only).
+- `/tw uf combo` also says whether the game's display took.
+- Checked in game: the points light in combat (one charge), `/tw uf combo` reports the display on.
+
 ## 1.166.0 - Unit frames: combo points, Maelstrom Weapon, druid mana bar settings
 - **Combo points** on the player frame (Editor > Combo points): a row of 5 points above or below the frame (as wide as the bars; below, it sits under the druid mana bar and pushes the cast bar down), for rogues and druids in cat form. Each point is a small bar of range [i-1, i] handed the same count, so a secret count (`GetComboPoints("player", "target")`, else `UnitPower("player", 4)`) lights the right points without being compared.
 - **Shamans**: option *Maelstrom Weapon for shamans* shows the buff's charges in the row instead (`C_UnitAuras.GetPlayerAuraBySpellID` with the Wrath, Season of Discovery and current ids, then the localized name). `/tw uf combo` says what the client answers.

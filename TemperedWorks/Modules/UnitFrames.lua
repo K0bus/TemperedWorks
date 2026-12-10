@@ -562,6 +562,7 @@ local function placeCombo(b)
             pip.groove:Hide()
         end
     end
+    if b.mw and U.PlaceMaelstrom then U.PlaceMaelstrom(b) end
 end
 
 --- The plate behind the bars; while the druid mana bar shows it reaches further down to hold it. The plate is not a secure frame:
@@ -857,6 +858,63 @@ function U.MaelstromStacks()
     return 0
 end
 
+--- Maelstrom Weapon in combat: the client refuses to hand the player's auras to addon code then, so the charges are drawn by the
+--- game's own aura display. One AuraContainer on the player, one aura slot per point (filtered on the buff's ids), each slot frame
+--- laid over its point and holding one bar bound with SetApplicationBar(min = i - 1, max = i): the game lights point i at i charges,
+--- the addon never reads the count. Returns true when the container took (built once).
+local function buildMaelstrom(b)
+    if b.mw ~= nil then return b.mw and true or false end
+    b.mw = false
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, b.combo, "CustomAuraContainerTemplate")
+    if not ok or type(c) ~= "table" then return false end
+    local ids = {}
+    for _, id in ipairs(MAELSTROM_IDS) do ids[id] = true end
+    local slots = {}
+    local ok2 = pcall(function()
+        c:SetEnabled(false)
+        c:SetFrameLevel(b.combo:GetFrameLevel() + 4)
+        c:SetPoint("TOPLEFT", b.combo, "TOPLEFT", 0, 0) -- a container of slots only lays out empty: one point, no size
+        c:SetUnit("player")
+        for i = 1, 5 do
+            local frame = c:AddAuraSlot("mw" .. i, "HELPFUL", {
+                candidateFilters = { includeSpellIDs = ids },
+                initializeFrame = function(btn)
+                    local bar = CreateFrame("StatusBar", nil, btn)
+                    bar:SetAllPoints(btn)
+                    bar:SetStatusBarTexture(Theme.BarTexture(U.db and U.db.barTexture))
+                    bar:SetStatusBarColor(Theme.Color("rested"))
+                    btn.twBar = bar
+                    -- point i: shown from i - 1 charges, full at i (older clients without minApplications: full range 0..i)
+                    if not pcall(btn.SetApplicationBar, btn, bar, { minApplications = i - 1, maxApplications = i }) then
+                        pcall(btn.SetApplicationBar, btn, bar, { maxApplications = i })
+                    end
+                    pcall(btn.SetMouseMotionEnabled, btn, false) -- no tooltip over the row
+                end,
+            })
+            slots[i] = frame
+        end
+        c:SetEnabled(true)
+    end)
+    if not ok2 then CW.MaelstromError = "container setup failed"; return false end
+    b.mw = { container = c, slots = slots }
+    return true
+end
+
+--- Lay the Maelstrom slot frames over the points (inside each point's groove, like the points' own bars).
+local function placeMaelstrom(b)
+    if not b.mw then return end
+    for i, frame in ipairs(b.mw.slots) do
+        local pip = b.pips[i]
+        pcall(function()
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", pip.groove, "TOPLEFT", 2, -2)
+            frame:SetPoint("BOTTOMRIGHT", pip.groove, "BOTTOMRIGHT", -2, 2)
+        end)
+    end
+end
+U.BuildMaelstrom = buildMaelstrom
+U.PlaceMaelstrom = placeMaelstrom
+
 --- The combo row of the player frame: combo points or Maelstrom Weapon charges, 5 points.
 function U:UpdateCombo(b)
     local _, class = UnitClass("player")
@@ -873,8 +931,10 @@ function U:UpdateCombo(b)
                 local ok2, c2 = pcall(UnitPower, "player", Enum and Enum.PowerType and Enum.PowerType.ComboPoints or 4)
                 if ok2 then v = c2 end
             end
+        elseif buildMaelstrom(b) then
+            v = 0 -- the game's own bars over the points show the charges, in combat too
         else
-            v = U.MaelstromStacks()
+            v = U.MaelstromStacks() -- no container in this client: read it ourselves (out of combat only)
         end
         if type(v) ~= "number" then v = 0 end -- type() only: a secret count is never compared, only handed to the bars
         local col = kind == "combo" and "remaining" or "rested"
@@ -883,6 +943,7 @@ function U:UpdateCombo(b)
             pip:SetStatusBarColor(Theme.Color(col))
         end
     end
+    if b.mw then pcall(b.mw.container.SetShown, b.mw.container, kind == "maelstrom") end
     if was ~= (kind and true or false) then placeCast(b) else placeCombo(b) end
 end
 
@@ -1298,6 +1359,9 @@ CW.Modules.RegisterCommand(U, "uf", function(self, arg, _, say)
         say(format("class %s, power %s, row: %s", tostring(class), tostring(token), tostring(U.ComboKind(class, token, self.db))))
         say(format("GetComboPoints: %s; UnitPower(player, 4): %s", okc and tostring(c) or "error", okp and tostring(p) or "error"))
         say(format("Maelstrom Weapon: %s stacks, found by %s", tostring(stacks), tostring(id or "nothing")))
+        local f = frames.player
+        local mw = f and f.btn.mw
+        say(format("game aura display for the row: %s%s", mw and "on" or (mw == false and "refused" or "not built"), CW.MaelstromError and (" (" .. CW.MaelstromError .. ")") or ""))
     elseif arg == "blizz" then self:DiagnoseBlizzard(say)
     else self:Diagnose(say) end
 end)

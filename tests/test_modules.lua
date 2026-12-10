@@ -2670,6 +2670,27 @@ do
     fire(M.bus, "UNIT_AURA", "player"); assert(pb0.combo:IsShown(), "shaman: Maelstrom row")
     C_UnitAuras = {}; st = U.MaelstromStacks(); assert(st == nil or st == 0, "no aura: nothing")
     C_UnitAuras = auras0; GetComboPoints = gcp
+    do -- in combat the charges come from the game's aura display: one slot per point, filtered on the buff, a bar bound per point
+      local slots, bars = {}, {}
+      local fakeC = setmetatable({
+        AddAuraSlot = function(self, key, filter, o)
+          local btn = setmetatable({ SetApplicationBar = function(_, bar, opts) bars[#bars + 1] = opts end }, getmetatable(newFake("Button")))
+          o.initializeFrame(btn)
+          slots[#slots + 1] = { key = key, filter = filter, ids = o.candidateFilters.includeSpellIDs }
+          return newFake("Frame")
+        end }, getmetatable(newFake("Frame")))
+      local cf = CreateFrame
+      CreateFrame = function(kind, ...) if kind == "AuraContainer" then return fakeC end return cf(kind, ...) end
+      pb0.mw = nil
+      UnitClass = function() return "Shaman", "SHAMAN" end; UnitPowerType = function() return 0, "MANA" end
+      U:Update("player")
+      CreateFrame = cf
+      assert(pb0.mw and #slots == 5 and slots[1].filter == "HELPFUL" and slots[1].ids[408505] and slots[5].ids[53817], "five slots on the Maelstrom Weapon ids")
+      assert(#bars == 5 and bars[1].minApplications == 0 and bars[1].maxApplications == 1 and bars[5].minApplications == 4 and bars[5].maxApplications == 5, "point i lit at i charges")
+      U:Update("player") -- built once
+      assert(#slots == 5, "not built twice")
+      for _, pos in ipairs({ "above", "below" }) do U.db.comboPos = pos; U:OnOption() end
+    end
     U.db.comboPoints = false; U:Update("player"); assert(not pb0.combo:IsShown(), "row switched off"); U.db.comboPoints = true
     UnitClass, UnitPowerType, UnitPower = stubs.UnitClass, stubs.UnitPowerType, stubs.UnitPower
   end

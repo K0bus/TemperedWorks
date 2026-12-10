@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.166.1", "2026-12-10 19:11", L["Maelstrom Weapon in combat"], {
+        L["The Maelstrom Weapon charges on your frame now follow in combat: the game itself fills the points."],
+    } },
     { "1.166.0", "2026-12-10 18:55", L["Combo points on your frame"], {
         L["Rogues and druids in cat form get a row of combo points above or below their frame; shamans can show their Maelstrom Weapon charges there instead."],
         L["The druid mana bar sits at the left under the power bar, with settings for its alignment, width and thickness."],
