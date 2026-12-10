@@ -15,5 +15,9 @@ permalink: temperedworks/modules/unit-frames
 - Construit d'apres une sonde du client : sante, puissance, absorbs, nom et classe de la cible sont des **secret values** -> seulement passes a `SetValue`/`SetText`/`SetFormattedText`/`AbbreviateNumbers`/`UnitHealthPercent`, jamais compares ([[blizzard-api/auth-et-limites]]).
 - Cadres securises : impossible de creer, deplacer ou redimensionner en combat -> travail differe a la fin du combat.
 - Auras d'autres unites illisibles en combat/instance : reutiliser `AuraContainer` du jeu (`CW.AuraGroup`).
+- Raid (1.163.0) : chaque bouton cree par l'en-tete securise recoit deux `CW.AuraGroup` (buffs / debuffs), non securises donc crees et deplaces meme en combat ; `SetUnit` suit l'attribut `unit` (OnAttributeChanged). Filtres : `HELPFUL|PLAYER`, `HELPFUL|RAID`, `HELPFUL`, `HARMFUL|RAID` (dissipables), `HARMFUL` ; `RAID` non-teste sur ce client.
+- Druide (1.162.1) : barre de mana (`UnitPower("player", 0)`) sous la barre de ressource du cadre joueur en forme ; la plaque (non securisee) descend pour l'englober, le bouton securise garde sa taille.
+- Reglages (1.164.0) : sous-pages Editeur (groupes Size/Portrait/Bars/Text, apercu epingle) / Indicateurs / Auras / Portee / Cadres du jeu. Apercu = `build(unit, parent)` en mode preview (Frame simple, pas securise, hors `U.frames`) + `layoutFrame` + `paintRing` partages avec les vrais cadres, rempli par `U.PaintSample` (valeurs d'exemple). Meme schema que `N.BuildEditor` des nameplates.
+- Raid fusionne (1.165.0) : `RaidFrames.lua` est une partie (`U:Part("raid")`, `U.raidPart`) ; reglages sous `raid`+cle (`raidWidth`), `R.db` = vue avec les anciens noms ; `R:OnOption` ignore les cles non raid. Migration etape 11. Sous-page Cadres de raid avec son propre editeur (`extra = R.BuildEditor` ; Settings accepte une fonction par sous-page).
 - Sondes : `/tw uf`, `/tw uf auras`, `/tw uf container`, `/tw selftest` section Unit frames.
 - Axe : [[axes/interface]].

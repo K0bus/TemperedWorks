@@ -5,7 +5,7 @@ local L = CW.L
 -- level of the Settings window; module settings stay as they are. Presets saved in game are added as files with
 -- Tools/make_preset.py (it wraps an exported string in a file of this folder).
 local ALL = { "Pacing", "RepBar", "Tonic", "Gear", "InfoBar", "Skin", "Chat", "Visibility", "QuestTracker", "Tooltip", "ZoneBanner", "Notices",
-    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionHouse", "CraftCooldowns", "Guides", "ProfGuide", "DungeonGuide", "ZoneGuide", "Comfort", "Advisor", "Cooldowns", "Buttons", "Auras", "CastBar", "UnitFrames", "Nameplates", "RaidFrames", "Tracker", "Journal", "TomTomSkin", "Navigation", "Minimap", "ClassTrainer", "TalentRoutes" }
+    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionHouse", "CraftCooldowns", "Guides", "ProfGuide", "DungeonGuide", "ZoneGuide", "Comfort", "Advisor", "Cooldowns", "Buttons", "Auras", "CastBar", "UnitFrames", "Nameplates", "Tracker", "Journal", "TomTomSkin", "Navigation", "Minimap", "ClassTrainer", "TalentRoutes" }
 
 local function modules(on)
     local set, t = {}, {}
@@ -28,5 +28,5 @@ CW.Presets.RegisterShipped("leveling", {
 
 CW.Presets.RegisterShipped("full", {
     title = L["Complete"], desc = L["Every module on: the full interface replacement."],
-    data = { core = { settingsMode = "advanced" }, modules = modules(ALL), mod = { AuctionHouse = { shopping = true, sell = true, quick = true }, Tooltip = { look = true, price = true, farm = true }, Navigation = { flight = true }, ClassTrainer = { book = true } }, hud = {} },
+    data = { core = { settingsMode = "advanced" }, modules = modules(ALL), mod = { UnitFrames = { raid = true }, AuctionHouse = { shopping = true, sell = true, quick = true }, Tooltip = { look = true, price = true, farm = true }, Navigation = { flight = true }, ClassTrainer = { book = true } }, hud = {} },
 })

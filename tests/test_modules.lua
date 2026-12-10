@@ -2700,13 +2700,59 @@ do
   C_Timer.After = after0
   assert(#errors == errs0, "no error from the unit frames: " .. tostring(errors[errs0 + 1]))
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "UnitFrames", "UnitFrames error: " .. e.msg) end
-  M.SetEnabled("RaidFrames", true); M.SetEnabled("RaidFrames", false)
+  M.SetEnabled("UnitFrames", true); M.Get("UnitFrames").db.raid = true; M.Get("UnitFrames"):Changed("raid")
+  do -- raid frames (a part of the unit frames): aura strips on each frame, placed and filtered from the options, following the header's unit
+    local RF = M.Get("UnitFrames").raidPart
+    assert(RF.enabled and RF.db.width == 84 and RF.Key("width") == "raidWidth", "raid part on, settings read through the raid keys")
+    RF.db.gap = 3; assert(M.Get("UnitFrames").db.raidGap == 3, "a raid setting is stored under its raid key"); RF.db.gap = 2
+    local p, x, y = RF.AuraAnchor("topright"); assert(p == "TOPRIGHT" and x == -2 and y == -2, "top right strip")
+    p, x, y = RF.AuraAnchor("bottomleft"); assert(p == "BOTTOMLEFT" and x == 2 and y == 4, "bottom left strip, over the absorb line")
+    p, x, y = RF.AuraAnchor("center"); assert(p == "CENTER" and x == 0 and y == 0, "centre strip")
+    assert(RF.AuraAnchor("bogus") == "TOPRIGHT", "unknown position falls back")
+    local fb = newFake("Button"); TemperedWorksRaid_OnLoad(fb)
+    for _, v in ipairs({ { "none", "none" }, { "all", "dispel" }, { "raid", "all" }, { "mine", "all" } }) do
+      RF.db.buffs, RF.db.debuffs = v[1], v[2]; RF:OnOption()
+    end
+    for _, pos in ipairs({ "topleft", "topright", "bottomleft", "bottomright", "center" }) do RF.db.buffPos = pos; RF.db.debuffPos = pos; RF:OnOption() end
+    RF.db.buffPos, RF.db.debuffPos, RF.db.auraTimer = "topright", "bottomleft", true; RF:OnOption(); RF.db.auraTimer = false
+    local hook = fb.GetScript and fb:GetScript("OnAttributeChanged")
+    if type(hook) == "function" then hook(fb, "unit", "raid3"); hook(fb, "unit", nil) end
+    -- the raid editor: simulated members for every count and layout, nothing added to the live buttons
+    RF.BuildEditor({ block = function(_, h, make) make(CreateFrame("Frame")) end })
+    assert(RF.preview and #RF.preview.btns == 20 and #RF.preview.buttons == 1, "raid editor built")
+    for _ = 1, 3 do RF.preview.buttons[1]:GetScript("OnClick")(RF.preview.buttons[1]) end
+    for _, sbg in ipairs({ true, false }) do for _, anc in ipairs({ "left", "right" }) do
+      RF.db.sortByGroup, RF.db.anchor = sbg, anc
+      for _, pos in ipairs({ "topleft", "topright", "bottomleft", "bottomright", "center" }) do RF.db.buffPos = pos; RF.db.debuffPos = pos; RF.PaintPreview() end
+    end end
+    RF.db.sortByGroup, RF.db.anchor, RF.db.buffPos, RF.db.debuffPos = true, "left", "topright", "bottomleft"
+    RF.db.showPower, RF.db.healthText, RF.db.classColor = true, "percent", false; RF.PaintPreview()
+    RF.db.showPower, RF.db.healthText, RF.db.classColor = false, "none", true
+    -- a setting of the other unit frames does not rebuild the raid headers; a raid one does
+    local setups = 0; local real = RF.Setup; RF.Setup = function(...) setups = setups + 1; return real(...) end
+    RF:OnOption("width"); assert(setups == 0, "unit frame width: raid untouched"); RF:OnOption("raidWidth"); assert(setups == 1, "raid width: raid set up again")
+    RF.Setup = real
+  end
+  M.Get("UnitFrames").db.raid = false; M.Get("UnitFrames"):Changed("raid"); M.SetEnabled("UnitFrames", false)
+  do -- migration: the raid frames module folds into the unit frames
+    local Mig = CW.Migrations
+    local step = Mig.steps[#Mig.steps]
+    local a = { modules = { RaidFrames = true }, mod = { RaidFrames = { width = 90, buffs = "all" } } }
+    step(a)
+    assert(a.modules.RaidFrames == nil and a.mod.RaidFrames == nil and a.modules.UnitFrames == true, "raid on, unit frames off: unit frames on")
+    assert(a.mod.UnitFrames.raid == true and a.mod.UnitFrames.raidWidth == 90 and a.mod.UnitFrames.raidBuffs == "all", "settings moved")
+    assert(a.mod.UnitFrames.showPlayer == false and a.mod.UnitFrames.hideTarget == false, "only the raid part: other frames off, game frames kept")
+    local b2 = { modules = { RaidFrames = false, UnitFrames = true }, mod = { UnitFrames = { width = 300 } } }
+    step(b2)
+    assert(b2.mod.UnitFrames.raid == false and b2.mod.UnitFrames.width == 300 and b2.mod.UnitFrames.showPlayer == nil, "raid off: unit frames untouched")
+    local c = { modules = { UnitFrames = true }, mod = {} }; step(c); assert(c.mod.UnitFrames == nil, "never had raid frames: nothing")
+  end
   local Tr = M.Get("Tracker")
   local pe = Tr.Parse("Fireball, b:Fortitude, d:1943, , B: Shield ")
   assert(#pe == 4 and pe[1].kind == "cd" and pe[1].spell == "Fireball" and pe[2].kind == "buff" and pe[3].kind == "debuff" and pe[3].spell == 1943 and pe[4].kind == "buff" and pe[4].spell == "Shield", "tracker entries parsed")
   M.SetEnabled("Tracker", true); M.SetEnabled("Tracker", false)
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Tracker", "Tracker error: " .. e.msg) end
-  for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "RaidFrames", "RaidFrames error: " .. e.msg) end
+  for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "UnitFrames", "UnitFrames error: " .. e.msg) end
   M.SetEnabled("Nameplates", true)
   do
     local Np = M.Get("Nameplates")
@@ -2734,6 +2780,27 @@ do
   PlayerFrame = save2
   CW.Settings:OpenPage("mod:Nameplates:1"); CW.Settings:Refresh(); CW.Settings:OpenPage("mod:Nameplates:2")
   CW.Settings:OpenPage("mod:UnitFrames"); CW.Settings:Refresh()
+  do -- unit frames editor: the simulated player and target frames paint with every option and sample state, live frames untouched
+    local Uf = M.Get("UnitFrames")
+    local before = 0; for _ in pairs(Uf.frames) do before = before + 1 end
+    Uf.BuildEditor({ block = function(_, h, make) make(CreateFrame("Frame")) end })
+    assert(Uf.preview and Uf.preview.player and Uf.preview.target and #Uf.preview.buttons == 4, "editor built")
+    local after = 0; for _ in pairs(Uf.frames) do after = after + 1 end
+    assert(after == before, "the simulated frames are not listed as live frames")
+    for _, b in ipairs(Uf.preview.buttons) do for _ = 1, 3 do b:GetScript("OnClick")(b) end end
+    local d = Uf.db
+    local saved = {}
+    for _, k in ipairs({ "healthText", "manaText", "manaFormat", "portrait", "vanillaDragon", "powerBar", "druidMana", "showCast", "showAuras", "showRole", "showPvp", "nameOnBar", "mirrorTarget" }) do saved[k] = d[k] end
+    for _, mode in ipairs({ "both", "value", "percent", "none" }) do d.healthText = mode; Uf.PaintPreview() end
+    for _, mt in ipairs({ "never", "hover", "always" }) do for _, mf in ipairs({ "percent", "value", "both" }) do d.manaText, d.manaFormat = mt, mf; Uf.PaintPreview() end end
+    d.vanillaDragon, d.powerBar, d.portrait, d.nameOnBar, d.mirrorTarget = true, false, false, true, false
+    Uf.sample.form, Uf.sample.kind = true, 2; Uf.PaintPreview()
+    assert(Uf.preview.player.btn.druid.groove:IsShown(), "cat form sample shows the druid mana bar")
+    for k, v in pairs(saved) do d[k] = v end
+    Uf.sample.form = false; Uf.PaintPreview()
+    for _, fn in ipairs(Uf.settingsRefresh) do fn() end
+    for i = 1, 6 do CW.Settings:OpenPage("mod:UnitFrames:" .. i) end
+  end
 end
 do -- /tw mem: sample, mark, gc, report
   local kb, shown = 1000, nil

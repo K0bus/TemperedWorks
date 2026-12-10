@@ -175,6 +175,27 @@ local steps = {
         end
         if moved then db.mod.Guides = into end
     end,
+    -- the raid frames became a part of the unit frames (switch raid): their settings move over as "raid" + the old key (width ->
+    -- raidWidth). Raid frames on with the unit frames off: the unit frames come on with only the raid part, every other frame off and
+    -- the game's own player, target, focus, pet and party frames left as they were.
+    function(db)
+        db.mod, db.modules = db.mod or {}, db.modules or {}
+        if db.modules.RaidFrames == nil and db.mod.RaidFrames == nil then return end
+        local uf = db.mod.UnitFrames or {}
+        for k, v in pairs(type(db.mod.RaidFrames) == "table" and db.mod.RaidFrames or {}) do
+            if type(k) == "string" then uf["raid" .. k:sub(1, 1):upper() .. k:sub(2)] = v end
+        end
+        local rfOn = db.modules.RaidFrames == true -- the raid frames were off unless chosen
+        uf.raid = rfOn
+        if rfOn and db.modules.UnitFrames ~= true then
+            db.modules.UnitFrames = true
+            for _, k in ipairs({ "showPlayer", "showTarget", "showFocus", "showPet", "showToT", "showParty",
+                "hidePlayer", "hideTarget", "hideFocus", "hidePet", "hideParty" }) do uf[k] = false end
+        end
+        db.modules.RaidFrames, db.mod.RaidFrames = nil, nil
+        if db.autoDisabled then db.autoDisabled.RaidFrames = nil end
+        db.mod.UnitFrames = uf
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

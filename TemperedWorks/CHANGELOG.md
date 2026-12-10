@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.165.0 - Raid frames merged into Unit frames
+- The Raid frames module is now a part of Unit frames (switch *Raid frames* on the main page, under the frames list). Its settings live on a new **Raid frames** sub-page, right after Editor: layout, bars and text, auras, range; *Hide the game's raid frames* moves to Game frames.
+- Settings carry over (migration step 11): every raid setting moves to the unit frames as `raid` + its old name (`width` -> `raidWidth`), and the switch keeps its state. Raid frames on with Unit frames off: Unit frames come on with only the raid part (player, target, focus, pet, target of target and party frames off, the game's own frames kept). Presets: *Complete* turns the raid part on; a preset saved before this version no longer carries raid settings.
+- **Raid editor**: simulated members (5, 10 or 20, button under the preview) drawn by the same code as the real frames, laid out like the game's group headers (columns per group or per count, left or right anchor), with sample roles, a raid marker, a dead member, one out of range, one in combat, absorbs, and buff / debuff icons where the options put them. Repainted on every change and scaled to fit.
+- Settings: a module sub-page can now carry its own editor (`extra = function`), so one module can have several pinned previews.
+- Not checked in game.
+
+## 1.164.0 - Unit frames: editor and settings pages
+- The settings of the unit frames are split into pages. The main page has the switch and the frames to show. Then come **Editor** (size, portrait, bars, texts), **Indicators** (role, PvP, resting), **Auras**, **Party range** and **Game frames**. The old *Content* group is spread over Editor and Indicators.
+- **Editor**: a simulated player frame and target frame, pinned above the options, drawn by the same code as the live frames (build / layout / portrait ring), repainted on every change and scaled down to fit. Sample buttons: health (100 / 75 / 30 %), target (normal / elite / rare), cat form (energy + druid mana bar), cast bar. Sample values only, no unit followed; the simulated frames are not secure and are not in the live frame list.
+- Not checked in game.
+
+## 1.163.0 - Raid frames: buffs and debuffs
+- Each raid frame shows buff and debuff icons, drawn by the game's own aura display (AuraContainer), so they keep updating in combat and in instances.
+- New *Auras* options (Raid frames): buffs shown (none / cast by you / for the raid / all), debuffs shown (none / you can dispel / all), the position of each strip (four corners or centre), how many of each (1 to 6), icon size and timer numbers. Defaults: your buffs at the top right, all debuffs at the bottom left, 3 each, 14 px. The raid marker moves to the top centre when a strip takes the top right corner.
+- Not checked in game: the icons, the *For the raid* (`HELPFUL|RAID`) and *You can dispel* (`HARMFUL|RAID`) filters on this client, and the strips following a member who changes slot in combat.
+
+## 1.162.1 - Unit frames: druid mana inside the frame
+- The druid mana bar now sits inside the player frame, right under the rage / energy bar, as thick and a little shorter; the frame's plate reaches down to hold it while it shows (the cast bar moves down with it).
+- Checked in game (screenshot) before this change: the bar showed in cat form, under the frame. The new placement is not checked in game.
+
 ## 1.162.0 - Zone guide
 - New child module of Guides, `Modules/ZoneGuide.lua`: every quest of a zone as one step-by-step route (needs Questie). Started from Advisor > Leveling > Quests (a zone unfolded: **Start the zone guide** / **Stop the zone guide**), from Leveling > Zones (a level row unfolds into one card per zone, with its quest counts; the New zones cards too) or `/tw zguide [stop]`.
 - Pure plan `ZoneGuide.Plan`, two priorities: the lowest quest level first (in the zone before anything on another map), unless another action is on the way (within ~60 yards, or a detour of at most 35 % of the road to the lowest one): the nearest of those first. Everything within ~60 yards of the place reached is done there (hand-ins, then takes, then objectives). Exclusive quests: the first taken wins.

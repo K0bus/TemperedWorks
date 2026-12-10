@@ -2,7 +2,7 @@ local ADDON_NAME, CW = ...
 local L = CW.L
 
 -- Raid frames: the compact version of the unit frames. Plain rectangles in the same forge style (health bar, name, role, raid marker,
--- range dimming), for the raid and, if chosen, for a party of five in place of the large party frames. The frames come from secure group
+-- range dimming, buff and debuff icons), for the raid and, if chosen, for a party of five in place of the large party frames. The frames come from secure group
 -- headers (SecureGroupHeaderTemplate): the game itself creates, fills, sorts and moves them as the roster changes, in combat too, one
 -- header per raid group (a column each) or one for everybody, plus one for a party. Our code only describes the headers out of combat and
 -- draws each button (UI\RaidTemplate.xml calls TemperedWorksRaid_OnLoad). Health, name and power can be secret values: they only go to
@@ -10,35 +10,71 @@ local L = CW.L
 local Theme = CW.Theme
 local format, ipairs, pairs, pcall, type, max, ceil, floor = string.format, ipairs, pairs, pcall, type, math.max, math.ceil, math.floor
 
-local R = CW.Modules.Register("RaidFrames", {
-    category = "combat",
-    title = L["Raid frames"],
-    desc = L["Compact frames for the raid (and for your party if you prefer): a health bar, name, role and range per member, in the same style as the unit frames."],
-    icon = "star",
-    default = false,
-    defaults = { showRaid = true, inParty = false, width = 84, height = 38, perColumn = 5, gap = 2, showName = true, showRole = true, showPower = false,
-        showAbsorb = true, barTexture = "gloss", sortByGroup = true, anchor = "left", healthText = "none", classColor = true, dimRange = true, rangeAlpha = 45, hideBlizzard = true },
-    options = {
-        { key = "showRaid", basic = true, group = L["Frames"], type = "check", label = L["Raid frames"], hint = L["Shown while you are in a raid. Drag them while the game's Edit Mode is open."] },
-        { key = "inParty", basic = true, group = L["Frames"], type = "check", label = L["Use them in a party too"], hint = L["In a party of five the compact frames replace the large party frames of the unit frames."] },
-        { key = "sortByGroup", basic = true, group = L["Frames"], type = "check", label = L["One column per raid group"], hint = L["In a raid, each group of five gets its own column, groups in order. Otherwise the members follow the raid list. Out of combat only: the game does not let addons move these frames in a fight, so a change waits for its end."] },
-        { key = "anchor", basic = true, group = L["Frames"], type = "choice", choices = { { "left", L["Left"] }, { "right", L["Right"] } }, label = L["Anchor side"], hint = L["The frames line up against the left or the right edge of the block, so columns that appear or vanish grow away from that edge."] },
-        { key = "width", group = L["Frames"], type = "number", min = 50, max = 160, step = 2, label = L["Width"], hint = L["Width of one frame, in pixels."] },
-        { key = "height", group = L["Frames"], type = "number", min = 20, max = 70, step = 2, label = L["Height"], hint = L["Height of one frame, in pixels."] },
-        { key = "perColumn", group = L["Frames"], type = "number", min = 1, max = 10, step = 1, label = L["Frames per column"], hint = L["How many frames before the next column starts. 5 gives one column per group of five."] },
-        { key = "gap", group = L["Frames"], type = "number", min = 0, max = 8, step = 1, label = L["Gap"], hint = L["Space between frames, in pixels."] },
-        { key = "showName", basic = true, group = L["Content"], type = "check", label = L["Name"], hint = L["The member's name on the bar."] },
-        { key = "showRole", basic = true, group = L["Content"], type = "check", label = L["Group role"], hint = L["A small round capsule with the role (tank, healer, damage) at the left of the frame."] },
-        { key = "healthText", group = L["Content"], type = "choice", choices = { { "none", L["None"] }, { "percent", L["Percent"] } }, label = L["Health text"], hint = L["What is written on the health bar."] },
-        { key = "showPower", group = L["Content"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
-        { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
-        { key = "barTexture", basic = true, group = L["Content"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health bars: flat, glossy, smooth, glass, striped or brushed."] },
-        { key = "classColor", group = L["Content"], type = "check", label = L["Class colours"], hint = L["Colours the health bars by class."] },
-        { key = "dimRange", basic = true, group = L["Range"], type = "check", label = L["Dim members out of range"], hint = L["Uses the healing spell of the unit frames' range option, else the game's group range (about 40 yards)."] },
-        { key = "rangeAlpha", group = L["Range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
-        { key = "hideBlizzard", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's raid frames"], hint = L["Moves the game's own raid and party frames out of sight (and puts them back when this is off)."] },
-    },
+local POSITIONS = { { "topleft", L["Top left"] }, { "topright", L["Top right"] }, { "bottomleft", L["Bottom left"] }, { "bottomright", L["Bottom right"] }, { "center", L["Center"] } }
+
+-- A part of the unit frames module (switch `raid`), merged from the former RaidFrames module (Migrations step 11 moves its settings).
+-- Its settings live in the unit frames' db under "raid" + the old key (raidWidth...); R.db is a view with the old names.
+local U = CW.Modules.Get("UnitFrames")
+local R = U:Part("raid")
+U.raidPart = R
+local KEYS = {}
+local RAW_DEFAULTS = { showRaid = true, inParty = false, width = 84, height = 38, perColumn = 5, gap = 2, showName = true, showRole = true, showPower = false,
+        showAbsorb = true, barTexture = "gloss", sortByGroup = true, anchor = "left", healthText = "none", classColor = true, dimRange = true, rangeAlpha = 45, hideBlizzard = true,
+        buffs = "mine", buffPos = "topright", buffCount = 3, debuffs = "all", debuffPos = "bottomleft", debuffCount = 3, auraSize = 14, auraTimer = false }
+for k, v in pairs(RAW_DEFAULTS) do
+    local nk = "raid" .. k:sub(1, 1):upper() .. k:sub(2)
+    KEYS[k] = nk
+    U.def.defaults[nk] = v
+end
+U.def.defaults.raid = false
+R.db = setmetatable({}, {
+    __index = function(_, k) local d = U.db; if d then return d[KEYS[k] or k] end end,
+    __newindex = function(_, k, v) U.db[KEYS[k] or k] = v end,
 })
+local KEYS_SET = {}
+for _, nk in pairs(KEYS) do KEYS_SET[nk] = true end
+--- Pure: the unit frames' key of a raid frames setting (exposed for the migration test).
+function R.Key(k) return KEYS[k] end
+
+local OPTIONS = {
+        { key = "raidShowRaid", basic = true, group = L["Raid layout"], type = "check", label = L["Show in a raid"], hint = L["Shown while you are in a raid. Drag them while the game's Edit Mode is open."] },
+        { key = "raidInParty", basic = true, group = L["Raid layout"], type = "check", label = L["Use them in a party too"], hint = L["In a party of five the compact frames replace the large party frames of the unit frames."] },
+        { key = "raidSortByGroup", basic = true, group = L["Raid layout"], type = "check", label = L["One column per raid group"], hint = L["In a raid, each group of five gets its own column, groups in order. Otherwise the members follow the raid list. Out of combat only: the game does not let addons move these frames in a fight, so a change waits for its end."] },
+        { key = "raidAnchor", basic = true, group = L["Raid layout"], type = "choice", choices = { { "left", L["Left"] }, { "right", L["Right"] } }, label = L["Anchor side"], hint = L["The frames line up against the left or the right edge of the block, so columns that appear or vanish grow away from that edge."] },
+        { key = "raidWidth", group = L["Raid layout"], type = "number", min = 50, max = 160, step = 2, label = L["Width"], hint = L["Width of one frame, in pixels."] },
+        { key = "raidHeight", group = L["Raid layout"], type = "number", min = 20, max = 70, step = 2, label = L["Height"], hint = L["Height of one frame, in pixels."] },
+        { key = "raidPerColumn", group = L["Raid layout"], type = "number", min = 1, max = 10, step = 1, label = L["Frames per column"], hint = L["How many frames before the next column starts. 5 gives one column per group of five."] },
+        { key = "raidGap", group = L["Raid layout"], type = "number", min = 0, max = 8, step = 1, label = L["Gap"], hint = L["Space between frames, in pixels."] },
+        { key = "raidShowName", basic = true, group = L["Raid bars and text"], type = "check", label = L["Name"], hint = L["The member's name on the bar."] },
+        { key = "raidShowRole", basic = true, group = L["Raid bars and text"], type = "check", label = L["Group role"], hint = L["A small round capsule with the role (tank, healer, damage) at the left of the frame."] },
+        { key = "raidHealthText", group = L["Raid bars and text"], type = "choice", choices = { { "none", L["None"] }, { "percent", L["Percent"] } }, label = L["Health text"], hint = L["What is written on the health bar."] },
+        { key = "raidShowPower", group = L["Raid bars and text"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
+        { key = "raidShowAbsorb", group = L["Raid bars and text"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
+        { key = "raidBarTexture", basic = true, group = L["Raid bars and text"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health bars: flat, glossy, smooth, glass, striped or brushed."] },
+        { key = "raidClassColor", group = L["Raid bars and text"], type = "check", label = L["Class colours"], hint = L["Colours the health bars by class."] },
+        { key = "raidBuffs", basic = true, group = L["Raid auras"], type = "choice", choices = { { "none", L["None"] }, { "mine", L["Cast by you"] }, { "raid", L["For the raid"] }, { "all", L["All"] } },
+          label = L["Buffs"], hint = L["Which buffs each frame shows: none, the ones you cast (heals over time, shields), the ones the game picks for raid frames, or all of them."] },
+        { key = "raidBuffPos", group = L["Raid auras"], type = "choice", choices = POSITIONS, label = L["Buff position"], hint = L["Where the buff icons sit on the frame."] },
+        { key = "raidBuffCount", group = L["Raid auras"], type = "number", min = 1, max = 6, step = 1, label = L["Buffs shown"], hint = L["How many buff icons a frame shows at most."] },
+        { key = "raidDebuffs", basic = true, group = L["Raid auras"], type = "choice", choices = { { "none", L["None"] }, { "dispel", L["You can dispel"] }, { "all", L["All"] } },
+          label = L["Debuffs"], hint = L["Which debuffs each frame shows: none, only the ones you can dispel, or all of them."] },
+        { key = "raidDebuffPos", group = L["Raid auras"], type = "choice", choices = POSITIONS, label = L["Debuff position"], hint = L["Where the debuff icons sit on the frame."] },
+        { key = "raidDebuffCount", group = L["Raid auras"], type = "number", min = 1, max = 6, step = 1, label = L["Debuffs shown"], hint = L["How many debuff icons a frame shows at most."] },
+        { key = "raidAuraSize", group = L["Raid auras"], type = "number", min = 8, max = 28, step = 1, label = L["Icon size"], hint = L["Size of the buff and debuff icons, in pixels."] },
+        { key = "raidAuraTimer", group = L["Raid auras"], type = "check", label = L["Timer numbers"], hint = L["The time left written on each icon. The cooldown spiral shows it anyway."] },
+        { key = "raidDimRange", basic = true, group = L["Raid range"], type = "check", label = L["Dim members out of range"], hint = L["Uses the healing spell of the unit frames' range option, else the game's group range (about 40 yards)."] },
+        { key = "raidRangeAlpha", group = L["Raid range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
+        { key = "raidHideBlizzard", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's raid frames"], hint = L["Moves the game's own raid and party frames out of sight (and puts them back when this is off)."] },
+}
+-- the switch, on the main page under the frames list
+for i, o in ipairs(U.def.options) do
+    if o.key == "showParty" then
+        table.insert(U.def.options, i + 1, { key = "raid", basic = true, group = L["Frames"], type = "check", label = L["Raid frames"],
+            hint = L["Compact frames for the raid (and for your party if you prefer): a health bar, name, role, auras and range per member. Set them on the Raid frames page."] })
+        break
+    end
+end
+for _, o in ipairs(OPTIONS) do U.def.options[#U.def.options + 1] = o end
 
 local MAX_GROUPS, MAX_RAID_UNITS = 8, 40
 local box
@@ -64,9 +100,11 @@ local function classColor(unit)
     if c then return c.r, c.g, c.b end
 end
 
-local function updateRole(b, db)
+local function updateRole(b, db, sampleRole)
     local role
-    if db.showRole and UnitGroupRolesAssigned and b.unit then
+    if sampleRole then -- the simulated frames of the settings editor
+        role = db.showRole and sampleRole or nil
+    elseif db.showRole and UnitGroupRolesAssigned and b.unit then
         local ok, r = pcall(function() local v = UnitGroupRolesAssigned(b.unit); return ROLE_ATLAS[v] and v or nil end)
         role = ok and r or nil
     end
@@ -127,11 +165,85 @@ function R:Update(unit)
     if b then self:UpdateButton(b) end
 end
 
+----------------------------------------------------------------------
+-- Auras: the game's own aura display (CW.AuraGroup, an AuraContainer) per frame, so the icons keep updating in combat and in
+-- instances, where addon code cannot read other units' auras. Our code only says which unit, which filter, how many, how big, where.
+----------------------------------------------------------------------
+local BUFF_FILTER = { mine = "HELPFUL|PLAYER", raid = "HELPFUL|RAID", all = "HELPFUL" }
+local DEBUFF_FILTER = { dispel = "HARMFUL|RAID", all = "HARMFUL" }
+local CORNER = { topleft = "TOPLEFT", topright = "TOPRIGHT", bottomleft = "BOTTOMLEFT", bottomright = "BOTTOMRIGHT", center = "CENTER" }
+
+--- Pure: the anchor point and offsets of an icon strip at `pos` (the strip stays 2 px inside the frame; at the bottom it stays over the
+--- absorb line). Exposed for the tests.
+function R.AuraAnchor(pos)
+    local p = CORNER[pos] or "TOPRIGHT"
+    local x = p:find("LEFT", 1, true) and 2 or (p:find("RIGHT", 1, true) and -2 or 0)
+    local y = p:find("TOP", 1, true) and -2 or (p:find("BOTTOM", 1, true) and 4 or 0)
+    return p, x, y
+end
+
+local function placeStrip(b, c, pos, count, size)
+    if not c then return end
+    local p, x, y = R.AuraAnchor(pos)
+    pcall(function()
+        c:ClearAllPoints()
+        c:SetSize(count * (size + 1) - 1, size)
+        c:SetPoint(p, b, p, x, y)
+    end)
+end
+
+--- The raid marker steps to the top centre when buffs or debuffs take its top right corner.
+local function placeMarker(b, db)
+    local taken = (BUFF_FILTER[db.buffs] and db.buffPos == "topright") or (DEBUFF_FILTER[db.debuffs] and db.debuffPos == "topright")
+    b.raid:ClearAllPoints()
+    if taken then b.raid:SetPoint("TOP", b, "TOP", 0, -1) else b.raid:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -1) end
+end
+
+--- Create (once) and describe the two icon strips of a frame from the options. Safe in combat: none of this is a secure frame.
+local function layoutAuras(b)
+    local db = R.db
+    if not db then return end
+    local lvl = b:GetFrameLevel()
+    local style = { timer = db.auraTimer and true or false, timerSize = math.max(7, floor(db.auraSize * 0.55)), stackSize = math.max(8, floor(db.auraSize * 0.65)) }
+    for _, k in ipairs({ "buff", "debuff" }) do
+        local filter = (k == "buff" and BUFF_FILTER or DEBUFF_FILTER)[db[k .. "s"]]
+        local key = k .. "C"
+        if filter and not b[key] then
+            b[key] = CW.AuraGroup(b, b.unit or "player", filter, { max = db[k .. "Count"], size = db.auraSize, gap = 1, style = style,
+                border = k == "debuff" and { 0.8, 0.2, 0.2 } or { 0.35, 0.35, 0.35 } })
+            if b[key] then pcall(b[key].SetFrameLevel, b[key], lvl + 4) end -- over the bars, under the name and role
+        end
+        local c = b[key]
+        if c then
+            if filter then
+                CW.AuraGroupSet(c, { filter = filter, max = db[k .. "Count"], size = db.auraSize, gap = 1, style = style })
+                placeStrip(b, c, db[k .. "Pos"], db[k .. "Count"], db.auraSize)
+            end
+            pcall(c.SetShown, c, (filter and b.unit) and true or false)
+        end
+    end
+    placeMarker(b, db)
+end
+
+--- The strips follow the unit the header gives the button.
+local function auraUnit(b)
+    for _, key in ipairs({ "buffC", "debuffC" }) do
+        local c = b[key]
+        if c then
+            if b.unit then pcall(c.SetUnit, c, b.unit) end
+            local db = R.db
+            local filter = db and (key == "buffC" and BUFF_FILTER[db.buffs] or key == "debuffC" and DEBUFF_FILTER[db.debuffs])
+            pcall(c.SetShown, c, (filter and b.unit) and true or false)
+        end
+    end
+end
+
 --- Draw one button (called by the template's OnLoad, also for buttons the game creates in combat). The unit comes later, from the header.
-local function style(b)
+--- Draw one button. `preview`: a simulated frame of the settings editor (a plain frame: no unit, no click, not listed).
+local function style(b, preview)
     if b.twStyled then return end
     b.twStyled = true
-    if _G.ClickCastFrames then _G.ClickCastFrames[b] = true end
+    if _G.ClickCastFrames and not preview then _G.ClickCastFrames[b] = true end
     Theme.ApplyBackdrop(b, "bgRow", "border")
     local lvl = b:GetFrameLevel()
     b.health = CreateFrame("StatusBar", nil, b)
@@ -178,6 +290,7 @@ local function style(b)
     b.raid:SetSize(14, 14)
     b.raid:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -1)
     b.raid:Hide()
+    if preview then return b end
     b:SetScript("OnEnter", function(self)
         if GameTooltip and GameTooltip.SetUnit and self.unit then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); pcall(GameTooltip.SetUnit, GameTooltip, self.unit); GameTooltip:Show() end
     end)
@@ -187,14 +300,16 @@ local function style(b)
         if name ~= "unit" then return end
         if self.unit and byUnit[self.unit] == self then byUnit[self.unit] = nil end
         self.unit = type(value) == "string" and value or nil
+        auraUnit(self)
         if self.unit then byUnit[self.unit] = self; if R.enabled then R:UpdateButton(self) end end
     end)
     local u = b:GetAttribute("unit")
-    if u then b.unit = u; byUnit[u] = b end
+    if type(u) == "string" then b.unit = u; byUnit[u] = b end
+    layoutAuras(b)
     btns[#btns + 1] = b
 end
 
-_G.TemperedWorksRaid_OnLoad = style
+_G.TemperedWorksRaid_OnLoad = function(b) style(b) end
 
 --- Dim the frames of members out of range (the unit frames' heal spell when there is one, else the game's group range).
 function R:UpdateRange()
@@ -292,6 +407,7 @@ function R:Configure()
     for _, b in ipairs(btns) do
         b:SetSize(w, h)
         b.health:SetStatusBarTexture(tex)
+        layoutAuras(b)
     end
     local cols = db.sortByGroup and MAX_GROUPS or ceil(MAX_RAID_UNITS / per)
     box:SetSize(cols * (w + gap) - gap, per * (h + gap) - gap)
@@ -362,7 +478,160 @@ function R:OnDisable()
     if box then box:Hide() end -- hiding the container hides the headers at once, even in combat
     if inCombat() then C_Timer.After(2, retryTeardown) else self:Teardown() end
 end
-function R:OnOption() if inCombat() then self.pending = "setup" else self:Setup() end end
+function R:OnOption(key)
+    if key and not (KEYS_SET[key] or key == "manaColor") then return end -- a setting of the other unit frames
+    if inCombat() then self.pending = "setup" else self:Setup() end
+end
+
+----------------------------------------------------------------------
+-- Settings editor: simulated raid frames (same drawing code, sample members), laid out like the headers would, repainted on every
+-- change and scaled down to fit the panel.
+----------------------------------------------------------------------
+local SAMPLE = {
+    { "Brannoc", "WARRIOR", "TANK" }, { "Elowyn", "PRIEST", "HEALER" }, { "Kazrik", "ROGUE", "DAMAGER" }, { "Mirelle", "MAGE", "DAMAGER" },
+    { "Tharn", "DRUID", "HEALER" }, { "Velka", "HUNTER", "DAMAGER" }, { "Ordan", "PALADIN", "TANK" }, { "Syla", "WARLOCK", "DAMAGER" },
+    { "Grumak", "SHAMAN", "HEALER" }, { "Ilvane", "MAGE", "DAMAGER" },
+}
+local SAMPLE_HEALTH = { 100, 82, 64, 100, 45, 91, 23, 100, 70, 55 }
+local SAMPLE_BUFF = { "Interface\\Icons\\Spell_Holy_Renew", "Interface\\Icons\\Spell_Nature_Rejuvenation", "Interface\\Icons\\Spell_Holy_PowerWordShield",
+    "Interface\\Icons\\Spell_Nature_Regeneration", "Interface\\Icons\\Spell_Holy_WordFortitude", "Interface\\Icons\\Spell_Holy_MagicalSentry" }
+local SAMPLE_DEBUFF = { "Interface\\Icons\\Spell_Shadow_ShadowWordPain", "Interface\\Icons\\Spell_Nature_Slow", "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
+    "Interface\\Icons\\Ability_Creature_Poison_02", "Interface\\Icons\\Spell_Frost_FrostNova", "Interface\\Icons\\Spell_Shadow_AbominationExplosion" }
+local MEMBER_COUNTS = { 5, 10, 20 }
+local rsample = { members = 10 }
+R.sample = rsample
+
+local function sampleStrip(b, key, list, n, pos, db)
+    b[key] = b[key] or {}
+    local icons = b[key]
+    local size = db.auraSize
+    local p, x, y = R.AuraAnchor(pos)
+    local width = db[key == "sBuffs" and "buffCount" or "debuffCount"] * (size + 1) - 1
+    for i = 1, 6 do
+        local ic = icons[i]
+        if not ic then
+            ic = CreateFrame("Frame", nil, b, "BackdropTemplate")
+            ic:SetFrameLevel(b:GetFrameLevel() + 4)
+            Theme.ApplyBackdrop(ic, "bg", key == "sDebuffs" and "remaining" or "border")
+            ic.tex = ic:CreateTexture(nil, "ARTWORK")
+            ic.tex:SetPoint("TOPLEFT", 1, -1); ic.tex:SetPoint("BOTTOMRIGHT", -1, 1)
+            ic.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            icons[i] = ic
+        end
+        if i <= n then
+            ic:SetSize(size, size)
+            ic:ClearAllPoints()
+            -- icons flow left to right inside a strip as wide as the count, like the game's container
+            local left = (p == "CENTER") and -width / 2 or (p:find("RIGHT", 1, true) and -width or 0)
+            ic:SetPoint(p:find("TOP", 1, true) and "TOPLEFT" or (p:find("BOTTOM", 1, true) and "BOTTOMLEFT" or "LEFT"), b, p, x + left + (i - 1) * (size + 1), y)
+            ic.tex:SetTexture(list[(i - 1) % #list + 1])
+            ic:Show()
+        else
+            ic:Hide()
+        end
+    end
+end
+
+--- Paint simulated member `i` (1-based) on button `b` with the raid options `db`.
+function R.PaintSample(b, i, db)
+    local m = SAMPLE[(i - 1) % #SAMPLE + 1]
+    local name, class, role = m[1], m[2], m[3]
+    local hp = SAMPLE_HEALTH[(i - 1) % #SAMPLE_HEALTH + 1]
+    local dead, off, out = i == 7, i == 14, (i == 4 or i == 12)
+    b:SetSize(db.width, db.height)
+    b.health:SetStatusBarTexture(Theme.BarTexture(db.barTexture))
+    b.health:SetMinMaxValues(0, 100); b.health:SetValue(dead and 0 or hp)
+    local c = db.classColor and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if c then b.health:SetStatusBarColor(c.r, c.g, c.b) else b.health:SetStatusBarColor(Theme.Color("done")) end
+    b.name:SetShown(db.showName and true or false)
+    b.name:SetText(name)
+    b.absorb:SetShown(db.showAbsorb and true or false)
+    b.absorb:SetMinMaxValues(0, 100); b.absorb:SetValue((i % 4 == 2) and 30 or 0)
+    b.power:SetShown(db.showPower and true or false)
+    local token = (class == "WARRIOR") and "RAGE" or (class == "ROGUE" and "ENERGY" or "MANA")
+    b.power:SetMinMaxValues(0, 100); b.power:SetValue(token == "RAGE" and 30 or 75)
+    local UF = CW.Modules.Get("UnitFrames")
+    local mc = token == "MANA" and UF and UF.db and UF.db.manaColor
+    local pc = PowerBarColor and PowerBarColor[token]
+    if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3]) elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("rested")) end
+    b.hp:SetText((db.healthText == "percent" and not dead and not off) and (hp .. "%") or "")
+    b.status:SetText(dead and L["Dead"] or (off and L["Offline"] or ""))
+    if i == 1 and SetRaidTargetIconTexture and pcall(SetRaidTargetIconTexture, b.raid, 8) then b.raid:Show() else b.raid:Hide() end
+    placeMarker(b, db)
+    updateRole(b, db, role)
+    pcall(b.SetBackdropBorderColor, b, Theme.Color((i == 3) and "remaining" or "border"))
+    local nb = BUFF_FILTER[db.buffs] and math.min(db.buffCount, (i % 3) + (db.buffs == "all" and 2 or 0)) or 0
+    local nd = DEBUFF_FILTER[db.debuffs] and ((i % 4 == 1) and math.min(db.debuffCount, db.debuffs == "all" and 2 or 1) or 0) or 0
+    sampleStrip(b, "sBuffs", SAMPLE_BUFF, nb, db.buffPos, db)
+    sampleStrip(b, "sDebuffs", SAMPLE_DEBUFF, nd, db.debuffPos, db)
+    b:SetAlpha((dead or off) and 0.55 or ((out and db.dimRange) and db.rangeAlpha / 100 or 1))
+end
+
+function R.PaintPreview()
+    local p = R.preview
+    if not p then return end
+    local db = R.db
+    local n = rsample.members
+    local w, h, gap = db.width, db.height, db.gap
+    local per = (db.sortByGroup and n > 5) and 5 or db.perColumn
+    local cols = math.ceil(n / per)
+    local rows = math.min(per, n)
+    local right = db.anchor == "right"
+    for i, b in ipairs(p.btns) do
+        if i <= n then
+            R.PaintSample(b, i, db)
+            local col, row = floor((i - 1) / per), (i - 1) % per
+            b:ClearAllPoints()
+            if right then b:SetPoint("TOPRIGHT", p.holder, "TOPRIGHT", -col * (w + gap), -row * (h + gap))
+            else b:SetPoint("TOPLEFT", p.holder, "TOPLEFT", col * (w + gap), -row * (h + gap)) end
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
+    local tw, th = cols * (w + gap) - gap, rows * (h + gap) - gap
+    p.holder:SetSize(tw, th)
+    local aw, ah = (p.panel:GetWidth() or 0) - 24, p.panel:GetHeight() - 56
+    local scale = 1
+    if aw > 0 and tw > aw then scale = aw / tw end
+    if ah > 0 and th * scale > ah then scale = ah / th end
+    p.holder:SetScale(scale)
+    for _, b in ipairs(p.buttons) do b.refresh() end
+end
+
+--- The editor block of the Raid frames sub-page (pinned above its options).
+function R.BuildEditor(B)
+    B:block(266, function(rw)
+        local panel = CreateFrame("Frame", nil, rw, "BackdropTemplate")
+        panel:SetPoint("TOPLEFT", 0, 0); panel:SetPoint("TOPRIGHT", 0, 0)
+        panel:SetHeight(260)
+        Theme.ApplyBackdrop(panel, "bgRow", "border")
+        local holder = CreateFrame("Frame", nil, panel)
+        holder:SetPoint("TOP", panel, "TOP", 0, -14)
+        R.preview = { panel = panel, holder = holder, btns = {}, buttons = {} }
+        for i = 1, 20 do R.preview.btns[i] = style(CreateFrame("Frame", nil, holder, "BackdropTemplate"), true) end
+        local function cycle(label, x, w, get, step)
+            local b = Theme.CreateButton(panel, w, 22, "")
+            b:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", x, 8)
+            b.refresh = function() b.text:SetText(label .. ": " .. get()) end
+            b:SetScript("OnClick", function() step(); R.PaintPreview() end)
+            R.preview.buttons[#R.preview.buttons + 1] = b
+            return b
+        end
+        cycle(L["Members"], 10, 140, function() return tostring(rsample.members) end, function()
+            for i, c in ipairs(MEMBER_COUNTS) do if c == rsample.members then rsample.members = MEMBER_COUNTS[i % #MEMBER_COUNTS + 1] break end end
+        end)
+        panel:SetScript("OnSizeChanged", function() R.PaintPreview() end)
+        R.PaintPreview()
+    end)
+end
+
+-- the Raid frames sub-page of the unit frames settings, right after the Editor
+table.insert(U.def.subpages, 2, { title = L["Raid frames"], icon = "list", extra = R.BuildEditor, extraFirst = true, pinned = true,
+    groups = { L["Raid layout"], L["Raid bars and text"], L["Raid auras"], L["Raid range"] },
+    desc = L["The compact raid frames: see them on simulated members while you set their size, layout, content and auras."] })
+U.settingsRefresh = U.settingsRefresh or {}
+table.insert(U.settingsRefresh, function() R.PaintPreview() end)
 
 ----------------------------------------------------------------------
 -- Events

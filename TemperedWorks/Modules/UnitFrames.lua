@@ -133,8 +133,11 @@ end
 local U = CW.Modules.Register("UnitFrames", {
     category = "combat",
     subpages = {
-        { title = L["Content"], icon = "list", groups = { L["Content"] }, desc = L["What each frame shows: text, bars, level, role and PvP."] },
-        { title = L["Auras and range"], icon = "list", groups = { L["Auras"], L["Party range"] }, desc = L["Buff and debuff icons, and fading out-of-range party members."] },
+        { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, pinned = true, groups = { L["Size"], L["Portrait"], L["Bars"], L["Text"] },
+          desc = L["Change the look of the frames and see it at once on a simulated player and target frame."] },
+        { title = L["Indicators"], icon = "list", groups = { L["Indicators"] }, desc = L["The small badges on the portrait: group role, PvP state and resting."] },
+        { title = L["Auras"], icon = "list", groups = { L["Auras"] }, desc = L["The target's buff and debuff icons."] },
+        { title = L["Party range"], icon = "list", groups = { L["Party range"] }, desc = L["Fading out-of-range party members."] },
         { title = L["Game frames"], icon = "list", groups = { L["Game frames"] }, desc = L["Which of the game's own unit frames to hide."] },
     },
     title = L["Unit frames"],
@@ -151,40 +154,40 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "showPet", group = L["Frames"], type = "check", label = L["Pet frame"], hint = L["Shown while you have a pet. Drag it while the game's Edit Mode is open."] },
         { key = "showToT", group = L["Frames"], type = "check", label = L["Target of target frame"], hint = L["A smaller frame for what your target is targeting."] },
         { key = "showParty", basic = true, group = L["Frames"], type = "check", label = L["Party frames"], hint = L["Four smaller frames for your party members, shown while you are in a group. Drag them while the game's Edit Mode is open."] },
-        { key = "showRole", group = L["Content"], type = "check", label = L["Group role"], hint = L["The role of each group member (tank, healer, damage) on the top left of the portrait, on the party frames and on yours while you are grouped."] },
-        { key = "showPvp", group = L["Content"], type = "check", label = L["PvP state"], hint = L["The game's PvP badge (Horde, Alliance or free-for-all) at the bottom of the portrait of every unit that is flagged for PvP."] },
-        { key = "dimRange", group = L["Party range"], type = "check", label = L["Dim members out of range"], hint = L["A party member too far for your main healing spell gets a fainter frame. Without a healing spell, the game's own group range (about 40 yards) is used."] },
-        { key = "rangeAlpha", group = L["Party range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
-        { key = "healSpell", group = L["Party range"], type = "text", label = L["Healing spell"], hint = L["Name or number of the spell whose range counts. Empty: your class's main heal (Flash Heal, Healing Touch, Healing Wave, Holy Light)."] },
-        { key = "showCast", group = L["Content"], type = "check", label = L["Cast bar"], hint = L["A bar under the player, target and focus frames while they cast or channel."] },
-        { key = "width", group = L["Frames"], type = "number", min = 120, max = 420, step = 10, label = L["Width"], hint = L["Width of both frames, in pixels."] },
-        { key = "height", group = L["Frames"], type = "number", min = 48, max = 90, step = 2, label = L["Height"], hint = L["Height of both frames, in pixels. The portrait ring is drawn at this size: 56 is sharpest."] },
-        { key = "portrait", basic = true, group = L["Frames"], type = "check", label = L["Portrait"], hint = L["A round portrait with a ring: gold and studded for elites, silver for rares."] },
-        { key = "mirrorTarget", group = L["Frames"], type = "check", label = L["Portrait on the right of the target"], hint = L["The target frame is mirrored, like the game's own."] },
-        { key = "healthText", basic = true, group = L["Content"], type = "choice",
+        { key = "width", group = L["Size"], type = "number", min = 120, max = 420, step = 10, label = L["Width"], hint = L["Width of both frames, in pixels."] },
+        { key = "height", group = L["Size"], type = "number", min = 48, max = 90, step = 2, label = L["Height"], hint = L["Height of both frames, in pixels. The portrait ring is drawn at this size: 56 is sharpest."] },
+        { key = "portrait", basic = true, group = L["Portrait"], type = "check", label = L["Portrait"], hint = L["A round portrait with a ring: gold and studded for elites, silver for rares."] },
+        { key = "mirrorTarget", group = L["Portrait"], type = "check", label = L["Portrait on the right of the target"], hint = L["The target frame is mirrored, like the game's own."] },
+        { key = "vanillaDragon", group = L["Portrait"], type = "check", label = L["Dragon for rare and elite"], hint = L["Draws a gold (elite) or silver (rare) dragon around the portrait of rare and elite targets, instead of the crown."] },
+        { key = "barTexture", group = L["Bars"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health, power and cast bars: flat, glossy, smooth, glass, striped or brushed."] },
+        { key = "classColor", group = L["Bars"], type = "check", label = L["Class colour on your frame"], hint = L["Colours your own health bar by class. The target's bar follows its reaction (hostile, neutral, friendly)."] },
+        { key = "powerBar", group = L["Bars"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
+        { key = "manaColor", group = L["Bars"], type = "color", label = L["Mana colour"], hint = L["Colour of the mana bar. The default is a lighter blue than the game's, easier to read on the dark groove."] },
+        { key = "druidMana", group = L["Bars"], type = "check", label = L["Druid mana in forms"], hint = L["Druids: in bear or cat form, a thin mana bar stays under your frame, so you still see your mana."] },
+        { key = "showAbsorb", group = L["Bars"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
+        { key = "showCast", group = L["Bars"], type = "check", label = L["Cast bar"], hint = L["A bar under the player, target and focus frames while they cast or channel."] },
+        { key = "healthText", basic = true, group = L["Text"], type = "choice",
           choices = { { "both", L["Value and percent"] }, { "value", L["Value"] }, { "percent", L["Percent"] }, { "none", L["None"] } },
           label = L["Health text"], hint = L["What is written on the health bar."] },
-        { key = "vanillaDragon", group = L["Frames"], type = "check", label = L["Dragon for rare and elite"], hint = L["Draws a gold (elite) or silver (rare) dragon around the portrait of rare and elite targets, instead of the crown."] },
-        { key = "nameOnBar", group = L["Content"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
-        { key = "barTexture", group = L["Content"], type = "texture", default = "gloss", label = L["Bar texture"], hint = L["The look of the health, power and cast bars: flat, glossy, smooth, glass, striped or brushed."] },
-        { key = "manaText", group = L["Content"], type = "choice",
+        { key = "nameOnBar", group = L["Text"], type = "check", label = L["Name on the health bar"], hint = L["The health bar fills the name line too and the name is written on it, instead of above it."] },
+        { key = "manaText", group = L["Text"], type = "choice",
           choices = { { "never", L["Never"] }, { "hover", L["On hover"] }, { "always", L["Always"] } },
           label = L["Mana text"], hint = L["When the mana is written on the power bar."] },
-        { key = "manaFormat", group = L["Content"], type = "choice",
+        { key = "manaFormat", group = L["Text"], type = "choice",
           choices = { { "percent", L["Percent"] }, { "value", L["Value"] }, { "both", L["Value and percent"] } },
           label = L["Mana text format"], hint = L["What is written for the mana: a percentage, the value, or both."] },
-        { key = "manaColor", group = L["Content"], type = "color", label = L["Mana colour"], hint = L["Colour of the mana bar. The default is a lighter blue than the game's, easier to read on the dark groove."] },
-        { key = "powerBar", group = L["Content"], type = "check", label = L["Power bar"], hint = L["A thin bar under the health: mana, rage, energy."] },
-        { key = "druidMana", group = L["Content"], type = "check", label = L["Druid mana in forms"], hint = L["Druids: in bear or cat form, a thin mana bar stays under your frame, so you still see your mana."] },
-        { key = "showAbsorb", group = L["Content"], type = "check", label = L["Absorb bar"], hint = L["A thin bar for the shields on the unit."] },
-        { key = "showLevel", group = L["Content"], type = "check", label = L["Level"], hint = L["The unit's level on the health bar."] },
-        { key = "levelColor", group = L["Content"], type = "check", label = L["Level colour by difficulty"], hint = L["The target's level is coloured like the game's own: red for much higher than you, orange, yellow for your level, green, grey for no experience. A skull-level unit is red."] },
-        { key = "showRest", group = L["Content"], type = "check", label = L["Resting animation"], hint = L["A small animated zzz at the top left of your frame while you are resting (inn or city)."] },
-        { key = "classColor", group = L["Content"], type = "check", label = L["Class colour on your frame"], hint = L["Colours your own health bar by class. The target's bar follows its reaction (hostile, neutral, friendly)."] },
+        { key = "showLevel", group = L["Text"], type = "check", label = L["Level"], hint = L["The unit's level on the health bar."] },
+        { key = "levelColor", group = L["Text"], type = "check", label = L["Level colour by difficulty"], hint = L["The target's level is coloured like the game's own: red for much higher than you, orange, yellow for your level, green, grey for no experience. A skull-level unit is red."] },
+        { key = "showRole", group = L["Indicators"], type = "check", label = L["Group role"], hint = L["The role of each group member (tank, healer, damage) on the top left of the portrait, on the party frames and on yours while you are grouped."] },
+        { key = "showPvp", group = L["Indicators"], type = "check", label = L["PvP state"], hint = L["The game's PvP badge (Horde, Alliance or free-for-all) at the bottom of the portrait of every unit that is flagged for PvP."] },
+        { key = "showRest", group = L["Indicators"], type = "check", label = L["Resting animation"], hint = L["A small animated zzz at the top left of your frame while you are resting (inn or city)."] },
         { key = "showAuras", basic = true, group = L["Auras"], type = "check", label = L["Target buffs and debuffs"], hint = L["Two rows of icons under the target frame: buffs, then debuffs, with their timers. Hover one for its tooltip."] },
         { key = "nativeAuras", group = L["Auras"], type = "check", label = L["Use the game's aura frames"], hint = L["The game's own aura display fills the icons, so they keep updating in combat and in instances, where addons cannot read auras. Turn off to draw them ourselves (they then freeze in an instance fight)."] },
         { key = "auraSize", group = L["Auras"], type = "number", min = 14, max = 32, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
         { key = "auraCount", group = L["Auras"], type = "number", min = 4, max = 16, step = 1, label = L["Icons per row"], hint = L["How many buffs and how many debuffs are shown at most."] },
+        { key = "dimRange", group = L["Party range"], type = "check", label = L["Dim members out of range"], hint = L["A party member too far for your main healing spell gets a fainter frame. Without a healing spell, the game's own group range (about 40 yards) is used."] },
+        { key = "rangeAlpha", group = L["Party range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
+        { key = "healSpell", group = L["Party range"], type = "text", label = L["Healing spell"], hint = L["Name or number of the spell whose range counts. Empty: your class's main heal (Flash Heal, Healing Touch, Healing Wave, Holy Light)."] },
         { key = "hidePlayer", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's player frame"], hint = L["The game's own frame is moved out of sight (and put back when this is off)."] },
         { key = "hideFocus", group = L["Game frames"], type = "check", label = L["Hide the game's focus frame"], hint = L["Hides the game's focus frame: this module shows it instead."] },
         { key = "hidePet", group = L["Game frames"], type = "check", label = L["Hide the game's pet frame"], hint = L["Hides the game's pet frame: this module shows it instead."] },
@@ -321,12 +324,22 @@ local function newAura(parent, debuff, index)
     return a
 end
 
-local function build(unit)
+--- One frame. `preview` (a parent frame): the simulated frame of the settings editor, a plain frame that follows no unit, takes no
+--- click and is not listed in U.frames (painted by U.PaintSample).
+local function build(unit, preview)
     local def = UNITS[unit]
-    local box = CW.HUD.Create("unit_" .. unit, { w = 230, h = 56, point = "CENTER", x = def.x, y = def.y, panel = false, label = def.label })
-    box:SetFrameStrata("BACKGROUND") -- the lowest strata: every other interface (windows, bags, menus) draws over the unit frames
-    local b = CreateFrame("Button", def.name, box, "SecureUnitButtonTemplate,BackdropTemplate")
-    b:SetAllPoints(box)
+    local box, b
+    if preview then
+        box = CreateFrame("Frame", nil, preview)
+        b = CreateFrame("Frame", nil, box, "BackdropTemplate")
+        b:SetAllPoints(box)
+    else
+        box = CW.HUD.Create("unit_" .. unit, { w = 230, h = 56, point = "CENTER", x = def.x, y = def.y, panel = false, label = def.label })
+        box:SetFrameStrata("BACKGROUND") -- the lowest strata: every other interface (windows, bags, menus) draws over the unit frames
+        b = CreateFrame("Button", def.name, box, "SecureUnitButtonTemplate,BackdropTemplate")
+        b:SetAllPoints(box)
+    end
+    if not preview then
     b:SetAttribute("unit", unit)
     -- plain clicks, and a wildcard for every modifier: the game's click bindings (spellbook > mouse shortcuts) put your spells on some clicks
     -- (left, ALT-left...) and leave "target" and "open the menu" to the CTRL clicks by default; a modified click only finds an action
@@ -347,6 +360,7 @@ local function build(unit)
     b:HookScript("OnEnter", function(self) self.hover = true; U:Update(unit) end) -- mana text "on hover"
     b:HookScript("OnLeave", function(self) self.hover = nil; U:Update(unit); if GameTooltip then GameTooltip:Hide() end end)
     if _G.ClickCastFrames then _G.ClickCastFrames[b] = true end -- click-casting addons (Clique...) pick frames up from this table
+    end
     local lvl = b:GetFrameLevel()
     b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
     b.plate:SetFrameLevel(lvl + 1)
@@ -464,10 +478,12 @@ local function build(unit)
         end
         local db = U.db
         local o = function(border) return { max = db.auraCount, size = db.auraSize, gap = 2, border = border } end
-        b.buffC = CW.AuraGroup(b, "target", "HELPFUL", o({ 0.35, 0.35, 0.35 }))
-        b.debuffC = CW.AuraGroup(b, "target", "HARMFUL", o({ 0.8, 0.2, 0.2 }))
+        if not preview then -- the simulated frame draws sample icons itself
+            b.buffC = CW.AuraGroup(b, "target", "HELPFUL", o({ 0.35, 0.35, 0.35 }))
+            b.debuffC = CW.AuraGroup(b, "target", "HARMFUL", o({ 0.8, 0.2, 0.2 }))
+        end
     end
-    if unit == "targettarget" then -- its health does not raise events of its own: a light timer follows it
+    if unit == "targettarget" and not preview then -- its health does not raise events of its own: a light timer follows it
         b:SetScript("OnUpdate", CW.Modules.Wrap("UnitFrames targettarget", function(self, dt)
             self.t = (self.t or 0) + dt
             if self.t > 0.25 then self.t = 0; if UnitExists("targettarget") then U:Update("targettarget") end end
@@ -483,15 +499,36 @@ local function build(unit)
         b.zzz:SetPoint("BOTTOMLEFT", b.zzzf, "BOTTOMLEFT", 0, 0)
         b.zzzf:Hide()
     end
-    local f = { unit = unit, box = box, btn = b }
-    frames[unit] = f
+    local f = { unit = unit, box = box, btn = b, preview = preview and true or nil }
+    if not preview then frames[unit] = f end
     return f
+end
+
+local DRUID_GAP, DRUID_INSET = 1, 12 -- the druid mana bar: right under the power bar, a little shorter on both sides
+
+--- Height the druid mana bar adds under the frame while it shows (0 otherwise).
+local function druidExtra(b)
+    return b.druid and b.druid.groove:IsShown() and POWER_H + (b.druidGap or DRUID_GAP) or 0
+end
+
+--- The plate behind the bars; while the druid mana bar shows it reaches further down to hold it. The plate is not a secure frame:
+--- re-anchoring it is fine in combat (the secure button keeps its size).
+local function placePlate(b)
+    local H, mirror, bottom = b.H or 0, b.mirror, PAD - druidExtra(b)
+    b.plate:ClearAllPoints()
+    if b.portraitOn then
+        b.plate:SetPoint("TOPLEFT", mirror and 0 or H / 2, -PAD)
+        b.plate:SetPoint("BOTTOMRIGHT", mirror and -H / 2 or 0, bottom)
+    else
+        b.plate:SetPoint("TOPLEFT", 0, -PAD)
+        b.plate:SetPoint("BOTTOMRIGHT", 0, bottom)
+    end
 end
 
 --- The cast bar under the frame, pushed below the druid mana bar while that one shows. Neither is a secure frame: also fine in combat.
 local function placeCast(b)
     if not b.cast then return end
-    local y = -2 - (b.druid and b.druid.groove:IsShown() and POWER_H + 2 or 0)
+    local y = -2 - druidExtra(b)
     local lead, mirror = b.lead or 0, b.mirror
     b.cast.groove:ClearAllPoints()
     b.cast.groove:SetPoint("TOPLEFT", b, "BOTTOMLEFT", mirror and PAD or lead + 4, y)
@@ -499,10 +536,10 @@ local function placeCast(b)
     b.cast.groove:SetHeight(CAST_H)
 end
 
---- Size and arrange everything from the options (not in combat: secure frames cannot be resized then).
-function U:Layout()
-    local db = self.db
-    for unit, f in pairs(frames) do
+--- Size and arrange one frame (live or simulated) from the options.
+local function layoutFrame(f, db)
+    local unit = f.unit
+    do
         local b = f.btn
         local H = db.height
         local tex = Theme.BarTexture(db.barTexture)
@@ -527,14 +564,11 @@ function U:Layout()
         b.badge:SetShown(db.showLevel)
         b.level:SetShown(db.showLevel)
         -- plate: starts under the middle of the portrait; its round hole (mask) keeps it from showing through the picture when the frame fades
-        b.plate:ClearAllPoints()
+        b.H, b.portraitOn, b.mirror = H, portrait, mirror
+        placePlate(b)
         if portrait then
-            b.plate:SetPoint("TOPLEFT", mirror and 0 or H / 2, -PAD)
-            b.plate:SetPoint("BOTTOMRIGHT", mirror and -H / 2 or 0, PAD)
             if b.plateMask then pcall(b.plateTex.AddMaskTexture, b.plateTex, b.plateMask) end
         else
-            b.plate:SetPoint("TOPLEFT", 0, -PAD)
-            b.plate:SetPoint("BOTTOMRIGHT", 0, PAD)
             if b.plateMask then pcall(b.plateTex.RemoveMaskTexture, b.plateTex, b.plateMask) end
         end
         -- content between the portrait and the far edge
@@ -573,11 +607,14 @@ function U:Layout()
         b.power.groove:SetPoint("TOPRIGHT", b.health.groove, "BOTTOMRIGHT", 0, -2)
         b.power.groove:SetHeight(max(pw, 1))
         b.power.groove:SetShown(pw > 0)
-        b.lead, b.mirror = lead, mirror
-        if b.druid then
+        b.lead = lead
+        if b.druid then -- under the power bar (under the health bar when there is no power bar), as thick, a little shorter
+            local above = pw > 0 and b.power.groove or b.health.groove
+            local gap = pw > 0 and DRUID_GAP or 2
+            b.druidGap = gap
             b.druid.groove:ClearAllPoints()
-            b.druid.groove:SetPoint("TOPLEFT", b, "BOTTOMLEFT", lead + 4, -2)
-            b.druid.groove:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", -PAD, -2)
+            b.druid.groove:SetPoint("TOPLEFT", above, "BOTTOMLEFT", DRUID_INSET, -gap)
+            b.druid.groove:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", -DRUID_INSET, -gap)
             b.druid.groove:SetHeight(POWER_H)
         end
         placeCast(b)
@@ -601,8 +638,13 @@ function U:Layout()
                 end
             end
         end
-        CW.HUD.Clamp(f.box)
+        if not f.preview then CW.HUD.Clamp(f.box) end
     end
+end
+
+--- Size and arrange everything from the options (not in combat: secure frames cannot be resized then).
+function U:Layout()
+    for _, f in pairs(frames) do layoutFrame(f, self.db) end
 end
 
 ----------------------------------------------------------------------
@@ -628,6 +670,34 @@ local function classColor(unit)
     local _, token = UnitClass(unit)
     local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
     if c then return c.r, c.g, c.b end
+end
+
+--- The portrait ring of a frame for a classification ("elite", "rare"...): plain, gold studded, silver, or the painted dragon.
+local function paintRing(b, unit, db, classification)
+    local ringKey = unit ~= "player" and unit ~= "pet" and not PARTY[unit] and U.RingKey(classification) or "unitRing"
+    local dragon = db.vanillaDragon and db.portrait and DRAGON_COLOR[ringKey]
+    if dragon then
+        local flip = not (unit == "target" and db.mirrorTarget) -- the art's head faces left: flip it for a left portrait
+        b.dragon:SetTexture(Theme.Art.unitDragon)
+        b.dragon:SetVertexColor(Theme.Color(dragon))
+        b.dragon:SetTexCoord(flip and 1 or 0, flip and 0 or 1, 0, 1)
+        b.dragon:SetSize(db.height * DRAGON / RING, db.height * DRAGON / RING)
+        b.dragon:ClearAllPoints()
+        b.dragon:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
+        ringKey = "unitRing" -- the dragon art carries its own ring
+    end
+    b.dragon:SetShown(dragon and true or false)
+    b.ring:SetTexture(Theme.Art[ringKey])
+    b.ring:SetVertexColor(1, 1, 1) -- the silver rare crown is never tinted; undo a tint left by the previous target
+    Theme.Tint(b.ring, ringKey)
+    b.ring:ClearAllPoints()
+    if ringKey == "unitRing" then
+        b.ring:SetAllPoints(b.rf)
+    else -- elite / rare art: a larger canvas (spikes, glow) centred on the ring
+        local size = db.height * CROWN / RING
+        b.ring:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
+        b.ring:SetSize(size, size)
+    end
 end
 
 function U:Update(unit)
@@ -687,30 +757,7 @@ function U:Update(unit)
     else
         b.hp:SetText(AbbreviateNumbers(UnitHealth(unit)))
     end
-    local ringKey = unit ~= "player" and unit ~= "pet" and not PARTY[unit] and U.RingKey(UnitClassification(unit)) or "unitRing"
-    local dragon = db.vanillaDragon and db.portrait and DRAGON_COLOR[ringKey]
-    if dragon then
-        local flip = not (unit == "target" and db.mirrorTarget) -- the art's head faces left: flip it for a left portrait
-        b.dragon:SetTexture(Theme.Art.unitDragon)
-        b.dragon:SetVertexColor(Theme.Color(dragon))
-        b.dragon:SetTexCoord(flip and 1 or 0, flip and 0 or 1, 0, 1)
-        b.dragon:SetSize(db.height * DRAGON / RING, db.height * DRAGON / RING)
-        b.dragon:ClearAllPoints()
-        b.dragon:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
-        ringKey = "unitRing" -- the dragon art carries its own ring
-    end
-    b.dragon:SetShown(dragon and true or false)
-    b.ring:SetTexture(Theme.Art[ringKey])
-    b.ring:SetVertexColor(1, 1, 1) -- the silver rare crown is never tinted; undo a tint left by the previous target
-    Theme.Tint(b.ring, ringKey)
-    b.ring:ClearAllPoints()
-    if ringKey == "unitRing" then
-        b.ring:SetAllPoints(b.rf)
-    else -- elite / rare art: a larger canvas (spikes, glow) centred on the ring
-        local size = db.height * CROWN / RING
-        b.ring:SetPoint("CENTER", b.rf, "CENTER", 0, 0)
-        b.ring:SetSize(size, size)
-    end
+    paintRing(b, unit, db, UnitClassification(unit))
     if db.portrait then pcall(SetPortraitTexture, b.portrait, unit) end
     local away = UnitIsDead(unit) or not UnitIsConnected(unit)
     b.status:SetText(UnitIsDead(unit) and L["Dead"] or (not UnitIsConnected(unit) and L["Offline"] or ""))
@@ -737,6 +784,7 @@ function U:UpdateDruidMana(b)
     end
     if b.druid.groove:IsShown() ~= show then
         b.druid.groove:SetShown(show)
+        placePlate(b)
         placeCast(b)
     end
 end
@@ -1257,7 +1305,7 @@ function U:Setup()
     self.pending = nil
     local db = self.db
     local want = { player = db.showPlayer, target = db.showTarget, focus = db.showFocus, targettarget = db.showToT, pet = db.showPet }
-    local RF = CW.Modules.Get("RaidFrames") -- compact frames in a party take the place of the large party frames
+    local RF = self.raidPart -- compact frames in a party take the place of the large party frames
     local compactParty = RF and RF.enabled and RF.db.inParty
     for u in pairs(PARTY) do want[u] = db.showParty and not compactParty end
     local hide = { player = db.hidePlayer, target = db.hideTarget, focus = db.hideFocus, pet = db.hidePet }
@@ -1313,6 +1361,165 @@ end
 function U:OnOption()
     if inCombat() then self.pending = "setup" else self:Setup() end
 end
+
+----------------------------------------------------------------------
+-- Settings editor: a simulated player and target frame, drawn by the same build / layout / ring code as the live frames, filled
+-- with sample values (nothing secret, no unit followed), repainted on every option change.
+----------------------------------------------------------------------
+local sample = { health = 75, kind = 2, form = false, cast = true }
+local SAMPLE_HEALTHS = { 100, 75, 30 }
+local SAMPLE_KINDS = { "normal", "elite", "rare" }
+local SAMPLE_BUFFS = { "Interface\\Icons\\Spell_Holy_WordFortitude", "Interface\\Icons\\Spell_Nature_Regeneration", "Interface\\Icons\\Spell_Holy_PowerWordShield" }
+local SAMPLE_DEBUFFS = { "Interface\\Icons\\Spell_Shadow_ShadowWordPain", "Interface\\Icons\\Spell_Nature_Slow" }
+U.sample = sample
+
+local floor = math.floor
+local function abbrev(v) return AbbreviateNumbers and AbbreviateNumbers(v) or tostring(v) end
+
+--- Paint one simulated frame (`f` from build(unit, parent)) with the options `db` and the sample state `sm`.
+function U.PaintSample(f, db, sm)
+    local b, unit = f.btn, f.unit
+    local player = unit == "player"
+    local druid = player and sm.form and db.druidMana
+    if b.druid then b.druid.groove:SetShown(druid and true or false) end
+    layoutFrame(f, db)
+    -- health
+    local maxH = player and 4300 or 3100
+    b.health:SetMinMaxValues(0, 100); b.health:SetValue(sm.health)
+    local r, g, bl
+    if player and db.classColor then r, g, bl = classColor("player") end
+    if r then b.health:SetStatusBarColor(r, g, bl) else b.health:SetStatusBarColor(Theme.Color(player and "done" or U.ReactionKey(2))) end
+    local hv = floor(maxH * sm.health / 100)
+    local mode = db.healthText
+    if mode == "none" then b.hp:SetText("")
+    elseif mode == "percent" then b.hp:SetFormattedText("%d%%", sm.health)
+    elseif mode == "both" then b.hp:SetFormattedText("%s  %d%%", abbrev(hv), sm.health)
+    else b.hp:SetText(abbrev(hv)) end
+    -- power: mana, or energy for a druid in cat form
+    local token = (player and sm.form) and "ENERGY" or "MANA"
+    local pv = token == "MANA" and 60 or 80
+    b.power:SetMinMaxValues(0, 100); b.power:SetValue(pv)
+    local pc = PowerBarColor and PowerBarColor[token]
+    local mc = token == "MANA" and db.manaColor
+    if mc then b.power:SetStatusBarColor(mc[1], mc[2], mc[3])
+    elseif pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) else b.power:SetStatusBarColor(Theme.Color("yellow")) end
+    local mt, fmt = db.manaText, db.manaFormat
+    if db.powerBar and token == "MANA" and mt ~= "never" then
+        local mv = abbrev(floor(3900 * pv / 100))
+        if fmt == "percent" then b.mp:SetFormattedText("%d%%", pv) elseif fmt == "both" then b.mp:SetFormattedText("%s  %d%%", mv, pv) else b.mp:SetText(mv) end
+    else
+        b.mp:SetText("")
+    end
+    if b.druid and druid then
+        b.druid:SetMinMaxValues(0, 100); b.druid:SetValue(70)
+        b.druid:SetStatusBarColor(db.manaColor[1], db.manaColor[2], db.manaColor[3])
+    end
+    placePlate(b); placeCast(b)
+    b.absorb:SetMinMaxValues(0, 100); b.absorb:SetValue(db.showAbsorb and 25 or 0)
+    b.absorb:SetStatusBarColor(Theme.Color("white"))
+    -- name, level, ring, portrait
+    local pname = player and UnitName and UnitName("player")
+    b.name:SetText(type(pname) == "string" and pname or (player and L["Player frame"] or L["Sample target"]))
+    local plvl = UnitLevel and UnitLevel("player")
+    local mine = type(plvl) == "number" and plvl > 0 and plvl or 60
+    local lvl = player and mine or mine + 2
+    b.level:SetText(tostring(lvl))
+    local lr, lg, lb
+    if not player and db.levelColor then lr, lg, lb = U.DifficultyColor(lvl, mine) end
+    if lr then b.level:SetTextColor(lr, lg, lb) else b.level:SetTextColor(Theme.Color("sand")) end
+    paintRing(b, unit, db, not player and SAMPLE_KINDS[sm.kind] or nil)
+    if db.portrait then
+        if player then pcall(SetPortraitTexture, b.portrait, "player") else b.portrait:SetTexture("Interface\\Icons\\Ability_Hunter_Pet_Bear") end
+    end
+    b.status:SetText("")
+    b.raid:Hide()
+    -- indicators: a healer role and your faction's PvP badge on your frame, the zzz while resting
+    if b.roleBadge then
+        local on = db.showRole and db.portrait
+        b.roleBadge:SetShown(on and true or false)
+        b.roleText:SetText("")
+        local known = on and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(ROLE_ATLAS.HEALER)
+        if known and pcall(b.role.SetAtlas, b.role, ROLE_ATLAS.HEALER) then b.role:Show()
+        elseif on then b.role:SetTexture(ROLE_SHEET_FILE); b.role:SetTexCoord(unpack(ROLE_SHEET.HEALER)); b.role:Show()
+        else b.role:Hide() end
+    end
+    if b.combat then b.combat:Hide() end
+    local faction = player and UnitFactionGroup and UnitFactionGroup("player")
+    if player and db.showPvp and db.portrait and PVP_TEX[faction] then
+        b.pvp:SetTexture(PVP_TEX[faction]); b.pvp:SetTexCoord(0, 0.609375, 0, 0.640625); b.pvp:Show()
+    else
+        b.pvp:Hide()
+    end
+    if b.zzzf then b.zzzf:SetShown(db.showRest and true or false) end
+    -- cast bar
+    if b.cast then
+        local on = db.showCast and sm.cast
+        b.cast.groove:SetShown(on and true or false); b.castf:SetShown(on and true or false)
+        b.cast:SetMinMaxValues(0, 1); b.cast:SetValue(0.6)
+        b.castText:SetText(on and L["Sample spell"] or "")
+    end
+    -- target auras: sample icons in the drawn rows
+    if b.auras then
+        for row, list in pairs({ buff = SAMPLE_BUFFS, debuff = SAMPLE_DEBUFFS }) do
+            for i, a in ipairs(b.auras[row]) do
+                local tex = db.showAuras and i <= db.auraCount and list[i]
+                if tex then a.tex:SetTexture(tex); a.cd:Clear(); a.count:SetText(""); a:Show() else a:Hide() end
+            end
+        end
+    end
+end
+
+function U.PaintPreview()
+    local p = U.preview
+    if not p then return end
+    local db = U.db
+    U.PaintSample(p.player, db, sample)
+    U.PaintSample(p.target, db, sample)
+    -- both frames side by side, scaled down to fit the panel
+    local w, gap = db.width, 30
+    local total = 2 * w + gap
+    p.holder:SetSize(total, db.height)
+    p.player.box:ClearAllPoints(); p.player.box:SetPoint("TOPLEFT", p.holder, "TOPLEFT", 0, 0)
+    p.target.box:ClearAllPoints(); p.target.box:SetPoint("TOPRIGHT", p.holder, "TOPRIGHT", 0, 0)
+    local avail = (p.panel:GetWidth() or 0) - 24
+    local scale = (avail > 0 and total > avail) and avail / total or 1
+    p.holder:SetScale(scale)
+    for _, b in ipairs(p.buttons) do b.refresh() end
+end
+
+--- The editor block of the settings page (called by Settings, pinned above the options of the Editor sub-page).
+function U.BuildEditor(B)
+    B:block(236, function(rw)
+        local panel = CreateFrame("Frame", nil, rw, "BackdropTemplate")
+        panel:SetPoint("TOPLEFT", 0, 0); panel:SetPoint("TOPRIGHT", 0, 0)
+        panel:SetHeight(230)
+        Theme.ApplyBackdrop(panel, "bgRow", "border")
+        local holder = CreateFrame("Frame", nil, panel)
+        holder:SetPoint("TOP", panel, "TOP", 0, -26) -- room above for the zzz and the elite crown
+        local player = build("player", holder)
+        local target = build("target", holder)
+        U.preview = { panel = panel, holder = holder, player = player, target = target, buttons = {} }
+        local function cycle(label, x, w, get, step)
+            local b = Theme.CreateButton(panel, w, 22, "")
+            b:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", x, 8)
+            b.refresh = function() b.text:SetText(label .. ": " .. get()) end
+            b:SetScript("OnClick", function() step(); U.PaintPreview() end)
+            U.preview.buttons[#U.preview.buttons + 1] = b
+            return b
+        end
+        local kindLabel = { L["Normal"], L["Elite"], L["Rare"] }
+        cycle(L["Health"], 10, 120, function() return sample.health .. "%" end, function()
+            for i, h in ipairs(SAMPLE_HEALTHS) do if h == sample.health then sample.health = SAMPLE_HEALTHS[i % #SAMPLE_HEALTHS + 1] break end end
+        end)
+        cycle(L["Target"], 136, 130, function() return kindLabel[sample.kind] end, function() sample.kind = sample.kind % #SAMPLE_KINDS + 1 end)
+        cycle(L["Cat form"], 272, 130, function() return sample.form and L["Yes"] or L["No"] end, function() sample.form = not sample.form end)
+        cycle(L["Cast"], 408, 110, function() return sample.cast and L["Yes"] or L["No"] end, function() sample.cast = not sample.cast end)
+        panel:SetScript("OnSizeChanged", function() U.PaintPreview() end)
+        U.PaintPreview()
+    end)
+end
+U.def.extra = U.BuildEditor
+U.settingsRefresh = { function() U.PaintPreview() end }
 
 ----------------------------------------------------------------------
 -- Events

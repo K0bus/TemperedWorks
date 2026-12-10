@@ -5,6 +5,21 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.165.0", "2026-12-10 18:45", L["Raid frames join the unit frames"], {
+        L["Raid frames are now part of Unit frames: switch them on under the frames list, and set them on the new Raid frames page. Your settings carry over."],
+        L["The Raid frames page shows simulated members (5, 10 or 20) that follow your size, layout, content and aura settings as you change them."],
+    } },
+    { "1.164.0", "2026-12-10 18:35", L["Unit frames: editor and new settings pages"], {
+        L["The unit frames settings are split into pages: Editor, Indicators, Auras, Party range and Game frames."],
+        L["The Editor page shows a simulated player and target frame that change as you set size, portrait, bars and texts; buttons try a lower health, an elite or rare target, cat form and a cast."],
+    } },
+    { "1.163.0", "2026-12-10 18:30", L["Raid frames: buffs and debuffs"], {
+        L["Each raid frame shows buff and debuff icons, kept up to date by the game in combat and in instances."],
+        L["Raid frames > Auras: choose which buffs (yours, for the raid, all) and debuffs (the ones you can dispel, all), where each row sits, how many and how big."],
+    } },
+    { "1.162.1", "2026-12-10 18:20", L["Druid mana inside the player frame"], {
+        L["In bear or cat form, the druid mana bar now sits inside your frame, right under the rage or energy bar."],
+    } },
     { "1.162.0", "2026-12-10 00:50", L["Zone guide"], {
         L["Advisor > Leveling > Zones or Quests: unfold a zone and start its guide. Every quest of the zone in one route, in the Guides widget."],
         L["The lowest levels first, unless another quest is on the way; the plan follows your level as you hand quests in."],

@@ -1175,9 +1175,11 @@ local function buildModule(m, sub)
                 return cb
             end)
         end
-        if sub and sub.extraFirst and m.def.extra then
+        -- a sub-page's `extra` may be its own function (several editors in one module); `true` uses the module's `def.extra`
+        local extraFn = sub and (type(sub.extra) == "function" and sub.extra or m.def.extra)
+        if sub and sub.extraFirst and extraFn then
             B.pinTo = sub.pinned and page or nil -- `pinned = true` on the sub-page: the block stays above the scroll
-            m.def.extra(B, m)
+            extraFn(B, m)
             B.pinTo = nil
         end
         local first = #B.rows + 1
@@ -1193,7 +1195,7 @@ local function buildModule(m, sub)
                 moduleOption(B, m, o)
             end
         end
-        if sub and sub.extra and not sub.extraFirst and m.def.extra then m.def.extra(B, m) end
+        if sub and sub.extra and not sub.extraFirst and extraFn then extraFn(B, m) end
         page.optionRows = {}
         for i = first, #B.rows do
             local r = B.rows[i]
