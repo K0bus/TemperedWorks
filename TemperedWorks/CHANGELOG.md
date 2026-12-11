@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.169.1 - Dungeon run reset, dungeon quest marks
+- Fix: redoing the same dungeon (within an hour) kept the boss kills and kill times of the previous run in the quest tracker. A new run (first combat) and `/tw dungeon reset` now clear that dungeon's kills.
+- Quest list: elite quests show `[24+]` and dungeon quests get a portal icon before the title (from the quest tag).
+- Not checked in game (needs `/reload` and captures).
+
 ## 1.169.0 - Upgrade arrows in the bags
 - The bag window marks with a green arrow (top right of the slot) every item that beats what you wear. The Gear module decides, so with Pawn installed it is your Pawn scales (the same pieces as the *Bag upgrades* widget, ignored ones excluded). New option *Upgrade arrows* (Bags > Window, on by default).
 - New art `Art/Icon/upgrade.tga`: supplied gold arrow (`Tools/src/upgrade_arrow.webp`) recoloured to green by `make_upgrade_arrow` in `Tools/build_art.py`.

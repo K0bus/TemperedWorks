@@ -75,6 +75,18 @@ local function rewardXP(idx, id)
     return xp
 end
 
+local TAG_DUNGEON = 81 -- Enum.QuestTag.Dungeon
+
+--- Elite / dungeon flags of a quest from its tag: elite, dungeon (both nil when the client gives no tag).
+local function tagFlags(questID)
+    local ql = _G.C_QuestLog
+    if not (questID and ql and ql.GetQuestTagInfo) then return nil, nil end
+    local ok, info = pcall(ql.GetQuestTagInfo, questID)
+    if not ok or type(info) ~= "table" then return nil, nil end
+    local dungeon = info.tagID == TAG_DUNGEON or (Enum and Enum.QuestTag and info.tagID == Enum.QuestTag.Dungeon) or nil
+    return (info.isElite or info.tagID == 1) and true or nil, dungeon
+end
+
 function Log.Build()
     local out, zone = {}, nil
     local ql = _G.C_QuestLog
@@ -90,6 +102,7 @@ function Log.Build()
             elseif title then
                 out[#out + 1] = { idx = i, key = questID or title, id = questID or (_G.C_QuestLog and C_QuestLog.GetQuestIDForLogIndex and C_QuestLog.GetQuestIDForLogIndex(i)), title = title, level = level, zone = zone,
                     done = isComplete == 1, watched = order[i] ~= nil, order = order[i] }
+                out[#out].elite, out[#out].dungeon = tagFlags(out[#out].id)
                 if isComplete == 1 then out[#out].xp = rewardXP(i, out[#out].id) end
             end
         end
@@ -105,6 +118,7 @@ function Log.Build()
             elseif info and info.questID then
                 out[#out + 1] = { idx = i, key = info.questID, id = info.questID, title = info.title, level = info.level, zone = zone,
                     done = ql.IsComplete and ql.IsComplete(info.questID) or false, watched = order[info.questID] ~= nil, order = order[info.questID] }
+                out[#out].elite, out[#out].dungeon = tagFlags(info.questID)
                 if out[#out].done then out[#out].xp = rewardXP(i, info.questID) end
             end
         end

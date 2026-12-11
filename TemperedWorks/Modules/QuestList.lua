@@ -278,6 +278,8 @@ local function makeTitle()
     b.text:SetPoint("TOPLEFT", 0, 0)
     b.text:SetJustifyH("LEFT")
     b.text:SetWordWrap(false)
+    b.dungeon = Theme.CreateIcon(b, "portal", 12, "goldBright")
+    b.dungeon:Hide()
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, button)
         local e = self.entry
@@ -694,7 +696,21 @@ function List.Refresh()
                 t:SetSize(textW, ts + 4)
                 Q.SetFont(t.text, ts)
                 t.text:SetWidth(textW)
-                t.text:SetText((db.showLevel and e.level and ("[" .. e.level .. "] ") or "") .. e.title)
+                -- level tag: "[24+]" for an elite quest; a dungeon icon leads the title of a dungeon quest
+                local lvl = db.showLevel and e.level and ("[" .. e.level .. (e.elite and "+" or "") .. "] ") or ""
+                t.dungeon:ClearAllPoints()
+                t.text:ClearAllPoints()
+                if e.dungeon then
+                    t.dungeon:SetSize(ts, ts)
+                    t.dungeon:SetPoint("TOPLEFT", 0, -1)
+                    t.dungeon:Show()
+                    t.text:SetPoint("TOPLEFT", ts + 3, 0)
+                    t.text:SetWidth(textW - ts - 3)
+                else
+                    t.dungeon:Hide()
+                    t.text:SetPoint("TOPLEFT", 0, 0)
+                end
+                t.text:SetText(lvl .. e.title)
                 if db.titleColorOn then colorText(t.text, db.titleColor[1], db.titleColor[2], db.titleColor[3])
                 else colorText(t.text, Q.DifficultyColor(e.level, mine)) end
                 local pin = acquire("pin", makePin)

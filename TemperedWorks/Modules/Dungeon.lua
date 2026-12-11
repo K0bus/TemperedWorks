@@ -39,6 +39,9 @@ local function money(c) return CW.Loot and CW.Loot.Money and CW.Loot.Money(c) or
 --- Begin a run on the first combat. `id` is the instance id, `xp, xpMax` the current XP reading.
 function D:Begin(id, name, now, xp, xpMax)
     self.cdb.run = { id = id, name = name, start = now, xp = 0, gold = 0, items = 0, lastXP = xp, lastMax = xpMax }
+    -- a new run of the same dungeon starts with a clean boss list (kills and kill times of the previous run are stale)
+    local J = CW.Modules.Get and CW.Modules.Get("Journal")
+    if J and J.cdb and J.cdb.kills and id then J.cdb.kills[id] = nil end
 end
 
 function D:Run() return self.cdb.run end
@@ -203,7 +206,10 @@ D.OnOption = D.ApplyOptions
 D:Every(1, function(self) self:Update() end) -- the clock and the hourly rates move with time
 
 CW.Modules.RegisterCommand(D, "dungeon", function(self, arg, _, say)
-    if arg == "reset" then self.cdb.run = nil; self:Update(); say(L["Dungeon run reset."]) return end
+    if arg == "reset" then
+        local J, r = CW.Modules.Get("Journal"), self.cdb.run
+        if J and J.cdb and J.cdb.kills and r and r.id then J.cdb.kills[r.id] = nil end
+        self.cdb.run = nil; self:Update(); say(L["Dungeon run reset."]) return end
     local s = self:Summary(time()) or self.cdb.last
     if not s then say(L["No dungeon run yet: it starts at your first combat in a dungeon."]) return end
     say(format(L["%s: %s XP (%s/h), %s gold (%s/h), %s items (%s/h) in %s."], s.name or L["Dungeon"], fmtNum(s.xp), fmtNum(s.xpRate),
