@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.169.2 - Tracker reveal fix, bag upgrade combat fix
+- Fix: the dungeon *Time* line and the *Gains* lines of the quest tracker replayed their appearance animation every second. They now keep a stable key, so the reveal plays only once.
+- Fix: the bag upgrade rows are no longer shown or hidden during combat (their secure button parents are protected).
+- Not checked in game (needs `/reload`).
+
 ## 1.169.1 - Dungeon run reset, dungeon quest marks
 - Fix: redoing the same dungeon (within an hour) kept the boss kills and kill times of the previous run in the quest tracker. A new run (first combat) and `/tw dungeon reset` now clear that dungeon's kills.
 - Quest list: elite quests show `[24+]` and dungeon quests get a portal icon before the title (from the quest tag).
