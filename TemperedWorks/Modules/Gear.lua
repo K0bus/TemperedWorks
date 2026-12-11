@@ -145,7 +145,7 @@ function G:OnEnable()
     self:ApplyOptions()
     self:Rescan()
 end
-function G:OnDisable() if self.bagFrame then self.bagFrame:Hide() end end
+function G:OnDisable() if self.bagFrame and not (InCombatLockdown and InCombatLockdown()) then self.bagFrame:Hide() end end
 
 function G:Rescan()
     self.ForgetPawn()
@@ -592,6 +592,8 @@ function G:RefreshBags()
         if B and B.Refresh then B.Refresh("TW_UPGRADES") end
     end
     local shown = math.min(#list, BAG_ROWS)
+    local locked = InCombatLockdown and InCombatLockdown()
+    if locked then self.useDirty = true end -- show/hide of secure rows redone when combat ends
     f.head:SetText(format(L["%d to equip"], #list))
     for i, r in ipairs(f.rows) do
         local e = list[i]
@@ -605,13 +607,15 @@ function G:RefreshBags()
                 r.use:SetAttribute("item", bag and format("%d %d", bag, slot) or nil)
             end
             r.delta:SetText(Theme.Hex("done") .. self:Fmt(e.delta, e.scale) .. "|r")
-            r:Show()
-        else
-            r:Hide()
+            if not locked then r:Show() end
+        elseif not locked then
+            r:Hide() -- a parent of a secure button: protected in combat
         end
     end
-    f:SetHeight(44 + math.max(1, shown) * 38 - (shown == 0 and 38 or 0))
-    f:SetShown(self.db.bagWidget and (#list > 0 or CW.HUD.editing) and true or false)
+    if not locked then
+        f:SetHeight(44 + math.max(1, shown) * 38 - (shown == 0 and 38 or 0))
+        f:SetShown(self.db.bagWidget and (#list > 0 or CW.HUD.editing) and true or false)
+    end
     -- notify about pieces we have not seen before (not on the first scan after login)
     self.seenUp = self.seenUp or {}
     local first = not self.bagSeeded

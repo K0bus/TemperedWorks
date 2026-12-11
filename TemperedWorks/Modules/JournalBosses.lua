@@ -186,7 +186,8 @@ table.insert(CW.QuestTracker.Providers, function()
     if D and D.TrackerParts then runName, timer, gains = D.TrackerParts() end
     if not (inst or gains) then return nil end
     local rows, title = {}, inst and J.Name(inst) or runName
-    if timer then rows[#rows + 1] = { name = L["Time"] .. ": " .. timer } end
+    -- stable key: the text changes every second and must not replay the reveal animation
+    if timer then rows[#rows + 1] = { name = L["Time"] .. ": " .. timer, key = "time" } end
     if inst then
         local list, done = J.BossRows(inst)
         rows[#rows + 1] = { name = ("%s  %d/%d"):format(L["Bosses"], done, #list), head = true }
@@ -196,7 +197,7 @@ table.insert(CW.QuestTracker.Providers, function()
     end
     if gains then
         rows[#rows + 1] = { name = L["Gains"], head = true }
-        for _, r in ipairs(gains) do rows[#rows + 1] = r end
+        for gi, r in ipairs(gains) do r.key = "gain" .. gi; rows[#rows + 1] = r end
     end
     return { title = title or L["Dungeon"], rows = rows }
 end)

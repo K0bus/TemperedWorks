@@ -646,11 +646,11 @@ function List.Refresh()
                 bb:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind, y - 1)
                 bb:SetWidth(w - 2 * PAD - ind)
                 Q.SetFont(bb.a.count, os)
-                Anim.Set(bb.a, sec.title .. "|" .. row.name, row.bar.cur, row.bar.max, row.bar.done, 0, db.popupSparks)
+                Anim.Set(bb.a, sec.title .. "|" .. (row.key or row.name), row.bar.cur, row.bar.max, row.bar.done, 0, db.popupSparks)
                 els[#els + 1] = { obj = bb, pts = { { "TOPLEFT", f, "TOPLEFT", PAD + ind, y - 1 } } }
                 y = y - 12
             end
-            reveal(sec.title .. "|" .. row.name, ri, els)
+            reveal(sec.title .. "|" .. (row.key or row.name), ri, els)
         end
         y = y - 4
     end
