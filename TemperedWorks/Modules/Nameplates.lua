@@ -734,6 +734,14 @@ N:Every(0.5, function(self)
     for _, f in pairs(frames) do if f.taken and f:IsShown() then placeAuras(f, self.db) end end
 end)
 
+-- UnitHealthPercent can answer a beat after UNIT_HEALTH (the bar, fed by UnitHealth, is already right): re-read the text on a short tick
+N:Every(0.1, function(self)
+    if self.db.healthText == "none" then return end
+    for unit, f in pairs(byUnit) do
+        if f:IsShown() and UnitExists(unit) then healthText(f, self.db, unit) end
+    end
+end)
+
 N:On("NAME_PLATE_UNIT_ADDED", function(_, _, unit) attach(unit) end)
 N:On("NAME_PLATE_UNIT_REMOVED", function(_, _, unit) detach(unit) end)
 for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_FACTION" }) do
