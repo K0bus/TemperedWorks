@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.168.3", "2026-12-11 18:00", L["Bar tips and nameplate health text"], {
+        L["Health, power and progress bars no longer show a white speck near their right end."],
+        L["Empty status bars (absorb, cast) draw nothing."],
+        L["The nameplate health text follows the bar without lag."],
+    } },
     { "1.168.2", "2026-12-11 16:00", L["Quest progress: animation and reveal"], {
         L["The progress bars animate like the info messages, only when a count really goes up."],
         L["Lines appear one after the other, fading in while they slide down."],

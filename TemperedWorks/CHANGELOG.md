@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.168.3 - Bar tips and nameplate health text
+- Fix: health, power and progress bars showed a small white speck near their right end. It came from the bar groove art (`bar_bg`), which kept blurred remains of the old rivets; `Tools/build_art.py` now flattens them and the art is regenerated (forge and steel).
+- Status bars (absorb, cast, Tonic, unit frames) hide their fill texture while the value is zero, in case the client draws a 1 px sliver.
+- Nameplates: the health text refreshes on a short tick, so the percentage no longer lags behind the bar.
+- Not checked in game: all of the above (needs `/reload` and captures).
+
 ## 1.168.2 - Quest progress: bar animation and line reveal
 - The progress bars use the animation of the info messages (ease to the value, halo and sparks at the tip, gold to green when done), in the window and in the quest list. New option *Sparkles on progress bars*.
 - The bar animates only when a count really goes up: showing the window on a target, reopening it or redrawing the list shows the value at once (counts are remembered on every log update).
