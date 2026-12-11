@@ -353,7 +353,7 @@ function RV:Create(parent)
     local function footBtn(icon, fallback, tip, primary)
         local b = primary and Theme.CreatePrimaryButton(footer, 32, 32) or Theme.CreateButton(footer, 32, 32)
         Theme.SetButtonIcon(b, icon, fallback, nil, 20)
-        if b.tex then b.tex:SetVertexColor(Theme.Color(primary and (b.skin and "onGold" or "goldBright") or "text")) end
+        if b.tex then b.tex:SetVertexColor(Theme.Color(primary and "goldBright" or "text")) end
         b:HookScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(type(tip) == "function" and tip() or tip)

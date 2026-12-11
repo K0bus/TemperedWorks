@@ -63,6 +63,10 @@ local function paintCell(b, e)
             b.NewItemTexture:SetAtlas((NEW_ITEM_ATLAS_BY_QUALITY and NEW_ITEM_ATLAS_BY_QUALITY[e.quality]) or "bags-glow-white")
             if type(b.newitemglowAnim) == "table" then b.newitemglowAnim:Play() end
         end
+        local gear = db.upgradeArrow and not b.readonly and CW.Modules.Get("Gear")
+        local up = gear and gear.IsBagUpgrade and gear:IsBagUpgrade(e.link)
+        if up then b.up:SetTexture(Theme.IconPath(up == 2 and "upgrade_pref" or "upgrade")) end
+        shown(b.up, up)
         local col = db.qualityBorder and (e.quality or 1) >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.quality]
         if qk == "starter" then Theme.SetBorderColor(b, "goldBright")   -- quest items stand out whatever their quality
         elseif qk == "quest" then Theme.SetBorderColor(b, "orange")
@@ -72,7 +76,7 @@ local function paintCell(b, e)
         b.mark:SetText("")
         b.cd:Clear()
         b.count:SetText("")
-        shown(b.JunkIcon, false); shown(b.NewItemTexture, false)
+        shown(b.JunkIcon, false); shown(b.NewItemTexture, false); shown(b.up, false)
         Theme.SetBorderColor(b, "border")
     end
     b:SetAlpha((state.text ~= "" and not Bags.Match(e, state.text)) and 0.25 or 1) -- search: what does not match fades
@@ -171,6 +175,11 @@ local function newCell()
     b.count:SetPoint("BOTTOMRIGHT", -2, 2)
     b.mark = Theme.CreateFontString(b, 26, "yellow", "OVERLAY") -- big yellow "!" on an item that starts a quest
     b.mark:SetPoint("TOPLEFT", 3, 0)
+    b.up = b:CreateTexture(nil, "OVERLAY", nil, 3) -- green arrow: a piece that beats what you wear (Gear module)
+    b.up:SetTexture(Theme.IconPath("upgrade"))
+    b.up:SetSize(21, 21)
+    b.up:SetPoint("TOPRIGHT", -1, -1)
+    b.up:Hide()
     b.hl = b:CreateTexture(nil, "HIGHLIGHT")
     b.hl:SetAllPoints()
     b.hl:SetColorTexture(Theme.Color("goldDim"))
@@ -414,7 +423,7 @@ end
 local IGNORE = { PLAYER_TARGET_CHANGED = true, ZONE_CHANGED = true, ZONE_CHANGED_NEW_AREA = true, ZONE_CHANGED_INDOORS = true,
     PLAYER_REGEN_DISABLED = true }
 -- events that change how slots look, not what is where
-local REPAINT = { BAG_UPDATE_COOLDOWN = true, QUEST_ACCEPTED = true, QUEST_LOG_UPDATE = true, QUEST_REMOVED = true, QUEST_TURNED_IN = true,
+local REPAINT = { TW_UPGRADES = true, BAG_UPDATE_COOLDOWN = true, QUEST_ACCEPTED = true, QUEST_LOG_UPDATE = true, QUEST_REMOVED = true, QUEST_TURNED_IN = true,
     BAG_NEW_ITEMS_UPDATED = true }
 
 function V.Refresh(event, arg1, arg2)
@@ -655,6 +664,8 @@ V.Build = build
 local pendingShown
 function V.Show()
     local f = build()
+    local gear = CW.Modules.Get("Gear")
+    if gear and gear.OnBagsShown then gear:OnBagsShown() end
     if locked() then pendingShown = true; f:SetAlpha(1) else f:Show() end
 end
 function V.Hide()

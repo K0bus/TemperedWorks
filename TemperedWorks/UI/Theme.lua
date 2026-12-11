@@ -76,7 +76,7 @@ Theme.Anim = { goblin = { path = ART_ROOT .. "Anim\\goblin", cols = 4, frames = 
 function Theme.TabGlyphPath(key) return Theme.BannerTint[key] and (ART_ROOT .. "Tab\\" .. key) or nil end
 
 local ICON_NAMES = { "star", "star_empty", "filter", "search", "list", "pin", "arrow", "back", "chevron_right",
-    "chevron_down", "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other", "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "micro_store", "micro_prof", "trash", "coin_gold", "coin_silver", "coin_copper", "bag", "key" }
+    "chevron_down", "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other", "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "micro_store", "micro_prof", "trash", "coin_gold", "coin_silver", "coin_copper", "bag", "key", "upgrade", "upgrade_pref" }
 
 --- Plays sprite sheet `name` on texture `tex` while `frame` is shown (manual texcoords: no FlipBook dependency).
 function Theme.PlayAnim(frame, tex, name)
@@ -749,7 +749,7 @@ end
 --- Gold call-to-action button.
 function Theme.CreatePrimaryButton(parent, width, height, label)
     local b = Theme.CreateButton(parent, width, height, label)
-    b.text:SetTextColor(Theme.Color(b.skin and "onGold" or "goldBright"))
+    b.text:SetTextColor(Theme.Color("goldBright"))
     if b.skin then
         b.skin:Hide(); b.skinHover:Hide() -- swap to the primary art
         b.skin = Theme.Slice3(b, "button_primary", 6, "BACKGROUND", 6)
@@ -999,7 +999,7 @@ function Theme.CreateSecureSpellButton(parent, width, height, label)
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("type", "spell")
     if Theme.SkinButton(b, true) then
-        b.text:SetTextColor(Theme.Color("onGold"))
+        b.text:SetTextColor(Theme.Color("goldBright"))
         b:SetScript("OnEnter", function(self) self.skinHover:Show() end)
         b:SetScript("OnLeave", function(self) self.skinHover:Hide() end)
     else

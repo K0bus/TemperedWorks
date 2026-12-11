@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.169.0 - Upgrade arrows in the bags
+- The bag window marks with a green arrow (top right of the slot) every item that beats what you wear. The Gear module decides, so with Pawn installed it is your Pawn scales (the same pieces as the *Bag upgrades* widget, ignored ones excluded). New option *Upgrade arrows* (Bags > Window, on by default).
+- New art `Art/Icon/upgrade.tga`: supplied gold arrow (`Tools/src/upgrade_arrow.webp`) recoloured to green by `make_upgrade_arrow` in `Tools/build_art.py`.
+- The arrow has a light white outline (around the arrow's own shape); an upgrade judged on your preferred Pawn scale (Gear > Pawn scales) gets a fully gold arrow instead (`Art/Icon/upgrade_pref.tga`). Ignored pieces get no arrow.
+- The *Bag upgrades* widget shows only the icon and the gain (no name, narrower). Left-clicking the item (icon or gain, highlighted on hover) equips it (secure button, set out of combat; Shift-click links it in the chat); right-click opens the gear window to compare. The hover tooltip shows the item.
+- The *Bag upgrades* widget is bigger (title 15 pt, gain 16 pt, 32 px icons, 200 px wide); *Show the background* and *Background opacity* now sit in its own settings group, in the basic mode.
+- New option *Preferred scale only* (Gear > Bag upgrades): the *Bag upgrades* widget (and its notifications) lists only the pieces that are upgrades on the preferred Pawn scale; the arrows in the bags are unchanged.
+- The bag upgrade list now uses the same judgement as vendors and quest rewards (Pawn needs a second pass after waking up), and opening the bag wakes Pawn. New `/tw gear bagup` diagnostic.
+- Not checked in game: all of the above (needs `/reload` and captures). Arrows cover the bags only, not the bank or other characters' cached bags.
+
 ## 1.168.3 - Bar tips and nameplate health text
 - Fix: health, power and progress bars showed a small white speck near their right end. It came from the bar groove art (`bar_bg`), which kept blurred remains of the old rivets; `Tools/build_art.py` now flattens them and the art is regenerated (forge and steel).
 - Status bars (absorb, cast, Tonic, unit frames) hide their fill texture while the value is zero, in case the client draws a 1 px sliver.

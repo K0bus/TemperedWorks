@@ -19,7 +19,7 @@ local G = CW.Modules.Register("Gear", {
         { title = L["Pawn scales"], icon = "role_melee", extra = true, stale = function() local g = CW.Modules.Get("Gear"); return g.ScalesSig() ~= g.scalesBuilt end,
           desc = L["Which Pawn scales appear in item tooltips, the name shown for each (type it in the box), and its icon."] },
     },
-    defaults = { usePawn = true, pawnScale = "all", scaleRoles = {}, scaleHidden = {}, scaleNames = {}, lootSort = "total", lootScale = "all", tooltipMode = "both", tooltipShow = "up", statsMode = "both", tooltipCompare = "auto", bagWidget = true, bagToast = true, focus = "auto", questAdvice = true, vendorMark = true, lateBy = 8, alertOnLevel = true, showBackground = true, opacity = 85 },
+    defaults = { usePawn = true, pawnScale = "all", scaleRoles = {}, scaleHidden = {}, scaleNames = {}, lootSort = "total", lootScale = "all", tooltipMode = "both", tooltipShow = "up", statsMode = "both", tooltipCompare = "auto", bagWidget = true, bagPrefOnly = false, bagToast = true, focus = "auto", questAdvice = true, vendorMark = true, lateBy = 8, alertOnLevel = true, showBackground = true, opacity = 85 },
     options = {
         { key = "usePawn", basic = true, group = L["Comparison"], type = "check", label = L["Use Pawn when installed"],
           hint = L["With the Pawn addon, upgrades come from your Pawn scales (shown as a percentage) instead of the built-in score."] },
@@ -45,12 +45,14 @@ local G = CW.Modules.Register("Gear", {
           hint = L["Mark vendor items that beat what you wear, and tell you how many a vendor has."] },
         { key = "bagWidget", basic = true, group = L["Bag upgrades"], type = "check", label = L["Show the bag upgrades widget"],
           hint = L["Lists the pieces in your bags that beat what you wear, so you never forget to equip one. Use its X to stop tracking a piece."] },
+        { key = "bagPrefOnly", basic = true, group = L["Bag upgrades"], type = "check", label = L["Preferred scale only"],
+          hint = L["The widget (and its notifications) lists only the pieces that are upgrades on your preferred Pawn scale. Without a preferred scale (Pawn scales), everything is listed. The arrows in the bags are not affected."] },
         { key = "bagToast", basic = true, group = L["Bag upgrades"], type = "check", label = L["Notify on a new bag upgrade"],
           hint = L["Notification when a piece that beats what you wear enters your bags."] },
         { key = "lateBy", group = L["Detection"], type = "number", min = 2, max = 30, step = 1, label = L["Levels behind"], hint = L["A piece is outdated when its required level is at least this far below yours."] },
         { key = "alertOnLevel", group = L["Detection"], type = "check", label = L["Notify on level up"], hint = L["After you gain a level, a notification tells how many pieces in your bags beat what you wear."] },
-        { key = "showBackground", group = L["Appearance"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
-        { key = "opacity", group = L["Appearance"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget backgrounds (not the text or the bar)."] },
+        { key = "showBackground", basic = true, group = L["Bag upgrades"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
+        { key = "opacity", basic = true, group = L["Bag upgrades"], type = "number", min = 20, max = 100, step = 5, label = L["Background opacity (%)"], hint = L["Opacity of the widget backgrounds (not the text or the bar)."] },
     },
 })
 
@@ -161,6 +163,7 @@ local function rescanSoon(self)
 end
 G:On("PLAYER_EQUIPMENT_CHANGED", function(self, ...) G.ClearLoot(); rescanSoon(self, ...) end)
 G:On("BAG_UPDATE_DELAYED", rescanSoon)
+G:On("PLAYER_REGEN_ENABLED", function(self) if self.useDirty then self.useDirty = false; self:RefreshBags() end end)
 G:On("PLAYER_ENTERING_WORLD", rescanSoon)
 -- Ctrl shows the real gain instead of the infinity sign: redraw the item tooltip being shown
 G:On("MODIFIER_STATE_CHANGED", function(self, _, key)
@@ -384,7 +387,7 @@ function G.BagLinks()
 end
 
 --- Candidates from the bags for an equipment slot, best first: { data, score, delta } (delta = vs the worn piece).
-function G:Candidates(slot, worn)
+function G:Candidates(slot, worn, rescanOK)
     local weights = GS.Weights(self:Focus())
     local level = UnitLevel("player") or 1
     local class = playerClass()
@@ -401,7 +404,7 @@ function G:Candidates(slot, worn)
             end
             local st = fits and self.Stats(link)
             if fits and self:UsePawn() then
-                local pd, ps = self:PawnDelta(link, slot, worn or {})
+                local pd, ps = self:PawnDelta(link, slot, worn or {}, rescanOK)
                 out[#out + 1] = { data = d, score = 0, delta = pd, scale = ps, ignored = self:IsIgnored(link) }
             elseif st then
                 local score = GS.Score(st, weights)
@@ -415,10 +418,10 @@ function G:Candidates(slot, worn)
 end
 
 --- Slots where a bag item beats the worn piece: slot -> best candidate.
-function G:Upgrades(worn)
+function G:Upgrades(worn, rescanOK)
     local out = {}
     for _, s in ipairs(self.SLOTS) do
-        for _, c in ipairs(self:Candidates(s[1], worn)) do
+        for _, c in ipairs(self:Candidates(s[1], worn, rescanOK)) do
             if c.delta > 0.01 and not c.ignored then out[s[1]] = c; break end -- first = best (sorted)
         end
     end
@@ -450,42 +453,91 @@ end
 --- { link, slot, delta, data }.
 function G:BagUpgrades()
     local worn = self:Worn()
-    local best = {}
-    for slot, c in pairs(self:Upgrades(worn)) do
-        local cur = best[c.data.link]
-        if not cur or c.delta > cur.delta then
-            best[c.data.link] = { link = c.data.link, slot = slot, delta = c.delta, data = c.data, scale = c.scale }
+    local out = {}
+    -- Pawn does not answer the first questions of a batch (it builds its best-item lists then, and the answers are
+    -- lost); the next pass gets real answers. So with Pawn a first pass only warms it up and its result is dropped.
+    for pass = 1, self:UsePawn() and 2 or 1 do
+        out = {}
+        for _, link in ipairs(self.BagLinks()) do
+            local delta, slot, d, scale = self:DeltaFor(link, worn) -- the same judgement as vendors and quest rewards
+            if delta and delta > 0.01 and d and not self:IsIgnored(link) then
+                out[#out + 1] = { link = link, slot = slot, delta = delta, data = d, scale = scale }
+            end
         end
     end
-    local out = {}
-    for _, e in pairs(best) do out[#out + 1] = e end
-    table.sort(out, function(a, b) return a.delta > b.delta end)
+    table.sort(out, function(x, y) return x.delta > y.delta end)
     return out
 end
 
 local BAG_ROWS = 4
 
+--- The bag window opens long after login: Pawn is up, no need to wait for a tooltip to start asking it.
+function G:OnBagsShown()
+    if self.enabled and self:UsePawn() and not self.pawnSeen then self.pawnSeen = true; G.ClearLoot(); self:Rescan() end
+end
+
+--- Is this bag item a piece to equip (what the bag window marks with an arrow)? Pawn decides when it is installed.
+--- Returns nil, 1 (an upgrade) or 2 (an upgrade on the preferred Pawn scale).
+function G:IsBagUpgrade(link)
+    local up = self.enabled and link and self.bagUpLinks
+    return up and (up[link] or up[itemIDOf(link)]) or nil
+end
+
+--- Where a bag item sits: bag, slot (nil when it is not in the bags).
+function G.FindInBags(link)
+    local numSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    local getLink = C_Container and C_Container.GetContainerItemLink
+    if not (numSlots and getLink) then return nil end
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for slot = 1, numSlots(bag) or 0 do
+            if getLink(bag, slot) == link then return bag, slot end
+        end
+    end
+end
+
 function G:BuildBagWidget()
     if self.bagFrame then return end
-    local f = CW.HUD.Create("gearbag", { w = 250, h = 60, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -30, y = -345, label = L["Bag upgrades"] })
-    f.head = Theme.CreateFontString(f, 11, "goldBright")
-    f.head:SetPoint("TOPLEFT", 12, -9)
+    local f = CW.HUD.Create("gearbag", { w = 200, h = 70, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -30, y = -345, label = L["Bag upgrades"] })
+    f.head = Theme.CreateFontString(f, 15, "goldBright")
+    f.head:SetPoint("TOPLEFT", 12, -10)
     f.rows = {}
     for i = 1, BAG_ROWS do
         local r = CreateFrame("Button", nil, f)
-        r:SetHeight(26)
-        r:SetPoint("TOPLEFT", 8, -28 - (i - 1) * 28)
+        r:SetHeight(34)
+        r:SetPoint("TOPLEFT", 8, -36 - (i - 1) * 38)
         r:SetPoint("RIGHT", f, "RIGHT", -8, 0)
-        r.icon = Theme.CreateIconFrame(r, 22)
+        r.icon = Theme.CreateIconFrame(r, 32)
         r.icon:SetPoint("LEFT", 0, 0)
-        r.name = Theme.CreateFontString(r, 11, "text")
-        r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-        r.name:SetPoint("RIGHT", r, "RIGHT", -62, 0)
-        r.name:SetWordWrap(false)
-        r.delta = Theme.CreateFontString(r, 11, "text")
-        r.delta:SetPoint("RIGHT", -24, 0)
-        r.delta:SetJustifyH("RIGHT")
-        r.skip = Theme.CreateIconButton(r, 18, "x", L["Stop tracking this piece"], nil)
+        r.delta = Theme.CreateFontString(r, 16, "text")
+        r.delta:SetPoint("LEFT", r.icon, "RIGHT", 10, 0)
+        r.delta:SetPoint("RIGHT", r, "RIGHT", -28, 0)
+        r.delta:SetJustifyH("LEFT")
+        -- the icon is a secure button: a click equips the piece (item attribute "bag slot"); only set out of combat
+        r.use = CreateFrame("Button", nil, r, "SecureActionButtonTemplate")
+        r.use:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0) -- the icon and the gain: all of the row but its X
+        r.use:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -26, 0)
+        r.use:RegisterForClicks("AnyUp")
+        r.use:SetAttribute("useOnKeyDown", false) -- act on release, as the extra button does: with the client's "on key down" setting an up-only button never fired
+        r.use:SetAttribute("type1", "item")  -- left click equips
+        r.use:SetAttribute("type2", "")      -- right click does nothing secure: it opens the gear window (PostClick)
+        r.use.hl = r.use:CreateTexture(nil, "HIGHLIGHT")
+        r.use.hl:SetAllPoints()
+        r.use.hl:SetColorTexture(Theme.Color("goldDim"))
+        r.use.hl:SetAlpha(0.35)
+        r.use:SetFrameLevel(r:GetFrameLevel() + 3)
+        r.use:SetScript("OnEnter", function() if r:GetScript("OnEnter") then r:GetScript("OnEnter")(r) end end)
+        r.use:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        r.use:HookScript("PostClick", function(_, button)
+            if button == "RightButton" then
+                if r.slot and CW.RecapView then CW.RecapView.selected = r.slot end
+                if CW.GearView then CW.GearView.mode = "compare" end
+                G:OpenView()
+            end
+        end)
+        r.use:HookScript("PreClick", function() -- shift-click: link the item in the chat instead of equipping
+            if IsModifiedClick and IsModifiedClick("CHATLINK") and r.link and HandleModifiedItemClick then HandleModifiedItemClick(r.link) end
+        end)
+        r.skip = Theme.CreateIconButton(r, 22, "x", L["Stop tracking this piece"], nil)
         r.skip:SetPoint("RIGHT", 0, 0)
         r.skip:SetScript("OnClick", function() if r.link then G:Ignore(r.link) end end)
         r:SetScript("OnClick", function()
@@ -497,6 +549,8 @@ function G:BuildBagWidget()
             if self_.link then
                 GameTooltip:SetOwner(self_, "ANCHOR_LEFT")
                 GameTooltip:SetHyperlink(self_.link)
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(Theme.Hex("muted") .. L["Click: equip - Right-click: compare"], 1, 1, 1)
                 GameTooltip:Show()
             end
         end)
@@ -512,8 +566,31 @@ function G:RefreshBags()
     local f = self.bagFrame
     CW.HUD.SetBackground(f, self.db.showBackground ~= false)
     CW.HUD.SetOpacity(f, (self.db.opacity or 85) / 100)
-    local list = self.db.bagWidget and self:BagUpgrades() or {}
+    local all = self:BagUpgrades()
+    local list = self.db.bagWidget and all or {}
+    local pref = self.db.pawnScale
+    if self.db.bagPrefOnly and self:UsePawn() and pref and pref ~= "all" then
+        local only = {}
+        for _, e in ipairs(list) do if e.scale == pref then only[#only + 1] = e end end
+        list = only
+    end
     self.bagList = list
+    -- links the bag window marks with its green arrow (BagsView.lua), repainted when the set changes
+    local up, sig = {}, {}
+    local pref = self.db.pawnScale
+    for _, e in ipairs(all) do
+        local best = (self:UsePawn() and pref and pref ~= "all" and e.scale == pref) and 2 or 1 -- 2: judged on the preferred scale
+        up[e.link] = best; up[itemIDOf(e.link)] = math.max(best, up[itemIDOf(e.link)] or 0)
+        sig[#sig + 1] = e.link .. best
+    end
+    table.sort(sig)
+    sig = table.concat(sig, "|")
+    self.bagUpLinks = up
+    if sig ~= self.bagUpSig then
+        self.bagUpSig = sig
+        local B = CW.Bags
+        if B and B.Refresh then B.Refresh("TW_UPGRADES") end
+    end
     local shown = math.min(#list, BAG_ROWS)
     f.head:SetText(format(L["%d to equip"], #list))
     for i, r in ipairs(f.rows) do
@@ -521,14 +598,19 @@ function G:RefreshBags()
         if e then
             r.link, r.slot = e.link, e.slot
             r.icon.tex:SetTexture(e.data.icon)
-            r.name:SetText(format("%s%s|r", (ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.data.quality] and ITEM_QUALITY_COLORS[e.data.quality].hex) or "|cffffffff", e.data.name))
+            if InCombatLockdown and InCombatLockdown() then
+                self.useDirty = true -- secure attributes cannot change in combat: redone when it ends
+            else
+                local bag, slot = G.FindInBags(e.link)
+                r.use:SetAttribute("item", bag and format("%d %d", bag, slot) or nil)
+            end
             r.delta:SetText(Theme.Hex("done") .. self:Fmt(e.delta, e.scale) .. "|r")
             r:Show()
         else
             r:Hide()
         end
     end
-    f:SetHeight(34 + math.max(1, shown) * 28 - (shown == 0 and 28 or 0))
+    f:SetHeight(44 + math.max(1, shown) * 38 - (shown == 0 and 38 or 0))
     f:SetShown(self.db.bagWidget and (#list > 0 or CW.HUD.editing) and true or false)
     -- notify about pieces we have not seen before (not on the first scan after login)
     self.seenUp = self.seenUp or {}
@@ -1265,6 +1347,28 @@ CW.Modules.RegisterCommand(G, "gear", function(self, arg, _, say)
     if arg == "pawn" then -- temporary diagnostic: what Pawn itself reports for each item you hover
         self.pawnDebug = not self.pawnDebug
         say("Pawn diagnostic " .. (self.pawnDebug and "ON: hover items, then copy the lines" or "OFF"))
+        return
+    end
+    if arg == "bagup" then -- diagnostic: what the bag window's green arrows are based on
+        if self:UsePawn() and not self.pawnSeen then
+            self:OnBagsShown()
+            say("Pawn was not asked yet: started now, run /tw gear bagup again in a second.")
+            return
+        end
+        say(format("Pawn: %s, pawnSeen: %s, enabled: %s", tostring(self:UsePawn()), tostring(self.pawnSeen), tostring(self.enabled)))
+        local list = self:BagUpgrades()
+        say(format("%d bag upgrade(s), preferred scale: %s", #list, tostring(self.db.pawnScale)))
+        for _, e in ipairs(list) do say(format("  %s  slot %s  +%.1f  %s  -> arrow %s", e.link, tostring(e.slot), e.delta, tostring(e.scale), self:IsBagUpgrade(e.link) == 2 and "GOLD" or "white")) end
+        local worn = self:Worn()
+        local level, class = UnitLevel("player") or 1, playerClass()
+        for _, link in ipairs(self.BagLinks()) do -- every piece of equipment in the bags and why it is (not) an upgrade
+            local d = self.ItemData(link)
+            if d and d.equipLoc and d.equipLoc ~= "" then
+                local usable = GS.Usable(class, d.equipLoc, d.armorSub)
+                local delta, slot, _, scale = self:DeltaFor(link, worn, 99)
+                say(format("  %s req %s usable %s -> delta %s slot %s scale %s ignored %s", link, tostring(d.req), tostring(usable), tostring(delta), tostring(slot), tostring(scale), tostring(self:IsIgnored(link))))
+            end
+        end
         return
     end
     if arg == "unignore" then self:ClearIgnored(); say(L["Bag upgrade tracking restored for every piece."]); return end

@@ -533,7 +533,7 @@ local M = CW.Modules.Register("Bags", {
     desc = L["A bag window in three layouts (merged, per bag, by category), a button to replace your bags, and a cache of every character's bank you can browse from anywhere."],
     icon = "bag",
     default = false,
-    defaults = { mode = "merged", view = "bags", columns = 10, size = 36, qualityBorder = true, extraButton = true, extraArea = true, extraStarter = true, extraWatched = false, extraSkipTracked = false, replace = true, cache = true, keys = false, pos = false },
+    defaults = { mode = "merged", view = "bags", columns = 10, size = 36, qualityBorder = true, upgradeArrow = true, extraButton = true, extraArea = true, extraStarter = true, extraWatched = false, extraSkipTracked = false, replace = true, cache = true, keys = false, pos = false },
     presetSkip = { pos = true },
     options = {
         { key = "replace", basic = true, group = L["Window"], type = "check", label = L["Replace the game's bags"], hint = L["Opening bags (B, the bag buttons, vendors, the bank) shows this window instead of the game's."] },
@@ -542,6 +542,7 @@ local M = CW.Modules.Register("Bags", {
         { key = "columns", basic = true, group = L["Window"], type = "number", min = 6, max = 20, step = 1, label = L["Columns"], hint = L["Slots per row."] },
         { key = "size", basic = true, group = L["Window"], type = "number", min = 28, max = 48, step = 2, label = L["Slot size"], hint = L["Size of each item slot, in pixels."] },
         { key = "qualityBorder", basic = true, group = L["Window"], type = "check", label = L["Quality borders"], hint = L["Colours the border of each item by its quality."] },
+        { key = "upgradeArrow", basic = true, group = L["Window"], type = "check", label = L["Upgrade arrows"], hint = L["Marks with a green arrow the items that beat what you wear. Needs the Gear module; with Pawn installed, your Pawn scales decide."] },
         { key = "extraButton", group = L["Window"], type = "check", label = L["Extra button"], hint = L["Shows a button for quest items you must use on a target or in a zone, even with the bags closed. Move it with /tw hud."] },
         { key = "extraArea", group = L["Window"], type = "check", label = L["Extra button only in the quest area"], hint = L["A quest item's extra button appears only while you are in its quest's area (the blue zone on the minimap), with the margin set in the quest tracker. Without area data it falls back to the quest's zone."] },
         { key = "extraStarter", group = L["Window"], type = "check", label = L["Extra button: quest starters"], hint = L["Also shows items that start a quest, while you can use them and the quest is not already done."] },

@@ -680,9 +680,9 @@ CONTROL_CORNER_SRC = 14
 CONTROL_CORNER = 6
 CONTROL_HEIGHT = 22
 CONTROL_THREE = {
-    # buttons use assets/controls/button_simple.png; the primary one keeps the ornate button, brighter
+    # buttons use assets/controls/button_simple.png; the primary one is the same button, brighter (gold text on top)
     "button": ("button_simple", 1.0, False), "button_hover": ("button_simple", 1.2, False),
-    "button_primary": ("button_ornate", 1.25, False), "button_primary_hover": ("button_ornate", 1.45, False),
+    "button_primary": ("button_simple", 1.45, False), "button_primary_hover": ("button_simple", 1.7, False),
     "input": ("input_text", 1.0, False), "input_focus": ("input_text", 1.35, False),
     # the design's chevron is removed: Theme draws its own chevron icon over the dropdown
     "dropdown": ("dropdown", 1.0, True), "dropdown_hover": ("dropdown", 1.35, True),
@@ -1494,6 +1494,34 @@ def make_goblin_sheet():
     return sheet
 
 
+def make_upgrade_arrow(size=32, outline=(255, 255, 255), green=True):
+    """Bag "upgrade" arrow: supplied artwork (Tools/src/upgrade_arrow.webp, a gold arrow with cream trim and navy shadows) recoloured
+    to green. Only the gold/cream hues are rotated, so the navy shadows stay navy. Cropped to its ink, padded square, shown ~16 px."""
+    src = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "src", "upgrade_arrow.webp")).convert("RGBA")
+    src = src.crop(src.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox())
+    a = src.getchannel("A")
+    hsv = np.asarray(src.convert("RGB").convert("HSV")).astype(np.float32)
+    h = hsv[..., 0] * 360.0 / 255.0
+    warm = (h > 20) & (h < 70)                                   # gold and cream; navy (~215 deg) is left alone
+    if green:
+        hsv[..., 0] = np.where(warm, (h + 88.0) % 360.0, h) * 255.0 / 360.0
+        hsv[..., 1] = np.where(warm, np.minimum(hsv[..., 1] * 1.12, 255), hsv[..., 1])
+    rgb = Image.fromarray(hsv.round().clip(0, 255).astype(np.uint8), "HSV").convert("RGB")
+    out = rgb.convert("RGBA")
+    out.putalpha(a)
+    # light outline drawn around the arrow's own shape (not around the slot): the alpha grown by ~1.2 px of the final size
+    k = max(src.size) / float(size)
+    r = max(1, int(round(1.2 * k)))
+    pad = r + 2
+    big = Image.new("RGBA", (out.width + 2 * pad, out.height + 2 * pad), (0, 0, 0, 0))
+    big.alpha_composite(out, (pad, pad))
+    grown = big.getchannel("A").filter(ImageFilter.MaxFilter(2 * r + 1)).filter(ImageFilter.GaussianBlur(k * 0.25))
+    ring = Image.new("RGBA", big.size, outline + (255,))
+    ring.putalpha(grown.point(lambda v: int(v * 0.8)))   # a light outline, not a solid one
+    ring.alpha_composite(big)
+    return fit_square(ring, size)
+
+
 def make_preview(art, path):
     W, H = 1620, 1160
     # stand-in for the game world behind the translucent window
@@ -1745,6 +1773,8 @@ def main():
         save(make_sheet_icon(folder, name, variant="solid"), os.path.join(out, "Icon", key + ".tga"))
     for n, im in art["icon"].items():
         save(im, os.path.join(out, "Icon", n + ".tga"))
+    save(make_upgrade_arrow(), os.path.join(out, "Icon", "upgrade.tga"))  # coloured (green, white outline): never tinted
+    save(make_upgrade_arrow(outline=(255, 226, 130), green=False), os.path.join(out, "Icon", "upgrade_pref.tga"))  # fully gold (the supplied colours): the preferred Pawn scale
     gob = make_goblin_sheet()
     save(gob, os.path.join(out, "Anim", "goblin.tga"))
     bgp = Image.new("RGBA", gob.size, (24, 24, 28, 255)); bgp.alpha_composite(gob)
