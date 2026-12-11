@@ -1723,8 +1723,9 @@ do
     local w = HUD.Get("questprogress")
     t = t + 30; Q.AreaTick(Q.mod); Q.mod:AnimateProgress()  -- 30 s later, still inside
     assert(w:GetAlpha() == 1, "still visible while inside")
+    local keepTarget = Q.mod.db.popupTarget; Q.mod.db.popupTarget = false -- a matching target of the fake API would hold the window
     Q.mod.db.popupStay = false; t = t + 30; Q.mod:AnimateProgress(); assert(w:GetAlpha() == 0, "fades when the option is off")
-    Q.mod.db.popupStay = true
+    Q.mod.db.popupStay, Q.mod.db.popupTarget = true, keepTarget
     -- item buttons follow the area: hidden outside it, ringed inside; an unknown area never dims
     GetQuestLogSpecialItemInfo = function() return "|h[Torch]|h", 1, 1 end
     Q.mod.db.itemArea, Q.mod.db.itemGlow, Q.mod.db.showAll, Q.mod.db.custom = "hide", true, true, true

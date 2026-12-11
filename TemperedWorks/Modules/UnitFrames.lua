@@ -289,6 +289,7 @@ local function newBar(parent, level)
     s:SetStatusBarTexture(Theme.BarTexture("gloss"))
     s:SetMinMaxValues(0, 1)
     s:SetValue(0)
+    Theme.HideWhenEmpty(s)
     s.groove = g
     return s
 end
@@ -385,6 +386,7 @@ local function build(unit, preview)
     b.absorb:SetStatusBarTexture(Theme.WHITE)
     b.absorb:SetMinMaxValues(0, 1)
     b.absorb:SetValue(0)
+    Theme.HideWhenEmpty(b.absorb)
     -- texts above the bars
     b.texts = CreateFrame("Frame", nil, b)
     b.texts:SetFrameLevel(lvl + 8)

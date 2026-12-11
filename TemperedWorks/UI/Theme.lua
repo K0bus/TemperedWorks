@@ -55,6 +55,19 @@ function Theme.BarTexture(id)
     return Theme.Art[key] or Theme.WHITE
 end
 
+--- A StatusBar at value 0 can still draw a 1 px sliver of its texture (a white dot at the edge of an empty absorb / power / cast bar):
+--- hide the fill texture while the value is zero. A value the game keeps secret cannot be compared and leaves the fill as it is.
+function Theme.HideWhenEmpty(bar)
+    if bar.twEmptyHook or not hooksecurefunc then return bar end
+    bar.twEmptyHook = true
+    hooksecurefunc(bar, "SetValue", function(self, v)
+        local ok, empty = pcall(function() return v <= 0 end)
+        local t = self:GetStatusBarTexture()
+        if t and ok then t:SetAlpha(empty and 0 or 1) end
+    end)
+    return bar
+end
+
 function Theme.GlyphPath(key) return Theme.BannerTint[key] and (ART_ROOT .. "Glyph\\" .. key) or nil end
 function Theme.IconPath(name) return ART_ROOT .. "Icon\\" .. name end
 --- Sprite sheets (Art/Anim): `frames` of equal size, row-major in a `cols`-wide grid.

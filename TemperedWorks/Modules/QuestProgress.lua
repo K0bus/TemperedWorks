@@ -48,6 +48,7 @@ end
 -- Window
 ----------------------------------------------------------------------
 local frame, startT
+local held, unitName -- held: the window is kept up by a matching target; unitName is defined with the triggers below
 local listData -- { title, objs } while the progress shows as a section of the quest list
 
 local setFont = Q.SetFont
@@ -70,15 +71,18 @@ local function build()
     f.rows = {}
     for i = 1, MAX_ROWS do
         local r = {}
-        r.label = Theme.CreateFontString(f, 11, "text")
-        r.label:SetPoint("TOPLEFT", 10, -(28 + (i - 1) * ROW_H))
-        r.label:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+        r.g = CreateFrame("Frame", nil, f) -- one container per line: it fades and slides in as a whole
+        r.g:SetSize(W - 20, ROW_H)
+        r.g:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -(28 + (i - 1) * ROW_H))
+        r.label = Theme.CreateFontString(r.g, 11, "text")
+        r.label:SetPoint("TOPLEFT", r.g, "TOPLEFT", 0, 0)
+        r.label:SetPoint("TOPRIGHT", r.g, "TOPRIGHT", 0, 0)
         r.label:SetWordWrap(false)
         r.label:SetJustifyH("LEFT")
-        r.bar = Theme.CreateProgressBar(f, 8, "gold")
+        r.anim = Q.Anim.New(r.g, 11)
+        r.bar, r.count = r.anim.bar, r.anim.count
         r.bar:SetWidth(W - 76)
         r.bar:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -3)
-        r.count = Theme.CreateFontString(f, 11, "muted")
         r.count:SetPoint("LEFT", r.bar, "RIGHT", 8, 0)
         f.rows[i] = r
     end
@@ -88,41 +92,69 @@ local function build()
     return f
 end
 
+--- Opacity of the window's background and border (HUD.SetOpacity only does the background).
+local function panelOpacity(f, a)
+    a = max(0, min(1, a))
+    if f.fill then
+        f.fill:SetAlpha(a)
+        if f.edge then f.edge:SetAlpha(a) end
+    elseif f.SetBackdropColor then
+        local r, g, b = Theme.Color("bgRow")
+        f:SetBackdropColor(r, g, b, a)
+        local br, bg, bb = Theme.Color("border")
+        f:SetBackdropBorderColor(br, bg, bb, a)
+    end
+end
+
 --- Fill the window: `title` and a list of { text, cur, max, done }.
-local function fill(title, objs)
+local function fill(title, objs, delay)
     local f, db = build(), M.db
     HUD.SetScale(f, (db.popupScale or 100) / 100)
+    panelOpacity(f, (db.popupOpacity or 100) / 100) -- background and border; the text and bars keep their own opacity
     setFont(f.title, db.popupSize + 2)
     f.title:SetText(title)
     local n = min(#objs, MAX_ROWS)
     for i = 1, MAX_ROWS do
         local r, o = f.rows[i], objs[i]
-        r.label:SetShown(i <= n); r.bar:SetShown(i <= n); r.count:SetShown(i <= n)
+        r.g:SetShown(i <= n)
+        if i > n then Q.Anim.Hide(r.anim) end
         if i <= n then
             setFont(r.label, db.popupSize); setFont(r.count, db.popupSize)
             r.label:SetText(Q.Label(o.text))
-            r.count:SetText(format("%d/%d", o.cur, o.max))
-            r.bar.fill:SetVertexColor(Theme.Color(o.done and "done" or "gold"))
-            r.bar:SetProgress(o.done and o.max or o.cur, o.max)
+            Q.Anim.Set(r.anim, title .. "|" .. Q.Label(o.text), o.cur, o.max, o.done, delay, db.popupSparks)
         end
     end
     f:SetHeight(34 + n * ROW_H)
+end
+
+--- Lines of the window appear one after the other: the title fades in, then each row fades and slides down.
+local function revealWindow(f, n)
+    local R, now = Q.Reveal, GetTime() + 0.1
+    R.fixed = {}
+    R.Add(R.fixed, { t0 = now, delay = 0, els = { { obj = f.title } } })
+    for i = 1, n do
+        local r = f.rows[i]
+        R.Add(R.fixed, { t0 = now, delay = i * R.STAGGER, els = { { obj = r.g, pts = { { "TOPLEFT", f, "TOPLEFT", 10, -(28 + (i - 1) * ROW_H) } } } } })
+    end
 end
 
 function M:ShowProgress(entry, objs)
     if not self.db.popup then return end
     if inList() then
         listData = { title = entry.title, objs = objs or Log.Objectives(entry) }
-        M.shownKey = entry.key
+        M.shownKey, M.shownEntry = entry.key, entry
         startT = GetTime()
         refreshList()
         return
     end
-    fill(entry.title, objs or Log.Objectives(entry))
-    M.shownKey = entry.key
+    local fresh = not (frame and frame:IsShown() and startT)
+    objs = objs or Log.Objectives(entry)
+    fill(entry.title, objs, 0.3)
+    M.shownKey, M.shownEntry = entry.key, entry
     startT = GetTime()
     frame:SetAlpha(0)
     frame:Show()
+    if fresh then revealWindow(frame, min(#objs, MAX_ROWS)) end
 end
 
 --- Keep the window up (and its bars current) while it still shows `entry`: called while you stand in that quest's area.
@@ -155,7 +187,34 @@ function Q.Preview()
     frame:Show()
 end
 
+--- While you target (or point at) a creature the shown quest asks for, the window stays up; once that target is lost, changed or
+--- dead, it lingers `popupLinger` seconds and then fades as usual.
+local function holdByTarget(self)
+    local entry = M.shownEntry
+    if not (startT and entry and self.db.popupTarget) then held = false; return end
+    local on = false
+    for _, unit in ipairs({ "target", "mouseover" }) do
+        local n = unitName(unit)
+        if n then
+            for _, o in ipairs(Log.Objectives(entry)) do
+                if Q.Matches(o, n) then on = true; break end
+            end
+        end
+        if on then break end
+    end
+    local now, hold = GetTime(), self.db.popupHold or 6
+    if on then
+        held = true
+        startT = now - 0.3 -- past the fade-in, back at the start of the hold
+    elseif held then
+        held = false
+        -- what is left of the display time becomes the linger, unless more was left already
+        startT = max(startT, now - 0.2 - hold + (self.db.popupLinger or 2))
+    end
+end
+
 function M:AnimateProgress()
+    holdByTarget(self)
     if inList() then
         if frame and frame:IsShown() then frame:SetAlpha(0); frame:Hide() end
         if listData and not (startT and GetTime() - startT < 0.2 + (self.db.popupHold or 6)) then
@@ -219,7 +278,7 @@ local function checkName(self, name)
     end
 end
 
-local function unitName(unit)
+function unitName(unit)
     if not (UnitExists and UnitExists(unit)) or (UnitIsPlayer and UnitIsPlayer(unit)) or (UnitIsDead and UnitIsDead(unit)) then return nil end
     local name = UnitName and UnitName(unit)
     if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return nil end
@@ -246,6 +305,7 @@ Q.Listen("QUEST_LOG_UPDATE", function(self)
             for i, o in ipairs(objs) do counts[i] = o.cur end
             if self.db.popupProgress and Q.Gained(snap[e.key], objs) then self:ShowProgress(e, objs) end
             snap[e.key] = counts
+            for _, o in ipairs(objs) do Q.Anim.Remember(e.title .. "|" .. Q.Label(o.text), o.cur) end -- after the window took the old ones: the next rise animates
             seen[e.key] = true
         end
     end

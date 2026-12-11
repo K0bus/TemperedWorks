@@ -1661,6 +1661,12 @@ def make_frame_slot(asset, height, brighten=1.0, hollow=False, source=ASSET_FRAM
         fill = np.median(ref_rgb[h // 4:3 * h // 4, w // 4:3 * w // 4].reshape(-1, 3), axis=0)
         rgb = rgb.copy()
         rgb[rivet] = fill if source == ASSET_FRAMES else rgb[~rivet].mean(axis=0)
+        # the blur around a rivet leaves a lighter speck the colour test misses: inside the border, flatten anything brighter than the fill
+        inner = np.zeros((h, w), bool)
+        inner[4:h - 4, 4:w - 4] = True
+        lum = ref_rgb.mean(axis=2)
+        speck = inner & (lum > np.median(lum[h // 4:3 * h // 4, w // 4:3 * w // 4]) + 18)
+        rgb[speck] = fill if source == ASSET_FRAMES else rgb[inner & ~speck].mean(axis=0)
     if brighten != 1.0:
         rgb = np.clip(rgb * brighten, 0, 255)
     if hollow:

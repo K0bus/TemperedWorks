@@ -154,6 +154,7 @@ local function acquire(kind, make)
     local p = pools[kind]
     if not p[used[kind]] then p[used[kind]] = make(used[kind]) end
     local o = p[used[kind]]
+    if o.SetAlpha then o:SetAlpha(1) end -- a reused row may have been left mid-reveal
     o:Show()
     return o
 end
@@ -333,13 +334,160 @@ local function makeObj()
     return fs
 end
 
+----------------------------------------------------------------------
+-- Animated progress bars, as in the info messages: the bar eases to its value, a halo and sparks ride its tip while it moves
+-- (and in a burst when the objective is done), and the fill turns from gold to green. Used by the list and the progress window.
+----------------------------------------------------------------------
+local Anim = {}
+Q.Anim = Anim
+local animBars, driver = {}, nil
+local DONE_FADE, SPARKS = 0.6, 5
+
+local function ease(t) if t >= 1 then return 1 elseif t <= 0 then return 0 end local u = 1 - t return 1 - u * u * u end
+-- one spark of the bar tip at time t: dx, dy, alpha, size
+local function spark(t, i)
+    local phase = (t * 1.5 + i / SPARKS) % 1
+    local a = (i / SPARKS) * 2 * math.pi + i
+    local fade = phase < 0.2 and phase / 0.2 or (1 - phase) / 0.8
+    return math.cos(a) * phase * 11, math.sin(a) * phase * 11, 0.9 * fade, 3 + 6 * (1 - phase)
+end
+
+-- Lines that appear cleanly: opacity 0 -> 100 while sliding down a few pixels, each line a little after the one above.
+local Reveal = { list = {}, fixed = {}, DUR = 0.3, STAGGER = 0.12, OFFSET = 10 }
+Q.Reveal = Reveal
+local revealT0 = {} -- list line key -> time it first appeared (forgotten once the line is gone, so it reveals again later)
+
+--- Pure: progress 0..1 of a line that began at `t0` and waits `delay` seconds.
+function Reveal.Progress(now, t0, delay) return ease((now - t0 - (delay or 0)) / Reveal.DUR) end
+
+-- rec = { t0, delay, els = { { obj, pts = { { point, relTo, relPoint, x, y } } } } }: `pts` is the line's anchor (none = fade only)
+local function applyReveal(rec, now)
+    local e = Reveal.Progress(now, rec.t0, rec.delay)
+    for _, el in ipairs(rec.els) do
+        el.obj:SetAlpha(e)
+        if el.pts then
+            local off = (1 - e) * Reveal.OFFSET
+            el.obj:ClearAllPoints()
+            for _, p in ipairs(el.pts) do el.obj:SetPoint(p[1], p[2], p[3], p[4], p[5] + off) end
+        end
+    end
+    return e >= 1
+end
+
+local startDriver
+--- Start a reveal (applied at once, so the first frame is already hidden); `set` is Reveal.list or Reveal.fixed.
+function Reveal.Add(set, rec)
+    startDriver()
+    if not applyReveal(rec, GetTime()) then set[#set + 1] = rec end
+end
+
+function startDriver()
+    if driver then return end
+    driver = CreateFrame("Frame")
+    driver:SetScript("OnUpdate", CW.Modules.Wrap("Quest progress bars", function(_, dt)
+        local now = GetTime()
+        for _, a in ipairs(animBars) do
+            if a.target and a.bar:IsVisible() then Anim.Step(a, now, dt or 0.016) end
+        end
+        for _, set in ipairs({ Reveal.list, Reveal.fixed }) do
+            for i = #set, 1, -1 do
+                if applyReveal(set[i], now) then table.remove(set, i) end
+            end
+        end
+    end))
+end
+
+--- A bar with its count text, tip halo and sparks, all drawn in `parent`. Anchor `a.bar` and `a.count` yourself.
+function Anim.New(parent, size)
+    local a = {}
+    a.bar = Theme.CreateProgressBar(parent, 8, "gold")
+    a.count = Theme.CreateFontString(parent, size or 11, "muted")
+    a.tip = parent:CreateTexture(nil, "OVERLAY")
+    a.tip:SetTexture(Theme.Art.glow); a.tip:SetBlendMode("ADD"); a.tip:SetSize(26, 26); a.tip:SetAlpha(0)
+    a.sparks = {}
+    for i = 1, SPARKS do
+        local sp = Theme.CreateIcon(parent, "star", 8, "goldBright")
+        sp:SetBlendMode("ADD"); sp:SetAlpha(0)
+        a.sparks[i] = sp
+    end
+    animBars[#animBars + 1] = a
+    startDriver()
+    return a
+end
+
+--- Stop drawing the effects of a bar that is no longer used.
+function Anim.Hide(a)
+    a.key, a.target = nil, nil
+    a.tip:SetAlpha(0)
+    for _, sp in ipairs(a.sparks) do sp:SetAlpha(0) end
+end
+
+local seen = {} -- objective key -> last count seen, so only a real rise animates (not the first sight, not a window reopening)
+
+--- Record a count without animating it: called for every tracked objective on each log update.
+function Anim.Remember(key, cur) seen[key] = cur end
+
+--- Give a bar its objective: `key` tells one objective from another. The bar animates only when the count went up since it was
+--- last seen (it fills from the old value, the sparks pulse); otherwise it shows its value at once. `delay` waits before the
+--- fill starts (a window still fading in); `sparks` turns the effects on.
+function Anim.Set(a, key, cur, max, done, delay, sparks)
+    local now = GetTime()
+    local prev = seen[key]
+    local target = max > 0 and math.min(1, cur / max) or 0
+    if prev and cur > prev and max > 0 then
+        if a.key ~= key or a.disp >= target - 0.002 then a.disp = math.min(1, prev / max) end -- already easing: carry on from there
+        a.pulse, a.doneAt, a.start = now, nil, now + (delay or 0)
+    elseif a.key ~= key or cur < (a.cur or 0) then
+        a.disp, a.start, a.pulse = target, nil, nil
+        a.doneAt = done and now - 5 or nil -- already finished: green at once, no burst
+    end
+    a.key, a.cur, a.max, a.done, a.sparksOn = key, cur, max, done and true or false, sparks ~= false
+    seen[key] = cur
+    a.target = target
+    a.count:SetText(string.format("%d/%d", cur, max))
+    Anim.Step(a, now, 0)
+end
+
+--- One animation step (`dt` seconds): ease to the value, turn green once done, sparks and halo at the tip.
+function Anim.Step(a, now, dt)
+    local waiting = a.start and now < a.start
+    local moving = not waiting and math.abs(a.target - a.disp) > 0.002
+    if not waiting then a.disp = moving and a.disp + (a.target - a.disp) * math.min(1, dt * 6) or a.target end
+    if not waiting and not moving and a.done and not a.doneAt then a.doneAt = now end
+    local k = a.doneAt and ease((now - a.doneAt) / DONE_FADE) or 0
+    local g1, g2, g3 = Theme.Color("gold")
+    local d1, d2, d3 = Theme.Color("done")
+    local fr, fg, fb = g1 + (d1 - g1) * k, g2 + (d2 - g2) * k, g3 + (d3 - g3) * k
+    a.bar:SetProgress(a.disp, 1)
+    a.bar.fill:SetVertexColor(fr, fg, fb)
+    local burst = a.doneAt and now - a.doneAt < 0.9
+    local live = a.sparksOn and (moving or burst or (a.pulse and now - a.pulse < 0.9))
+    local inner = (a.bar:GetWidth() or 0) - 4
+    for i, sp in ipairs(a.sparks) do
+        if live then
+            local dx, dy, al, sz = spark(now, i)
+            sp:ClearAllPoints()
+            sp:SetPoint("CENTER", a.bar, "LEFT", 2 + inner * a.disp + dx, dy)
+            sp:SetSize(sz, sz); sp:SetVertexColor(fr + (1 - fr) * 0.4, fg + (1 - fg) * 0.4, fb + (1 - fb) * 0.4)
+            sp:SetAlpha(al * (burst and 1 or 0.7))
+        else
+            sp:SetAlpha(0)
+        end
+    end
+    if live then
+        a.tip:ClearAllPoints(); a.tip:SetPoint("CENTER", a.bar, "LEFT", 2 + inner * a.disp, 0)
+        a.tip:SetVertexColor(fr, fg, fb); a.tip:SetAlpha(burst and 0.9 or 0.55)
+    else
+        a.tip:SetAlpha(0)
+    end
+end
+
 local function makeBar()
     local b = CreateFrame("Frame", nil, frame)
     b:SetHeight(8)
-    b.bar = Theme.CreateProgressBar(b, 8, "gold")
-    b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("TOPRIGHT", b, "TOPRIGHT", -44, 0)
-    b.count = Theme.CreateFontString(b, 11, "muted")
-    b.count:SetPoint("LEFT", b.bar, "RIGHT", 6, 0)
+    b.a = Anim.New(b, 11)
+    b.a.bar:SetPoint("TOPLEFT"); b.a.bar:SetPoint("TOPRIGHT", b, "TOPRIGHT", -44, 0)
+    b.a.count:SetPoint("LEFT", b.a.bar, "RIGHT", 6, 0)
     return b
 end
 
@@ -454,8 +602,17 @@ function List.Refresh()
         return a.idx < b.idx
     end)
     local nsec = #secs
+    Reveal.list = {}
+    local newT0, now = {}, GetTime()
+    --- Reveal one line of a section: `idx` 0 = the title, then the rows one after the other.
+    local function reveal(key, idx, els)
+        local t0 = revealT0[key] or now
+        newT0[key] = t0
+        if now < t0 + idx * Reveal.STAGGER + Reveal.DUR then Reveal.Add(Reveal.list, { t0 = t0, delay = idx * Reveal.STAGGER, els = els }) end
+    end
     for _, sec in ipairs(secs) do -- sections above the quests (instance bosses, progress bars)
     do
+        local hy = y
         local h = acquire("header", makeHeader)
         h.zone = false
         h:ClearAllPoints()
@@ -467,10 +624,13 @@ function List.Refresh()
         h.text:SetText(sec.title)
         if not (h.text:SetFont(Theme.TitleFont(), ts + 2, "")) then Q.SetFont(h.text, ts) end -- the game's serif title font
         y = y - (ts + 8)
-        for _, row in ipairs(sec.rows) do
+        reveal(sec.title .. "|", 0, { { obj = h, pts = { { "TOPLEFT", f, "TOPLEFT", PAD, hy }, { "TOPRIGHT", f, "TOPRIGHT", -PAD, hy } } } })
+        for ri, row in ipairs(sec.rows) do
             local fs = acquire("obj", makeObj)
             fs:ClearAllPoints()
             local ind = row.sub and INDENT * 2 or INDENT
+            local ry = y
+            local els = { { obj = fs, pts = { { "TOPLEFT", f, "TOPLEFT", PAD + ind, ry } } } }
             fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind, y)
             fs:SetWidth(w - 2 * PAD - ind)
             Q.SetFont(fs, row.head and ts - 1 or os)
@@ -483,16 +643,17 @@ function List.Refresh()
                 bb:ClearAllPoints()
                 bb:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind, y - 1)
                 bb:SetWidth(w - 2 * PAD - ind)
-                Q.SetFont(bb.count, os)
-                bb.count:SetText(format("%d/%d", row.bar.cur, row.bar.max))
-                bb.bar.fill:SetVertexColor(Theme.Color(row.bar.done and "done" or "gold"))
-                bb.bar:SetProgress(row.bar.cur, row.bar.max)
+                Q.SetFont(bb.a.count, os)
+                Anim.Set(bb.a, sec.title .. "|" .. row.name, row.bar.cur, row.bar.max, row.bar.done, 0, db.popupSparks)
+                els[#els + 1] = { obj = bb, pts = { { "TOPLEFT", f, "TOPLEFT", PAD + ind, y - 1 } } }
                 y = y - 12
             end
+            reveal(sec.title .. "|" .. row.name, ri, els)
         end
         y = y - 4
     end
     end
+    revealT0 = newT0
     for _, g in ipairs(groups) do
         local open = M.cdb.open[g.zone] or HUD.editing -- edit mode shows the full size: place the list for its largest extent
         local h = acquire("header", makeHeader)

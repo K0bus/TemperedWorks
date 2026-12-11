@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.168.2 - Quest progress: bar animation and line reveal
+- The progress bars use the animation of the info messages (ease to the value, halo and sparks at the tip, gold to green when done), in the window and in the quest list. New option *Sparkles on progress bars*.
+- The bar animates only when a count really goes up: showing the window on a target, reopening it or redrawing the list shows the value at once (counts are remembered on every log update).
+- Lines appear cleanly: opacity 0 to 100 while sliding down, each line a little after the one above (window rows and list sections, the dungeon section included).
+- *Background opacity* of the progress window now also covers its border.
+- The window stays up while you target (or point at) a creature the quest asks for, and lingers *Delay after losing the target* seconds (2 by default) once it is lost, changed or dead, instead of vanishing.
+- Fix: the French translations were restored after an edit had removed about 950 lines of `frFR.lua` (uncommitted, never released).
+- Not checked in game: all of the above (needs `/reload` and captures).
+
 ## 1.168.1 - Current zone from map positions
 - New option *Use positions on the map* (Quest tracker > Zone quests, on by default): a quest with a point on the map you are on (`C_QuestLog.GetQuestsOnMap`) counts as the current zone, whatever header the quest log files it under. It moves the quest into the current zone's section of the own tracker and into the automatic zone tracking. Quests whose log header is the zone name still count (union, not replaced). Without map data from the client, the log header alone is used.
 - Not checked in game: all of the above (needs `/reload` and captures; what `GetQuestsOnMap` returns on sub-zones and in cities is unknown).
