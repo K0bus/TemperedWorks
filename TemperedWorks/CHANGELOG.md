@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.167.1 - Frames, buttons and bars refined
+- Windows and cards are see-through in the middle again: the hollow mask removes any dark fill (navy or brown), not only navy.
+- Buttons use `assets/controls/button_simple.png` (brown); the primary button keeps `button_ornate`, brighter.
+- Health and progress bar plate (`plate_thin`): the two cream rivets at its ends are repainted with the fill colour.
+- Not checked in game: all of the above (needs `/reload` and captures).
+
 ## 1.167.0 - Design rework
 - Frames, buttons and fields have new textures, cut from the sheets in `assets/` (`frames`, `controls`). Buttons, fields and dropdowns are cut in three parts (left cap, centre, right cap, `Theme.Slice3`): their height is fixed, only their width stretches. Frames stay nine-sliced.
 - Solid icon set (`assets/<family>/solid`, 75 icons): module entries, the Settings pages and the profession hubs use it. Several modules share an icon where the set has no fitting one.

@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.167.1", "2026-12-11 02:00", L["Frames, buttons and bars refined"], {
+        L["Windows and cards are see-through in the middle again: their dark fill is removed whatever its colour."],
+        L["Buttons use the new brown button; the primary one is brighter."],
+        L["Health and progress bars no longer show a mark at their ends."],
+    } },
     { "1.167.0", "2026-12-10 19:55", L["Design rework: new frames, icons and fields"], {
         L["Windows, panels, buttons and fields have new textures. Buttons, fields and dropdowns are cut in three parts so their shape holds at any width."],
         L["Settings pages, modules and profession hubs use a new set of solid icons."],
