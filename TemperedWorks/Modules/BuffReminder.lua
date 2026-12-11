@@ -128,8 +128,8 @@ local function members()
         return t
     end
     local np = GetNumPartyMembers and GetNumPartyMembers() or (IsInGroup and IsInGroup() and GetNumGroupMembers() - 1) or 0
+    t[1] = "player" -- solo too: group buffs can be cast on yourself
     if np <= 0 then return t end
-    t[1] = "player"
     for i = 1, np do t[#t + 1] = "party" .. i end
     return t
 end
