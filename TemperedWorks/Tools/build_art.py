@@ -680,8 +680,9 @@ CONTROL_CORNER_SRC = 14
 CONTROL_CORNER = 6
 CONTROL_HEIGHT = 22
 CONTROL_THREE = {
-    "button": ("button_simple", 1.0, False), "button_hover": ("button_simple", 1.35, False),
-    "button_primary": ("button_ornate", 1.0, False), "button_primary_hover": ("button_ornate", 1.35, False),
+    # buttons use assets/controls/button_simple.png; the primary one keeps the ornate button, brighter
+    "button": ("button_simple", 1.0, False), "button_hover": ("button_simple", 1.2, False),
+    "button_primary": ("button_ornate", 1.25, False), "button_primary_hover": ("button_ornate", 1.45, False),
     "input": ("input_text", 1.0, False), "input_focus": ("input_text", 1.35, False),
     # the design's chevron is removed: Theme draws its own chevron icon over the dropdown
     "dropdown": ("dropdown", 1.0, True), "dropdown_hover": ("dropdown", 1.35, True),
@@ -1651,11 +1652,20 @@ def make_frame_slot(asset, height, brighten=1.0, hollow=False, source=ASSET_FRAM
     because a grey copy has no blue tint left to detect."""
     arr = np.asarray(_load_frame(os.path.join(source, asset + ".png"), height)).astype(np.float32)
     rgb, alpha = arr[..., :3], arr[..., 3]
+    if asset == "plate_thin":
+        # the health/progress bar plate has two cream rivets at its ends: they become the fill colour, so bars
+        # show no mark at their tips. Found on the coloured asset (a grey copy loses the cream tint).
+        ref_rgb = np.asarray(_load_frame(os.path.join(ASSET_FRAMES, asset + ".png"), height)).astype(np.float32)[..., :3]
+        rivet = (ref_rgb.mean(axis=2) > 170) & (ref_rgb.max(axis=2) - ref_rgb.min(axis=2) < 70)
+        h, w = rivet.shape
+        fill = np.median(ref_rgb[h // 4:3 * h // 4, w // 4:3 * w // 4].reshape(-1, 3), axis=0)
+        rgb = rgb.copy()
+        rgb[rivet] = fill if source == ASSET_FRAMES else rgb[~rivet].mean(axis=0)
     if brighten != 1.0:
         rgb = np.clip(rgb * brighten, 0, 255)
     if hollow:
         ref = np.asarray(_load_frame(os.path.join(ASSET_FRAMES, asset + ".png"), height)).astype(np.float32)
-        navy = (ref[..., 2] - ref[..., 0] >= 4) & (ref[..., :3].mean(axis=2) < 80)  # the frame's navy fill
+        navy = ref[..., :3].mean(axis=2) < 80  # the frame's dark fill (navy or brown); the gold border is lighter
         alpha = np.where(navy, 0, alpha)
     return Image.fromarray(np.dstack([rgb, alpha]).round().clip(0, 255).astype(np.uint8), "RGBA")
 

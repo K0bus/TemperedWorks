@@ -14,6 +14,7 @@ Addon WoW **Forever** (Interface 16001, client francais) : customisation d'inter
 - [[projet/vision]] - axes et priorites
 - [[projet/architecture]] - depot, ordre de chargement, registre de modules
 - [[projet/conventions]] - boucle de travail, UI/art/localisation, versions
+- [[projet/direction-artistique]] - brief des icones (style, lots, checklist)
 - [[projet/infrastructure]] - modules, settings, presets, diagnostic
 - [[projet/integrations]] - Auctionator, Questie, TomTom, Pawn...
 - [[projet/outils-hors-jeu]] - data-hub, extension, generateurs
