@@ -9,21 +9,24 @@ local Theme, HUD = CW.Theme, CW.HUD
 local Q = CW.QuestTracker
 local M, Log = Q.mod, Q.Log
 local ipairs, pairs, next, max = ipairs, pairs, next, math.max
+local format = string.format
 
 local List = {}
 Q.List = List
-Q.Providers = {} -- functions returning { title, rows = { { name, dead, ready, head, sub } } } or nil: sections drawn above the quests
+Q.Providers = {} -- functions returning { title, order, rows = { { name, dead, ready, head, sub, bar = { cur, max, done } } } } or nil: sections drawn above the quests (lowest `order` first, default 0, then registration order)
 
 ----------------------------------------------------------------------
 -- Pure helpers (tested offline)
 ----------------------------------------------------------------------
 
 --- Zone sections: { { zone, quests = { entries } } }, in quest log order; the current zone first when `zoneFirst`.
-function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched)
+--- `here` = { [questID] = true }: quests with a point on the map the player is on are put in the current zone's section.
+function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched, here)
     local groups, by = {}, {}
     for _, e in ipairs(entries) do
         if e.watched or not onlyWatched then
             local z = e.zone or "?"
+            if here and e.id and here[e.id] and zone and zone ~= "" then z = zone end -- a point on this map: filed under the zone you are in
             if not by[z] then by[z] = { zone = z, quests = {}, ready = {} }; groups[#groups + 1] = by[z] end
             local q = e.done and by[z].ready or by[z].quests -- finished quests leave the list: only counted as "to turn in"
             q[#q + 1] = e
@@ -109,8 +112,8 @@ end
 ----------------------------------------------------------------------
 local PAD, INDENT, ITEM = 8, 14, 26
 local frame
-local pools = { header = {}, title = {}, obj = {}, item = {}, ready = {}, pin = {} }
-local used = { header = 0, title = 0, obj = 0, item = 0, ready = 0, pin = 0 }
+local pools = { header = {}, title = {}, obj = {}, item = {}, ready = {}, pin = {}, bar = {} }
+local used = { header = 0, title = 0, obj = 0, item = 0, ready = 0, pin = 0, bar = 0 }
 local revealed = {} -- zone -> true: finished quests shown until the pointer leaves the tracker
 local dirty, pendingItems, lastZone
 
@@ -330,6 +333,16 @@ local function makeObj()
     return fs
 end
 
+local function makeBar()
+    local b = CreateFrame("Frame", nil, frame)
+    b:SetHeight(8)
+    b.bar = Theme.CreateProgressBar(b, 8, "gold")
+    b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("TOPRIGHT", b, "TOPRIGHT", -44, 0)
+    b.count = Theme.CreateFontString(b, 11, "muted")
+    b.count:SetPoint("LEFT", b.bar, "RIGHT", 6, 0)
+    return b
+end
+
 local function makeItem(n)
     local b = CreateFrame("Button", "TemperedWorksQuestItem" .. n, frame, "SecureActionButtonTemplate")
     b.ring = CreateFrame("Frame", nil, b, "BackdropTemplate") -- gold frame while you are in the quest's area (a plain child: shown in combat too)
@@ -385,12 +398,12 @@ end
 -- Layout
 ----------------------------------------------------------------------
 local function reset()
-    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin" }) do used[kind] = 0 end
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar" }) do used[kind] = 0 end
     used.item = 0
 end
 
 local function hideUnused()
-    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin" }) do
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar" }) do
         for i = used[kind] + 1, #pools[kind] do pools[kind][i]:Hide() end
     end
     -- secure buttons cannot be shown or hidden in combat: the pass is repeated when it ends
@@ -419,7 +432,7 @@ function List.Refresh()
         if db.autoOpen and zone ~= "" then Q.OpenZone(M.cdb.open, zone, db.accordion) end
     end
 
-    local groups = Q.GroupByZone(Log.Entries(), zone, db.zonePriority, not db.showAll)
+    local groups = Q.GroupByZone(Log.Entries(), zone, db.zonePriority, not db.showAll, db.useMap and Log.OnMap() or nil)
     if Q.OnlyHere and Q.OnlyHere() then -- boss list on: only the quests of the instance stay
         groups = Q.KeepHere(groups, zone, Q.HereIds and Q.HereIds())
     end
@@ -430,10 +443,19 @@ function List.Refresh()
     reset()
     pendingItems = false
 
-    local nsec = 0
-    for _, provide in ipairs(Q.Providers) do
-    local sec = provide()
-    if sec then nsec = nsec + 1 -- instance bosses, as a section of their own above the quests
+    local secs = {}
+    for i, provide in ipairs(Q.Providers) do
+        local s = provide()
+        if s then s.idx = i; secs[#secs + 1] = s end
+    end
+    table.sort(secs, function(a, b)
+        local oa, ob = a.order or 0, b.order or 0
+        if oa ~= ob then return oa < ob end
+        return a.idx < b.idx
+    end)
+    local nsec = #secs
+    for _, sec in ipairs(secs) do -- sections above the quests (instance bosses, progress bars)
+    do
         local h = acquire("header", makeHeader)
         h.zone = false
         h:ClearAllPoints()
@@ -456,6 +478,17 @@ function List.Refresh()
             local c = row.head and { Theme.Color("gold") } or row.ready and { Theme.Color("green") } or row.dead and db.doneColor or db.todoColor
             colorText(fs, c[1], c[2], c[3])
             y = y - ((fs:GetStringHeight() or os) + 2)
+            if row.bar then
+                local bb = acquire("bar", makeBar)
+                bb:ClearAllPoints()
+                bb:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind, y - 1)
+                bb:SetWidth(w - 2 * PAD - ind)
+                Q.SetFont(bb.count, os)
+                bb.count:SetText(format("%d/%d", row.bar.cur, row.bar.max))
+                bb.bar.fill:SetVertexColor(Theme.Color(row.bar.done and "done" or "gold"))
+                bb.bar:SetProgress(row.bar.cur, row.bar.max)
+                y = y - 12
+            end
         end
         y = y - 4
     end

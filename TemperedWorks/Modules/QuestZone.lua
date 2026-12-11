@@ -17,13 +17,14 @@ Q.Log = Log
 
 --- Which quests the tracker should hold, in order.
 --- entries: { key, zone, watched = bool, order = watch position or nil }; `zone` = the current zone name; `cap` = watch limit;
---- o: autoTrack, zonePriority, untrackOthers, dismissed = { [key] = true } (quests the player untracked on purpose).
+--- o: autoTrack, zonePriority, untrackOthers, dismissed = { [key] = true } (quests the player untracked on purpose),
+--- here = { [questID] = true } quests with a point on the map the player is on (they count as the current zone too).
 --- Returns the ordered list of keys.
 function Q.PlanWatches(entries, zone, cap, o)
     local watched = {}
     for _, e in ipairs(entries) do if e.watched then watched[#watched + 1] = e end end
     table.sort(watched, function(a, b) return (a.order or 0) < (b.order or 0) end)
-    local function inZone(e) return zone and zone ~= "" and e.zone == zone end
+    local function inZone(e) return zone and zone ~= "" and (e.zone == zone or (o.here and e.id and o.here[e.id]) or false) end
     local list, seen = {}, {}
     local function add(e)
         if not seen[e.key] and #list < cap then seen[e.key] = true; list[#list + 1] = e.key end
@@ -109,6 +110,18 @@ function Log.Build()
         end
     end
     return out
+end
+
+--- Quests that have a point on the map the player is on: { [questID] = true }, nil when the client gives no answer.
+function Log.OnMap()
+    if not (_G.C_Map and C_Map.GetBestMapForUnit and _G.C_QuestLog and C_QuestLog.GetQuestsOnMap) then return nil end
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map then return nil end
+    local ok, list = pcall(C_QuestLog.GetQuestsOnMap, map)
+    if not ok or type(list) ~= "table" then return nil end
+    local set = {}
+    for _, q in ipairs(list) do if q.questID then set[q.questID] = true end end
+    return set
 end
 
 function Log.Watch(e)
@@ -205,7 +218,7 @@ function Q.Sync(force)
     planned = {}
 
     local plan = Q.PlanWatches(entries, zone, watchCap(), { autoTrack = db.autoTrack, zonePriority = db.zonePriority,
-        untrackOthers = db.untrackOthers, dismissed = dismissed })
+        untrackOthers = db.untrackOthers, dismissed = dismissed, here = db.useMap and Log.OnMap() or nil })
     for _, k in ipairs(plan) do planned[k] = true end
 
     -- Only add what is missing and remove what must go: never re-add everything "to reorder" (the game's watch order is not

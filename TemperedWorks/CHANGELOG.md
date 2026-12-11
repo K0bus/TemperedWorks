@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.168.1 - Current zone from map positions
+- New option *Use positions on the map* (Quest tracker > Zone quests, on by default): a quest with a point on the map you are on (`C_QuestLog.GetQuestsOnMap`) counts as the current zone, whatever header the quest log files it under. It moves the quest into the current zone's section of the own tracker and into the automatic zone tracking. Quests whose log header is the zone name still count (union, not replaced). Without map data from the client, the log header alone is used.
+- Not checked in game: all of the above (needs `/reload` and captures; what `GetQuestsOnMap` returns on sub-zones and in cities is unknown).
+
+## 1.168.0 - Quest progress inside the quest list
+- New option *Show it in the quest list* (Quest tracker > Progress window): the progress bars are drawn as a section at the top of the own quest tracker instead of the floating window. The section sits below the dungeon section when there is one, and above the zone quests. Same triggers and display time as the window; needs the own tracker (otherwise the window is used). Section rows can now carry a progress bar (`row.bar`) and sections an `order`.
+- Not checked in game: all of the above (needs `/reload` and captures).
+
 ## 1.167.1 - Frames, buttons and bars refined
 - Windows and cards are see-through in the middle again: the hollow mask removes any dark fill (navy or brown), not only navy.
 - Buttons use `assets/controls/button_simple.png` (brown); the primary button keeps `button_ornate`, brighter.

@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.168.1", "2026-12-11 12:00", L["Current zone from map positions"], {
+        L["A quest with a point on the map you are on now counts as the current zone, whatever header the quest log files it under (option in Quest tracker > Zone quests)."],
+    } },
+    { "1.168.0", "2026-12-11 11:00", L["Quest progress in the quest list"], {
+        L["The progress bars can be drawn as a section of the quest tracker, below the dungeon section and above the quests, instead of a floating window."],
+    } },
     { "1.167.1", "2026-12-11 02:00", L["Frames, buttons and bars refined"], {
         L["Windows and cards are see-through in the middle again: their dark fill is removed whatever its colour."],
         L["Buttons use the new brown button; the primary one is brighter."],

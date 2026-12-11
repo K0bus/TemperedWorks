@@ -48,8 +48,16 @@ end
 -- Window
 ----------------------------------------------------------------------
 local frame, startT
+local listData -- { title, objs } while the progress shows as a section of the quest list
 
 local setFont = Q.SetFont
+
+--- True when the progress is drawn inside the own quest tracker instead of the floating window.
+local function inList() return M.db.popupInList and M.db.custom end
+
+local function refreshList()
+    if Q.List then Q.List.Refresh() end
+end
 
 local function build()
     if frame then return frame end
@@ -103,6 +111,13 @@ end
 
 function M:ShowProgress(entry, objs)
     if not self.db.popup then return end
+    if inList() then
+        listData = { title = entry.title, objs = objs or Log.Objectives(entry) }
+        M.shownKey = entry.key
+        startT = GetTime()
+        refreshList()
+        return
+    end
     fill(entry.title, objs or Log.Objectives(entry))
     M.shownKey = entry.key
     startT = GetTime()
@@ -113,6 +128,12 @@ end
 --- Keep the window up (and its bars current) while it still shows `entry`: called while you stand in that quest's area.
 function M:HoldProgress(entry)
     if not (startT and M.shownKey == entry.key) then return end
+    if inList() then
+        listData = { title = entry.title, objs = Log.Objectives(entry) }
+        startT = GetTime() - 0.3
+        refreshList()
+        return
+    end
     fill(entry.title, Log.Objectives(entry))
     startT = GetTime() - 0.3 -- past the fade-in, back at the start of the hold
 end
@@ -120,6 +141,13 @@ end
 --- Preview with sample data (and the HUD edit mode sample).
 function Q.Preview()
     M.shownKey = nil
+    if inList() then
+        listData = { title = L["Sample quest"], objs = { { text = L["Young Wolf slain: 3/10"], cur = 3, max = 10, done = false },
+            { text = L["Wolf Meat: 8/8"], cur = 8, max = 8, done = true } } }
+        startT = GetTime()
+        refreshList()
+        return
+    end
     fill(L["Sample quest"], { { text = L["Young Wolf slain: 3/10"], cur = 3, max = 10, done = false },
         { text = L["Wolf Meat: 8/8"], cur = 8, max = 8, done = true } })
     startT = GetTime()
@@ -128,6 +156,17 @@ function Q.Preview()
 end
 
 function M:AnimateProgress()
+    if inList() then
+        if frame and frame:IsShown() then frame:SetAlpha(0); frame:Hide() end
+        if listData and not (startT and GetTime() - startT < 0.2 + (self.db.popupHold or 6)) then
+            listData, startT = nil, nil
+            refreshList()
+        end
+        return
+    elseif listData then
+        listData, startT = nil, nil -- switched back to the window: forget the list section
+        refreshList()
+    end
     if not frame then return end
     if HUD.editing then
         if not frame.sample then frame.sample = true; Q.Preview() end
@@ -142,6 +181,23 @@ function M:AnimateProgress()
     if a <= 0 then frame:Hide(); startT = nil end
 end
 M:Every(0.1, function(self) self:AnimateProgress() end)
+
+-- Section of the own quest tracker: one bar per objective, after the dungeon section (order 1) and before the quests.
+table.insert(Q.Providers, function()
+    if not (M.enabled and M.db.popup and inList()) then return nil end
+    local d = listData
+    if not d and HUD.editing then -- edit mode: a sample so the section can be placed
+        d = { title = L["Sample quest"], objs = { { text = L["Young Wolf slain: 3/10"], cur = 3, max = 10, done = false },
+            { text = L["Wolf Meat: 8/8"], cur = 8, max = 8, done = true } } }
+    end
+    if not d then return nil end
+    local rows = {}
+    for i, o in ipairs(d.objs) do
+        if i > MAX_ROWS then break end
+        rows[#rows + 1] = { name = Q.Label(o.text), bar = { cur = o.done and o.max or o.cur, max = o.max, done = o.done } }
+    end
+    return { title = d.title, order = 1, rows = rows }
+end)
 
 ----------------------------------------------------------------------
 -- Triggers
