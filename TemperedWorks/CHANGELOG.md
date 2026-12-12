@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.170.0 - Quest heat map on the world map
+- The glow drawn where a quest objective is found is no longer tied to a guide: Quest tracker > Zone quests > *Quest heat map* draws it for your tracked quests (or the whole log), additive so overlapping spawns glow brighter. Needs Questie.
+- A TemperedWorks button stacks with the Questie and My Journey buttons on the world map (through Krowi_WorldMapButtons when present). Left click: heat map on/off. Right click: hides only the game's blue quest areas, the markers stay (alpha 0 on `QuestBlobPinTemplate` pins; unverified in game). Both are also options (Quest tracker > Zone quests).
+- The heat map also shows on the minimap (option *Heat map on the minimap*), and hovering the glow on the world map lists the quests whose objectives are there, with each objective found there and its count (also on the minimap).
+- The *hide the game's quest areas* setting (right click on the map button) also hides the blue areas on the minimap (`Minimap:SetQuestBlob*Alpha`, absent from the API scan: unverified in game, restore values guessed).
+- New option *Outline each quest separately*: one outline per quest, each in its own colour. The hover on the map now tests the area inside the outline (the same field the outline is traced from) instead of the blobs, and lists the objectives of each quest inside that circle.
+- New option *Outline the heat map areas*: a smooth line round the whole area on the world map (a field of the spawns traced with marching squares: neighbouring spawns melt into one rounded shape, no bubbles), with a short gradient of fainter lines going inwards. Worked out once per map; not on the minimap.
+- The heat map is more visible: saturated orange, bigger, normal blending.
+- Performance: the heat map and its outline live in a layer that a pan or zoom only moves and scales (they were re-placed one by one every frame, which made the map stutter); rebuilt when the data or map changes and shortly after a zoom stops. The hover tooltip is only rebuilt when its content changes.
+- Performance, second pass: the outline is joined into loops and thinned (a fifth of the lines) and only visits the cells the spawns reach; spawns close together share one blob (same look, far less overdraw); the heat map is no longer rebuilt every time the quest log fires an event, only when the set of quests changes.
+- Performance, third pass: the heat layer is now a child of the map canvas, so the game's own pan and zoom move it and nothing is placed again while the map moves (it had to be moved and scaled by us every frame). The outline's line width is set again shortly after a zoom stops. The minimap blobs follow the minimap every frame (they stepped at 20 a second). The hover is skipped while dragging the map and leaves the tooltip of a map pin alone; its tooltip is only rebuilt when the quest log changes (it was rebuilt every second, which blinked).
+- The heat map layer now sits in the map canvas just above the terrain tiles, so the game's own pins and quest markers stay over it (it was above everything). If the tile level cannot be found it falls back to the previous layer above everything. The minimap's own blips cannot be put over it.
+- An exact place (the only spawn of an objective that asks for one: a boss, a lone object; not "kill 8") gets a marker on the spot (map and minimap) instead of an area; the count comes from the quest log line. Finished objectives leave the heat map.
+- The heat layer's level is set from the map's pins (under the lowest one) and the tiles; `/tw nav map` prints both.
+- Hover tooltips (map and minimap) are owned by our own frames instead of UIParent, so the Tooltip module's *hide in combat* no longer hides them, and they no longer close a tooltip that belongs to someone else.
+- New option *Quest areas from the heat map* (on by default): the quest tracker's area test (progress window, item buttons, `/tw quests probe` says "heat") uses the computed per-quest areas, margin included, and falls back on the game's own area when a quest has no spawn near you.
+- Minimap outlines: the circles (and per-quest circles, same options) are drawn on the minimap too, traced in world yards from the spawns within 700 yards and again after 250 yards walked, cut at the minimap rim. The minimap hover tests the circle as well.
+- The map button waits for Questie's button list before joining it (it was drawn over the game's pin button).
+- Not checked in game (needs `/reload` and a capture of the map; the button is parented to the map the same way as the overlay, watch for taint errors).
+
 ## 1.169.2 - Tracker reveal fix, bag upgrade combat fix
 - Fix: the dungeon *Time* line and the *Gains* lines of the quest tracker replayed their appearance animation every second. They now keep a stable key, so the reveal plays only once.
 - Fix: the bag upgrade rows are no longer shown or hidden during combat (their secure button parents are protected).

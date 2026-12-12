@@ -61,7 +61,7 @@ local M = CW.Modules.Register("QuestTracker", {
         custom = true, accordion = true, autoOpen = true, showAll = false, showLevel = true, listWidth = 260, -- (a stale unused `width` key may sit in old saved settings: the own tracker reads listWidth)
         autoTrack = true, zonePriority = true, untrackOthers = false,
         useMap = true, popup = true, popupInList = false, popupTarget = true, popupProgress = true, popupHold = 6, popupLinger = 2, popupScale = 100, popupOpacity = 100, popupSparks = true, popupSize = 12,
-        popupArea = true, popupStay = true, areaMargin = 25, areaLinger = 3,
+        heatmap = true, heatAll = false, heatMini = true, heatRing = false, heatRingQuest = false, areaFromHeat = true, heatButton = true, hideVanilla = false, popupArea = true, popupStay = true, areaMargin = 25, areaLinger = 3,
         titleColorOn = false, titleColor = { 1, 0.82, 0 }, todoColor = { 1, 1, 1 }, doneColor = { 0.5, 0.5, 0.5 },
     },
     charDefaults = { open = {} }, -- zone sections left open in the own tracker
@@ -98,6 +98,14 @@ local M = CW.Modules.Register("QuestTracker", {
         { key = "useMap", basic = true, group = Z, type = "check", label = L["Use positions on the map"], hint = L["A quest counts as being in the current zone when it has a point (objective, giver or hand-in) on the map you are on, whatever header the quest log files it under."] },
         { key = "zonePriority", group = Z, type = "check", label = L["Zone quests first"], hint = L["The section of the current zone is always at the top of the own tracker, before the other zones."] },
         { key = "untrackOthers", group = Z, type = "check", label = L["Stop tracking other zones"], hint = L["Quests of other zones leave the tracker, which keeps room for the zone you are in. A quest you untrack yourself is not added back."] },
+        { key = "heatmap", basic = true, group = Z, type = "check", label = L["Quest heat map on the world map"], hint = L["Draws a glow on the world map where the objectives of your tracked quests are found, brighter where several overlap. Needs Questie. Works without any guide."] },
+        { key = "heatMini", group = Z, type = "check", label = L["Heat map on the minimap"], hint = L["The same glow on the minimap, around you, where the objectives of your quests are within its range."] },
+        { key = "heatRing", group = Z, type = "check", label = L["Outline the heat map areas"], hint = L["Draws a line round the outside of the glow on the world map, the way the game outlines its quest areas."] },
+        { key = "heatRingQuest", group = Z, type = "check", label = L["Outline each quest separately"], hint = L["The outline is drawn for each quest on its own, in its own colour, instead of one outline round all the areas together. The hover lists the quests whose circle is under the cursor."] },
+        { key = "areaFromHeat", basic = true, group = Z, type = "check", label = L["Quest areas from the heat map"], hint = L["The quest tracker (progress window, item buttons) uses the areas the heat map computed from Questie, the same as the circles, to know whether you are in a quest's area. Falls back on the game's own area when a quest has none. Needs the heat map on."] },
+        { key = "heatAll", group = Z, type = "check", label = L["Heat map: every quest of the log"], hint = L["Off: only the tracked quests."] },
+        { key = "hideVanilla", basic = true, group = Z, type = "check", label = L["Hide the game's quest areas on the map"], hint = L["Hides the blue quest areas the game draws on the world map and the minimap; the quest markers stay. Right click the TemperedWorks button on the map to switch it."] },
+        { key = "heatButton", basic = true, group = Z, type = "check", label = L["TemperedWorks button on the map"], hint = L["A button on the world map, next to the Questie ones. Left click: the heat map. Right click: the game's blue quest areas."] },
         { key = "popup", basic = true, group = P, type = "check", label = L["Show the progress window"], hint = L["A small window with a bar per objective of the quest you are working on."] },
         { key = "popupInList", basic = true, group = P, type = "check", label = L["Show it in the quest list"], hint = L["The progress bars become a section at the top of the own quest tracker, below the dungeon section when there is one, instead of a floating window. Needs the own tracker."] },
         { key = "popupTarget", group = P, type = "check", label = L["When I target an objective"], hint = L["Targeting or pointing at a creature a tracked quest asks for shows the window. The game gives no distance to objectives: this is the closest trigger."] },
@@ -288,9 +296,9 @@ function M:Restyle(noList)
     end
 end
 
-function M:OnOption() self:Restyle() end
+function M:OnOption() self:Restyle(); if Q.Heat then Q.Heat.OnOption() end end
 function M:OnEnable() self:Restyle() end
-function M:OnDisable() self:Restyle() end
+function M:OnDisable() self:Restyle(); if Q.Heat then Q.Heat.OnOption() end end
 
 -- The game rewrites its lines on every update: restyle after it, and once in a while as a safety net.
 -- One handler per event on a module: extra files (QuestZone, QuestProgress) join through Q.Listen.

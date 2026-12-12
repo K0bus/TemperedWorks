@@ -1019,6 +1019,28 @@ function J.ObjectiveSpawns(target)
     return ok and out or {}
 end
 
+--- Every spawn of every objective of quest `id` (creatures, objects, items' droppers): { { map, x, y, o = objective name, k = "npc"|"object"|"item", n = spawns of that objective } } (percent), {} without Questie data.
+function J.QuestSpawns(id)
+    local DB = qmod("QuestieDB")
+    local ok, out = pcall(function()
+        local obj = DB and DB.QueryQuestSingle and DB.QueryQuestSingle(id, "objectives")
+        local res = {}
+        if type(obj) ~= "table" then return res end
+        local namer = { DB.QueryNPCSingle, DB.QueryObjectSingle, DB.QueryItemSingle }
+        for i, kind in ipairs({ "npc", "object", "item" }) do
+            for _, e in ipairs(obj[i] or {}) do
+                if type(e[1]) == "number" then
+                    local name = namer[i] and namer[i](e[1], "name") -- o / k: which objective the spawn belongs to
+                    local list = J.ObjectiveSpawns({ kind = kind, id = e[1] })
+                    for _, s in ipairs(list) do res[#res + 1] = { map = s.map, x = s.x, y = s.y, o = name, k = kind, n = #list } end -- n = 1: one exact place (a boss...)
+                end
+            end
+        end
+        return res
+    end)
+    return ok and out or {}
+end
+
 --- Creature ids that drop item `itemId` (Questie's npcDrops), {} when unknown.
 function J.DropNpcs(itemId)
     local DB = qmod("QuestieDB")

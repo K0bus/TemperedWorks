@@ -5,6 +5,13 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.170.0", "2026-12-12 12:00", L["Quest heat map on the map"], {
+        L["Quest heat map on the world map, without any guide"],
+        L["Option to outline each quest on its own, and the hover now follows the outline instead of the glow."],
+        L["Option to outline the heat map areas on the world map, like the game's quest areas."],
+        L["The heat map also shows on the minimap, and hovering the glow on the world map lists the quests of the area."],
+        L["New button on the world map: left click for the heat map, right click to hide the game's blue quest areas. The heat map is more visible."],
+    } },
     { "1.168.3", "2026-12-11 18:00", L["Bar tips and nameplate health text"], {
         L["Health, power and progress bars no longer show a white speck near their right end."],
         L["Empty status bars (absorb, cast) draw nothing."],

@@ -143,3 +143,43 @@ do
   assert(#Nav.Dots(5, 5, 5, 5, 10, 0) == 0)
 end
 print("test_nav geometry ok")
+
+-- smooth outlines: a lone point is a closed loop round it, far points are separate loops, close ones melt into one
+do
+  local R = 1
+  local function loop(segs, cx, cy) -- every endpoint at about the same distance from the centre, and the segments join end to end
+    local lo, hi = math.huge, 0
+    for _, s in ipairs(segs) do
+      for _, d in ipairs({ math.sqrt((s[1] - cx) ^ 2 + (s[2] - cy) ^ 2), math.sqrt((s[3] - cx) ^ 2 + (s[4] - cy) ^ 2) }) do lo, hi = math.min(lo, d), math.max(hi, d) end
+    end
+    return lo, hi
+  end
+  local one = Nav.Contours({ { 0, 0 } }, R, { 0.3, 0.8 })
+  assert(#one == 2 and #one[1] >= 8 and #one[2] >= 6 and #one[2] <= #one[1], "a lone point: an outer and a smaller inner loop, thinned: " .. #one[1] .. " " .. #one[2])
+  assert(#one[1] < 40, "the loop is thinned, not one segment per grid cell: " .. #one[1])
+  local lo, hi = loop(one[1], 0, 0)
+  assert(math.abs(lo - 0.67) < 0.05 and math.abs(hi - 0.67) < 0.05, "the 0.3 level of a lone point lies at 0.67 R: " .. lo .. " " .. hi)
+  local lo2 = loop(one[2], 0, 0)
+  assert(lo2 < lo, "a higher level lies further in")
+  local far = Nav.Contours({ { 0, 0 }, { 10, 0 } }, R, { 0.3 })
+  assert(math.abs(#far[1] - 2 * #one[1]) <= 4, "two far points: two loops: " .. #far[1])
+  local near = Nav.Contours({ { 0, 0 }, { 0.8, 0 } }, R, { 0.3 })
+  assert(#near[1] > 0 and #near[1] < 2 * #one[1], "two near points melt into one outline")
+  assert(#Nav.Contours({}, R, { 0.3 })[1] == 0, "no points, no outline")
+end
+
+-- the loops of an outline answer "inside?" exactly like the drawn line: the centre is in, far away is out, a hole is out
+do
+  local out, loops = Nav.Contours({ { 0, 0 } }, 1, { 0.3 })
+  assert(Nav.InLoops(loops[1], 0, 0) and Nav.InLoops(loops[1], 0.5, 0) and not Nav.InLoops(loops[1], 0.9, 0) and not Nav.InLoops(loops[1], 5, 5), "inside a lone point's outline (edge at 0.67)")
+  local two = select(2, Nav.Contours({ { 0, 0 }, { 10, 0 } }, 1, { 0.3 }))
+  assert(Nav.InLoops(two[1], 10.2, 0) and not Nav.InLoops(two[1], 5, 0), "two separate areas")
+end
+
+-- distance to an outline: a lone point's loop lies at 0.67 R, so its centre is ~0.67 away and a point at 2 R is ~1.33 away
+do
+  local loops = select(2, Nav.Contours({ { 0, 0 } }, 1, { 0.3 }))[1]
+  assert(math.abs(Nav.LoopDistance(loops, 0, 0) - 0.67) < 0.06, "centre to edge")
+  assert(math.abs(Nav.LoopDistance(loops, 2, 0) - 1.33) < 0.06, "outside to edge")
+  assert(Nav.LoopDistance({}, 0, 0) == math.huge)
+end
