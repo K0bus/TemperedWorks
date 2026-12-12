@@ -730,6 +730,7 @@ local function closeBlizzard()
     closing = false
 end
 
+function V.Trace(on) V.trace = on and true or false end
 function V.SyncBlizzard() if M.enabled and M.db.replace then closeBlizzard() end end
 
 local function hookBlizzard()
@@ -740,6 +741,7 @@ local function hookBlizzard()
     local before
     local function on(name, kind)
         return function(...)
+            if V.trace then print(string.format("|cff66ccffTW bags|r %s kind=%s closing=%s shown=%s before=%s", name, kind, tostring(closing), tostring(V.IsShown()), tostring(before))) end
             if closing or kind == "ignore" or not (M.enabled and M.db.replace) then return end
             if before == nil then
                 before = V.IsShown() and true or false

@@ -23,7 +23,9 @@ end
 
 local function restorePosition(f)
     if not HUD.CanMove(f) then return end -- the game refuses to move a protected frame in combat
-    local p = CW.db and CW.db.hud and CW.db.hud[f.hudName] or f.hudDefault
+    local p = CW.db and CW.db.hud and CW.db.hud[f.hudName]
+    -- a saved entry without a usable anchor (old/imported/corrupt data) would make SetPoint throw: use the default instead
+    if type(p) ~= "table" or type(p.point) ~= "string" or type(p.x) ~= "number" or type(p.y) ~= "number" then p = f.hudDefault end
     if p.scale then f:SetScale(p.scale) end -- offsets are in the widget's own scale: it comes first
     f:ClearAllPoints()
     f:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x, p.y)

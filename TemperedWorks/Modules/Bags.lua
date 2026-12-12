@@ -581,6 +581,10 @@ end
 
 -- /tw bags toggles the window; /tw bank opens the cached banks, or lists who holds an item: /tw bank <text>
 CW.Modules.RegisterCommand(M, "bags", function(self, arg)
+    if arg == "trace" or arg == "trace off" then -- prints every open/close/toggle call of the game's bags (diagnostics)
+        if Bags.View and Bags.View.Trace then Bags.View.Trace(arg == "trace") end
+        return
+    end
     if Bags.Toggle then Bags.Toggle() end
 end)
 CW.Modules.RegisterCommand(M, "bank", function(self, arg, _, say)
