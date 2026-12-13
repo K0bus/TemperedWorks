@@ -87,6 +87,21 @@ local function place()
     for i, slot in ipairs(BOTTOM_ROW) do btn[slot]:ClearAllPoints(); btn[slot]:SetPoint("BOTTOMLEFT", doll, "BOTTOM", -w / 2 + (i - 1) * (SLOT + GAP), 28) end
 end
 
+
+--- "Pawn" or "Focus: Melee", prefixed by the spec you play when the Specs module is on ("Enhancement: Melee").
+local function recapJudge(G)
+    local S = CW.Specs
+    local what
+    if G:UsePawn() then
+        local main = G:MainScale()
+        what = main and G.ScaleLabel(main) or "Pawn"
+    else
+        what = ({ melee = L["Melee"], caster = L["Caster"], healer = L["Healer"], tank = L["Tank"], hunter = L["Hunter"] })[G:Focus()]
+    end
+    if S and S.enabled then return S.Label(S.Active()) .. ": " .. tostring(what) end
+    return G:UsePawn() and what or (L["Focus"] .. ": " .. tostring(what))
+end
+
 function V:Create(parent)
     f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints(parent)
@@ -181,7 +196,7 @@ function V:Layout()
     for _ in pairs(V.up) do nUp = nUp + 1 end
     y = PG.cell(pg, y, { title = format(L["%s%d|r outdated   %s%d|r upgrade(s) in your bags"], Theme.Hex("goldBright"), nLate, Theme.Hex("done"), nUp),
         text = Theme.Hex("muted") .. L["Click a piece to see what in your bags fits that slot."] .. "|r",
-        right = G:UsePawn() and "Pawn" or (L["Focus"] .. ": " .. ({ melee = L["Melee"], caster = L["Caster"], healer = L["Healer"], tank = L["Tank"], hunter = L["Hunter"] })[G:Focus()]),
+        right = recapJudge(G),
         right2 = not G:UsePawn() and L["Click to change"] or nil,
         click = function() CW.GearView:CycleFocus(); V:Refresh() end })
     local sel = V.selected

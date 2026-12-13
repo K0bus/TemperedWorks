@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.170.0
+## Version: 1.173.3
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -77,6 +77,7 @@ Modules\SpellBook.lua
 Modules\TalentRoutes.lua
 Modules\Tonic.lua
 Modules\GearScore.lua
+Modules\Specs.lua
 Modules\Gear.lua
 Modules\InfoBar.lua
 Modules\Skin.lua

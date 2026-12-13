@@ -1,5 +1,57 @@
 # Changelog
 
+## 1.173.3 - Water Shield recognised
+- `/tw buffs` (2026-12-13): Forever's Water Shield is spell 408510 (a rune spell, as on Season of Discovery), named "Bouclier d’eau" with a typographic apostrophe on the French client. The id is in the data, and the spell-book lookup by name now ignores the apostrophe's form.
+
+## 1.173.2 - Water Shield found in the spell book
+- `/tw buffs` (2026-12-13): Water Shield unknown under the TBC/Wrath ids on Forever. A buff entry can now name its spell (`bookName`): when none of its ids is known, the spell of that localized name in the spell book (`C_SpellBook` skill lines) is adopted, looked up at most every 30 s.
+- `/tw buffs` lists the shields and imbues of your spell book with their spell id (replaces the empty spellbook[1-8] line).
+- Not checked in game.
+
+## 1.173.1 - Shaman shield follows your spec
+- The buff reminder always offered Lightning Shield (Water Shield only counted as "up"). It now asks for Water Shield with a healer spec and Lightning Shield otherwise, each satisfied only by its own aura; falls back to the other when the wanted one is not learned. Per talent group: "Elemental shield" on Settings > Specializations > Talent groups. `/tw buffs` lists both shields (known / up) and the one wanted.
+- Water Shield spell ids (24398, 33736, 52127) not checked on Forever.
+
+## 1.173.0 - Each talent group, its own setup
+- Settings > Specializations > Talent groups, per group: an **equipment set** (the game's manager) and a **layout preset**. Switching to the group offers them, never forces: a click on the spec notification equips the set (after combat if you are fighting), a second notification applies the preset (then /reload). The set notification shows even with "Notify on spec change" off.
+- **Talent route** per group: the talent window follows the route of the group you play (the route picked before stays the default of a group never set).
+- Shaman: **main-hand and off-hand imbue** per group for the buff reminder (empty: the module's setting).
+- Visibility: new conditions "Healer spec", "Tank spec", "Damage spec", "Talent group 1 active", "Talent group 2 active" (Character theme).
+- Not checked in game.
+
+## 1.172.1 - Store your other spec's gear from the bag window
+- The bank suggestion only lived in the Advisor widget, easy to miss. At the banker the bag window's footer now has a blue arrow button: hover lists the pieces it stores, and the off-spec pieces of an equipment set that stay in the bags (greyed button when there are only those).
+- Not checked in game.
+
+## 1.172.0 - Your other spec, everywhere
+- Bags: a blue arrow (new `upgrade_off` icon) marks the pieces your other tracked talent group would wear; an upgrade for the spec you play keeps its own arrow. Option "Arrow for your other spec" (Gear > Bags and detection).
+- Item tooltips, quest rewards and group-loot rolls show "Resto: +12%" for the other spec, judged against what that spec would wear (the best loadout among your worn and bag pieces), not against your current gear. A quest whose rewards help only your other spec marks that reward as the best choice. The roll advice stays the one of the spec you play.
+- Advisor: at the bank, "Store N off-spec pieces" moves them in (pieces of an equipment set stay); hover lists them.
+- Not checked in game.
+
+## 1.171.3 - See what the vendor suggestion sells
+- Hovering the Advisor's "Sell N pieces of gear" suggestion (row or button) lists the pieces the click sells, then the bag pieces kept for another tracked spec, with that spec's name.
+- Not checked in game.
+
+## 1.171.2 - Spec detection checked in game
+- Detection from the talent trees checked in game for both talent groups, the inactive one included (shaman: Enhancement, Restoration).
+- The play focus copied from the old account setting in 1.171.0 hid that detection: removed, and a talent group still set to that copied focus goes back to Automatic (once).
+
+## 1.171.1 - Spec detection from the talent trees
+- Forever gives each class a single specialization ("Shaman", damage, intellect), the same for both talent groups (`/tw spec`, 2026-12-13): it said "caster" for an Enhancement shaman. A group's spec is now the talent tree with the most points in that group's own trait config (`GetCombatConfigIDForSpecGroup` > `C_Traits.GetConfigInfo` > `GetGroupDisplayInfoByTreeID`, points from `GetNodeInfo(...).groupIDs`), its focus from the tree's skill line; the game's specialization is only used for a class that has several.
+- Fix: the automatic PvP context never saw battlegrounds or arenas (only the first value of `IsInInstance` was read).
+- Spending talent points updates the judgement (`TRAIT_CONFIG_UPDATED`).
+- `/tw spec` also lists the points of each tree per group.
+- Not checked in game.
+
+## 1.171.0 - Dual spec: gear judged per talent group
+- New module **Specializations** (on by default): each talent group (primary / secondary) gets a name, a play focus and its own Pawn scales, with a main scale for PvE and one for PvP. The role of each group is read from the game (`C_SpecializationInfo.GetSpecialization` / `GetSpecializationInfo` for that group) and can be corrected (Settings > Specializations > Talent groups).
+- Gear (bag arrows, bag widget, quest rewards, vendors, loot, Recap) is judged for the group you play and the context: PvE, or PvP in battlegrounds, arenas and with War Mode on (`/tw spec pve|pvp|auto` forces it). A toast names the spec and the scale after a change of group.
+- Advisor, *what to sell*: never offers the pieces your other tracked spec would put on (its best piece per slot in your bags, two for rings and trinkets) nor a piece of an equipment set (game's equipment manager). With Pawn, no sale is offered before Pawn serves values.
+- The play focus was one account setting: each character's active group starts from it once. The Gear focus option now only applies with the Specializations module off; the focus switch of the Gear window changes the focus of the group you play.
+- `/tw spec`: what the game returns for each group (spec index, name, role, primary stat, combat config), the detected focus, linked scales and the context.
+- Not checked in game: what Forever returns for the second group, the spec change events, the toast, the settings page layout (frFR).
+
 ## 1.170.0 - Quest heat map on the world map
 - The glow drawn where a quest objective is found is no longer tied to a guide: Quest tracker > Zone quests > *Quest heat map* draws it for your tracked quests (or the whole log), additive so overlapping spawns glow brighter. Needs Questie.
 - A TemperedWorks button stacks with the Questie and My Journey buttons on the world map (through Krowi_WorldMapButtons when present). Left click: heat map on/off. Right click: hides only the game's blue quest areas, the markers stay (alpha 0 on `QuestBlobPinTemplate` pins; unverified in game). Both are also options (Quest tracker > Zone quests).

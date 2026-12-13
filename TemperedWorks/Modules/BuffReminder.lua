@@ -87,7 +87,8 @@ local function packed(...) return select("#", ...), { ... } end
 function B:SelfMissing(set)
     local out, class = {}, playerClass()
     for _, e in ipairs(self.db.selfEnabled and D.SELF[class] or {}) do
-        if D.Known(e) and not hasAny(set, e) then out[#out + 1] = { name = e.name, icon = D.Icon(e), spell = D.CastName(e), unit = "player", color = e.color } end
+        if e.shield then e = B.Shield() end
+        if e and D.Known(e) and not hasAny(set, e) then out[#out + 1] = { name = e.name, icon = D.Icon(e), spell = D.CastName(e), unit = "player", color = e.color } end
     end
     local w = D.WEAPON[class]
     if w and self.db.weapons and GetWeaponEnchantInfo and not set.blind then
@@ -99,7 +100,10 @@ function B:SelfMissing(set)
         local function add(hand)
             local e = { name = w.name, icon = w.icon, color = w.color, sub = hand == "main" and L["Main hand"] or L["Off hand"] }
             if class == "SHAMAN" then
-                local pick = self.db[hand == "main" and "imbueMain" or "imbueOff"]
+                local key = hand == "main" and "imbueMain" or "imbueOff"
+                local S = CW.Specs
+                local sp = S and S.enabled and S.Profile(S.Active())
+                local pick = sp and sp[key] or self.db[key] -- the talent group's own imbue, else the module's
                 local order = { pick }
                 for _, k in ipairs(D.IMBUE_ORDER) do order[#order + 1] = k end
                 for _, k in ipairs(order) do
@@ -369,7 +373,29 @@ function B:Update()
     self:Render()
 end
 
+--- The shaman shield to keep up: the talent group's choice, else Water Shield for a healer spec and Lightning Shield otherwise;
+--- the other one when the wanted one is not learned. nil when neither is.
+function B.Shield(want)
+    if not want then
+        local S = CW.Specs
+        local sp = S and S.enabled and S.Profile(S.Active())
+        want = sp and sp.shield
+        if not want then
+            local focus = S and S.enabled and S.Focus(S.Active())
+            if not focus then local G = CW.Modules.Get("Gear"); focus = G and G.enabled and G:Focus() end
+            want = focus == "healer" and "water" or "lightning"
+        end
+    end
+    local e = D.SHIELD[want] or D.SHIELD.lightning
+    if D.Known(e) then return e end
+    for _, k in ipairs(D.SHIELD_ORDER) do if D.Known(D.SHIELD[k]) then return D.SHIELD[k] end end
+end
+
 function B:OnEnable()
+    if CW.Specs and not self.specHooked then -- each talent group can have its own imbues
+        self.specHooked = true
+        CW.Specs.Listen(function() if self.enabled then self:Dirty() end end)
+    end
     if not self.frame then
         local f = CW.HUD.Create("buffreminder", { w = 120, h = 48, point = "CENTER", relPoint = "CENTER", x = 0, y = 180, label = L["Buff reminder"], panel = false })
         f.banner = Theme.CreateFontString(f, 12, "goldBright")
@@ -429,9 +455,20 @@ CW.Modules.RegisterCommand(B, "buffs", function(self, _, _, say)
         tostring(self.inCombat), tostring(self.frame and self.frame:IsShown())))
     for ic in pairs(set) do n = n + 1; say("  aura: " .. tostring(ic)) end
     say(format("auras=%d blind=%s quiet=%s self=%d group=%d", n, tostring(set.blind), tostring(self.quiet), #self.selfList, #self.groupList))
-    for _, e in ipairs(D.SELF[class] or {}) do say(format("  %s: known=%s up=%s icon=%s", e.name, tostring(D.Known(e)), tostring(hasAny(set, e)), tostring(D.Icon(e)))) end
-    local sb = {}
-    for i = 1, 8 do local t = GetSpellTexture and GetSpellTexture(i, "spell"); sb[#sb + 1] = tostring(t) end
-    say("spellbook[1-8]: " .. table.concat(sb, ", "))
+    for _, k in ipairs(class == "SHAMAN" and D.SHIELD_ORDER or {}) do
+        local e = D.SHIELD[k]
+        say(format("  %s: known=%s up=%s", e.name, tostring(D.Known(e)), tostring(hasAny(set, e))))
+    end
+    local wanted = class == "SHAMAN" and B.Shield()
+    if wanted then say("  shield wanted: " .. wanted.name) end
+    for _, e in ipairs(D.SELF[class] or {}) do if e.shield then e = B.Shield() or e end; say(format("  %s: known=%s up=%s icon=%s", e.name, tostring(D.Known(e)), tostring(hasAny(set, e)), tostring(D.Icon(e)))) end
+    local book, shown = D.Book(), 0
+    for _, b in ipairs(book) do
+        local n = type(b.name) == "string" and b.name:lower() or ""
+        if n:find("bouclier") or n:find("shield") or n:find("arme") or n:find("weapon") then
+            say(format("  book: %s id=%s", tostring(b.name), tostring(b.id))); shown = shown + 1
+        end
+    end
+    say(format("spell book: %d spells, %d shields/imbues listed", #book, shown))
     self:Update()
 end)

@@ -520,11 +520,11 @@ local function advise(roll, now)
     roll.nextAdvice = now + 1
     local G = CW.Modules.Get("Gear")
     if not (G and G.enabled and type(roll.link) == "string" and roll.link:find("|H")) then roll.advice = false; return end
-    local ok, list, rec = pcall(G.RollAdvice, G, roll.link)
+    local ok, list, rec, off = pcall(G.RollAdvice, G, roll.link)
     if not ok or list == false then roll.advice = false
     elseif list then
         if not (roll.can and roll.can[rec]) then rec = roll.can and roll.can.greed and "greed" or nil end
-        roll.advice = { list = list, rec = rec }
+        roll.advice = { list = list, rec = rec, off = off }
     end
 end
 
@@ -547,6 +547,9 @@ local function refreshCard(roll, c, now, dt)
         local G, parts = CW.Modules.Get("Gear"), {}
         for i = 1, min(3, #adv.list) do parts[i] = G:Badge(adv.list[i].scale, 12) .. " " .. G.PctText(adv.list[i].pct) end
         local text = table.concat(parts, "  ")
+        if adv.off then -- your other spec would wear it: said, the advice stays the spec you play
+            text = text .. (text ~= "" and "\n" or "") .. Theme.Hex("offSpec") .. format(L["%s: %s"], CW.Specs.Label(adv.off.group), G:OffText(adv.off)) .. "|r"
+        end
         if adv.rec then
             text = text .. (text ~= "" and "\n" or "") .. format(L["Advised: %s"], choiceLabel(adv.rec))
             local b = c.buttons[adv.rec]

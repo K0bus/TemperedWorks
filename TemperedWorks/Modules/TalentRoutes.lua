@@ -117,8 +117,24 @@ function TR.Profiles()
     return out
 end
 
+--- The route of the talent group you play (Specializations module: each group has its own; false = none chosen for that group),
+--- else the character's route.
+local function specProfile()
+    local S = CW.Specs
+    return S and S.enabled and S.Profile(S.Active()) or nil
+end
+
+--- Make `id` (or nil) the active route: for the talent group you play, and for the character.
+function TR.SetActive(id)
+    local sp = specProfile()
+    if sp then sp.route = id or false end
+    M.cdb.active = id
+end
+
 function TR.Active()
+    local sp = specProfile()
     local id = M.cdb and M.cdb.active
+    if sp and sp.route ~= nil then id = sp.route or nil end
     local p = id and M.db.profiles[id]
     if p and (not p.class or p.class == playerClass()) then return p, id end
     return nil
@@ -133,13 +149,15 @@ end
 function TR.Create(name, steps)
     local id = newId()
     M.db.profiles[id] = { name = name, class = playerClass(), steps = steps or {} }
-    M.cdb.active = id
+    TR.SetActive(id)
     return id
 end
 
 function TR.Delete(id)
     M.db.profiles[id] = nil
     if M.cdb.active == id then M.cdb.active = nil end
+    local S = CW.Specs
+    if S then for g = 1, 2 do if S.Profile(g).route == id then S.Profile(g).route = nil end end end
 end
 
 ----------------------------------------------------------------------
@@ -504,7 +522,7 @@ local function buildPanel()
     local function place(w, h, x) w:SetPoint("TOPLEFT", x or 10, y); y = y - (h or 26) - 6 end
 
     panel.dd = Theme.CreateDropdown(panel, 180, profileChoices, function(v)
-        M.cdb.active = v ~= "" and v or nil
+        TR.SetActive(v ~= "" and v or nil)
         TR.editing = false
         refresh()
     end)
@@ -705,6 +723,10 @@ for _, ev in ipairs({ "TRAIT_NODE_CHANGED", "TRAIT_CONFIG_UPDATED", "TRAIT_TREE_
 end
 
 function M:OnEnable()
+    if CW.Specs and not self.specHooked then -- another talent group, another route
+        self.specHooked = true
+        CW.Specs.Listen(function(why) if self.enabled and why ~= "context" then TR.editing = false; refresh() end end)
+    end
     if EventUtil and EventUtil.ContinueOnAddOnLoaded then
         EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", attach)
     else

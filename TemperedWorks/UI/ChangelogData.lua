@@ -5,6 +5,44 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.173.3", "2026-12-13 23:45", L["Water Shield recognised"], {
+        L["Forever's Water Shield (a rune spell) is now known to the buff reminder."],
+    } },
+    { "1.173.2", "2026-12-13 23:30", L["Water Shield found in the spell book"], {
+        L["Its spell id differs on Forever: when no known id matches, the buff reminder looks it up by name in your spell book."],
+    } },
+    { "1.173.1", "2026-12-13 23:00", L["Shaman shield follows your spec"], {
+        L["The buff reminder asks for Water Shield with a healer spec and Lightning Shield otherwise; each talent group can choose its own."],
+    } },
+    { "1.173.0", "2026-12-13 22:30", L["Each talent group, its own setup"], {
+        L["Each talent group can have an equipment set and a layout preset, offered when you switch to it."],
+        L["Talent route and shaman imbues follow the active group."],
+        L["Visibility: conditions on your spec (healer, tank, damage) and on the active talent group."],
+    } },
+    { "1.172.1", "2026-12-13 21:30", L["Store your other spec's gear from the bag window"], {
+        L["At the banker, a blue arrow button in the bag window's footer stores it; hover it for the list."],
+    } },
+    { "1.172.0", "2026-12-13 21:00", L["Your other spec, everywhere"], {
+        L["Bag pieces your other talent group would wear get a blue arrow."],
+        L["Item tooltips, quest rewards and loot rolls also show the gain for your other spec, against what it would wear."],
+        L["At the bank, the Advisor offers to store your other spec's gear."],
+    } },
+    { "1.171.3", "2026-12-13 20:00", L["See what the vendor suggestion sells"], {
+        L["Hovering the Sell suggestion lists the pieces it sells and those kept for your other spec."],
+    } },
+    { "1.171.2", "2026-12-13 19:30", L["Spec detection checked in game"], {
+        L["Talent groups set to the old account focus go back to Automatic, so the detected spec is used."],
+    } },
+    { "1.171.1", "2026-12-13 19:00", L["Spec detection from the talent trees"], {
+        L["Each talent group's spec is the tree where it has the most points."],
+        L["Battlegrounds and arenas now switch gear judgement to PvP."],
+    } },
+    { "1.171.0", "2026-12-13 18:00", L["Dual spec: gear per talent group"], {
+        L["New Specializations module: a name, a focus and Pawn scales for each talent group, with a main scale for PvE and one for PvP."],
+        L["Gear is judged for the spec you play, in PvE or PvP (battlegrounds, arenas, War Mode)."],
+        L["The vendor no longer offers the gear of your other spec, nor pieces of an equipment set."],
+        L["/tw spec shows what the game says about each talent group."],
+    } },
     { "1.170.0", "2026-12-12 12:00", L["Quest heat map on the map"], {
         L["Quest heat map on the world map, without any guide"],
         L["Option to outline each quest on its own, and the hover now follows the outline instead of the glow."],

@@ -1494,7 +1494,7 @@ def make_goblin_sheet():
     return sheet
 
 
-def make_upgrade_arrow(size=32, outline=(255, 255, 255), green=True):
+def make_upgrade_arrow(size=32, outline=(255, 255, 255), green=True, shift=88.0):
     """Bag "upgrade" arrow: supplied artwork (Tools/src/upgrade_arrow.webp, a gold arrow with cream trim and navy shadows) recoloured
     to green. Only the gold/cream hues are rotated, so the navy shadows stay navy. Cropped to its ink, padded square, shown ~16 px."""
     src = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "src", "upgrade_arrow.webp")).convert("RGBA")
@@ -1504,7 +1504,7 @@ def make_upgrade_arrow(size=32, outline=(255, 255, 255), green=True):
     h = hsv[..., 0] * 360.0 / 255.0
     warm = (h > 20) & (h < 70)                                   # gold and cream; navy (~215 deg) is left alone
     if green:
-        hsv[..., 0] = np.where(warm, (h + 88.0) % 360.0, h) * 255.0 / 360.0
+        hsv[..., 0] = np.where(warm, (h + shift) % 360.0, h) * 255.0 / 360.0
         hsv[..., 1] = np.where(warm, np.minimum(hsv[..., 1] * 1.12, 255), hsv[..., 1])
     rgb = Image.fromarray(hsv.round().clip(0, 255).astype(np.uint8), "HSV").convert("RGB")
     out = rgb.convert("RGBA")
@@ -1774,7 +1774,8 @@ def main():
     for n, im in art["icon"].items():
         save(im, os.path.join(out, "Icon", n + ".tga"))
     save(make_upgrade_arrow(), os.path.join(out, "Icon", "upgrade.tga"))  # coloured (green, white outline): never tinted
-    save(make_upgrade_arrow(outline=(255, 226, 130), green=False), os.path.join(out, "Icon", "upgrade_pref.tga"))  # fully gold (the supplied colours): the preferred Pawn scale
+    save(make_upgrade_arrow(outline=(255, 226, 130), green=False), os.path.join(out, "Icon", "upgrade_pref.tga"))
+    save(make_upgrade_arrow(outline=(200, 230, 255), shift=150.0), os.path.join(out, "Icon", "upgrade_off.tga"))  # cyan: a piece kept for your other spec  # fully gold (the supplied colours): the preferred Pawn scale
     gob = make_goblin_sheet()
     save(gob, os.path.join(out, "Anim", "goblin.tga"))
     bgp = Image.new("RGBA", gob.size, (24, 24, 28, 255)); bgp.alpha_composite(gob)

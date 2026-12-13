@@ -65,7 +65,7 @@ local function paintCell(b, e)
         end
         local gear = db.upgradeArrow and not b.readonly and CW.Modules.Get("Gear")
         local up = gear and gear.IsBagUpgrade and gear:IsBagUpgrade(e.link)
-        if up then b.up:SetTexture(Theme.IconPath(up == 2 and "upgrade_pref" or "upgrade")) end
+        if up then b.up:SetTexture(Theme.IconPath(up == 3 and "upgrade_off" or up == 2 and "upgrade_pref" or "upgrade")) end
         shown(b.up, up)
         local col = db.qualityBorder and (e.quality or 1) >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.quality]
         if qk == "starter" then Theme.SetBorderColor(b, "goldBright")   -- quest items stand out whatever their quality
@@ -298,6 +298,15 @@ local function updateFooter(cont, data, kind)
     if keys then
         f.keybtn.tex:SetVertexColor(Theme.Color(M.db.keys and "goldBright" or "muted"))
         Theme.SetBorderColor(f.keybtn, M.db.keys and "gold" or "border")
+    end
+    local A = live and Bags.IsBankOpen() and CW.Modules.Get("Advisor")
+    local plan = A and A.enabled and A.db.bank and A:BankPlan()
+    local showOff = plan and (#plan.pick > 0 or #plan.stay > 0) and true or false
+    f.offbtn:SetShown(showOff)
+    if showOff then
+        f.offbtn:ClearAllPoints()
+        f.offbtn:SetPoint("RIGHT", keys and f.keybtn or f.bagbtn, "LEFT", -4, 0)
+        f.offbtn:SetAlpha(#plan.pick > 0 and 1 or 0.5) -- only set pieces: nothing to store, the tooltip says why
     end
 end
 
@@ -636,6 +645,24 @@ local function build()
         GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(M.db.keys and L["Hide the keys"] or L["Show the keys"]); GameTooltip:Show()
     end)
     f.keybtn:HookScript("OnLeave", function(self) GameTooltip:Hide(); if M.db.keys then Theme.SetBorderColor(self, "gold") end end)
+    -- at the banker: store the pieces only your other spec wears (Advisor's plan; hidden when there is none)
+    f.offbtn = Theme.CreateButton(f, 24, 22)
+    f.offbtn.tex = Theme.CreateIcon(f.offbtn, "upgrade_off", 16, nil, "ARTWORK")
+    f.offbtn.tex:SetPoint("CENTER")
+    f.offbtn:SetScript("OnClick", function()
+        local A = CW.Modules.Get("Advisor")
+        if A and A.enabled then A:StoreOffSpec() end
+    end)
+    f.offbtn:HookScript("OnEnter", function(self)
+        local A = CW.Modules.Get("Advisor")
+        local plan = A and A.enabled and A:BankPlan()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Store your other spec's gear"])
+        for _, l in ipairs(plan and plan.tip or {}) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
+        GameTooltip:Show()
+    end)
+    f.offbtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    f.offbtn:Hide()
     f.strip = CreateFrame("Frame", nil, f)
     f.strip:SetPoint("BOTTOMLEFT", PAD, PAD + 34)
     f.strip:SetSize(34 * #Bags.BagIDs(), BIG)

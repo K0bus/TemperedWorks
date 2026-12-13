@@ -16,7 +16,7 @@ end
 -- Self buffs per class token. kind "aura" = reminder when absent AND the spell is in the spellbook.
 D.SELF = {
     SHAMAN = {
-        { name = L["Elemental shield"], color = { 0.3, 0.6, 1 }, spells = { 324 }, icons = I("Spell_Nature_LightningShield", "Ability_Shaman_WaterShield") },
+        { shield = true, name = L["Elemental shield"] }, -- the shield your spec wants: D.SHIELD, picked by BuffReminder
     },
     PRIEST = {
         { name = L["Inner Fire"], color = { 1, 0.6, 0.2 }, spells = { 588 }, icons = I("Spell_Holy_InnerFire") },
@@ -39,6 +39,14 @@ D.SELF = {
         { name = L["Thorns"], color = { 0.4, 0.8, 0.3 }, spells = { 467 }, icons = I("Spell_Nature_Thorns") },
         { name = L["Mark of the Wild"], color = { 0.9, 0.5, 0.8 }, spells = { 1126, 21849 }, icons = I("Spell_Nature_Regeneration") },
     },
+}
+
+-- Shaman shields: one or the other is wanted (healer: Water Shield), each satisfied only by its own aura.
+-- Water Shield: 408510 on Forever (a rune spell, `/tw buffs` 2026-12-13), then the TBC ranks and the Wrath spell.
+D.SHIELD_ORDER = { "lightning", "water" }
+D.SHIELD = {
+    lightning = { name = L["Lightning Shield"], color = { 0.3, 0.6, 1 }, spells = { 324 }, icons = I("Spell_Nature_LightningShield") },
+    water = { name = L["Water Shield"], bookName = L["Water Shield"], color = { 0.3, 0.75, 1 }, spells = { 408510, 24398, 33736, 52127 }, icons = I("Ability_Shaman_WaterShield") },
 }
 
 -- Weapon enchants (GetWeaponEnchantInfo): classes that use them, and the icon shown.
@@ -108,8 +116,53 @@ function D.Icon(e)
     return e.icons and e.icons[1]
 end
 
+--- Spell-book entries: { { slot, name, id } } of the player's spells (modern C_SpellBook; empty without it).
+function D.Book()
+    local SB, out = C_SpellBook, {}
+    if not (SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo) then return out end
+    local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+    local lines = pc(SB.GetNumSpellBookSkillLines) or 0
+    for l = 1, lines do
+        local info = pc(SB.GetSpellBookSkillLineInfo, l)
+        if type(info) == "table" then
+            local first = (info.itemIndexOffset or 0) + 1
+            for slot = first, first + (info.numSpellBookItems or 0) - 1 do
+                local it = pc(SB.GetSpellBookItemInfo, slot, bank)
+                if type(it) == "table" and it.spellID then out[#out + 1] = { slot = slot, name = it.name, id = it.spellID } end
+            end
+        end
+    end
+    return out
+end
+
+--- Entries with `bookName`: when none of their spell ids is known, the spell of that (localized) name in the spell book is
+--- adopted (its id added to `spells`), for spells whose id differs on this client. Looked up at most every 30 s per entry
+--- (the book is not loaded at login, and the spell can be learned later).
+local function fromBook(e)
+    local now = GetTime and GetTime() or 0
+    if not e.bookName or (e.bookTried and now - e.bookTried < 30) then return false end
+    e.bookTried = now
+    -- names compared without case and with one apostrophe: the French client writes "Bouclier d\226\128\153eau" (U+2019)
+    local function norm(s) return (s:gsub("\226\128\153", "'"):lower()) end
+    local want = norm(e.bookName)
+    for _, b in ipairs(D.Book()) do
+        if type(b.name) == "string" and norm(b.name) == want then
+            table.insert(e.spells, 1, b.id)
+            e.keys = nil
+            return true
+        end
+    end
+    return false
+end
+D.FromBook = fromBook
+
 --- True when the player has learned one of the entry's spells; fails open when no API can tell.
 function D.Known(e)
+    local k = D.KnownIds(e)
+    if not k and fromBook(e) then return D.KnownIds(e) end
+    return k
+end
+function D.KnownIds(e)
     if not e.spells then return true end
     local f = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsSpellKnown or IsPlayerSpell
     if not f then return true end

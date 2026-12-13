@@ -19,7 +19,7 @@ local G = CW.Modules.Register("Gear", {
         { title = L["Pawn scales"], icon = "role_melee", extra = true, stale = function() local g = CW.Modules.Get("Gear"); return g.ScalesSig() ~= g.scalesBuilt end,
           desc = L["Which Pawn scales appear in item tooltips, the name shown for each (type it in the box), and its icon."] },
     },
-    defaults = { usePawn = true, pawnScale = "all", scaleRoles = {}, scaleHidden = {}, scaleNames = {}, lootSort = "total", lootScale = "all", tooltipMode = "both", tooltipShow = "up", statsMode = "both", tooltipCompare = "auto", bagWidget = true, bagPrefOnly = false, bagToast = true, focus = "auto", questAdvice = true, vendorMark = true, lateBy = 8, alertOnLevel = true, showBackground = true, opacity = 85 },
+    defaults = { usePawn = true, pawnScale = "all", scaleRoles = {}, scaleHidden = {}, scaleNames = {}, lootSort = "total", lootScale = "all", tooltipMode = "both", tooltipShow = "up", statsMode = "both", tooltipCompare = "auto", bagWidget = true, bagPrefOnly = false, bagToast = true, offSpecArrow = true, focus = "auto", questAdvice = true, vendorMark = true, lateBy = 8, alertOnLevel = true, showBackground = true, opacity = 85 },
     options = {
         { key = "usePawn", basic = true, group = L["Comparison"], type = "check", label = L["Use Pawn when installed"],
           hint = L["With the Pawn addon, upgrades come from your Pawn scales (shown as a percentage) instead of the built-in score."] },
@@ -36,7 +36,7 @@ local G = CW.Modules.Register("Gear", {
           hint = L["Only the scales that see an upgrade, or every ticked scale with its gain or loss."],
           choices = { { "up", L["Upgrades only"] }, { "all", L["Upgrades and downgrades"] } } },
         { key = "focus", basic = true, group = L["Comparison"], type = "choice", label = L["Play focus"],
-          hint = L["What counts as better when comparing pieces. Automatic uses your class default; a focus your class cannot play falls back to it."],
+          hint = L["What counts as better when the Specializations module is off (it gives each talent group its own focus). Automatic uses your class default."],
           choices = { { "auto", L["Automatic"] }, { "melee", L["Melee"] }, { "caster", L["Caster"] }, { "healer", L["Healer"] },
               { "tank", L["Tank"] }, { "hunter", L["Hunter"] } } },
         { key = "questAdvice", basic = true, group = L["Comparison"], type = "check", label = L["Advise quest rewards"],
@@ -49,6 +49,8 @@ local G = CW.Modules.Register("Gear", {
           hint = L["The widget (and its notifications) lists only the pieces that are upgrades on your preferred Pawn scale. Without a preferred scale (Pawn scales), everything is listed. The arrows in the bags are not affected."] },
         { key = "bagToast", basic = true, group = L["Bag upgrades"], type = "check", label = L["Notify on a new bag upgrade"],
           hint = L["Notification when a piece that beats what you wear enters your bags."] },
+        { key = "offSpecArrow", basic = true, group = L["Bag upgrades"], type = "check", label = L["Arrow for your other spec"],
+          hint = L["A blue arrow marks the bag pieces your other talent group would wear (Specializations module, group kept)."] },
         { key = "lateBy", group = L["Detection"], type = "number", min = 2, max = 30, step = 1, label = L["Levels behind"], hint = L["A piece is outdated when its required level is at least this far below yours."] },
         { key = "alertOnLevel", group = L["Detection"], type = "check", label = L["Notify on level up"], hint = L["After you gain a level, a notification tells how many pieces in your bags beat what you wear."] },
         { key = "showBackground", basic = true, group = L["Bag upgrades"], type = "check", label = L["Show the background"], hint = L["Turn off to show only the text, without panel or border."] },
@@ -138,6 +140,16 @@ function G:OnInit()
     self.db.tooltipUpgrade = nil
     if self.db.tooltipStats == false then self.db.statsMode = "vanilla" end -- the old on/off switch
     self.db.tooltipStats = nil
+    -- 1.171.0 copied the old account focus into the active talent group; the Specs module now reads each group's spec from
+    -- its talent trees, so that copy only hid the detection: undone once (a group still set to that same focus goes back
+    -- to Automatic). The account focus itself stays, for when the Specs module is off.
+    local S = CW.Specs
+    if S and S.cdb and S.cdb.focusMigrated and not S.cdb.focusUnmigrated then
+        for _, p in pairs(S.cdb.groups or {}) do
+            if type(p) == "table" and p.focus and p.focus ~= "auto" and p.focus == self.db.focus then p.focus = "auto" end
+        end
+        S.cdb.focusUnmigrated = true
+    end
 end
 
 function G:OnEnable()
@@ -149,6 +161,7 @@ function G:OnDisable() if self.bagFrame and not (InCombatLockdown and InCombatLo
 
 function G:Rescan()
     self.ForgetPawn()
+    self.offTables = nil
     self:Scan()
     self:RefreshBags()
 end
@@ -192,6 +205,15 @@ G:On("PLAYER_LEVEL_UP", function(self)
 end)
 
 function G:ApplyOptions() G.ClearLoot(); self:RefreshBags() end
+
+-- a change of talent group, PvE/PvP context or spec settings: everything is judged again
+if CW.Specs then
+    CW.Specs.Listen(function()
+        if not G.enabled then return end
+        G.ClearLoot(); G:Rescan()
+        if CW.GearView and CW.GearView.Refresh then pcall(CW.GearView.Refresh, CW.GearView) end
+    end)
+end
 G.OnOption = G.ApplyOptions
 
 ----------------------------------------------------------------------
@@ -200,7 +222,22 @@ G.OnOption = G.ApplyOptions
 local GS = CW.GearScore
 local function playerClass() local _, c = UnitClass("player"); return c end
 
-function G:Focus() return GS.Focus(playerClass(), self.db.focus or "auto") end
+--- How gear is judged for a talent group (default: the active one): focus and weights of the built-in score, the Pawn
+--- scales that count (nil = every scale) and the main scale, whose gain wins when it sees one. Without the Specs module:
+--- the account focus and preferred scale, as before. Cheap: built again on every call, so a setting change shows at once.
+function G:Judge(group)
+    local S = CW.Specs
+    local on = S and S.enabled
+    local focus = on and S.Focus(group) or GS.Focus(playerClass(), self.db.focus or "auto")
+    local j = { group = group or (on and S.Active()) or 1, focus = focus, weights = GS.Weights(focus) }
+    if on then j.scales = S.Scales(j.group); j.main = S.MainScale(j.group) end
+    local pref = self.db.pawnScale
+    if not j.main and pref and pref ~= "all" and (not j.scales or j.scales[pref]) then j.main = pref end
+    return j
+end
+function G:Focus(group) return self:Judge(group).focus end
+--- The main scale of the active spec (nil: the best scale wins).
+function G:MainScale() return self:Judge().main end
 
 --- Is Pawn installed (and allowed)? Then it decides what an upgrade is.
 function G:UsePawn()
@@ -226,6 +263,15 @@ function G:Badge(scale, size)
     size = size or 14
     return format("|T%s:%d:%d:0:0:32:32:0:32:0:32:%d:%d:%d|t", Theme.IconPath("role_" .. role), size, size,
         math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
+end
+
+--- The name shown for a scale: the player's own, else Pawn's localized name.
+function G.ScaleLabel(scale)
+    local label = G.db and G.db.scaleNames and G.db.scaleNames[scale]
+    if label then return label end
+    label = scale
+    pcall(function() if PawnGetScaleLocalizedName then label = PawnGetScaleLocalizedName(scale) or scale end end)
+    return label
 end
 
 --- A gain in percent. A worn piece worth almost nothing to the scale (a 2H mace for Enhancement) makes it absurd: past 999% a
@@ -295,8 +341,9 @@ end
 --- first upgrade question and keeps them until the gear changes: asked at login (bags and gear not loaded yet) or for
 --- pieces nobody holds, it would keep wrong lists and every Pawn value would drift. So background scans pass
 --- DoNotRescan and an unanswered question is not cached.
-function G:PawnDelta(link, slot, worn, rescanOK)
+function G:PawnDelta(link, slot, worn, rescanOK, judge)
     if not G.pawnSeen then return 0 end
+    judge = judge or self:Judge()
     local ups = pawnCache[link]
     if ups == nil then
         local ok, res = pcall(function()
@@ -309,7 +356,7 @@ function G:PawnDelta(link, slot, worn, rescanOK)
     if not ups then return 0 end
     local cur = worn[slot]
     local best, bestScale = 0, nil
-    local pref = self.db.pawnScale
+    local pref, only = judge.main, judge.scales -- only: the scales linked to the spec (nil = all)
     local prefPct
     for _, u in ipairs(ups) do
         if u.ScaleName then G.knownScales[u.ScaleName] = true end
@@ -321,9 +368,9 @@ function G:PawnDelta(link, slot, worn, rescanOK)
             match = not u.ExistingItemLink
             if match then pct = math.max(pct, 100) end -- an empty slot: anything is an upgrade
         end
-        if match and pct > 0 then
+        if match and pct > 0 and (not only or only[u.ScaleName]) then
             if pct > best then best, bestScale = pct, u.ScaleName end
-            if pref and pref ~= "all" and u.ScaleName == pref then prefPct = pct end
+            if pref and u.ScaleName == pref then prefPct = pct end
         end
     end
     if prefPct then return prefPct, pref end
@@ -333,7 +380,7 @@ function G.ForgetPawn() pawnCache = {} end
 -- dungeon -> its summary. Emptied when what it depends on changes (worn gear, level, options, Pawn becoming ready), NOT by
 -- Rescan: item-data events fire Rescan all the time while a list loads, which would restart it forever.
 G.lootCache = {}
-function G.ClearLoot() G.lootCache = {} end
+function G.ClearLoot() G.lootCache = {}; G.offTables = nil end
 
 local statCache = {}
 --- Stats of an item link (nil while the client has not loaded it).
@@ -358,8 +405,8 @@ function G.ItemData(link)
 end
 
 --- Everything worn: slot -> { data, score } (pending when an item is not loaded).
-function G:Worn()
-    local weights = GS.Weights(self:Focus())
+function G:Worn(judge)
+    local weights = (judge or self:Judge()).weights
     local out, pending = {}, false
     for _, s in ipairs(self.SLOTS) do
         local link = GetInventoryItemLink and GetInventoryItemLink("player", s[1])
@@ -388,7 +435,7 @@ end
 
 --- Candidates from the bags for an equipment slot, best first: { data, score, delta } (delta = vs the worn piece).
 function G:Candidates(slot, worn, rescanOK)
-    local weights = GS.Weights(self:Focus())
+    local weights = self:Judge().weights
     local level = UnitLevel("player") or 1
     local class = playerClass()
     local cur = worn and worn[slot]
@@ -469,6 +516,158 @@ function G:BagUpgrades()
     return out
 end
 
+--- Value of an item for a spec's judge: the best raw Pawn value over the spec's linked scales, else the built-in score.
+--- nil while it cannot be told (item not loaded, Pawn not serving values yet).
+function G:SpecValue(link, j)
+    if self:UsePawn() and j.scales then
+        if not G.pawnSeen then return nil end
+        local ok, best = pcall(function()
+            local item, b = PawnGetItemData(link), nil
+            if not item then return nil end
+            for scale in pairs(j.scales) do
+                local v = PawnGetSingleValueFromItem(item, scale)
+                if v and (not b or v > b) then b = v end
+            end
+            return b
+        end)
+        return ok and best or nil
+    end
+    local st = self.Stats(link)
+    return st and GS.Score(st, j.weights) or nil
+end
+
+-- Slots worn in pairs: rings and trinkets (their list is kept under the first slot).
+local PAIRS = { [11] = { 11, 12 }, [13] = { 13, 14 } }
+
+--- Pure: from bag candidates of one slot { { id, v } } (any order) and the values of the pieces worn there, the ones the
+--- spec would put on: the best `#worn` candidates, each against the weakest worn piece left. Returns { [id] = gain }.
+function G.PickLoadout(cands, wornValues)
+    table.sort(cands, function(a, b) return a.v > b.v end)
+    local bars = {}
+    for i, v in ipairs(wornValues) do bars[i] = v or 0 end
+    table.sort(bars)
+    local out = {}
+    for i = 1, math.min(#cands, #bars) do
+        local c, bar = cands[i], bars[i]
+        if c.v > bar + 0.01 then out[c.id] = { gain = c.v - bar, bar = bar } end
+    end
+    return out
+end
+
+--- Bag pieces another tracked spec would put on (its best piece per slot, two for rings and trinkets, when it beats what
+--- you wear there for that spec): item id -> { link, group, delta }. Weapons are one list per hand whatever their kind
+--- (a one-hand mace to heal, a two-hander to fight). Empty without the Specs module.
+function G:OffSpecUpgrades()
+    local out = {}
+    for _, t in ipairs(self:OffSpecTables()) do
+        for id, e in pairs(t.keep) do if not out[id] then out[id] = e end end
+    end
+    return out
+end
+
+--- A gain as shown: percent of the bar with Pawn (like Pawn's own upgrades), points of the built-in score without.
+local function offDelta(self, gain, bar)
+    if self:UsePawn() then return bar > 0 and gain / bar * 100 or 100 end
+    return gain
+end
+
+--- Per non-active tracked spec: { j, keep = id -> { link, group, delta }, bars = first slot -> value a new piece must beat }.
+--- The bar is the weakest piece of the spec's best loadout among what you wear and carry. Cached until the next rescan.
+function G:OffSpecTables()
+    local S, res = CW.Specs, {}
+    local tracked = S and S.enabled and S.Tracked() or {}
+    local key = table.concat(tracked, ",")
+    if self.offTables and self.offKey == key then return self.offTables end
+    self.offTables, self.offKey = nil, key
+    if #tracked < 2 then return res end
+    local links, level, class = self.BagLinks(), UnitLevel("player") or 1, playerClass()
+    local complete = true
+    for k = 2, #tracked do
+        local j = self:Judge(tracked[k])
+        local bySlot, linkOf = {}, {}
+        for _, link in ipairs(links) do
+            local d = self.ItemData(link)
+            local first = d and d.equipLoc and GS.SlotsFor(d.equipLoc)[1]
+            if first and d.req <= level and GS.Usable(class, d.equipLoc, d.armorSub) then
+                local v = self:SpecValue(link, j)
+                local id = itemIDOf(link)
+                if v == nil then complete = false end
+                if v and v > 0 and id then
+                    bySlot[first] = bySlot[first] or {}
+                    table.insert(bySlot[first], { id = id, v = v })
+                    linkOf[id] = link
+                end
+            end
+        end
+        local t = { j = j, keep = {}, bars = {} }
+        local function wornValues(slot)
+            local vals = {}
+            for _, ws in ipairs(PAIRS[slot] or { slot }) do
+                local wl = GetInventoryItemLink and GetInventoryItemLink("player", ws)
+                vals[#vals + 1] = wl and self:SpecValue(wl, j) or 0
+            end
+            return vals
+        end
+        for slot, cands in pairs(bySlot) do
+            local wv = wornValues(slot)
+            local picked = G.PickLoadout(cands, wv)
+            for id, e in pairs(picked) do
+                t.keep[id] = { link = linkOf[id], group = j.group, delta = offDelta(self, e.gain, e.bar) }
+            end
+            -- the loadout after the swaps: worn values, each replaced by the bag piece picked against it
+            local all = {}
+            for _, v in ipairs(wv) do all[#all + 1] = v end
+            for _, c in ipairs(cands) do all[#all + 1] = c.v end
+            table.sort(all, function(x, y) return x > y end)
+            t.bars[slot] = all[#wv] or 0
+        end
+        t.wornValues = wornValues
+        res[#res + 1] = t
+    end
+    if complete then self.offTables = res end -- values still loading: ask again next time
+    return res
+end
+
+--- Gain of `link` for your other tracked spec(s): { group, delta, scale } of the best one, or nil. A bag piece counts when that
+--- spec's best loadout takes it; any other piece (quest reward, loot) when it beats the weakest piece of that loadout.
+function G:OffSpecGain(link, slack)
+    local d = link and self.ItemData(link)
+    local first = d and d.equipLoc and d.equipLoc ~= "" and GS.SlotsFor(d.equipLoc)[1]
+    if not first then return nil end
+    if d.req > (UnitLevel("player") or 1) + (slack or 0) or not GS.Usable(playerClass(), d.equipLoc, d.armorSub) then return nil end
+    local id, best = itemIDOf(link), nil
+    local inBags = self.FindInBags(link) ~= nil
+    for _, t in ipairs(self:OffSpecTables()) do
+        local e
+        if inBags then
+            local k = t.keep[id]
+            if k then e = { group = k.group, delta = k.delta } end
+        else
+            local v = self:SpecValue(link, t.j)
+            local bar = t.bars[first]
+            if bar == nil then
+                local wv = t.wornValues(first)
+                table.sort(wv)
+                bar = wv[1] or 0
+            end
+            if v and v > bar then e = { group = t.j.group, delta = offDelta(self, v - bar, bar) } end
+        end
+        if e and e.delta > 0.01 and (not best or e.delta > best.delta) then e.scale = t.j.main; best = e end
+    end
+    return best
+end
+
+--- Item ids a vendor must not take: upgrades for the active spec and the pieces another tracked spec would use.
+function G:KeepIDs()
+    local keep = {}
+    for _, e in ipairs(self:BagUpgrades()) do local id = itemIDOf(e.link); if id then keep[id] = true end end
+    for id in pairs(self:OffSpecUpgrades()) do keep[id] = true end
+    return keep
+end
+
+--- Can the bag judgement be trusted? With Pawn, not before Pawn serves values (until then every gain reads 0).
+function G:Ready() return not self:UsePawn() or G.pawnSeen and true or false end
+
 local BAG_ROWS = 4
 
 --- The bag window opens long after login: Pawn is up, no need to wait for a tooltip to start asking it.
@@ -477,7 +676,7 @@ function G:OnBagsShown()
 end
 
 --- Is this bag item a piece to equip (what the bag window marks with an arrow)? Pawn decides when it is installed.
---- Returns nil, 1 (an upgrade) or 2 (an upgrade on the preferred Pawn scale).
+--- Returns nil, 1 (an upgrade), 2 (an upgrade on the preferred Pawn scale) or 3 (a piece your other tracked spec would wear).
 function G:IsBagUpgrade(link)
     local up = self.enabled and link and self.bagUpLinks
     return up and (up[link] or up[itemIDOf(link)]) or nil
@@ -568,7 +767,7 @@ function G:RefreshBags()
     CW.HUD.SetOpacity(f, (self.db.opacity or 85) / 100)
     local all = self:BagUpgrades()
     local list = self.db.bagWidget and all or {}
-    local pref = self.db.pawnScale
+    local pref = self:MainScale() or "all"
     if self.db.bagPrefOnly and self:UsePawn() and pref and pref ~= "all" then
         local only = {}
         for _, e in ipairs(list) do if e.scale == pref then only[#only + 1] = e end end
@@ -577,11 +776,16 @@ function G:RefreshBags()
     self.bagList = list
     -- links the bag window marks with its green arrow (BagsView.lua), repainted when the set changes
     local up, sig = {}, {}
-    local pref = self.db.pawnScale
     for _, e in ipairs(all) do
         local best = (self:UsePawn() and pref and pref ~= "all" and e.scale == pref) and 2 or 1 -- 2: judged on the preferred scale
         up[e.link] = best; up[itemIDOf(e.link)] = math.max(best, up[itemIDOf(e.link)] or 0)
         sig[#sig + 1] = e.link .. best
+    end
+    -- pieces your other tracked spec would wear: their own arrow (3), never over an upgrade for the spec you play
+    if self.db.offSpecArrow ~= false then
+        for id, e in pairs(self:OffSpecUpgrades()) do
+            if not up[id] then up[id] = 3; sig[#sig + 1] = tostring(id) .. "off" end
+        end
     end
     table.sort(sig)
     sig = table.concat(sig, "|")
@@ -633,19 +837,19 @@ function G:RefreshBags()
 end
 
 --- Score change if `link` replaced the worn piece of its slot, with that slot. nil when it cannot be compared.
-function G:DeltaFor(link, worn, slack)
+function G:DeltaFor(link, worn, slack, judge)
     local d, st = self.ItemData(link), self.Stats(link)
     local pawn = self:UsePawn()
     if not (d and (st or pawn) and d.equipLoc) then return nil, nil, d end
     if d.req > (UnitLevel("player") or 1) + (slack or 0) or not GS.Usable(playerClass(), d.equipLoc, d.armorSub) then return nil, nil, d end
-    local weights = GS.Weights(self:Focus())
-    local score = st and GS.Score(st, weights) or 0
+    judge = judge or self:Judge()
+    local score = st and GS.Score(st, judge.weights) or 0
     local best, bestSlot
     if pawn then -- Pawn judges: the best gain over the slots this piece fits
         local bestScale
         for _, slot in ipairs(GS.SlotsFor(d.equipLoc)) do
             if not GS.IsWeaponSlot(slot) or (worn[slot] and worn[slot].data.equipLoc == d.equipLoc) then
-                local delta, scale = self:PawnDelta(link, slot, worn)
+                local delta, scale = self:PawnDelta(link, slot, worn, nil, judge)
                 if not best or delta > best then best, bestSlot, bestScale = delta, slot, scale end
             end
         end
@@ -673,11 +877,19 @@ function G:AdviseRewards(links)
         local sell = select(11, getInfo(link)) or 0
         local loading = d == nil or (d.equipLoc and d.equipLoc ~= "" and self.Stats(link) == nil)
         if loading then anyLoading = true end
-        out[i] = { link = link, delta = delta, slot = slot, scale = scale, sell = sell, upgrade = delta and delta > 0.01 or false, loading = loading }
+        local okOff, off = pcall(self.OffSpecGain, self, link, 0)
+        out[i] = { link = link, delta = delta, slot = slot, scale = scale, sell = sell, upgrade = delta and delta > 0.01 or false, loading = loading,
+            off = okOff and off or nil }
     end
     local best
     for i, e in ipairs(out) do
         if e.upgrade and (not best or e.delta > out[best].delta) then best = i end
+    end
+    if not best then -- nothing for the spec you play: the biggest gain for your other spec
+        for i, e in ipairs(out) do
+            if e.off and (not best or e.off.delta > out[best].off.delta) then best = i end
+        end
+        if best then out[best].offBest = true end
     end
     if not best then -- nothing helps you: take the one that sells best
         for i, e in ipairs(out) do
@@ -730,11 +942,15 @@ function G:MarkRewards()
         if btn then
             local m = mark(btn)
             local label
+            local offText = e.off and (Theme.Hex("offSpec") .. format(L["%s: %s"], CW.Specs.Label(e.off.group), self:OffText(e.off)))
             if e.best and e.sellBest then label = Theme.Hex("goldBright") .. L["Best sale"]
+            elseif e.best and e.offBest then label = Theme.Hex("goldBright") .. L["Best choice"] .. "\n" .. offText
             elseif e.best then label = Theme.Hex("goldBright") .. L["Best choice"] .. " " .. Theme.Hex("done") .. self:Fmt(e.delta, e.scale)
             elseif e.upgrade then label = Theme.Hex("done") .. self:Fmt(e.delta, e.scale)
             elseif e.delta and e.delta < -0.01 then label = Theme.Hex("remaining") .. self:Fmt(e.delta)
+            elseif offText then label = offText
             else label = Theme.Hex("muted") .. "-" end
+            if offText and e.upgrade then label = label .. "\n" .. offText end
             m.text:SetText(label)
             m.edge:SetShown(e.best and true or false)
             m:Show()
@@ -1058,7 +1274,8 @@ function G:TooltipUpgrades(link, slack)
         if not self.db.scaleHidden[scale] then out[#out + 1] = { scale = scale, pct = pct } end
     end
     table.sort(out, function(a, b)
-        local pa, pb = a.scale == self.db.pawnScale, b.scale == self.db.pawnScale
+        local main = self:MainScale()
+        local pa, pb = a.scale == main, b.scale == main
         if pa ~= pb then return pa end -- the preferred scale first
         return a.pct > b.pct
     end)
@@ -1074,7 +1291,7 @@ function G:RollAdvice(link)
     if not d then return nil end
     if not (d.equipLoc and d.equipLoc ~= "") then return false end
     local list = self:TooltipUpgrades(link, 99)
-    local pref = self.db.pawnScale
+    local pref = self:MainScale() or "all"
     if pref and pref ~= "all" and not self.db.scaleHidden[pref] then
         local has
         for _, e in ipairs(list) do if e.scale == pref then has = true end end
@@ -1087,7 +1304,8 @@ function G:RollAdvice(link)
             if ok and pct then table.insert(list, 1, { scale = pref, pct = pct }) end
         end
     end
-    return list, (list[1] and list[1].pct > 0.01) and "need" or "greed"
+    local okOff, off = pcall(self.OffSpecGain, self, link, 99)
+    return list, (list[1] and list[1].pct > 0.01) and "need" or "greed", okOff and off or nil
 end
 
 ----------------------------------------------------------------------
@@ -1310,17 +1528,32 @@ function G:DecorateTooltip(tip, data)
             if st then pcall(G.HideVanillaStats, tip, st) end
         end
     end
-    if #list == 0 then return end
+    local off
+    if wantUp then
+        decorating = true
+        local okOff, o = pcall(self.OffSpecGain, self, link, 99)
+        decorating = false
+        off = okOff and o or nil
+    end
+    if #list == 0 and not off then return end
     tip:AddLine(" ")
     tip:AddLine(L["Upgrade"], 1, 0.69, 0)
     for i, e in ipairs(list) do
-        local label = self.db.scaleNames[e.scale]
-        if not label then
-            label = e.scale
-            pcall(function() if PawnGetScaleLocalizedName then label = PawnGetScaleLocalizedName(e.scale) or e.scale end end)
-        end
+        local label = G.ScaleLabel(e.scale)
         tip:AddDoubleLine(self:Badge(e.scale) .. " " .. label, G.PctText(e.pct, IsControlKeyDown and IsControlKeyDown()), 0.9, 0.9, 0.9, unpack(e.pct < -0.01 and { 0.9, 0.4, 0.35 } or { 0.4, 0.9, 0.5 }))
     end
+    if off then -- judged against what that spec would wear, not against your current gear
+        local r, g, b = Theme.Color("offSpec")
+        tip:AddDoubleLine(format(L["For %s"], CW.Specs.Label(off.group)), self:OffText(off), r, g, b, r, g, b)
+    end
+end
+
+--- An off-spec gain as text ("+12%" with Pawn, points without), with the badge of that spec's main scale.
+function G:OffText(off)
+    G.realValues = true
+    local t = self:Fmt(off.delta, off.scale)
+    G.realValues = nil
+    return t
 end
 
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
@@ -1361,7 +1594,7 @@ CW.Modules.RegisterCommand(G, "gear", function(self, arg, _, say)
         end
         say(format("Pawn: %s, pawnSeen: %s, enabled: %s", tostring(self:UsePawn()), tostring(self.pawnSeen), tostring(self.enabled)))
         local list = self:BagUpgrades()
-        say(format("%d bag upgrade(s), preferred scale: %s", #list, tostring(self.db.pawnScale)))
+        say(format("%d bag upgrade(s), preferred scale: %s", #list, tostring(self:MainScale())))
         for _, e in ipairs(list) do say(format("  %s  slot %s  +%.1f  %s  -> arrow %s", e.link, tostring(e.slot), e.delta, tostring(e.scale), self:IsBagUpgrade(e.link) == 2 and "GOLD" or "white")) end
         local worn = self:Worn()
         local level, class = UnitLevel("player") or 1, playerClass()

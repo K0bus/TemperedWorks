@@ -18,12 +18,13 @@ local A = CW.Modules.Register("Advisor", {
     icon = "star",
     default = false, -- a new module: off until chosen (the Leveling and Complete presets turn it on)
     defaults = { craft = true, profit = true, sell = true, chores = true, leveling = true, showWidget = true, rows = 3, minChance = 25, minRoi = 30,
-        minProfit = 5, sellQuality = 2, bagsLow = 4, repairBelow = 35, showBackground = true, opacity = 85, crateBonus = 0, crateCount = true },
+        minProfit = 5, sellQuality = 2, bank = true, bagsLow = 4, repairBelow = 35, showBackground = true, opacity = 85, crateBonus = 0, crateCount = true },
     charDefaults = { givers = {} }, -- questID -> { name, zone }: who gave the quest, to say where to turn it in
     options = {
         { key = "craft", basic = true, group = L["Suggestions"], type = "check", label = L["What to craft now"], hint = L["Suggests a recipe you can make from your bags that still gives skill-ups."] },
         { key = "profit", basic = true, group = L["Suggestions"], type = "check", label = L["Profitable crafts"], hint = L["A notification when a recipe you can make now becomes worth selling (needs Auctionator)."] },
         { key = "sell", basic = true, group = L["Suggestions"], type = "check", label = L["What to sell"], hint = L["At a vendor, offers to sell the gear that is not an upgrade (needs the Gear module)."] },
+        { key = "bank", basic = true, group = L["Suggestions"], type = "check", label = L["Off-spec gear to the bank"], hint = L["At the bank, offers to store the pieces only your other talent group wears (not those of an equipment set)."] },
         { key = "chores", basic = true, group = L["Suggestions"], type = "check", label = L["Errands"], hint = L["Repair, bags almost full, mail waiting, quests ready to turn in."] },
         { key = "leveling", basic = true, group = L["Suggestions"], type = "check", label = L["Where to level"], hint = L["A zone that fits your level and the dungeon with the most upgrades for you."] },
         { key = "showWidget", basic = true, group = L["Widget"], type = "check", label = L["Show the on-screen widget"], hint = L["The short list on your screen. Turn it off to read the suggestions in the Advisor window only (/tw advice); notifications stay."] },
@@ -96,16 +97,48 @@ function A.CrateEval(data, crate, price, bonus, cratePrice)
 end
 
 
---- Gear to sell: weapons and armour of quality 1..maxQuality that are not upgrades (`upgradeIDs` = set of item ids). Returns list, total.
+--- Gear to sell: weapons and armour of quality 1..maxQuality that are not kept (`upgradeIDs` = set of item ids: upgrades for
+--- any tracked spec) nor in an equipment set (`inSet`). Returns list, total.
 function A.PickSell(items, upgradeIDs, maxQuality)
     local out, total = {}, 0
     for _, it in ipairs(items) do
-        if it.equip and it.quality >= 1 and it.quality <= maxQuality and (it.vendor or 0) > 0 and not upgradeIDs[it.itemID] then
+        if it.equip and not it.inSet and it.quality >= 1 and it.quality <= maxQuality and (it.vendor or 0) > 0 and not upgradeIDs[it.itemID] then
             out[#out + 1] = it
             total = total + it.vendor
         end
     end
     return out, total
+end
+
+--- Bag pieces to store at the bank: gear your other tracked spec would wear (`offspec` = item id -> { group }), outside any
+--- equipment set (a set is swapped from the bags). One entry per bag slot.
+function A.PickBank(items, offspec)
+    local out = {}
+    for _, it in ipairs(items) do
+        if it.equip and not it.inSet and offspec[it.itemID] then out[#out + 1] = it end
+    end
+    return out
+end
+
+--- Tooltip lines for the sell suggestion: what the click sells, then the pieces kept for another tracked spec.
+--- `offspec` = Gear:OffSpecUpgrades() (item id -> { group }); `specs` = CW.Specs or nil. Returns { { text, r, g, b } }.
+function A.SellTip(pick, items, offspec, specs)
+    local out = { { L["Sold on click:"], 1, 0.82, 0 } }
+    for _, it in ipairs(pick) do out[#out + 1] = { "  " .. it.link, 1, 1, 1 } end
+    local kept, seen = {}, {}
+    for _, it in ipairs(items) do
+        local e = offspec and offspec[it.itemID]
+        if e and not seen[it.itemID] then
+            seen[it.itemID] = true
+            local who = specs and specs.Label and specs.Label(e.group) or tostring(e.group)
+            kept[#kept + 1] = { "  " .. it.link .. "  (" .. who .. ")", 0.6, 0.8, 1 }
+        end
+    end
+    if #kept > 0 then
+        out[#out + 1] = { L["Kept for your other spec:"], 1, 0.82, 0 }
+        for _, k in ipairs(kept) do out[#out + 1] = k end
+    end
+    return out
 end
 
 --- Where to turn in: up to 3 distinct "Giver (Zone)" among the ready quests (`ids`), from `givers` (questID -> { name, zone }); nil when none is known.
@@ -209,8 +242,14 @@ local function bagItems()
             local id, _, _, _, _, classID = C_Item.GetItemInfoInstant(info.hyperlink)
             local unit = id and SL.GetVendorSellPrice(id)
             if id and unit then
+                local equip = classID == 2 or classID == 4
+                local inSet = false -- a piece of an equipment set (game's manager) is never sold
+                if equip and C.GetContainerItemEquipmentSetInfo then
+                    local ok, isIn = pcall(C.GetContainerItemEquipmentSetInfo, bs[1], bs[2])
+                    inSet = ok and isIn and true or false
+                end
                 items[#items + 1] = { bag = bs[1], slot = bs[2], itemID = id, link = info.hyperlink, quality = info.quality or 0,
-                    equip = classID == 2 or classID == 4, vendor = unit * (info.stackCount or 1) }
+                    equip = equip, inSet = inSet, vendor = unit * (info.stackCount or 1) }
             end
         end
     end
@@ -257,14 +296,57 @@ local function suggestSell(self, list)
     if not self.merchant then return end
     local gear = CW.Modules.Get("Gear")
     if not (gear and gear.enabled) then return end
-    local up = {}
-    for _, e in ipairs(gear:BagUpgrades()) do local id = idOf(e.link); if id then up[id] = true end end
-    local pick, total = A.PickSell(bagItems(), up, self.db.sellQuality)
+    if not gear:Ready() then return end -- Pawn not serving values yet: everything would look sellable
+    local up = gear:KeepIDs() -- upgrades for the spec you play and for your other tracked spec
+    local items = bagItems()
+    local pick, total = A.PickSell(items, up, self.db.sellQuality)
     self.sellList, self.sellTotal = pick, total
     if #pick > 0 then
         list[#list + 1] = { id = "sell", prio = 90, title = format(L["Sell %d pieces of gear"], #pick),
-            text = format(L["Not upgrades for you: %s at the vendor."], money(total)), act = { "sell" }, label = L["Sell"] }
+            text = format(L["Not upgrades for you: %s at the vendor."], money(total)), act = { "sell" }, label = L["Sell"],
+            tip = A.SellTip(pick, items, gear:OffSpecUpgrades(), CW.Specs) }
     end
+end
+
+--- Off-spec pieces in the bags: what "store" moves to the bank, the ones that stay (equipment set) and tooltip lines.
+--- nil when the Gear module cannot tell yet. Used by the suggestion and by the bag window's button.
+function A:BankPlan()
+    local gear = CW.Modules.Get("Gear")
+    if not (gear and gear.enabled and gear:Ready()) then return nil end
+    local off = gear:OffSpecUpgrades()
+    local items = bagItems()
+    local pick, stay = A.PickBank(items, off), {}
+    for _, it in ipairs(items) do if it.equip and it.inSet and off[it.itemID] then stay[#stay + 1] = it end end
+    local function line(it) local e = off[it.itemID]; return "  " .. it.link .. "  (" .. (CW.Specs and CW.Specs.Label(e.group) or "") .. ")" end
+    local tip = {}
+    if #pick > 0 then
+        tip[#tip + 1] = { L["Stored on click:"], 1, 0.82, 0 }
+        for _, it in ipairs(pick) do tip[#tip + 1] = { line(it), 1, 1, 1 } end
+    end
+    if #stay > 0 then
+        tip[#tip + 1] = { L["In an equipment set, stays in the bags:"], 1, 0.82, 0 }
+        for _, it in ipairs(stay) do tip[#tip + 1] = { line(it), 0.7, 0.7, 0.7 } end
+    end
+    return { pick = pick, stay = stay, tip = tip }
+end
+
+--- Move the off-spec pieces (outside sets) into the open bank: using a bag item with the bank open deposits it.
+function A:StoreOffSpec()
+    local bankOpen = self.bank or (CW.Bags and CW.Bags.IsBankOpen and CW.Bags.IsBankOpen())
+    if not bankOpen then return 0 end
+    local plan = self:BankPlan()
+    if not plan then return 0 end
+    for _, it in ipairs(plan.pick) do C_Container.UseContainerItem(it.bag, it.slot) end
+    self:Dirty()
+    return #plan.pick
+end
+
+local function suggestBank(self, list)
+    if not self.bank then return end
+    local plan = self:BankPlan()
+    if not (plan and #plan.pick > 0) then return end
+    list[#list + 1] = { id = "bank", prio = 70, title = format(L["Store %d off-spec pieces"], #plan.pick),
+        text = L["Your other spec's gear frees your bags."], act = { "bank" }, label = L["Store"], tip = plan.tip }
 end
 
 local function suggestChores(self, list)
@@ -382,6 +464,7 @@ function A:Refresh()
     if cands and db.craft then run(suggestCraft, self, list, cands) end
     if cands and db.profit then run(suggestProfit, self, cands) end
     if db.sell then run(suggestSell, self, list) end
+    if db.bank then run(suggestBank, self, list) end
     if db.chores then run(suggestChores, self, list) end
     if db.leveling then run(suggestLeveling, self, list) end
     table.sort(list, function(a, b) if a.prio ~= b.prio then return a.prio > b.prio end return a.id < b.id end)
@@ -406,6 +489,8 @@ function A:Act(act)
     elseif kind == "sell" then
         for _, it in ipairs(self.sellList or {}) do C_Container.UseContainerItem(it.bag, it.slot) end
         self.sellList = nil
+    elseif kind == "bank" then -- with the bank open, using a bag item moves it into the bank
+        self:StoreOffSpec()
     elseif kind == "repair" then
         if RepairAllItems then RepairAllItems() end
     elseif kind == "map" then
@@ -446,6 +531,18 @@ local function row(f, i)
     r.btn = Theme.CreateButton(r, 76, 24, "")
     r.btn:SetPoint("RIGHT", 0, 0)
     r.btn:SetScript("OnClick", function() if r.act then A:Act(r.act) end end)
+    local function enter(owner)
+        if not (r.tip and GameTooltip) then return end
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        for _, l in ipairs(r.tip) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
+        GameTooltip:Show()
+    end
+    local function leave() if GameTooltip then GameTooltip:Hide() end end
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", enter)
+    r:SetScript("OnLeave", leave)
+    r.btn:HookScript("OnEnter", enter)
+    r.btn:HookScript("OnLeave", leave)
     f.rows[i] = r
     return r
 end
@@ -462,7 +559,7 @@ function A:Update()
             shown = shown + 1
             r.title:SetText(s.title)
             r.text:SetText(s.text or "")
-            r.act = s.act
+            r.act, r.tip = s.act, s.tip
             r.btn:SetShown(s.act ~= nil)
             if s.label then r.btn.text:SetText(s.label) end
         end
@@ -509,6 +606,8 @@ A:On("QUEST_TURNED_IN", forget)
 A:On("QUEST_REMOVED", forget)
 A:On("MERCHANT_SHOW", function(self) self.merchant = true; self:Dirty() end)
 A:On("MERCHANT_CLOSED", function(self) self.merchant = false; self.sellList = nil; self:Dirty() end)
+A:On("BANKFRAME_OPENED", function(self) self.bank = true; self:Dirty() end)
+A:On("BANKFRAME_CLOSED", function(self) self.bank = false; self:Dirty() end)
 A:Every(120, function(self) self:Refresh() end) -- prices move without any event
 A:On("GET_ITEM_INFO_RECEIVED", function() if CW.CratesView then CW.CratesView:Dirty() end; if CW.HomeView then CW.HomeView:Dirty() end; if CW.LevelingView then CW.LevelingView:Dirty() end; if CW.ProfsView then CW.ProfsView:Dirty() end; if CW.EquipmentView then CW.EquipmentView:Dirty() end; if CW.RecapView then CW.RecapView:Dirty() end end) -- item names of the crate lots
 

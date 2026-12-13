@@ -150,7 +150,13 @@ function GV:CycleFocus()
     local cur = G:Focus()
     local nxt = list[1]
     for i, x in ipairs(list) do if x == cur then nxt = list[i % #list + 1] end end
-    G.db.focus = nxt
+    local S = CW.Specs
+    if S and S.enabled then -- the focus of the talent group you play
+        S.Profile(S.Active()).focus = nxt
+        S.Changed()
+    else
+        G.db.focus = nxt
+    end
     self:Refresh()
 end
 

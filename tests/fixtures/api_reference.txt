@@ -115,6 +115,7 @@ present C_PartyInfo
 present C_PartyInfo.InviteUnit
 present C_PvP
 present C_PvP.IsBattleground
+unverified C_PvP.IsWarModeActive
 present C_QuestLog
 present C_QuestLog.AbandonQuest
 present C_QuestLog.AddQuestWatch
@@ -269,12 +270,14 @@ present GetAchievementCriteriaInfo
 present GetAchievementInfo
 present GetAchievementNumCriteria
 present GetActionInfo
+unverified GetActiveQuestID
 absent GetActiveTalentGroup
 present GetActiveTitle
 present GetAddOnCPUUsage
 absent GetAddOnInfo
 present GetAddOnMemoryUsage
 absent GetAddOnMetadata
+unverified GetAvailableQuestID
 present GetBindLocation
 present GetBindingAction
 present GetBuildInfo
@@ -283,6 +286,7 @@ present GetCategoryList
 present GetCategoryNumAchievements
 present GetChatWindowInfo
 absent GetCoinTextureString
+unverified GetComboPoints
 absent GetContainerItemInfo
 absent GetContainerNumFreeSlots
 absent GetContainerNumSlots
@@ -305,6 +309,7 @@ absent GetItemQualityColor
 absent GetItemSpell
 absent GetItemStats
 absent GetItemSubClassInfo
+unverified GetKeyRingSize
 present GetLFGDungeonInfo
 present GetLatestThreeSenders
 present GetLocale
@@ -339,12 +344,15 @@ absent GetNumRaidMembers
 present GetNumRoutes
 present GetNumSavedInstances
 absent GetNumSkillLines
+present GetNumSpecGroups
 absent GetNumTrackingTypes
 present GetNumTrainerServices
 present GetPlayerFacing
+unverified GetPrimaryTalentTree
 present GetProfessionInfo
 present GetProfessions
 present GetQuestDifficultyColor
+unverified GetQuestID
 absent GetQuestIndexForWatch
 present GetQuestItemLink
 present GetQuestLink
@@ -385,6 +393,7 @@ present GetXPExhaustion
 present GetZoneText
 present GroupLootContainer
 present HandleModifiedItemClick
+unverified HasKey
 present HasNewMail
 absent HasSoulstone
 present HealthBar_OnValueChanged
@@ -422,6 +431,7 @@ absent IsUsableItem
 absent IsUsableSpell
 absent ItemHasRange
 present ItemLocation
+unverified KEYRING_CONTAINER
 present LOCALIZED_CLASS_NAMES_MALE
 absent LeaMapsDB
 absent Leatrix_Maps
@@ -476,6 +486,7 @@ present QuestLogPushQuest
 absent QuestLog_OpenToQuest
 absent QuestLog_SetSelection
 present QuestMapFrame_OpenToQuestDetails
+unverified QuestPOIFrame
 absent QuestPOIGetIconInfo
 present Questie
 present QuestieLoader
@@ -593,6 +604,7 @@ absent UseContainerItem
 present WOW_PROJECT_ID
 present WOW_PROJECT_MAINLINE
 present WorldMapFrame
+unverified WorldMapTrackingPinButtonMixin
 present YES
 present date
 present debugprofilestop
@@ -610,3 +622,5 @@ present strtrim
 present time
 present tinsert
 present wipe
+present C_EquipmentSet
+present C_EquipmentSet.UseEquipmentSet

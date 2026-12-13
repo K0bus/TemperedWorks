@@ -26,6 +26,7 @@ STANDARD_TEXT_FONT = "x"; CreateColor = function(...) return {...} end
 format = string.format
 C_Timer = { After = function(_, f) f() end }
 SlashCmdList = {}
+UnitExists = function() return false end -- BuffReminder scans the player as a group member even when solo
 local printed = {}
 print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
 
@@ -1231,6 +1232,206 @@ do
     CW.MainFrame:ShowHub()
 end
 
+-- ===== Specs: talent groups, gear judged per spec, off-spec pieces kept from the vendor =====
+do
+    local S, Gr = CW.Specs, M.Get("Gear")
+    assert(S and S.enabled and Gr.enabled)
+    -- pure rules
+    assert(S.FocusFromRole("SHAMAN", "HEALER") == "healer" and S.FocusFromRole("WARRIOR", "TANK") == "tank")
+    assert(S.FocusFromRole("SHAMAN", "DAMAGER", 4) == "caster" and S.FocusFromRole("SHAMAN", "DAMAGER", 2) == "melee")
+    assert(S.FocusFromRole("HUNTER", "DAMAGER", 2) == "hunter" and S.FocusFromRole("MAGE", nil) == nil)
+    assert(S.ResolveContext("auto", "pvp") == "pvp" and S.ResolveContext("auto", "none", true) == "pvp"
+        and S.ResolveContext("auto", "party", false) == "pve" and S.ResolveContext("pve", "arena", true) == "pve", "context")
+    local prof = { scales = { A = true, B = true }, main = { pve = "A", pvp = "B" } }
+    assert(S.PickMain(prof, "pvp") == "B" and S.PickMain(prof, "pve") == "A")
+    prof.scales.B = nil; assert(S.PickMain(prof, "pvp") == "A", "an unlinked PvP main falls back to the PvE one")
+    assert(S.PickMain({ scales = {}, main = { pve = "A" } }, "pve") == nil, "a main scale must be linked")
+    local lo = Gr.PickLoadout({ { id = 1, v = 5 }, { id = 2, v = 9 }, { id = 3, v = 7 } }, { 6, 0 })
+    assert(lo[2] and lo[2].gain == 9 and lo[3] and lo[3].gain == 1 and not lo[1], "pairs: the two best, each against the weakest worn left")
+    assert(next(Gr.PickLoadout({ { id = 1, v = 3 } }, { 4 })) == nil, "nothing beats what you wear")
+    local ft = S.FocusFromTrees("SHAMAN", { { name = "Resto", skill = 374, order = 3, points = 5 }, { name = "Enh", skill = 373, order = 2, points = 21 },
+        { name = "Ele", skill = 375, order = 1, points = 0 } })
+    assert(ft and ft.focus == "melee" and ft.name == "Enh" and ft.index == 2, "the tree with the most points, by its skill line")
+    assert(S.FocusFromTrees("SHAMAN", { { skill = 1, order = 1, points = 0 }, { skill = 2, order = 2, points = 1 }, { skill = 3, order = 3, points = 4 } }).focus == "healer", "unknown skill line: the class's tree order")
+    assert(S.FocusFromTrees("SHAMAN", { { skill = 373, order = 1, points = 3 }, { skill = 374, order = 2, points = 3 } }) == nil, "a tie says nothing")
+    assert(S.FocusFromTrees("SHAMAN", { { skill = 373, order = 1, points = 0 } }) == nil and S.FocusFromTrees("SHAMAN", nil) == nil, "no point spent")
+
+    -- a shaman as Forever reports it (/tw spec, 2026-12-13): one specialization for the class ("Shaman", damage, intellect)
+    -- in both groups; the real spec is the tree with the most points in each group's own trait config
+    local oldClass, oldLevel, oldC, oldCont, oldSI, oldT = UnitClass, UnitLevel, C_Item, C_Container, C_SpecializationInfo, C_Traits
+    UnitClass = function() return "Shaman", "SHAMAN", 7 end
+    UnitLevel = function() return 40 end
+    local active = 1
+    C_SpecializationInfo = {
+        GetActiveSpecGroup = function() return active end,
+        GetCombatConfigIDForSpecGroup = function(g) return g <= 2 and 70 + g or nil end,
+        GetSpecialization = function() return 1 end, GetNumSpecializationsForClassID = function() return 1 end,
+        GetSpecializationInfo = function() return 1489, "Shaman", "", 1, "DAMAGER", 4 end,
+    }
+    local spent = { [71] = { [101] = 3, [102] = 2, [201] = 1 }, [72] = { [301] = 5, [302] = 5, [101] = 1 } } -- config -> node -> ranks
+    local nodeGroup = { [101] = 11, [102] = 11, [201] = 12, [301] = 13, [302] = 13 }
+    C_Traits = {
+        GetConfigInfo = function(cfg) return { ID = cfg, treeIDs = { 900 } } end,
+        GetGroupDisplayInfoByTreeID = function() return { { groupID = 11, skillLineID = 373, orderIndex = 2, displayName = "Enhancement" },
+            { groupID = 12, skillLineID = 375, orderIndex = 1, displayName = "Elemental" }, { groupID = 13, skillLineID = 374, orderIndex = 3, displayName = "Restoration" } } end,
+        GetTreeNodes = function() return { 101, 102, 201, 301, 302 } end,
+        GetNodeInfo = function(cfg, node) return { ID = node, ranksPurchased = spent[cfg][node] or 0, groupIDs = { nodeGroup[node] } } end,
+    }
+    S.detected = {}; S.cdb.groups = {}; S.cdb.context = "auto"
+    -- the 1.171.0 copy of the account focus is undone once: a group still on that focus goes back to Automatic
+    local oldFocus = Gr.db.focus
+    Gr.db.focus = "melee"; S.cdb.focusMigrated = true; S.cdb.focusUnmigrated = nil
+    S.cdb.groups = { [1] = { focus = "healer", scales = {}, main = {} }, [2] = { focus = "melee", scales = {}, main = {} } }
+    Gr:OnInit()
+    assert(S.cdb.groups[2].focus == "auto" and S.cdb.groups[1].focus == "healer" and S.cdb.focusUnmigrated, "copied focus undone, own choice kept")
+    S.cdb.groups[2].focus = "melee"; Gr:OnInit(); assert(S.cdb.groups[2].focus == "melee", "only once")
+    Gr.db.focus = oldFocus; S.cdb.groups = {}
+    assert(S.NumGroups() == 2 and S.Active() == 1, "second group seen through its combat config")
+    assert(S.Focus(1) == "melee" and S.Focus(2) == "healer" and S.Label(2) == "Restoration" and S.Label(1) == "Enhancement", "detected from the trees")
+    C_Traits = nil; S.detected = {}
+    assert(S.Detect(1) == false and S.Focus(1) == "melee", "no trees and a single class spec: the class default")
+    C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 3 end
+    C_SpecializationInfo.GetSpecializationInfo = function() return 1489, "Elemental", "", 1, "DAMAGER", 4 end
+    S.detected = {}; assert(S.Focus(1) == "caster", "a class with several specs: the game's role")
+    C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 1 end
+    S.detected = {}
+    C_Traits = {
+        GetConfigInfo = function(cfg) return { ID = cfg, treeIDs = { 900 } } end,
+        GetGroupDisplayInfoByTreeID = function() return { { groupID = 11, skillLineID = 373, orderIndex = 2, displayName = "Enhancement" },
+            { groupID = 12, skillLineID = 375, orderIndex = 1, displayName = "Elemental" }, { groupID = 13, skillLineID = 374, orderIndex = 3, displayName = "Restoration" } } end,
+        GetTreeNodes = function() return { 101, 102, 201, 301, 302 } end,
+        GetNodeInfo = function(cfg, node) return { ID = node, ranksPurchased = spent[cfg][node] or 0, groupIDs = { nodeGroup[node] } } end,
+    }
+    -- PvP context read from the instance type (both return values of IsInInstance)
+    local oldInst = IsInInstance
+    IsInInstance = function() return true, "pvp" end; assert(S.Context() == "pvp", "battleground")
+    IsInInstance = function() return true, "party" end; assert(S.Context() == "pve", "dungeon")
+    IsInInstance = oldInst
+    local tr = S.Tracked(); assert(#tr == 2 and tr[1] == 1 and tr[2] == 2)
+    S.Profile(2).name = "Heal"; assert(S.Label(2) == "Heal", "a declared name wins")
+    S.Profile(1).focus = "caster"; assert(S.Focus(1) == "caster" and Gr:Focus() == "caster", "a declared focus wins")
+    S.Profile(1).focus = "auto"; assert(Gr:Focus() == "melee")
+    -- Pawn scales linked to a group: the main one of the context gives the gain, others still count
+    S.Profile(1).scales = { EnhPvE = true, EnhPvP = true }; S.Profile(1).main = { pve = "EnhPvE", pvp = "EnhPvP" }
+    local j = Gr:Judge(); assert(j.main == "EnhPvE" and j.scales.EnhPvP and j.focus == "melee")
+    S.cdb.context = "pvp"; assert(Gr:Judge().main == "EnhPvP"); S.cdb.context = "auto"
+    -- a change of group is announced to the listeners (Gear rescans)
+    local heard = {}
+    S.Listen(function(why) heard[#heard + 1] = why end)
+    S.sig = nil; S:Check(true); heard = {}
+    active = 2; S.detected = {}; S:Check()
+    assert(heard[1] == "group" and S.Tracked()[1] == 2 and Gr:Focus() == "healer", "the active group follows the game")
+    active = 1; S.detected = {}; S:Check()
+    S.Profile(1).scales, S.Profile(1).main = {}, {}
+    -- lot 3: a set and a preset per group, offered on a switch; route and visibility follow the group
+    local usedSet, toasts, oldShow = nil, {}, CW.Toast.Show
+    C_EquipmentSet = { GetEquipmentSetIDs = function() return { 4, 7 } end,
+        GetEquipmentSetInfo = function(id) return id == 4 and "Heal" or "Enh", 1, id, id == 7 end,
+        UseEquipmentSet = function(id) usedSet = id; return true end }
+    CW.Toast.Show = function(o) toasts[o.key] = o end
+    S.Profile(2).set = 4
+    CW.db.presets = { Heal = { v = CW.Migrations.LATEST, data = {} } }
+    S.Profile(2).preset = "Heal"
+    assert(#S.Sets() == 2 and S.Sets()[1].name == "Enh" and S.SetFor(2).id == 4 and S.SetFor(1) == nil, "sets of the manager")
+    active = 2; S:Check()
+    assert(toasts["spec-change"] and toasts["spec-change"].onClick and toasts["spec-preset"], "switch: set and preset offered")
+    toasts["spec-change"].onClick(); assert(usedSet == 4, "a click equips the set")
+    local oldICL = InCombatLockdown
+    usedSet = nil; InCombatLockdown = function() return true end
+    S.EquipSet(4); assert(usedSet == nil and S.pendingSet == 4, "in combat: after the fight")
+    InCombatLockdown = function() return false end
+    fire(M.bus, "PLAYER_REGEN_ENABLED")
+    InCombatLockdown = oldICL
+    assert(usedSet == 4 and S.pendingSet == nil, "equipped when combat ends")
+    local TR = CW.TalentRoutes
+    local TRm = CW.Modules.Get("TalentRoutes")
+    assert(TR and TRm and TRm.cdb, "TR guard"); do
+      TRm.db.profiles.rA = { name = "A", steps = {} }; TRm.db.profiles.rB = { name = "B", steps = {} }
+      TRm.cdb.active = "rA"
+      assert(select(2, TR.Active()) == "rA", "a group never set: the character's route")
+      TR.SetActive("rB"); assert(S.Profile(2).route == "rB", "picking a route sets it for the active group")
+      active = 1; S:Check(true)
+      assert(select(2, TR.Active()) == "rB", "group 1 never set: the last route picked")
+      TR.SetActive(nil); assert(S.Profile(1).route == false and TR.Active() == nil, "no route for group 1")
+      active = 2; S:Check(true); assert(select(2, TR.Active()) == "rB", "group 2 keeps its route")
+      TRm.db.profiles.rA, TRm.db.profiles.rB, TRm.cdb.active = nil, nil, nil
+      S.Profile(1).route, S.Profile(2).route = nil, nil
+    end
+    local Vc = {}
+    for _, c in ipairs(CW.Visibility and CW.Visibility.Conditions or {}) do Vc[c.id] = c end
+    assert(Vc.specHealer, "V guard"); do
+      assert(Vc.specHealer.test() and not Vc.specDamage.test() and Vc.talentGroup2.test() and not Vc.talentGroup1.test(), "visibility: healer, group 2")
+    end
+    CW.Toast.Show = oldShow; C_EquipmentSet = nil; CW.db.presets = nil
+    S.Profile(2).set, S.Profile(2).preset = nil, nil
+    active = 1; S.detected = {}; S:Check(true)
+
+    -- bags: a melee two-hander worn; a healing mace, a junk chest and an agility chest in the bags
+    local worn = { [16] = "item:2h", [5] = "item:mailchest" }
+    local info = { ["item:2h"] = { "Axe", 3, 30, "INVTYPE_2HWEAPON" }, ["item:mailchest"] = { "Mail", 2, 30, "INVTYPE_CHEST", 3 },
+        ["item:healmace"] = { "Mace", 3, 35, "INVTYPE_WEAPONMAINHAND" }, ["item:junk"] = { "Junk Robe", 2, 30, "INVTYPE_CHEST", 1 },
+        ["item:agichest"] = { "Agi Chest", 3, 38, "INVTYPE_CHEST", 3 }, ["item:spiritchest"] = { "Spirit Robe", 2, 30, "INVTYPE_CHEST", 1 } }
+    local stats = { ["item:2h"] = { ITEM_MOD_AGILITY_SHORT = 20 }, ["item:mailchest"] = { ITEM_MOD_AGILITY_SHORT = 10 },
+        ["item:healmace"] = { ITEM_MOD_INTELLECT_SHORT = 15, ITEM_MOD_SPIRIT_SHORT = 5 }, ["item:junk"] = { ITEM_MOD_STAMINA_SHORT = 1 },
+        ["item:agichest"] = { ITEM_MOD_AGILITY_SHORT = 15 }, ["item:spiritchest"] = { ITEM_MOD_SPIRIT_SHORT = 10 } }
+    local bagList = { "item:healmace", "item:junk", "item:agichest", "item:spiritchest" }
+    local ids = { ["item:2h"] = 1, ["item:mailchest"] = 2, ["item:healmace"] = 3, ["item:junk"] = 4, ["item:agichest"] = 5, ["item:spiritchest"] = 6 }
+    GetInventoryItemLink = function(_, slot) return worn[slot] end
+    C_Item = { GetItemInfoInstant = function(l) local i = info[l]; return 1, "", "", i[4], 99, i[5] and 4 or 2, i[5] end,
+        GetItemInfo = function(l) local i = info[l]; return i[1], l, i[2], 1, i[3] end,
+        GetItemStats = function(l) return stats[l] end }
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and #bagList or 0 end,
+        GetContainerItemLink = function(_, s) return bagList[s] end }
+    -- item ids are read from "item:<n>" links: the same items under numbered links
+    for l, n in pairs(ids) do info["item:" .. n] = info[l]; stats["item:" .. n] = stats[l] end
+    for i, l in ipairs(bagList) do bagList[i] = "item:" .. ids[l] end
+    worn = { [16] = "item:1", [5] = "item:2" }
+    Gr:Rescan() -- the bags and the worn gear changed (BAG_UPDATE / PLAYER_EQUIPMENT_CHANGED in game)
+    local up = Gr:BagUpgrades()
+    assert(#up == 1 and up[1].link == "item:5", "only the agility chest is an upgrade for Enhancement")
+    local off = Gr:OffSpecUpgrades()
+    assert(off[3] and off[3].group == 2, "the healing mace is kept for Restoration (any weapon kind of its hand)")
+    assert(off[6] and not off[4], "the best healing chest is kept, the junk one is not")
+    local keep = Gr:KeepIDs()
+    assert(keep[3] and keep[5] and keep[6] and not keep[4], "the vendor keeps upgrades and the off-spec set")
+    -- lot 2: blue arrow, gain for the other spec on pieces outside the bags, quest rewards, bank
+    Gr:RefreshBags()
+    assert(Gr:IsBagUpgrade("item:3") == 3 and Gr:IsBagUpgrade("item:5") ~= 3 and not Gr:IsBagUpgrade("item:4"),
+      "blue arrow on off-spec pieces, the upgrade keeps its own")
+    Gr.db.offSpecArrow = false; Gr:RefreshBags(); assert(not Gr:IsBagUpgrade("item:3"), "arrow option off"); Gr.db.offSpecArrow = true
+    info["item:7"] = { "Big Spirit Robe", 2, 30, "INVTYPE_CHEST", 1 }; stats["item:7"] = { ITEM_MOD_SPIRIT_SHORT = 25 }
+    info["item:8"] = { "Small Spirit Robe", 2, 30, "INVTYPE_CHEST", 1 }; stats["item:8"] = { ITEM_MOD_SPIRIT_SHORT = 3 }
+    ids["item:7"], ids["item:8"] = 7, 8
+    local g7 = Gr:OffSpecGain("item:7")
+    assert(g7 and g7.group == 2 and g7.delta > 0, "a reward beating the Restoration loadout (the spirit robe in the bags) counts")
+    assert(Gr:OffSpecGain("item:8") == nil, "a reward under the robe already carried does not")
+    assert(Gr:OffSpecGain("item:3").group == 2, "a bag piece: its place in the loadout")
+    local adv = Gr:AdviseRewards({ "item:8", "item:7" })
+    assert(adv[2].best and adv[2].offBest and adv[2].off and not adv[1].best, "no upgrade for Enhancement: the best reward for Restoration")
+    local Ad = CW.Modules.Get("Advisor")
+    local bank = Ad.PickBank({ { itemID = 3, equip = true }, { itemID = 6, equip = true, inSet = true }, { itemID = 4, equip = true } }, Gr:OffSpecUpgrades())
+    assert(#bank == 1 and bank[1].itemID == 3, "the bank takes off-spec pieces outside sets")
+    S.Profile(2).track = false
+    assert(next(Gr:OffSpecUpgrades()) == nil, "an untracked spec keeps nothing")
+    S.Profile(2).track = nil
+    M.SetEnabled("Specs", false)
+    assert(next(Gr:OffSpecUpgrades()) == nil and Gr:Focus() == "melee", "module off: the class default, no off-spec")
+    M.SetEnabled("Specs", true)
+    -- settings page: one block per group, scale rows when Pawn is there
+    local rows = 0
+    S.def.extra({ section = function() end, row = function(_, label, hint, fn) rows = rows + 1; fn(CreateFrame("Frame")) end }, S)
+    assert(rows >= 9, "two groups, the context and the no-Pawn note: " .. rows)
+    -- /tw spec prints what the game says
+    local said = {}
+    M.commands.spec.fn(S, "", nil, function(t) said[#said + 1] = t end)
+    local all = table.concat(said, "\n")
+    assert(all:find("Enhancement%[skill 373") and all:find("Restoration%[skill 374"), "probe lists each group's trees: " .. all)
+    M.commands.spec.fn(S, "pvp", nil, function() end); assert(S.cdb.context == "pvp" and S.Context() == "pvp")
+    S.cdb.context = "auto"
+    UnitClass, UnitLevel, C_Item, C_Container, C_SpecializationInfo, C_Traits, GetInventoryItemLink = oldClass, oldLevel, oldC, oldCont, oldSI, oldT, nil
+    S.cdb.groups = {}; S.detected = {}
+end
+
 -- ===== Loot: parsing, feed, profit, fast loot, rolls =====
 do
   local Lt = CW.Loot
@@ -1848,6 +2049,31 @@ do
   BR:Compute(); main = nil
   for _, e in ipairs(BR.selfList) do if e.sub == CW.L["Main hand"] then main = e end end
   assert(main and main.spell == "Windfury Weapon", "main hand missing: windfury offered")
+  -- shield: the spec decides (healer -> Water Shield), each shield only satisfied by its own aura
+  local D = CW.BuffData
+  IsSpellKnown = function(id) return id == 324 or id == 408510 end
+  local S = CW.Specs
+  if S and S.enabled then
+    local prof = S.Profile(S.Active())
+    prof.shield = "water"; assert(BR.Shield().name == CW.L["Water Shield"], "group set to water")
+    prof.shield = "lightning"; assert(BR.Shield().name == CW.L["Lightning Shield"], "group set to lightning")
+    prof.shield = nil
+  end
+  assert(BR.Shield("water") == D.SHIELD.water and BR.Shield("lightning") == D.SHIELD.lightning, "explicit choice")
+  IsSpellKnown = function(id) return id == 324 end
+  assert(BR.Shield("water") == D.SHIELD.lightning, "water not learned: lightning")
+  -- Water Shield under another id on this client: found by its name in the spell book
+  local bankIDs = { 99001 }
+  C_SpellBook = { GetNumSpellBookSkillLines = function() return 1 end,
+    GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 1 } end,
+    GetSpellBookItemInfo = function() return { name = (CW.L["Water Shield"]:gsub("'", "\226\128\153")), spellID = bankIDs[1] } end } -- typographic apostrophe, as the French client writes it
+  IsSpellKnown = function(id) return id == 324 or id == 99001 end
+  D.SHIELD.water.bookTried = nil
+  assert(BR.Shield("water") == D.SHIELD.water and D.SHIELD.water.spells[1] == 99001, "water shield adopted from the spell book")
+  C_SpellBook = nil
+  IsSpellKnown = function() return false end
+  assert(BR.Shield("water") == nil, "no shield learned: no reminder")
+  table.remove(D.SHIELD.water.spells, 1); D.SHIELD.water.bookTried = nil; D.SHIELD.water.keys = nil
   cls = "MAGE"; C_Spell, GetWeaponEnchantInfo, OffhandHasWeapon, GetInventoryItemLink = nil, nil, nil, nil
   assert(M.SetEnabled("BuffReminder", false))
 end
@@ -2379,6 +2605,12 @@ do
     { itemID = 14, equip = true, quality = 0, vendor = 5 }, { itemID = 15, equip = true, quality = 1, vendor = 0 } }
   local pick, total = A.PickSell(items, { [11] = true }, 2)
   assert(#pick == 1 and pick[1].itemID == 10 and total == 100, "upgrades, epics, non-gear, grey and worthless items stay")
+  items[1].inSet = true; assert(#A.PickSell(items, { [11] = true }, 2) == 0, "a piece of an equipment set stays"); items[1].inSet = nil
+  for _, it in ipairs(items) do it.link = "[" .. it.itemID .. "]" end
+  local tip = A.SellTip(pick, items, { [11] = { group = 2 } }, { Label = function(g) return "Resto" .. g end })
+  assert(#tip == 4 and tip[2][1] == "  [10]" and tip[3][1] == CW.L["Kept for your other spec:"] and tip[4][1]:find("Resto2", 1, true),
+    "sell tooltip: sold pieces, then the ones kept for the other spec")
+  assert(#A.SellTip(pick, items, {}, nil) == 2, "no off-spec section without kept pieces")
   -- errands
   local ch = A.Chores({ durability = 20, repairBelow = 35, free = 2, bagsLow = 4, mail = true, ready = 2 })
   assert(#ch == 4 and ch[1].id == "ready" and #A.Chores({ durability = 80, repairBelow = 35, free = 30, bagsLow = 4, ready = 0 }) == 0, "errands")
