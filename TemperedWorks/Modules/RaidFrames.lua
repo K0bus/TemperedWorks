@@ -19,7 +19,7 @@ local R = U:Part("raid")
 U.raidPart = R
 local KEYS = {}
 local RAW_DEFAULTS = { showRaid = true, inParty = false, width = 84, height = 38, perColumn = 5, gap = 2, showName = true, showRole = true, showPower = false,
-        showAbsorb = true, barTexture = "gloss", sortByGroup = true, anchor = "left", healthText = "none", classColor = true, dimRange = true, rangeAlpha = 45, hideBlizzard = true,
+        showAbsorb = true, barTexture = "gloss", sortByGroup = true, sortRole = true, anchor = "left", healthText = "none", classColor = true, dimRange = true, rangeAlpha = 45, hideBlizzard = true,
         buffs = "mine", buffPos = "topright", buffCount = 3, debuffs = "all", debuffPos = "bottomleft", debuffCount = 3, auraSize = 14, auraTimer = false,
         smallLayout = true, smallMax = 5, smallWidth = 150, smallHeight = 48, smallAuraSize = 18, tooltip = "default" }
 for k, v in pairs(RAW_DEFAULTS) do
@@ -41,6 +41,8 @@ local OPTIONS = {
         { key = "raidShowRaid", basic = true, group = L["Raid layout"], type = "check", label = L["Show in a raid"], hint = L["Shown while you are in a raid. Drag them while the game's Edit Mode is open."] },
         { key = "raidInParty", basic = true, group = L["Raid layout"], type = "check", label = L["Use them in a party too"], hint = L["In a party of five the compact frames replace the large party frames of the unit frames."] },
         { key = "raidSortByGroup", basic = true, group = L["Raid layout"], type = "check", label = L["One column per raid group"], hint = L["In a raid, each group of five gets its own column, groups in order. Otherwise the members follow the raid list. Out of combat only: the game does not let addons move these frames in a fight, so a change waits for its end."] },
+        { key = "raidSortRole", basic = true, group = L["Raid layout"], type = "check", label = L["Sort by role: tanks, healers, damage"],
+          hint = L["In each column (or in the whole block), the tanks come first, then the healers, then the damage dealers. Otherwise the members keep the group order. Out of combat only, like the other layout options."] },
         { key = "raidAnchor", basic = true, group = L["Raid layout"], type = "choice", choices = { { "left", L["Left"] }, { "right", L["Right"] } }, label = L["Anchor side"], hint = L["The frames line up against the left or the right edge of the block, so columns that appear or vanish grow away from that edge."] },
         { key = "raidTooltip", basic = true, group = L["Raid layout"], type = "choice", choices = { { "default", L["Usual place"] }, { "frame", L["Beside the frame"] }, { "ooc", L["Usual place, out of combat"] }, { "none", L["Never"] } },
           label = L["Unit tooltip"], hint = L["Where the member's tooltip appears on hover: at the usual place of the game's tooltips (the anchor of the Tooltip module included), beside the frame, only out of combat, or never."] },
@@ -158,7 +160,7 @@ function R:UpdateButton(b)
     if db.classColor then r, g, bl = classColor(unit) end
     if r then b.health:SetStatusBarColor(r, g, bl) else b.health:SetStatusBarColor(Theme.Color("done")) end
     b.name:SetShown(db.showName)
-    if db.showName then b.name:SetText((UnitName(unit))) end
+    if db.showName then Theme.SetName(b.name, (UnitName(unit))) end
     b.absorb:SetShown(db.showAbsorb and true or false)
     if db.showAbsorb and UnitGetTotalAbsorbs then setBar(b.absorb, UnitGetTotalAbsorbs(unit), UnitHealthMax(unit)) end
     b.power:SetShown(db.showPower and true or false)
@@ -309,7 +311,7 @@ local function style(b, preview)
     b.texts = CreateFrame("Frame", nil, b)
     b.texts:SetFrameLevel(lvl + 6)
     b.texts:SetAllPoints(b)
-    b.name = Theme.CreateFontString(b.texts, 11, "text")
+    b.name = Theme.CreateNameString(b.texts, 11, "text")
     b.name:SetPoint("CENTER", b, "CENTER", 0, 3)
     b.name:SetWordWrap(false)
     b.hp = Theme.CreateFontString(b.texts, 10, "white")
@@ -382,6 +384,26 @@ end
 ----------------------------------------------------------------------
 -- The headers
 ----------------------------------------------------------------------
+local ROLE_RANK = { TANK = 1, HEALER = 2, DAMAGER = 3 }
+local ROLE_ORDER = "TANK,HEALER,DAMAGER,NONE"
+
+--- Pure: the order of `n` members with roles `roleOf(i)`, sorted by role (tank, healer, damage, none) inside each block of `per`,
+--- the group order kept among equals. Returns a list: slot -> member index. Used by the settings preview; the headers sort themselves.
+function R.RoleOrder(n, per, roleOf)
+    local out = {}
+    for start = 1, n, per do
+        local block = {}
+        for i = start, math.min(n, start + per - 1) do block[#block + 1] = i end
+        table.sort(block, function(a, b)
+            local ra, rb = ROLE_RANK[roleOf(a)] or 4, ROLE_RANK[roleOf(b)] or 4
+            if ra ~= rb then return ra < rb end
+            return a < b
+        end)
+        for _, i in ipairs(block) do out[#out + 1] = i end
+    end
+    return out
+end
+
 local function makeHeader(key)
     local h = CreateFrame("Frame", "TemperedWorksRaidHeader" .. key, box, "SecureGroupHeaderTemplate")
     h:SetAttribute("template", "TemperedWorksRaidUnitTemplate")
@@ -419,6 +441,9 @@ function R:Configure()
         hd:SetAttribute("unitsPerColumn", per)
         hd:SetAttribute("maxColumns", ceil(MAX_RAID_UNITS / per))
         hd:SetAttribute("columnAnchorPoint", right and "RIGHT" or "LEFT")
+        -- by role: the header groups its units by assigned role in that order (INDEX keeps the raid order among equals)
+        hd:SetAttribute("groupingOrder", db.sortRole and ROLE_ORDER or nil)
+        hd:SetAttribute("groupBy", db.sortRole and "ASSIGNEDROLE" or nil)
         hd:ClearAllPoints()
     end
     for g = 1, MAX_GROUPS do -- one header per raid group, chained side by side: an empty group leaves no column
@@ -426,7 +451,6 @@ function R:Configure()
         hd:SetAttribute("showRaid", grouped and true or false)
         hd:SetAttribute("showParty", false)
         hd:SetAttribute("groupFilter", tostring(g))
-        hd:SetAttribute("groupBy", nil)
         hd:SetAttribute("maxColumns", 1)
         hd:SetAttribute("unitsPerColumn", 5)
         if g == 1 then
@@ -450,7 +474,14 @@ function R:Configure()
     party:SetAttribute("showPlayer", db.inParty and true or false)
     party:SetAttribute("maxColumns", ceil(5 / per))
     if right then party:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0) else party:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0) end
-    party:SetShown(db.inParty and true or false)
+    -- in a raid the party header would show your own subgroup a second time, over its group column: a secure visibility driver hides
+    -- it there (it switches in combat too, when the party becomes a raid)
+    if RegisterStateDriver then
+        if db.inParty then RegisterStateDriver(party, "visibility", "[group:raid] hide; [group:party] show; hide")
+        else UnregisterStateDriver(party, "visibility"); party:Hide() end
+    else
+        party:SetShown((db.inParty and not (IsInRaid and IsInRaid())) and true or false)
+    end
     local cols = db.sortByGroup and MAX_GROUPS or ceil(MAX_RAID_UNITS / per)
     if self.small then cols = max(1, ceil(db.smallMax / per)) end -- a small group: the block only as wide as its few columns
     box:SetSize(cols * (w + gap) - gap, per * (h + gap) - gap)
@@ -503,6 +534,7 @@ end
 function R:Teardown()
     self.pending = nil
     if box then
+        if UnregisterStateDriver and headers.party then UnregisterStateDriver(headers.party, "visibility") end
         for _, hd in pairs(headers) do hd:SetAttribute("showRaid", false); hd:SetAttribute("showParty", false); hd:SetAttribute("showPlayer", false); hd:Hide() end
         box:Hide()
     end
@@ -589,7 +621,7 @@ function R.PaintSample(b, i, db, small)
     local c = db.classColor and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then b.health:SetStatusBarColor(c.r, c.g, c.b) else b.health:SetStatusBarColor(Theme.Color("done")) end
     b.name:SetShown(db.showName and true or false)
-    b.name:SetText(name)
+    Theme.SetName(b.name, name)
     b.absorb:SetShown(db.showAbsorb and true or false)
     b.absorb:SetMinMaxValues(0, 100); b.absorb:SetValue((i % 4 == 2) and 30 or 0)
     b.power:SetShown(db.showPower and true or false)
@@ -623,9 +655,10 @@ function R.PaintPreview()
     local cols = math.ceil(n / per)
     local rows = math.min(per, n)
     local right = db.anchor == "right"
+    local order = db.sortRole and R.RoleOrder(n, per, function(i) return SAMPLE[(i - 1) % #SAMPLE + 1][3] end) or nil
     for i, b in ipairs(p.btns) do
         if i <= n then
-            R.PaintSample(b, i, db, R.IsSmall(db, n))
+            R.PaintSample(b, order and order[i] or i, db, R.IsSmall(db, n))
             local col, row = floor((i - 1) / per), (i - 1) % per
             b:ClearAllPoints()
             if right then b:SetPoint("TOPRIGHT", p.holder, "TOPRIGHT", -col * (w + gap), -row * (h + gap))

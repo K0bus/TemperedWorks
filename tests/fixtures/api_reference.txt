@@ -245,6 +245,7 @@ present Constants
 absent ContainerIDToInventoryID
 present CooldownFrame_Set
 present CreateColor
+unverified CreateFontFamily
 present CreateFrame
 present CreateVector2D
 present CursorHasItem

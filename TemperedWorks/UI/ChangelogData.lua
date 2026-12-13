@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.177.0", "2026-12-14 01:30", L["Raid frames: role sort, no doubled frames"], {
+        L["Raid frames: the party block no longer shows in a raid on top of your group's column."],
+        L["New option: sort the raid frames by role, tanks first, then healers, then damage (on by default)."],
+        L["Cyrillic and Asian player names no longer show as boxes on the raid frames, unit frames and nameplates."],
+    } },
     { "1.176.3", "2026-12-14 00:45", L["Class resource only when useful"], {
         L["The Maelstrom Weapon row shows only while the buff is up; timer bars only while they run, in a fight, and only those your spec needs."],
         L["Cooldown bar: a recharging spell keeps its icon, with the countdown in the middle."],

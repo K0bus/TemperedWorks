@@ -3070,6 +3070,17 @@ do
     p, x, y = RF.AuraAnchor("bottomleft"); assert(p == "BOTTOMLEFT" and x == 2 and y == 4, "bottom left strip, over the absorb line")
     p, x, y = RF.AuraAnchor("center"); assert(p == "CENTER" and x == 0 and y == 0, "centre strip")
     assert(RF.AuraAnchor("bogus") == "TOPRIGHT", "unknown position falls back")
+    do -- role sort: tanks, healers, damage inside each block of five, group order among equals
+        local roles = { "DAMAGER", "HEALER", "TANK", "DAMAGER", "NONE", "HEALER", "TANK" }
+        local o = RF.RoleOrder(7, 5, function(i) return roles[i] end)
+        assert(table.concat(o, ",") == "3,2,1,4,5,7,6", "role order per block: " .. table.concat(o, ","))
+        assert(RF.db.sortRole == true, "role sort on by default")
+        local T = CW.Theme
+        assert(T.NameScript("Kobus") == "latin" and T.NameScript("Éloïse") == "latin", "Latin names, accents included")
+        assert(T.NameScript("\208\154\208\190\208\177\209\131\209\129") == "cyrillic", "Cyrillic name")
+        assert(T.NameScript("\230\157\142\229\155\155") == "cjk", "Chinese name")
+        assert(T.NameScript(nil) == nil, "no name: font unchanged")
+    end
     local fp, fx, fy = RF.StripFlow("topright"); assert(fp == "TOPRIGHT" and fx == -1 and fy == -1, "top right strip fills leftwards")
     fp, fx, fy = RF.StripFlow("bottomright"); assert(fp == "BOTTOMRIGHT" and fx == -1 and fy == 1, "bottom right strip fills leftwards, upwards")
     fp, fx, fy = RF.StripFlow("bottomleft"); assert(fp == "BOTTOMLEFT" and fx == 1 and fy == 1, "bottom left strip fills rightwards")

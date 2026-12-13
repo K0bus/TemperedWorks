@@ -404,7 +404,7 @@ local function build(unit, preview)
     b.texts = CreateFrame("Frame", nil, b)
     b.texts:SetFrameLevel(lvl + 8)
     b.texts:SetAllPoints(b)
-    b.name = Theme.CreateFontString(b.texts, 12, "text")
+    b.name = Theme.CreateNameString(b.texts, 12, "text")
     b.name:SetWordWrap(false)
     b.hp = Theme.CreateFontString(b.texts, 11, "white")
     b.hp:SetJustifyH("RIGHT")
@@ -853,7 +853,7 @@ function U:Update(unit)
         setBar(b.absorb, UnitGetTotalAbsorbs(unit), UnitHealthMax(unit))
         b.absorb:SetStatusBarColor(Theme.Color("white"))
     end
-    b.name:SetText((UnitName(unit)))
+    Theme.SetName(b.name, (UnitName(unit)))
     local lvl = UnitLevel(unit)
     b.level:SetText(lvl and lvl > 0 and tostring(lvl) or "??")
     local lr, lg, lb
@@ -1680,7 +1680,7 @@ function U.PaintSample(f, db, sm)
     b.absorb:SetStatusBarColor(Theme.Color("white"))
     -- name, level, ring, portrait
     local pname = player and UnitName and UnitName("player")
-    b.name:SetText(type(pname) == "string" and pname or (player and L["Player frame"] or L["Sample target"]))
+    Theme.SetName(b.name, type(pname) == "string" and pname or (player and L["Player frame"] or L["Sample target"]))
     local plvl = UnitLevel and UnitLevel("player")
     local mine = type(plvl) == "number" and plvl > 0 and plvl or 60
     local lvl = player and mine or mine + 2

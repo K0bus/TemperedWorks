@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.177.0 - Raid frames: role sort, no doubled frames
+- Raid frames: with **Use them in a party too** on, the party block also showed in a raid, stacked over your own group's column (names written twice, icons on top of each other). A secure visibility driver now hides the party block whenever you are in a raid, in combat too.
+- New option **Sort by role: tanks, healers, damage** (Raid layout, on by default): in each column (or the whole block) tanks first, then healers, then damage, group order among equals (header `groupBy = ASSIGNEDROLE`). The settings preview follows it.
+- Cyrillic (and Korean / Chinese) player names no longer show as boxes on the raid frames, unit frames and nameplates: the name's script is read from its letters and the string switches to the game's font for it (`Fonts\FRIZQT___CYR.TTF` for Cyrillic, `Fonts\ARKai_T.ttf` for Chinese; `Theme.SetName`). Korean stays in boxes: its font is not in the client. A name the game hides from addons (secret value) keeps the current font.
+- Not checked in game.
+
 ## 1.176.3 - Class resource only when useful
 - Shaman (and paladin): the Maelstrom Weapon / Holy Shield row only exists when the rune or talent is learned, and it is drawn only while the buff is up (its grooves live on the game's first aura slot).
 - Timer bars stay hidden until they run, and run only in a fight (the five-second rule no longer fires on a buff cast out of combat).

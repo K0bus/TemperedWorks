@@ -167,7 +167,7 @@ local function build(np, preview)
     f.texts = CreateFrame("Frame", nil, f)
     f.texts:SetAllPoints(f)
     f.texts:SetFrameLevel(f:GetFrameLevel() + 5)
-    f.name = Theme.CreateFontString(f.texts, 11, "text")
+    f.name = Theme.CreateNameString(f.texts, 11, "text")
     f.name:SetWordWrap(false)
     f.pct = Theme.CreateFontString(f.texts, 10, "white")
     f.pct:SetPoint("CENTER", f, "CENTER", 0, 0)
@@ -277,7 +277,8 @@ function N.Style(f, db)
     f.health:SetStatusBarTexture(Theme.BarTexture(db.barTexture))
     local path, flags = Theme.FontPath(db.font) or STANDARD_TEXT_FONT, FLAGS[db.fontOutline] or ""
     local size = db.fontSize
-    for fs, s in pairs({ [f.name] = size, [f.level] = size, [f.pct] = size - 1, [f.castText] = math.max(7, size - 2) }) do fs:SetFont(path, s, flags) end
+    for fs, s in pairs({ [f.level] = size, [f.pct] = size - 1, [f.castText] = math.max(7, size - 2) }) do fs:SetFont(path, s, flags) end
+    Theme.SetNameFont(f.name, path, size, flags) -- Cyrillic / Asian names fall back to the game's locale fonts
     f.power:ClearAllPoints()
     f.power:SetPoint("TOP", f, "BOTTOM", 0, -1)
     f.power:SetSize(math.max(10, db.width * (db.powerWidth or 100) / 100), db.powerHeight)
@@ -605,7 +606,7 @@ function N:Update(unit)
         pcall(f.absorb.SetMinMaxValues, f.absorb, 0, UnitHealthMax(unit))
         pcall(f.absorb.SetValue, f.absorb, UnitGetTotalAbsorbs(unit))
     end
-    if db.showName then f.name:SetText((UnitName(unit))) end
+    if db.showName then Theme.SetName(f.name, (UnitName(unit))) end
     pcall(function()
         local i = GetRaidTargetIndex(unit)
         if i then SetRaidTargetIconTexture(f.raid, i); f.raid:Show() else f.raid:Hide() end
@@ -781,7 +782,7 @@ function N.PaintSample(f, db, s)
     if not r then r, g, b = Theme.Color(REACTION_KEY[kind]) end
     f.health:SetStatusBarColor(r, g, b)
     healthText(f, db, nil, s.health, tostring(math.floor(s.health * 1500)))
-    f.name:SetText(kind == "ally" and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token] or token) or KIND_LABEL[kind])
+    Theme.SetName(f.name, kind == "ally" and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token] or token) or KIND_LABEL[kind])
     f.level:SetText("60")
     f.level:SetTextColor(Theme.Color("sand"))
     f.absorb:SetMinMaxValues(0, 100); f.absorb:SetValue(12)

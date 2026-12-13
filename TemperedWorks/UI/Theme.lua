@@ -518,6 +518,52 @@ function Theme.CreateFontString(parent, size, colorKey, layer)
     return fs
 end
 
+-- Player names can be in another script (a Russian or Chinese player on a Latin client): the Latin font draws them as boxes.
+-- A font family (CreateFontFamily) did not fall back in game (1.177.0). Instead the name's script is read from its UTF-8 bytes and the
+-- string switches to the game's font for that script (files seen in game on a frFR client: FRIZQT___CYR and ARKai_T load, 2002 does not,
+-- so Korean stays in boxes). A secret name (in combat, in instances) cannot be read: the string keeps its current font.
+local SCRIPT_FONT = { cyrillic = "Fonts\\FRIZQT___CYR.TTF", cjk = "Fonts\\ARKai_T.ttf" }
+
+--- Pure: the script of a name, from its UTF-8 lead bytes: "cyrillic" (U+0400-04FF), "cjk" (U+3000-9FFF) or "latin" (anything else,
+--- secret values included). Exposed for the tests.
+function Theme.NameScript(text)
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return nil end
+    local ok, script = pcall(function()
+        if text:find("[\208-\211][\128-\191]") then return "cyrillic" end
+        if text:find("[\227-\233][\128-\191][\128-\191]") then return "cjk" end
+        return "latin"
+    end)
+    return ok and script or nil
+end
+
+local function applyNameFont(fs)
+    local f = fs.twNameFont
+    fs:SetFont(SCRIPT_FONT[fs.twScript] or f[1], f[2], f[3])
+end
+
+--- The font of a name string: `path` for Latin names, at `size` with `flags`; other scripts take the game's font for them.
+function Theme.SetNameFont(fs, path, size, flags)
+    fs.twNameFont = { path or STANDARD_TEXT_FONT, size or 12, flags or "" }
+    applyNameFont(fs)
+end
+
+--- Write a unit's name: switch the font to the name's script first (an unreadable secret name keeps the current font).
+function Theme.SetName(fs, text)
+    local script = fs.twNameFont and Theme.NameScript(text)
+    if script and script ~= (fs.twScript or "latin") then
+        fs.twScript = script
+        applyNameFont(fs)
+    end
+    fs:SetText(text)
+end
+
+--- Like CreateFontString, for a unit's name (write it with Theme.SetName).
+function Theme.CreateNameString(parent, size, colorKey, layer)
+    local fs = Theme.CreateFontString(parent, size, colorKey, layer)
+    Theme.SetNameFont(fs, STANDARD_TEXT_FONT, size or 12, "")
+    return fs
+end
+
 --- Flat button: slate fill, 1px border, gold on hover/active.
 function Theme.CreateButton(parent, width, height, label)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
