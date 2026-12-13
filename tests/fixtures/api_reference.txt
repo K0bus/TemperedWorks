@@ -56,10 +56,15 @@ present C_CurveUtil
 present C_CurveUtil.CreateColorCurve
 present C_CurveUtil.CreateCurve
 present C_DamageMeter
+unverified C_DamageMeter.GetSessionDurationSeconds
 present C_DamageMeter.ResetAllCombatSessions
+unverified C_DeathRecap
+unverified C_DeathRecap.GetRecapEvents
 present C_EditMode
 present C_EditMode.ConvertLayoutInfoToString
 present C_EditMode.GetLayouts
+present C_EquipmentSet
+present C_EquipmentSet.UseEquipmentSet
 present C_FriendList
 present C_FriendList.GetFriendInfo
 present C_FriendList.IsFriend
@@ -510,6 +515,7 @@ present STANDARD_TEXT_FONT
 present SelectActiveQuest
 present SelectAvailableQuest
 absent SelectQuestLogEntry
+unverified SendChatMessage
 absent SetAbandonQuest
 present SetCVar
 present SetChatColorNameByClass
@@ -622,5 +628,3 @@ present strtrim
 present time
 present tinsert
 present wipe
-present C_EquipmentSet
-present C_EquipmentSet.UseEquipmentSet

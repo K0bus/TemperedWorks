@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.174.0
+## Version: 1.175.0
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -123,6 +123,9 @@ Modules\BagsView.lua
 Modules\BagsExtra.lua
 Modules\Guide.lua
 Modules\Meter.lua
+Modules\MeterWindow.lua
+Modules\MeterConfig.lua
+Modules\MeterRecap.lua
 Modules\AuctionList.lua
 Modules\CraftCooldowns.lua
 Modules\ProfGuide.lua

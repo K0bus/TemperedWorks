@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.175.0 - Damage meter rebuilt
+- The two fixed meters are replaced by **any number of windows** (Settings > Damage meter > Configure, or right-click a meter > New window). The old settings are carried over (same metrics, sizes and opacity; a personal window where the old "auto" view used it).
+- Each window picks its **metric** among everything the game's `C_DamageMeter` counts: damage, DPS, healing, HPS, absorbs, interrupts, dispels, damage taken, avoidable damage taken, deaths, enemy damage taken. Or a **personal summary** (your own lines only, any metrics).
+- **Fights**: current fight, overall (since the last reset), **this instance** (every fight of the dungeon or raid, summed after each fight), or any fight of the game's history. New instance: ask (notification), reset automatically, or keep everything.
+- **Modes**: each window says whether it shows solo, in a group, in a raid; and when (always, in combat only with a delay after, in instances only, hidden).
+- **Customisation**: name, width, height, scale, lock, row height and spacing, rank, spec/class icon, amount, rate, percentage, your row pinned when out of view, short or full numbers, bar texture, colour by class / metric / custom, bar opacity, class-coloured names, font, size, outline, background colour and opacity, border, title bar, footer.
+- **Resize** from the corner grip, **scroll** with the wheel (Shift = a page), **hover** for the top spells (or the last hits before a death), **click** for the recap, **right-click** for the window menu (metric, fights, display, modes, visibility, lock, report to chat, new / delete window).
+- **Combat recap** window (`/tw meter recap`): fight list, one table with every metric per player (click a column to sort and pick it), detail of the selected player: spells with share and rate (hover for the targets) or the death recap.
+- Limits of the client: in combat every amount is a secret value for addons. The windows keep Blizzard's order and show the numbers, but percentages, sorting by us, instance sums, chat reports and the recap wait for the end of the fight. No overhealing, threat, activity time or custom metrics: the combat log is closed to addons, only what `C_DamageMeter` counts can be shown.
+- Not checked in game.
+
 ## 1.174.0 - Party and raid frames: auras, mouse shortcuts, small group
 - Party frames: buff and debuff icons beside each frame, drawn by the game's aura display (they keep updating in combat and in instances). Unit frames > Auras > Party auras: which buffs (none / cast by you / for the raid / all), which debuffs (none / you can dispel / all), side (right or left), icon size, icons per row.
 - Raid frames: every mouse button is registered on the compact frames, so the game's mouse shortcuts (click casting) on right, middle and side clicks work; only the left click did before.

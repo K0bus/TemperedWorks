@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.175.0", "2026-12-13 20:02", L["Damage meter rebuilt"], {
+        L["As many meter windows as you want, each with its metric, its fights (current, overall, this instance, history) and its modes (solo, group, raid)."],
+        L["Every look setting per window, resizable, scrolling, details on hover and a right-click menu."],
+        L["A full combat recap: every fight, every metric, spells and deaths per player (/tw meter recap)."],
+    } },
     { "1.174.0", "2026-12-14 00:15", L["Party and raid frames: auras, mouse shortcuts, small group"], {
         L["Party frames show buff and debuff icons beside them (Unit frames > Auras)."],
         L["Raid frames: right, middle and side clicks now cast your mouse shortcuts."],

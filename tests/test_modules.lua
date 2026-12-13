@@ -696,28 +696,99 @@ M.SetEnabled("Pacing", false); assert(not Pc.frame:IsShown())
 M.SetEnabled("Pacing", true); assert(Pc.frame:IsShown())
 Pc.db.showWidget = false; Pc:OnOption(); assert(not Pc.frame:IsShown()); Pc.db.showWidget = true; Pc:OnOption()
 
--- ===== Meter: reads Blizzard's C_DamageMeter =====
+-- ===== Meter: reads Blizzard's C_DamageMeter, any number of windows =====
 do
-  local Mt = M.Get("Meter"); assert(Mt and Mt.enabled and Mt.db.view == "auto")
-  Enum.DamageMeterType = { DamageDone = 0, HealingDone = 2, DamageTaken = 7 }; Enum.DamageMeterSessionType = { Overall = 0, Current = 1 }
+  local Mt = M.Get("Meter"); assert(Mt and Mt.enabled and CW.Meter == Mt)
+  assert(type(Mt.db.windows) == "table" and #Mt.db.windows == 3, "first run: damage + healing in groups, personal solo")
+  assert(Mt.db.windows[3].style == "personal" and Mt.db.windows[3].modes.solo and not Mt.db.windows[1].modes.solo)
+  Enum.DamageMeterType = { DamageDone = 0, Dps = 1, HealingDone = 2, Hps = 3, Absorbs = 4, Interrupts = 5, Dispels = 6, DamageTaken = 7, AvoidableDamageTaken = 8, Deaths = 9, EnemyDamageTaken = 10 }
+  Enum.DamageMeterSessionType = { Overall = 0, Current = 1, Expired = 2 }
   local asked, resets = {}, 0
+  local function session(scale)
+    return { durationSeconds = 10, maxAmount = 400 * scale, totalAmount = 450 * scale, combatSources = {
+      { name = "Bob-Realm", sourceGUID = "P-2", classFilename = "PRIEST", totalAmount = 50 * scale, amountPerSecond = 5 * scale },
+      { name = "Me", sourceGUID = "P-1", classFilename = "MAGE", totalAmount = 400 * scale, amountPerSecond = 40 * scale, isLocalPlayer = true } } }
+  end
   C_DamageMeter = {
-    GetCombatSessionFromType = function(st, ty)
-      asked[#asked + 1] = st .. ":" .. ty
-      return { durationSeconds = 10, maxAmount = 400, combatSources = {
-        { name = "Me", classFilename = "MAGE", totalAmount = 400, amountPerSecond = 40, isLocalPlayer = true },
-        { name = "Bob", classFilename = "PRIEST", totalAmount = 50, amountPerSecond = 5 } } }
-    end,
+    GetCombatSessionFromType = function(st, ty) asked[#asked + 1] = st .. ":" .. ty; return session(1) end,
+    GetCombatSessionFromID = function(id, ty) asked[#asked + 1] = "id" .. id .. ":" .. ty; return session(id) end,
+    GetAvailableCombatSessions = function() return { { sessionID = 1, name = "Boar", durationSeconds = 10 }, { sessionID = 2, name = "Wolf", durationSeconds = 10 } } end,
+    GetCombatSessionSourceFromType = function(st, ty, guid) return { combatSpells = {
+      { spellID = 133, totalAmount = 100 }, { spellID = 116, totalAmount = 300, combatSpellDetails = { unitName = "Boar", amount = 300 } } } } end,
     ResetAllCombatSessions = function() resets = resets + 1 end,
   }
-  local l, top = Mt:Sorted("damage"); assert(#l == 2 and top == 400 and l[1].me and l[2].name == "Bob" and asked[1] == "1:0", "current session, damage")
-  local tot, ps = Mt:Mine("healing"); assert(tot == 400 and ps == 40 and asked[2] == "1:2")
-  Mt.db.autoReset = false; Mt:Sorted("taken"); assert(asked[#asked] == "0:7", "overall when not resetting per fight"); Mt.db.autoReset = true
-  Mt:Reset(); assert(resets == 1)
-  assert(Mt:ResolveView(false) == "solo" and Mt:ResolveView(true) == "bars")
-  Mt.db.view = "bars"; assert(Mt:ResolveView(false) == "bars"); Mt.db.view = "auto"
-  Mt:Update()
-  C_DamageMeter = nil; assert(#Mt:Sorted("damage") == 0, "API missing: empty, no error")
+  assert(Mt:Available())
+  -- current fight: sorted (readable values), percentages, total
+  local snap = Mt:Snapshot("current", "damage")
+  assert(asked[#asked] == "1:0" and #snap.list == 2 and snap.list[1].name == "Me" and snap.total == 450, "sorted best first")
+  assert(math.abs(snap.list[1].pct - 400 / 450) < 1e-9 and snap.max == 400)
+  Mt:Snapshot("overall", "hps"); assert(asked[#asked] == "0:3", "overall + Hps type")
+  local dps = Mt:Snapshot("current", "dps"); assert(dps.list[1].ps == 40, "rate metric")
+  local me = Mt:Mine("current", "healing"); assert(me and me.total == 400)
+  -- a past fight by id
+  local s2 = Mt:Snapshot(2, "damage"); assert(asked[#asked] == "id2:0" and s2.list[1].total == 800)
+  -- instance aggregate: segments filed under the instance, summed per player out of combat
+  local st = Mt:InstanceState(); st.known = {}; st.sessions = {}; st.cache = {}
+  assert(Mt:CollectSegments() and #st.sessions == 2)
+  assert(not Mt:CollectSegments(), "already filed")
+  local inst = Mt:Snapshot("instance", "damage")
+  assert(inst.list[1].name == "Me" and inst.list[1].total == 1200 and inst.duration == 20 and inst.list[1].ps == 60, "1 + 2 summed")
+  Mt.forceCombat = true
+  local stale = Mt:Snapshot("instance", "damage"); assert(stale.stale and stale.list[1].total == 1200, "in combat: last sum, marked stale")
+  Mt.forceCombat = nil
+  -- secret values (in combat): no sorting, no pct, no arithmetic
+  local realSecret = issecretvalue
+  issecretvalue = function(v) return v == 777 end
+  local saveGet = C_DamageMeter.GetCombatSessionFromType
+  C_DamageMeter.GetCombatSessionFromType = function() return { maxAmount = 777, totalAmount = 777, combatSources = {
+    { name = "A", totalAmount = 777, amountPerSecond = 777 }, { name = "B", totalAmount = 777 } } } end
+  local sec = Mt:Snapshot("current", "damage")
+  assert(sec.secret and sec.list[1].name == "A" and sec.list[1].pct == nil, "Blizzard order kept, no pct")
+  assert(Mt.Format(777, "short") ~= nil)
+  issecretvalue = realSecret; C_DamageMeter.GetCombatSessionFromType = saveGet
+  -- spells of one player
+  local sp = Mt:Spells("current", "damage", snap.list[1])
+  assert(#sp.list == 2 and sp.list[1].spellID == 116 and math.abs(sp.list[1].pct - 0.75) < 1e-9, "spells sorted with share")
+  -- recap table: one row per player, every column
+  local t = Mt:BuildTable("current")
+  assert(#t.rows == 2 and t.rows[1].v.damage and t.rows[1].v.dps and t.totals.damage == 450, "recap table")
+  Mt.SortRows(t.rows, "damage"); assert(t.rows[1].name == "Me")
+  Mt.SortRows(t.rows, "damage", true); assert(t.rows[1].name == "Bob-Realm")
+  -- context and visibility
+  assert(Mt.ContextFrom(true, true) == "raid" and Mt.ContextFrom(false, true) == "party" and Mt.ContextFrom(false, false) == "solo")
+  local w = Mt.FillWindow({ modes = { solo = true, party = false, raid = true } })
+  assert(Mt.WindowVisible(w, "solo", false, false, false) and not Mt.WindowVisible(w, "party", true, false, true))
+  w.vis = "combat"; assert(not Mt.WindowVisible(w, "solo", false, false, false) and Mt.WindowVisible(w, "solo", false, true, false))
+  w.vis = "instance"; assert(Mt.WindowVisible(w, "raid", false, false, true) and not Mt.WindowVisible(w, "raid", true, false, false))
+  -- scrolling slots, my row pinned at the bottom
+  local W = CW.MeterWindow
+  local sl, off = W.Slots(20, 0, 5, 12, true); assert(#sl == 5 and sl[5] == 12 and sl[4] == 4 and off == 0, "pinned")
+  sl = W.Slots(20, 3, 5, 5, true); assert(sl[1] == 4 and sl[5] == 8, "in view: not pinned")
+  sl, off = W.Slots(6, 9, 5, nil, true); assert(off == 1 and sl[1] == 2 and #sl == 5, "offset clamped")
+  -- windows: add, duplicate, remove; UI builds without error
+  local n0 = #Mt.db.windows
+  local nw = Mt:AddWindow(); assert(#Mt.db.windows == n0 + 1 and nw.id == Mt:NextWindowID() - 1 and nw.metric == "damage")
+  nw.metric = "deaths"; local dup = Mt:AddWindow(nw); assert(dup.metric == "deaths" and dup.id ~= nw.id and dup.modes ~= nw.modes, "deep copy")
+  Mt:Refresh(); W.UpdateAll()
+  for _, ww in ipairs(Mt.db.windows) do ww.modes.solo = true; ww.vis = "always" end
+  W.UpdateAll()
+  local fw = W.frames[nw.id]; assert(fw, "window built")
+  W.ShowTooltip(fw, fw.rows[1] or { entry = nil })
+  W.Scroll(fw, -1)
+  assert(Mt:RemoveWindow(dup.id) and not Mt:GetWindow(dup.id) and not W.frames[dup.id])
+  CW.MeterConfig.Open(nw.id); assert(CW.MeterConfig.IsShown() and CW.MeterConfig.Previewing(nw.id))
+  CW.MeterConfig.Close()
+  CW.MeterRecap.Open({ scope = "current", metric = "healing", focus = "P-1" }); assert(CW.MeterRecap.IsShown())
+  CW.MeterRecap.Close()
+  -- migration of the old fixed meters
+  local old = { view = "auto", count = 2, type1 = "healing", type2 = "taken", rows = 8, opacity = 50 }
+  local saveDb = Mt.db; Mt.db = old; Mt:InitWindows()
+  assert(#old.windows == 3 and old.windows[1].metric == "healing" and old.windows[2].metric == "taken" and old.windows[3].style == "personal")
+  assert(old.view == nil and old.count == nil and old.windows[1].bgAlpha == 0.5)
+  Mt.db = saveDb
+  Mt:Reset(true); assert(resets == 1 and #Mt:InstanceState().sessions == 0)
+  C_DamageMeter = nil; local e0 = Mt:Snapshot("current", "damage"); assert(e0.err and #e0.list == 0, "API missing: message, no error")
+  W.UpdateAll()
 end
 
 -- ===== Flight: route data, aggregator, estimates =====
