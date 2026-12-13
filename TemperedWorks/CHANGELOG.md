@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.176.2 - Raid frames tooltip placement
+- Raid frames: the member's tooltip used to open right beside the frame (`ANCHOR_RIGHT`). New option **Unit tooltip** (Unit frames > Raid frames > Raid layout): *Usual place* (default: the game's default tooltip anchor, so the Tooltip module's anchor applies), *Beside the frame* (old behaviour), *Usual place, out of combat*, *Never*. Leaving a frame only hides the tooltip if the frame owns it.
+- Not checked in game.
+
 ## 1.176.1 - Guide widget fix
 - Guides: hovering or clicking the guide card while no guide was running (just after one was stopped) raised `Guides.lua:97: attempt to index local 'o'`. Every widget callback now does nothing when no guide is active.
 - Not checked in game.

@@ -21,7 +21,7 @@ local KEYS = {}
 local RAW_DEFAULTS = { showRaid = true, inParty = false, width = 84, height = 38, perColumn = 5, gap = 2, showName = true, showRole = true, showPower = false,
         showAbsorb = true, barTexture = "gloss", sortByGroup = true, anchor = "left", healthText = "none", classColor = true, dimRange = true, rangeAlpha = 45, hideBlizzard = true,
         buffs = "mine", buffPos = "topright", buffCount = 3, debuffs = "all", debuffPos = "bottomleft", debuffCount = 3, auraSize = 14, auraTimer = false,
-        smallLayout = true, smallMax = 5, smallWidth = 150, smallHeight = 48, smallAuraSize = 18 }
+        smallLayout = true, smallMax = 5, smallWidth = 150, smallHeight = 48, smallAuraSize = 18, tooltip = "default" }
 for k, v in pairs(RAW_DEFAULTS) do
     local nk = "raid" .. k:sub(1, 1):upper() .. k:sub(2)
     KEYS[k] = nk
@@ -42,6 +42,8 @@ local OPTIONS = {
         { key = "raidInParty", basic = true, group = L["Raid layout"], type = "check", label = L["Use them in a party too"], hint = L["In a party of five the compact frames replace the large party frames of the unit frames."] },
         { key = "raidSortByGroup", basic = true, group = L["Raid layout"], type = "check", label = L["One column per raid group"], hint = L["In a raid, each group of five gets its own column, groups in order. Otherwise the members follow the raid list. Out of combat only: the game does not let addons move these frames in a fight, so a change waits for its end."] },
         { key = "raidAnchor", basic = true, group = L["Raid layout"], type = "choice", choices = { { "left", L["Left"] }, { "right", L["Right"] } }, label = L["Anchor side"], hint = L["The frames line up against the left or the right edge of the block, so columns that appear or vanish grow away from that edge."] },
+        { key = "raidTooltip", basic = true, group = L["Raid layout"], type = "choice", choices = { { "default", L["Usual place"] }, { "frame", L["Beside the frame"] }, { "ooc", L["Usual place, out of combat"] }, { "none", L["Never"] } },
+          label = L["Unit tooltip"], hint = L["Where the member's tooltip appears on hover: at the usual place of the game's tooltips (the anchor of the Tooltip module included), beside the frame, only out of combat, or never."] },
         { key = "raidWidth", group = L["Raid layout"], type = "number", min = 50, max = 160, step = 2, label = L["Width"], hint = L["Width of one frame, in pixels."] },
         { key = "raidHeight", group = L["Raid layout"], type = "number", min = 20, max = 70, step = 2, label = L["Height"], hint = L["Height of one frame, in pixels."] },
         { key = "raidPerColumn", group = L["Raid layout"], type = "number", min = 1, max = 10, step = 1, label = L["Frames per column"], hint = L["How many frames before the next column starts. 5 gives one column per group of five."] },
@@ -332,9 +334,13 @@ local function style(b, preview)
     b.raid:Hide()
     if preview then return b end
     b:SetScript("OnEnter", function(self)
-        if GameTooltip and GameTooltip.SetUnit and self.unit then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); pcall(GameTooltip.SetUnit, GameTooltip, self.unit); GameTooltip:Show() end
+        if not (GameTooltip and GameTooltip.SetUnit and self.unit) then return end
+        local mode = R.db.tooltip or "default"
+        if mode == "none" or (mode == "ooc" and InCombatLockdown and InCombatLockdown()) then return end
+        if mode ~= "frame" and GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) else GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
+        pcall(GameTooltip.SetUnit, GameTooltip, self.unit); GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    b:SetScript("OnLeave", function(self) if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
     -- the header gives the button its unit through an attribute: follow it
     b:HookScript("OnAttributeChanged", function(self, name, value)
         if name ~= "unit" then return end

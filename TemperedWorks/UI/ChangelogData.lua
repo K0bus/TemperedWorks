@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.176.2", "2026-12-13 22:00", L["Raid frames tooltip placement"], {
+        L["Raid frames: the member's tooltip now appears at the usual tooltip place; an option puts it back beside the frame, shows it only out of combat or hides it."],
+    } },
     { "1.176.1", "2026-12-13 21:30", L["Guide widget fix"], {
         L["Hovering the guide card just after stopping a guide no longer raises an error."],
     } },
