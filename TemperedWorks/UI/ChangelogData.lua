@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.176.1", "2026-12-13 21:30", L["Guide widget fix"], {
+        L["Hovering the guide card just after stopping a guide no longer raises an error."],
+    } },
     { "1.176.0", "2026-12-13 21:00", L["Class kit: cooldowns, procs and animations for every class"], {
         L["New Class kit: cooldown bar, big proc icons, your debuffs on the target, timers, resource, forms, totems and reminders, made for each class."],
         L["Proc alerts: your class art on both sides of the screen while a big proc is up."],

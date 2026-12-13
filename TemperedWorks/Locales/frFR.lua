@@ -4873,6 +4873,8 @@ L["Your class art on both sides of the screen while a big proc is up, with an op
 L["Your debuffs on the target"] = "Vos débuffs sur la cible"
 L["Your debuffs on the target, with a faint icon for the ones missing."] = "Vos débuffs sur la cible, avec une icône pâle pour ceux qui manquent."
 L["Your forms, stances or auras, and the one-of buffs (seal, aspect, armor, shield): the active one lit, a faint icon when none."] = "Vos formes, postures ou auras, et les buffs exclusifs (sceau, aspect, armure, bouclier) : l'actif allumé, une icône pâle quand il n'y en a aucun."
+L["Guide widget fix"] = "Correctif du widget de guides"
+L["Hovering the guide card just after stopping a guide no longer raises an error."] = "Survoler la carte du guide juste après l'arrêt d'un guide ne provoque plus d'erreur."
 L["Class kit: cooldowns, procs and animations for every class"] = "Kit de classe : recharges, procs et animations pour chaque classe"
 L["New Class kit: cooldown bar, big proc icons, your debuffs on the target, timers, resource, forms, totems and reminders, made for each class."] = "Nouveau Kit de classe : barre de recharges, grandes icônes de procs, vos débuffs sur la cible, minuteurs, ressource, formes, totems et rappels, faits pour chaque classe."
 L["Proc alerts: your class art on both sides of the screen while a big proc is up."] = "Alertes de proc : le motif de votre classe des deux côtés de l'écran tant qu'un gros proc est actif."

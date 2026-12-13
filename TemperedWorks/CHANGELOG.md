@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.176.1 - Guide widget fix
+- Guides: hovering or clicking the guide card while no guide was running (just after one was stopped) raised `Guides.lua:97: attempt to index local 'o'`. Every widget callback now does nothing when no guide is active.
+- Not checked in game.
+
 ## 1.176.0 - Class kit: cooldowns, procs and animations for every class
 - New module **Class kit** (Settings > Combat), on by default, for the nine classes (data in `Data/ClassKits.lua`). Movable widgets (Edit Mode or `/tw hud`):
   - **Cooldown bar**: the cooldowns of your class you know (spell book, every rank), spiral and countdown, a flash, a swell and a ring when ready, blue tint when you lack the resource, red when out of range, grey while recharging (out of combat). The game's own proc glow lights the matching icon.
