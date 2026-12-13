@@ -19,7 +19,7 @@ Addon WoW **Forever** (Interface 16001, client francais) : customisation d'inter
 - [[projet/integrations]] - Auctionator, Questie, TomTom, Pawn...
 - [[projet/multi-spe]] - cadrage double/triple spe (decisions 2026-12-13)
 - [[projet/outils-hors-jeu]] - data-hub, extension, generateurs
-- [[projet/ROADMAP]] (historique) - [[projet/PLAN-Navigation]] - [[projet/PUBLISHING]] - [[projet/validation-en-jeu]] (a valider en jeu, 1.140 a 1.147)
+- [[projet/ROADMAP]] (historique) - [[projet/PLAN-Navigation]] - [[projet/PLAN-Classes]] (livre 1.176.0, non verifie en jeu) - [[projet/PUBLISHING]] - [[projet/validation-en-jeu]] (a valider en jeu, 1.140 a 1.147)
 
 ## Axes
 [[axes/interface]] - [[axes/qol]] - [[axes/advisor]] - [[axes/hotel-des-ventes]] - [[axes/guides-questie]] - [[axes/metiers]]
@@ -34,7 +34,7 @@ Addon WoW **Forever** (Interface 16001, client francais) : customisation d'inter
 [[bags/index]] ([[bags/donnees-et-tri]], [[bags/fenetre]], [[bags/banque-et-cache]], [[bags/bouton-extra]], [[bags/integrations]])
 
 ## Modules majeurs
-[[modules/auction-house]] - [[modules/navigation]] - [[modules/journal]] - [[modules/unit-frames]] - [[modules/bags]] - [[modules/gear]] - [[modules/infobar]] - [[modules/chat]] - [[modules/visibility]] - [[modules/nameplates]] - [[modules/lootroll]] - [[modules/talent-routes]] - [[modules/guide-widget]] - [[modules/zone-guide]] - [[modules/damage-meter]]
+[[modules/auction-house]] - [[modules/navigation]] - [[modules/journal]] - [[modules/unit-frames]] - [[modules/bags]] - [[modules/gear]] - [[modules/infobar]] - [[modules/chat]] - [[modules/visibility]] - [[modules/nameplates]] - [[modules/lootroll]] - [[modules/talent-routes]] - [[modules/guide-widget]] - [[modules/zone-guide]] - [[modules/damage-meter]] - [[modules/class-kit]]
 
 ## API Lua en jeu
 [[blizzard-api/index]] - [[blizzard-api/endpoints-verifies]] - [[blizzard-api/impossible-ou-non-expose]] - [[blizzard-api/auth-et-limites]] - [[blizzard-api/pieges]]

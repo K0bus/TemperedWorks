@@ -1704,6 +1704,197 @@ def make_frame_slot(asset, height, brighten=1.0, hollow=False, source=ASSET_FRAM
     return Image.fromarray(np.dstack([rgb, alpha]).round().clip(0, 255).astype(np.uint8), "RGBA")
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Class kit art (Art/Class): white shapes, the alpha carries everything; the addon tints them at runtime (class colour,
+# urgency red) and draws them additively. Theme independent: one copy for forge and steel.
+# ---------------------------------------------------------------------------------------------------------------------
+CLASS_RGB = {"WARRIOR": (198, 155, 109), "PALADIN": (244, 140, 186), "HUNTER": (170, 211, 114), "ROGUE": (255, 244, 104),
+             "PRIEST": (255, 255, 255), "SHAMAN": (0, 112, 221), "MAGE": (63, 199, 235), "WARLOCK": (135, 136, 238),
+             "DRUID": (255, 124, 10)}
+
+
+def white_alpha(a):
+    """RGBA image, white, alpha from a float array in 0..1."""
+    a = np.clip(a, 0, 1)
+    arr = np.zeros(a.shape + (4,), np.uint8)
+    arr[..., :3] = 255
+    arr[..., 3] = (a * 255).astype(np.uint8)
+    return Image.fromarray(arr, "RGBA")
+
+
+def _grid(w, h):
+    ys, xs = np.mgrid[0:h, 0:w]
+    return (xs + 0.5) / w * 2 - 1, (ys + 0.5) / h * 2 - 1  # -1..1
+
+
+def make_halo(size=64):
+    """Soft glow around an icon: the icon covers the middle 1/1.7 of the texture; the glow peaks just outside its edge."""
+    x, y = _grid(size, size)
+    d = (np.abs(x) ** 4 + np.abs(y) ** 4) ** 0.25  # rounded square distance
+    edge = 1 / 1.7
+    out = np.exp(-((d - edge * 1.02) / 0.16) ** 2)
+    out = np.where(d < edge * 1.02, out * 0.85, out)
+    return white_alpha(out * np.clip((1 - d) / 0.12, 0, 1))
+
+
+def make_orbit(size=64):
+    """A faint ring with one bright comet: rotated by the addon, the comet orbits the icon."""
+    x, y = _grid(size, size)
+    r = np.sqrt(x ** 2 + y ** 2)
+    ring = np.exp(-((r - 0.82) / 0.05) ** 2)
+    ang = (np.degrees(np.arctan2(-y, x)) + 360) % 360  # comet head at 0 deg, tail going counter-clockwise
+    tail = np.clip(1 - ang / 140.0, 0, 1) ** 2
+    head = np.exp(-((x - 0.82) ** 2 + y ** 2) / 0.006)
+    return white_alpha(ring * (0.18 + 0.82 * tail) + head * 0.9)
+
+
+def make_flash(size=64):
+    """White flash over an icon: nearly flat, brighter centre, soft rim."""
+    x, y = _grid(size, size)
+    d = (np.abs(x) ** 6 + np.abs(y) ** 6) ** (1 / 6)
+    core = np.exp(-(x ** 2 + y ** 2) / 0.5)
+    return white_alpha((0.55 + 0.45 * core) * np.clip((1 - d) / 0.15, 0, 1))
+
+
+def make_wave(size=64):
+    """A thin soft ring (it widens and fades)."""
+    x, y = _grid(size, size)
+    r = np.sqrt(x ** 2 + y ** 2)
+    return white_alpha(np.exp(-((r - 0.8) / 0.07) ** 2) + 0.25 * np.exp(-((r - 0.72) / 0.12) ** 2))
+
+
+def make_full(w=128, h=16):
+    """Glow band over a full row of points (stretched over the row)."""
+    x, y = _grid(w, h)
+    return white_alpha(np.exp(-(y / 0.55) ** 2) * np.clip((1 - np.abs(x)) / 0.08, 0, 1) * 0.9)
+
+
+def make_edge_spark(w=16, h=32):
+    """The bright edge of a cooldown sweep / the head of a timer bar."""
+    x, y = _grid(w, h)
+    return white_alpha(np.exp(-(x / 0.22) ** 2) * np.exp(-(y / 0.75) ** 2) + 0.6 * np.exp(-(x / 0.08) ** 2) * np.exp(-(y / 0.95) ** 4))
+
+
+EDGE_W, EDGE_H = 128, 256  # shown at 128x256 by default: 1:1 (no mipmaps in the client)
+
+
+def _edge_canvas():
+    return Image.new("L", (EDGE_W * SS, EDGE_H * SS), 0)
+
+
+def _crescent(d, s, width=0.05):
+    """The common frame of every class: a crescent bowing outwards (left), its hollow facing the screen centre (right)."""
+    W, H = EDGE_W * s, EDGE_H * s
+    pts = []
+    for i in range(41):
+        t = i / 40
+        a = math.pi * (t - 0.5)
+        pts.append((W * (0.97 - 0.5 * math.cos(a)), H * (0.06 + 0.88 * t)))
+    d.line(pts, fill=255, width=int(W * width))
+    return pts
+
+
+def _glowed(mask, blur=6, core=1.0, glow=0.75):
+    """Downscaled shape with a soft glow under it."""
+    m = mask.resize((EDGE_W, EDGE_H), Image.LANCZOS)
+    g = m.filter(ImageFilter.GaussianBlur(blur))
+    a = np.maximum(np.array(m, float) / 255 * core, np.array(g, float) / 255 * 1.6 * glow)
+    # fade towards the top and bottom tips
+    ys = (np.arange(EDGE_H) + 0.5) / EDGE_H
+    a *= np.clip(np.sin(ys * math.pi) * 1.6, 0, 1)[:, None]
+    return white_alpha(a)
+
+
+def edge_art(cls):
+    s = SS
+    W, H = EDGE_W * s, EDGE_H * s
+    m = _edge_canvas()
+    d = ImageDraw.Draw(m)
+    arc = _crescent(d, s)
+    lw = int(W * 0.035)
+    if cls == "WARRIOR":  # jagged blade teeth along the crescent
+        for i in range(4, 37, 4):
+            x, y = arc[i]
+            d.polygon([(x, y - H * 0.03), (x - W * 0.2, y), (x, y + H * 0.03)], fill=255)
+    elif cls == "PALADIN":  # rays from a point beyond the right edge, and a small cross in the middle
+        cx, cy = W * 1.05, H * 0.5
+        for i in range(9, 33, 3):
+            x, y = arc[i]
+            d.line([(x, y), (x + (cx - x) * 0.25, y + (cy - y) * 0.25)], fill=255, width=lw)
+        x, y = arc[20]
+        d.rectangle([x - W * 0.25, y - H * 0.012, x - W * 0.05, y + H * 0.012], fill=255)
+        d.rectangle([x - W * 0.16, y - H * 0.06, x - W * 0.14, y + H * 0.06], fill=255)
+    elif cls == "HUNTER":  # fletching: pairs of feathers along the shaft
+        for i in range(6, 35, 5):
+            x, y = arc[i]
+            d.polygon([(x, y), (x - W * 0.28, y - H * 0.05), (x - W * 0.22, y + H * 0.005)], fill=255)
+            d.polygon([(x, y + H * 0.02), (x - W * 0.25, y + H * 0.065), (x - W * 0.2, y + H * 0.03)], fill=200)
+    elif cls == "ROGUE":  # three curved slashes across the crescent
+        for k, yy in enumerate((0.3, 0.5, 0.7)):
+            pts = [(W * (0.15 + 0.7 * t), H * (yy - 0.08 + 0.16 * t * t)) for t in [i / 20 for i in range(21)]]
+            d.line(pts, fill=255, width=int(lw * (1.3 - 0.25 * k)))
+    elif cls == "PRIEST":  # feathers of a wing
+        for i in range(5, 38, 3):
+            x, y = arc[i]
+            ln = W * (0.18 + 0.22 * math.sin(math.pi * i / 40))
+            d.ellipse([x - ln, y - H * 0.012, x, y + H * 0.012], fill=255)
+    elif cls == "SHAMAN":  # a lightning bolt along the crescent
+        pts, flip = [], 1
+        for i in range(2, 39, 4):
+            x, y = arc[i]
+            pts.append((x - flip * W * 0.12, y))
+            flip = -flip
+        d.line(pts, fill=255, width=int(lw * 1.4), joint="curve")
+    elif cls == "MAGE":  # arcane circles and four-point stars
+        for i in (8, 20, 32):
+            x, y = arc[i]
+            r = W * 0.13
+            d.ellipse([x - r - W * 0.1, y - r, x + r - W * 0.1, y + r], outline=255, width=lw)
+        for i in (14, 26):
+            x, y = arc[i]
+            d.polygon(star4(x - W * 0.12, y, W * 0.12, W * 0.03), fill=255)
+    elif cls == "WARLOCK":  # fel flames licking outwards
+        for i in range(4, 37, 4):
+            x, y = arc[i]
+            h = H * 0.045
+            d.polygon([(x, y - h), (x - W * 0.3, y - h * 1.8), (x - W * 0.12, y), (x - W * 0.24, y + h * 0.8), (x, y + h)], fill=255)
+    elif cls == "DRUID":  # leaves on a vine
+        for k, i in enumerate(range(5, 37, 4)):
+            x, y = arc[i]
+            side = -1 if k % 2 == 0 else -0.6
+            cx, cy = x + side * W * 0.16, y + (H * 0.02 if k % 2 else -H * 0.02)
+            d.ellipse([cx - W * 0.12, cy - H * 0.025, cx + W * 0.12, cy + H * 0.025], fill=255)
+    return _glowed(m)
+
+
+def make_class_preview(art, path):
+    """Every class edge tinted with its colour on a dark field, plus the icon effects."""
+    W, H = 9 * 140 + 20, EDGE_H + 150
+    sheet = Image.new("RGBA", (W, H), (22, 24, 30, 255))
+    for i, cls in enumerate(CLASS_RGB):
+        im = art["edge_" + cls]
+        tint = Image.new("RGBA", im.size, CLASS_RGB[cls] + (255,))
+        tinted = ImageChops.multiply(im, tint)
+        sheet.alpha_composite(tinted, (10 + i * 140, 10))
+    x = 10
+    for name in ("halo", "orbit", "flash", "wave", "full", "edge_spark"):
+        im = art[name]
+        tint = Image.new("RGBA", im.size, (255, 196, 64, 255))
+        sheet.alpha_composite(ImageChops.multiply(im, tint).resize((im.width * 2, im.height * 2), Image.LANCZOS), (x, EDGE_H + 20))
+        x += im.width * 2 + 20
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    sheet.save(path)
+
+
+def make_class_art():
+    art = {"halo": make_halo(), "orbit": make_orbit(), "flash": make_flash(), "wave": make_wave(), "full": make_full(),
+           "edge_spark": make_edge_spark()}
+    for cls in CLASS_RGB:
+        art["edge_" + cls] = edge_art(cls)
+    return art
+
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser()
@@ -1780,6 +1971,10 @@ def main():
     save(gob, os.path.join(out, "Anim", "goblin.tga"))
     bgp = Image.new("RGBA", gob.size, (24, 24, 28, 255)); bgp.alpha_composite(gob)
     bgp.resize((768, 384), Image.NEAREST).save(os.path.join(here, "art", "goblin_preview.png"))
+    class_art = make_class_art()
+    for name, im in class_art.items():
+        save(im, os.path.join(out, "Class", name + ".tga"))
+    make_class_preview(class_art, os.path.join(here, "art", "class_preview.png"))
     make_preview(art, a.preview)
     make_preview(steel, a.preview.replace(".png", "_steel.png"))
     print("wrote", out, "and", a.preview)

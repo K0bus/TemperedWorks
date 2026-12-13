@@ -208,6 +208,7 @@ for _, k in ipairs(SOUND_ORDER) do
     if not SOUNDKIT or SOUNDKIT[nm] then soundChoices[#soundChoices + 1] = { k, SOUNDS[k][1] } end -- kept when SOUNDKIT is unknown (tests)
 end
 soundChoices[#soundChoices + 1] = { "custom", L["Custom"] }
+N.SoundChoices = soundChoices -- shared with other modules (ClassAlerts)
 
 --- Pure: how to play a choice: "kit", SoundKit id | "file", file id or path; nil for nothing to play.
 function N.Resolve(key, custom)

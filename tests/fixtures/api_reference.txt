@@ -52,6 +52,8 @@ present C_Container.PickupContainerItem
 present C_Container.ShowContainerSellCursor
 present C_Container.SortBags
 present C_Container.UseContainerItem
+unverified C_CooldownViewer
+unverified C_CooldownViewer.IsCooldownViewerAvailable
 present C_CurveUtil
 present C_CurveUtil.CreateColorCurve
 present C_CurveUtil.CreateCurve
@@ -150,11 +152,14 @@ present C_Reputation.GetFactionDataByID
 present C_Reputation.GetWatchedFactionData
 present C_SpecializationInfo
 present C_Spell
+unverified C_Spell.GetSpellCharges
 present C_Spell.GetSpellCooldown
 present C_Spell.GetSpellCooldownDuration
 present C_Spell.GetSpellDescription
+unverified C_Spell.GetSpellInfo
 present C_Spell.GetSpellLink
 present C_Spell.GetSpellName
+unverified C_Spell.GetSpellPowerCost
 present C_Spell.GetSpellTexture
 present C_Spell.IsSpellInRange
 present C_Spell.IsSpellUsable
@@ -164,6 +169,8 @@ present C_SpellBook
 present C_SpellBook.GetSpellBookItemInfo
 present C_SpellBook.GetSpellBookItemName
 present C_SpellBook.IsSpellKnown
+unverified C_StringUtil
+unverified C_StringUtil.RoundToNearestString
 present C_SummonInfo
 present C_SummonInfo.ConfirmSummon
 present C_SuperTrack
@@ -176,6 +183,7 @@ present C_Texture.GetAtlasInfo
 present C_Timer
 present C_Timer.After
 present C_Timer.NewTicker
+unverified C_Timer.NewTimer
 present C_TooltipInfo
 present C_TooltipInfo.GetBagItem
 present C_TooltipInfo.GetItemByID
@@ -303,9 +311,11 @@ present GetFramerate
 present GetGameTime
 present GetGuildBankWithdrawMoney
 present GetInstanceInfo
+unverified GetInventoryItemCount
 present GetInventoryItemDurability
 present GetInventoryItemLink
 present GetInventoryItemTexture
+unverified GetInventorySlotInfo
 absent GetItemCooldown
 absent GetItemCount
 absent GetItemInfo
@@ -348,10 +358,12 @@ absent GetNumQuestWatches
 absent GetNumRaidMembers
 present GetNumRoutes
 present GetNumSavedInstances
+unverified GetNumShapeshiftForms
 absent GetNumSkillLines
 present GetNumSpecGroups
 absent GetNumTrackingTypes
 present GetNumTrainerServices
+unverified GetPetHappiness
 present GetPlayerFacing
 unverified GetPrimaryTalentTree
 present GetProfessionInfo
@@ -377,6 +389,7 @@ present GetRepairAllCost
 present GetSavedInstanceEncounterInfo
 present GetSavedInstanceInfo
 present GetServerTime
+unverified GetShapeshiftFormInfo
 absent GetSkillLineInfo
 absent GetSpellBookItemName
 absent GetSpellCooldown
@@ -387,6 +400,8 @@ absent GetSpellTexture
 present GetSubZoneText
 present GetTaxiMapID
 present GetTime
+unverified GetTotemDuration
+unverified GetTotemInfo
 absent GetTrackingInfo
 absent GetTradeSkillListLink
 present GetTrainerServiceInfo
@@ -527,6 +542,7 @@ unverified ShortestPathForever
 absent ShowContainerSellCursor
 present ShowUIPanel
 present SlashCmdList
+unverified SpellActivationOverlayFrame
 present StaticPopupDialogs
 present StaticPopup_Hide
 present StaticPopup_Show
@@ -555,6 +571,7 @@ present UIParent
 present UISpecialFrames
 present UiMapPoint
 present UnitAffectingCombat
+unverified UnitAttackSpeed
 absent UnitAura
 absent UnitBuff
 present UnitCanAttack
@@ -597,6 +614,7 @@ present UnitPowerMax
 present UnitPowerPercent
 present UnitPowerType
 present UnitRace
+unverified UnitRangedDamage
 present UnitReaction
 present UnitSelectionColor
 present UnitThreatSituation

@@ -127,8 +127,8 @@ function W.Report(cfg, channel, n)
     SendChatMessage(format("TemperedWorks - %s (%s)", m.label, P.ScopeLabel(cfg.scope)), channel)
     for i = 1, min(n or 5, #snap.list) do
         local e = snap.list[i]
-        local v = P.Format(m.rate and e.ps or e.total, cfg.numFmt)
-        local extra = m.kind == "amount" and not m.rate and e.ps and (" (" .. P.Format(e.ps, cfg.numFmt) .. "/s)") or ""
+        local v = P.Format(m.rate and e.ps or e.total, cfg.numFmt, m.rate)
+        local extra = m.kind == "amount" and not m.rate and e.ps and (" (" .. P.Format(e.ps, cfg.numFmt, true) .. "/s)") or ""
         SendChatMessage(format("%d. %s  %s%s  %s", i, tostring(shortName(e.name)), v, extra, pctText(e.pct)), channel)
     end
 end
@@ -531,11 +531,11 @@ local function fillRow(r, cfg, m, e, rank, snap)
     end
     local hasRate = m.kind == "amount"
     if m.rate then
-        r.total:SetText(P.Format(e.ps, cfg.numFmt))
+        r.total:SetText(P.Format(e.ps, cfg.numFmt, true))
         r.rate:SetText(P.Format(e.total, cfg.numFmt))
     else
         r.total:SetText(P.Format(e.total, cfg.numFmt))
-        r.rate:SetText(hasRate and P.Format(e.ps, cfg.numFmt) or "")
+        r.rate:SetText(hasRate and P.Format(e.ps, cfg.numFmt, true) or "")
     end
     r.total:SetTextColor(Theme.Color("sand"))
     r.rate:SetTextColor(Theme.Color("text"))
@@ -582,7 +582,7 @@ function W.UpdatePersonal(f, cfg)
         local e, snap = P:Mine(cfg.scope, key)
         dur = dur or snap.duration
         if m.kind == "amount" then
-            l.value:SetText(e and P.Format(e.ps, cfg.numFmt) or "0")
+            l.value:SetText(e and P.Format(e.ps, cfg.numFmt, true) or "0")
             l.sub:SetText(e and P.Format(e.total, cfg.numFmt) or "")
         else
             l.value:SetText(e and P.Format(e.total, cfg.numFmt) or "0")
@@ -659,7 +659,7 @@ function W.Update(f)
         left = P.Cat(L["Total"], " ", P.Format(snap.total, cfg.numFmt))
         local dur = P.Plain(snap.duration)
         local tot = P.Plain(snap.total)
-        if m.kind == "amount" and dur and tot and dur > 0 then left = P.Cat(left, "  ·  ", P.Format(tot / dur, cfg.numFmt), "/s") end
+        if m.kind == "amount" and dur and tot and dur > 0 then left = P.Cat(left, "  ·  ", P.Format(tot / dur, cfg.numFmt, true), "/s") end
     end
     if snap.stale then left = P.Cat(left, "  ", L["(after combat)"]) end
     f.foot.left:SetText(left)
@@ -680,7 +680,7 @@ function W.ShowTooltip(f, row)
     local r, g, b = classRGB(e.class)
     tt:AddLine(shortName(e.name), r or 1, g or 0.82, b or 0)
     tt:AddDoubleLine(m.label, P.Cat(P.Format(e.total, "full"), e.pct and ("  (" .. pctText(e.pct) .. ")") or nil), 0.8, 0.8, 0.8, 1, 1, 1)
-    if m.kind == "amount" then tt:AddDoubleLine(L["Per second"], P.Format(e.ps, "full"), 0.8, 0.8, 0.8, 1, 1, 1) end
+    if m.kind == "amount" then tt:AddDoubleLine(L["Per second"], P.Format(e.ps, "full", true), 0.8, 0.8, 0.8, 1, 1, 1) end
     if row.rank:GetText() then tt:AddDoubleLine(L["Rank"], format("%s / %d", row.rank:GetText(), f.count or 0), 0.8, 0.8, 0.8, 1, 1, 1) end
     local secretNow = f.snap and f.snap.secret
     if m.kind == "deaths" then

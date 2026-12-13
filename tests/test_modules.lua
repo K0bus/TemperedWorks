@@ -762,6 +762,8 @@ do
   w.vis = "instance"; assert(Mt.WindowVisible(w, "raid", false, false, true) and not Mt.WindowVisible(w, "raid", true, false, false))
   -- scrolling slots, my row pinned at the bottom
   local W = CW.MeterWindow
+  assert(Mt.Format(33.0277, "full", true) == "33" and Mt.Format(192.78, "short", true) == "193", "rates rounded")
+  assert(Mt.Format(1234.6, "full") == "1235", "plain rounded")
   local sl, off = W.Slots(20, 0, 5, 12, true); assert(#sl == 5 and sl[5] == 12 and sl[4] == 4 and off == 0, "pinned")
   sl = W.Slots(20, 3, 5, 5, true); assert(sl[1] == 4 and sl[5] == 8, "in view: not pinned")
   sl, off = W.Slots(6, 9, 5, nil, true); assert(off == 1 and sl[1] == 2 and #sl == 5, "offset clamped")
@@ -3139,6 +3141,63 @@ do
   assert(#pe == 4 and pe[1].kind == "cd" and pe[1].spell == "Fireball" and pe[2].kind == "buff" and pe[3].kind == "debuff" and pe[3].spell == 1943 and pe[4].kind == "buff" and pe[4].spell == "Shield", "tracker entries parsed")
   M.SetEnabled("Tracker", true); M.SetEnabled("Tracker", false)
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "Tracker", "Tracker error: " .. e.msg) end
+  -- Class kit: data, pure helpers, animation steps, enabling / disabling for every class without errors
+  do
+    local K, A, CKm = CW.ClassKits, CW.Anim, M.Get("ClassKit")
+    local bad = K.Validate(); assert(#bad == 0, "class kits: " .. table.concat(bad, "; "))
+    for _, c in ipairs(K.ORDER) do assert(K[c].edge == c, c .. ": edge art named after the class") end
+    assert(K.ForFocus({}, "tank") and K.ForFocus({ focus = "tank" }, "tank") and not K.ForFocus({ focus = "tank" }, "melee"), "focus filter")
+    assert(K.ForFocus({ focus = { "melee", "tank" } }, "tank") and K.ForFocus({ focus = "tank" }, "auto"), "focus lists and auto")
+    assert(K.Key("procs", { name = "Flurry" }) == "procs:Flurry")
+    -- animations: every catalogue effect has steps, chains of scales come back to 1, "off" plays nothing
+    for _, lvl in ipairs({ "calm", "normal", "lively" }) do
+      for _, name in ipairs({ "popIn", "bump", "flash", "breathe", "urgent", "stack", "full", "consume", "shake", "wave", "slam", "edgeIn", "edgeOut" }) do
+        local sp = A.Steps(name, lvl); assert(sp and #sp.steps > 0, name .. " " .. lvl)
+      end
+    end
+    assert(A.Steps("popIn", "off") == nil and A.Steps("nope") == nil, "off / unknown: nothing")
+    assert(A.Steps("spin", "calm") == nil and A.Steps("spin", "normal").loop == "REPEAT", "the spark does not spin when calm")
+    for _, name in ipairs({ "popIn", "bump", "stack" }) do
+      local sp = A.Steps(name, "lively"); local p = 1
+      for _, st in ipairs(sp.steps) do if st.t == "Scale" then p = p * st.to end end
+      assert(math.abs(p - 1) < 1e-6, name .. " ends at scale 1: " .. p)
+    end
+    local sh = A.Steps("shake", "normal"); local dx = 0; for _, st in ipairs(sh.steps) do dx = dx + st.x end
+    assert(math.abs(dx) < 1e-6, "shake comes back to its place")
+    local ch = A.ScaleChain({ 0.6, 1.08, 1 }, { 0.1, 0.1 }, 0.5, 1)
+    assert(math.abs(ch[1].from - 0.8) < 1e-6 and math.abs(ch[1].to - 1.04) < 1e-6, "calm halves the amplitude")
+    local k0 = A.Factors("off"); assert(k0 == 0, "off")
+    -- layout and reminders
+    local o = CKm.Offsets(3, 10, 2, "center"); assert(o[1][1] == -12 and o[2][1] == 0 and o[3][1] == 12, "centred row")
+    local col = CKm.Offsets(2, 10, 2, "column"); assert(col[2][2] == -12 and col[2][1] == 0, "column")
+    assert(CKm.ReminderDue({ kind = "item", min = 3 }, 2, nil, nil, true) and not CKm.ReminderDue({ kind = "item", min = 3 }, 3, nil, nil, true), "item threshold")
+    assert(not CKm.ReminderDue({ kind = "item", min = 3, spell = 1 }, 0, nil, nil, false), "reagent of a spell you do not know: no reminder")
+    assert(CKm.ReminderDue({ kind = "pet" }, nil, false) and not CKm.ReminderDue({ kind = "pet" }, nil, true), "pet")
+    assert(CKm.ReminderDue({ kind = "happiness" }, nil, true, 2) and not CKm.ReminderDue({ kind = "happiness" }, nil, true, 3) and not CKm.ReminderDue({ kind = "happiness" }, nil, false, 1), "happiness")
+    assert(not CKm.ReminderDue({ kind = "ammo", min = 200 }, nil), "ammo unreadable: no reminder")
+    assert(CKm.EntryUsable("procs", { ids = { 1 } }, function() return false end), "procs come from talents: always")
+    assert(not CKm.EntryUsable("target", { ids = { 1 } }, function() return false end) and CKm.EntryUsable("target", { ids = { 1, 2 } }, function(id) return id == 2 end), "debuffs need a known spell")
+    assert(CW.SpellIcon.PlainTint(true, false, true) == CW.SpellIcon.TINT.ok and CW.SpellIcon.PlainTint(true, false, false) == CW.SpellIcon.TINT.range, "tints")
+    assert(CW.SpellIcon.PlainTint(false, true) == CW.SpellIcon.TINT.power and CW.SpellIcon.PlainTint(nil) == nil, "no power / unreadable")
+    assert(CW.ClassAlerts.ArtFor("MAGE") == "edge_MAGE" and CW.ClassAlerts.ArtFor("MONK") == "edge_WARRIOR", "edge art")
+    -- every class: enable, options, demo, probe, disable
+    local saveUC = UnitClass
+    local said = {}
+    for _, c in ipairs(K.ORDER) do
+      UnitClass = function() return c, c end
+      M.SetEnabled("ClassKit", true); M.SetEnabled("ClassAlerts", true)
+      CKm:OnOption("anim"); CKm.db.anim = "off"; CKm:OnOption("anim"); CKm.db.anim = "normal"; CKm:OnOption("cdSize")
+      CKm.SetDemo(true); CKm.SetDemo(false)
+      CKm.OverlayGlow(7384, true); CKm.OverlayGlow(7384, false)
+      CW.ClassAlerts.Proc("x", true); CW.ClassAlerts.Proc("x", false); CW.ClassAlerts.Test()
+      CKm.Probe(function(s) said[#said + 1] = s end)
+      M.SetEnabled("ClassKit", false); M.SetEnabled("ClassAlerts", false)
+    end
+    UnitClass = saveUC
+    assert(#said > 9, "probe lines")
+    CKm.ShowGallery(); CKm.ShowGallery()
+    for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "ClassKit" and e.mod ~= "ClassAlerts", "class kit error: " .. e.msg) end
+  end
   for _, e in ipairs(CW.Errors.List()) do assert(e.mod ~= "UnitFrames", "UnitFrames error: " .. e.msg) end
   M.SetEnabled("Nameplates", true)
   do

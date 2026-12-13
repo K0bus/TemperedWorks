@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.176.0", "2026-12-13 21:00", L["Class kit: cooldowns, procs and animations for every class"], {
+        L["New Class kit: cooldown bar, big proc icons, your debuffs on the target, timers, resource, forms, totems and reminders, made for each class."],
+        L["Proc alerts: your class art on both sides of the screen while a big proc is up."],
+        L["Clean animations everywhere (gallery: /tw anim); place the widgets with /tw class demo."],
+    } },
     { "1.175.0", "2026-12-13 20:02", L["Damage meter rebuilt"], {
         L["As many meter windows as you want, each with its metric, its fights (current, overall, this instance, history) and its modes (solo, group, raid)."],
         L["Every look setting per window, resizable, scrolling, details on hover and a right-click menu."],

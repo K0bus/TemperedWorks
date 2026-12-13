@@ -355,7 +355,10 @@ local function over(f, depth)
     if not k or k.n ~= n then k = { n = n, f:GetChildren() }; kids[f] = k end -- list rebuilt only when a child is added
     for i = 1, n do
         local c = k[i]
-        if c.IsShown and c:IsShown() and over(c, depth + 1) then return true end
+        -- the game's aura slots (AuraContainer) answer IsShown with a secret boolean in combat: unknown = skip
+        local shown = false
+        if c.IsShown then local ok, v = pcall(c.IsShown, c); shown = ok and truthy(v) end
+        if shown and over(c, depth + 1) then return true end
     end
     return false
 end
@@ -530,7 +533,7 @@ CW.Modules.RegisterCommand(M, "vis", function(self, sub, a, say, b)
                 lines = lines + 1
                 local nm = o.GetName and o:GetName() or key(f, o) or "?"
                 say(format("%s%s %s <%s> a=%.2f eff=%.2f %s", indent, kind, nm, o.GetObjectType and o:GetObjectType() or "?",
-                    o.GetAlpha and o:GetAlpha() or 1, o.GetEffectiveAlpha and o:GetEffectiveAlpha() or 1, (o.IsShown and o:IsShown()) and "shown" or "hidden"))
+                    o.GetAlpha and o:GetAlpha() or 1, o.GetEffectiveAlpha and o:GetEffectiveAlpha() or 1, (function() if not o.IsShown then return "?" end local ok, v = pcall(o.IsShown, o); if not ok or (issecretvalue and issecretvalue(v)) then return "?" end return v and "shown" or "hidden" end)()))
             end
             for _, r in ipairs({ f:GetRegions() }) do out(r, "tex") end
             for _, c in ipairs({ f:GetChildren() }) do

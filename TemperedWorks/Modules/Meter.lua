@@ -67,19 +67,25 @@ function P.Truthy(v)
 end
 
 --- Text for a number: "short" = 12.3K (AbbreviateNumbers), "full" = 12 345 (BreakUpLargeNumbers). Works with secrets.
-function P.Format(n, style)
+function P.Format(n, style, rate)
     if n == nil then return "" end
+    local p = plain(n)
+    if p then n = floor(p + 0.5) -- whole numbers only (rates come with decimals)
+    elseif rate and C_StringUtil and C_StringUtil.RoundToNearestString then
+        -- a secret rate cannot be rounded by us: the game rounds it (no abbreviation then)
+        local ok, t = pcall(C_StringUtil.RoundToNearestString, n)
+        if ok and t then return t end
+    end
     local f = style == "full" and BreakUpLargeNumbers or AbbreviateNumbers or BreakUpLargeNumbers
     if f then
         local ok, t = pcall(f, n)
         if ok and t then return t end
     end
-    local p = plain(n)
     if p then
         if style ~= "full" then
             if p >= 1e6 then return format("%.2fM", p / 1e6) elseif p >= 1e4 then return format("%.1fK", p / 1e3) end
         end
-        return tostring(floor(p + 0.5))
+        return tostring(n)
     end
     local ok, t = pcall(format, "%d", n)
     return ok and t or "?"
@@ -809,7 +815,7 @@ CW.Modules.RegisterCommand(P, "meter", function(self, arg, _, say)
     local parts = {}
     for _, k in ipairs({ "dps", "hps", "taken" }) do
         local e = self:Mine("current", k)
-        parts[#parts + 1] = P.Metric(k).short .. " " .. (e and P.Format(k == "taken" and e.total or e.ps) or "0")
+        parts[#parts + 1] = P.Metric(k).short .. " " .. (e and P.Format(k == "taken" and e.total or e.ps, nil, k ~= "taken") or "0")
     end
     say(table.concat(parts, ", ") .. "  —  " .. L["/tw meter reset | recap | config | new"])
 end)

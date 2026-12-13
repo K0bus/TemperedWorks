@@ -14,7 +14,7 @@ local T = CW.Modules.Register("Tracker", {
     desc = L["A row of icons for the cooldowns, buffs and debuffs you list: spiral and countdown, nothing to calculate."],
     icon = "star",
     default = false,
-    defaults = { entries = "", size = 40, gap = 4, vertical = false, anchor = "left", showCount = true, dimCooldown = true },
+    defaults = { entries = "", size = 40, gap = 4, vertical = false, anchor = "left", showCount = true, dimCooldown = true, readyFlash = true },
     options = {
         { key = "entries", basic = true, group = L["Tracked"], type = "text", label = L["Spells and auras"], hint = L["Comma-separated names or numbers. A plain entry is a spell cooldown; b:name is a buff on you, shown while it is up; d:name is a debuff of yours on the target. Example: Fireball, b:Power Word: Fortitude, d:Rend"] },
         { key = "size", basic = true, group = L["Icons"], type = "number", min = 20, max = 80, step = 2, label = L["Icon size"], hint = L["Size of one icon, in pixels."] },
@@ -23,6 +23,7 @@ local T = CW.Modules.Register("Tracker", {
         { key = "anchor", group = L["Icons"], type = "choice", choices = { { "left", L["Left"] }, { "right", L["Right"] } }, label = L["Anchor side"], hint = L["The row lines up against the left or the right edge of its block; icons that appear or vanish grow away from that edge."] },
         { key = "showCount", group = L["Icons"], type = "check", label = L["Stack count"], hint = L["The number of stacks on a buff or debuff."] },
         { key = "dimCooldown", group = L["Icons"], type = "check", label = L["Dim while recharging"], hint = L["A spell on cooldown is drawn fainter until it is ready."] },
+        { key = "readyFlash", group = L["Icons"], type = "check", label = L["Animations"], hint = L["A flash when a cooldown ends, a pop when a buff or debuff appears (Class kit animation setting)."] },
     },
 })
 
@@ -47,18 +48,10 @@ end
 
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
 
+--- One icon: the shared SpellIcon (frame, spiral, count, effect layers). A cooldown ending flashes; an aura appearing pops.
 local function newIcon(parent)
-    local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    Theme.ApplyBackdrop(f, "bg", "border")
-    f.tex = f:CreateTexture(nil, "ARTWORK")
-    f.tex:SetPoint("TOPLEFT", 1, -1); f.tex:SetPoint("BOTTOMRIGHT", -1, 1)
-    f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
-    f.cd:SetAllPoints(f.tex)
-    f.cd:SetHideCountdownNumbers(false)
-    f.count = Theme.CreateFontString(f, 12, "white", "OVERLAY")
-    f.count:SetPoint("BOTTOMRIGHT", -2, 2)
-    f:Hide()
+    local f = CW.SpellIcon.New(parent, T.db and T.db.size or 40)
+    f.onReady = function(icon) if T.db and T.db.readyFlash and icon:IsVisible() then icon:Ready() end end
     return f
 end
 
@@ -131,7 +124,8 @@ function T:Refresh()
         icons[n + 1] = f
         if fill(f, e, db) then
             n = n + 1
-            f:SetSize(db.size, db.size)
+            f:SetIconSize(db.size)
+            if not f:IsShown() and e.kind ~= "cd" and db.readyFlash then f:Pop() end
             f:ClearAllPoints()
             local step = (db.size + db.gap) * (n - 1)
             local right = db.anchor == "right"

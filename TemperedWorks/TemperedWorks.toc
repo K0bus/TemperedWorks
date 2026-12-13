@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.175.0
+## Version: 1.176.0
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -47,6 +47,7 @@ Data\ProfGuides.lua
 Data\Equipment.lua
 Data\EquipmentText.lua
 Data\Legacy.lua
+Data\ClassKits.lua
 Craft\Recipes.lua
 Craft\Favorites.lua
 Craft\Prices.lua
@@ -62,6 +63,8 @@ Craft\AutoRoute.lua
 Craft\Learning.lua
 UI\Theme.lua
 UI\HUD.lua
+UI\Anim.lua
+UI\SpellIcon.lua
 UI\GuideWidget.lua
 UI\Toast.lua
 UI\ReportView.lua
@@ -136,6 +139,8 @@ Modules\Nameplates.lua
 UI\RaidTemplate.xml
 Modules\RaidFrames.lua
 Modules\Tracker.lua
+Modules\ClassKit.lua
+Modules\ClassAlerts.lua
 Modules\TomTomSkin.lua
 Nav\Graph.lua
 Modules\Navigation.lua

@@ -30,6 +30,7 @@ Principe : habiller ou remplacer les cadres Blizzard **sans les deplacer quand c
 | CastBar (`CastBar.lua`) | barres d'incantation joueur/cible/focus |
 | Meter (`Meter.lua`) | compteurs degats/soins (lit `C_DamageMeter`) |
 | Tracker (`Tracker.lua`) | rangee d'icones de sorts/auras choisis |
+| ClassKit, ClassAlerts (`ClassKit.lua`, `ClassAlerts.lua`, `Data/ClassKits.lua`, `UI/Anim.lua`, `UI/SpellIcon.lua`) | kit par classe : recharges, procs, debuffs cible, minuteurs, ressource, formes, totems, rappels, alertes de bord d'ecran, animations - voir [[modules/class-kit]] |
 | BuffReminder (`BuffReminder.lua`, `BuffData.lua`) | buffs manquants |
 | QuestTracker, TomTomSkin | suivi de quetes restyle sur place ; fleche TomTom |
 | HUD / Toast (`UI/HUD.lua`, `UI/Toast.lua`) | widgets deplacables (Edit Mode) et notifications |

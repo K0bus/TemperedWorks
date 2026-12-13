@@ -193,7 +193,7 @@ local function bindDetail(b, it)
     b.name:SetText(it.name or "?")
     b.name:SetTextColor(Theme.Color(it.death and "remaining" or "text"))
     b.total:SetText(P.Format(it.total, "full"))
-    b.ps:SetText(it.ps and P.Cat(P.Format(it.ps, "short"), "/s") or (it.sub or ""))
+    b.ps:SetText(it.ps and P.Cat(P.Format(it.ps, "short", true), "/s") or (it.sub or ""))
     b.pct:SetText(it.pct and format("%d%%", floor(it.pct * 100 + 0.5)) or "")
     local w = (b:GetWidth() or 300) * (it.pct or 0)
     b.bar:SetWidth(max(1, w))
@@ -382,7 +382,7 @@ function R.Refresh()
     local t = state.data
     local parts = { P.ScopeLabel(state.scope) }
     if t.duration then parts[#parts + 1] = P.Clock(t.duration) end
-    if t.totals.damage then parts[#parts + 1] = L["Damage"] .. " " .. P.Format(t.totals.damage) .. (t.totals.dps and (" (" .. P.Format(t.totals.dps) .. "/s)") or "") end
+    if t.totals.damage then parts[#parts + 1] = L["Damage"] .. " " .. P.Format(t.totals.damage) .. (t.totals.dps and (" (" .. P.Format(t.totals.dps, nil, true) .. "/s)") or "") end
     if t.totals.healing then parts[#parts + 1] = L["Healing"] .. " " .. P.Format(t.totals.healing) end
     if t.totals.deaths then parts[#parts + 1] = L["Deaths"] .. " " .. P.Format(t.totals.deaths) end
     f.summary:SetText(table.concat(parts, "   ·   "))

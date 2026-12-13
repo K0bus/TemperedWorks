@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.176.0 - Class kit: cooldowns, procs and animations for every class
+- New module **Class kit** (Settings > Combat), on by default, for the nine classes (data in `Data/ClassKits.lua`). Movable widgets (Edit Mode or `/tw hud`):
+  - **Cooldown bar**: the cooldowns of your class you know (spell book, every rank), spiral and countdown, a flash, a swell and a ring when ready, blue tint when you lack the resource, red when out of range, grey while recharging (out of combat). The game's own proc glow lights the matching icon.
+  - **Procs**: big icons in the middle while a proc is up (Clearcasting, Shadow Trance, Enrage, Flurry, Quick Shots, Vengeance, Maelstrom...), with a breathing halo, an orbiting spark, red urgency in the last 3 seconds and a "consumed" animation when it goes. Above them, the reactive spells (Overpower, Revenge, Execute, Riposte, Mongoose Bite, Counterattack, Hammer of Wrath) appear only while usable.
+  - **Your debuffs on the target** (Sunder Armor, Rend, judgements, stings, Rupture, Shadow Word: Pain, Flame Shock, Winter's Chill, curses and DoTs, Faerie Fire, Rake, Rip...), a faint icon where one is missing.
+  - **Timers**: duration bars of your big buffs (Slice and Dice, Death Wish, Rapid Fire, Ice Barrier, Tiger's Fury...).
+  - **Resource**: combo points, Maelstrom Weapon / Holy Shield charges, soul shards, with a glow when full; swing timer (estimated from auto-attack and weapon speed: the combat log is protected on this client), Auto Shot timer (red end = a cast would delay it), energy tick, five-second rule.
+  - **Forms and states**: stances, forms and auras (active one lit), and the one-of buffs: seal, blessing, aspect, armor, shield, Battle Shout, Inner Fire, Thorns (a faint icon when none is up).
+  - **Totems** (shaman): four slots with time left; a totem drops in with a ring.
+  - **Reminders**: reagents of your spells (Flash Powder, Sacred Candle, Ankh, Arcane Powder, Soul Shards...), ammunition, pet missing, pet unhappy; shaken when a fight starts.
+- Every aura is drawn by the game's own aura display (AuraContainer slots filtered by spell id), the recipe verified in 1.166.1 for Maelstrom Weapon: it keeps working in combat, where the client refuses addon code the player's auras. Cooldowns go through duration objects, usable / range tints through the game's colour curves: nothing secret is compared.
+- New module **Proc alerts**: your class art on both sides of the screen while a big proc is up, optionally for every proc overlay the game lights (runes included); can fade out the game's own proc art; sound choice.
+- Shared animations (`UI/Anim.lua`): pop-in, ready, halo + orbit, urgency, stack, full row, consumed, shake, totem drop, ring, slide, screen edge. Setting: off / calm / normal / lively. **Gallery**: `/tw anim`. Samples in every widget to place them: `/tw class demo`.
+- Shared spell icon (`UI/SpellIcon.lua`); the **Tracker** uses it (flash when ready, pop when an aura appears: new option).
+- `/tw classprobe`: what this client allows (spell ids and names, secrecy of the answers in and out of combat, forms, totems, auto-attack, aura slot hooks, the game's proc events seen); kept in `TemperedWorksDB.classProbe`.
+- Art: `Art/Class/` (halo, orbit, flash, wave, full, spark, nine screen-edge motifs), white and tinted at runtime; preview `Tools/art/class_preview.png`.
+- Visibility: the mouse-over test skipped no child; in combat the game's aura slots (Class kit widgets) answer `IsShown` with a secret value, which raised an error every tick. Unknown is now treated as hidden.
+- Damage meter: numbers are rounded to whole numbers (DPS and HPS showed decimals); in combat a rate is rounded by the game and shown without abbreviation.
+- Spell ids are from the 1.12 list, from memory: not checked in the Forever client. Nothing of this was checked in game.
+
 ## 1.175.0 - Damage meter rebuilt
 - The two fixed meters are replaced by **any number of windows** (Settings > Damage meter > Configure, or right-click a meter > New window). The old settings are carried over (same metrics, sizes and opacity; a personal window where the old "auto" view used it).
 - Each window picks its **metric** among everything the game's `C_DamageMeter` counts: damage, DPS, healing, HPS, absorbs, interrupts, dispels, damage taken, avoidable damage taken, deaths, enemy damage taken. Or a **personal summary** (your own lines only, any metrics).

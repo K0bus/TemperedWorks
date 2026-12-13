@@ -70,6 +70,8 @@ end
 
 function Theme.GlyphPath(key) return Theme.BannerTint[key] and (ART_ROOT .. "Glyph\\" .. key) or nil end
 function Theme.IconPath(name) return ART_ROOT .. "Icon\\" .. name end
+--- White class-kit art (Art/Class: halo, orbit, wave, flash, edge_<CLASS>, sigil_<CLASS>), tinted at runtime: the same file for every theme.
+function Theme.ClassArt(name) return ART_ROOT .. "Class\\" .. name end
 --- Sprite sheets (Art/Anim): `frames` of equal size, row-major in a `cols`-wide grid.
 Theme.Anim = { goblin = { path = ART_ROOT .. "Anim\\goblin", cols = 4, frames = 8, fps = 10 } }
 --- Monochrome (white) profession silhouette for the side tabs; tint it with SetVertexColor.

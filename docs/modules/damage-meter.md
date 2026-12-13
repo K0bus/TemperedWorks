@@ -32,3 +32,6 @@ Refonte 1.175.0. Quatre fichiers : `Modules/Meter.lua` (donnees, reglages des fe
 - Tri, pourcentages, sommes d'instance, annonces chat, recap : apres le combat seulement.
 - Historique : ce que le jeu garde (`GetAvailableCombatSessions`) ; rien n'est sauvegarde entre deux sessions de jeu (duree de retention du jeu **non-teste**).
 - Tout le rendu : **non verifie en jeu** (1.175.0).
+
+## Arrondi des nombres
+- `P.Format(n, style, rate)` arrondit a l'entier toute valeur lisible. Une valeur secrete en combat ne peut pas etre arrondie par l'addon : pour les debits (`rate`, DPS/HPS, decimales), on passe par `C_StringUtil.RoundToNearestString` (SecretArguments=AllowedWhenTainted, non-teste avec une valeur secrete), donc entier sans abreviation (« 1234 » au lieu de « 1.2 K ») tant que le combat dure. `AbbreviateNumbers` ne coupe pas les decimales sous 1000 (constate en jeu, 2026-12-13 : « 33.027777777778 »).
