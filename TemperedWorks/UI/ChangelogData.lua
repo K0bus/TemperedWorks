@@ -5,6 +5,10 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.176.3", "2026-12-14 00:45", L["Class resource only when useful"], {
+        L["The Maelstrom Weapon row shows only while the buff is up; timer bars only while they run, in a fight, and only those your spec needs."],
+        L["Cooldown bar: a recharging spell keeps its icon, with the countdown in the middle."],
+    } },
     { "1.176.2", "2026-12-13 22:00", L["Raid frames tooltip placement"], {
         L["Raid frames: the member's tooltip now appears at the usual tooltip place; an option puts it back beside the frame, shows it only out of combat or hides it."],
     } },

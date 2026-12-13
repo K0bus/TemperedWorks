@@ -77,7 +77,10 @@ function SI.New(parent, size)
     f.cd:SetAllPoints(f.tex)
     pcall(f.cd.SetHideCountdownNumbers, f.cd, false)
     pcall(f.cd.SetDrawEdge, f.cd, true)
-    pcall(f.cd.SetSwipeColor, f.cd, 0, 0, 0, 0.75) -- the swipe is the "recharging" dim: drawn by the game, nothing to compare
+    -- the swipe is the "recharging" dim, drawn by the game (nothing to compare): a plain light veil over the same icon
+    pcall(f.cd.SetSwipeTexture, f.cd, Theme.WHITE, 0, 0, 0, 0.55)
+    pcall(f.cd.SetSwipeColor, f.cd, 0, 0, 0, 0.55)
+    pcall(f.cd.SetDrawBling, f.cd, false) -- our own "ready" animation replaces the game's star
     pcall(f.cd.SetEdgeTexture, f.cd, Theme.ClassArt("edge_spark"))
     f.cd:SetScript("OnCooldownDone", function()
         f.cooling = nil
@@ -98,6 +101,14 @@ end
 function Icon:SetIconSize(size)
     self.size = size
     self:SetSize(size, size)
+    -- the countdown is the game's own number (it keeps working in combat): sized to the icon, outlined, centred
+    pcall(function()
+        local fs = self.cd:GetCountdownFontString()
+        if fs then
+            fs:SetFont(STANDARD_TEXT_FONT, math.max(10, math.floor(size * 0.42)), "OUTLINE")
+            fs:ClearAllPoints(); fs:SetPoint("CENTER", self.cd, "CENTER", 0, 0)
+        end
+    end)
     Anim.Resize(self, size)
 end
 

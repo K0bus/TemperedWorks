@@ -746,6 +746,13 @@ do
   assert(sec.secret and sec.list[1].name == "A" and sec.list[1].pct == nil, "Blizzard order kept, no pct")
   assert(Mt.Format(777, "short") ~= nil)
   issecretvalue = realSecret; C_DamageMeter.GetCombatSessionFromType = saveGet
+  -- names secret but numbers readable (a player left the group): ties must not compare the names
+  issecretvalue = function(v) return v == "Gone" end
+  C_DamageMeter.GetCombatSessionFromType = function() return { maxAmount = 50, totalAmount = 100, combatSources = {
+    { name = "Gone", totalAmount = 50 }, { name = "Here", totalAmount = 50 }, { name = "Gone", totalAmount = 50 } } } end
+  local sn = Mt:Snapshot("current", "damage"); assert(#sn.list == 3 and sn.list[1].name == "Gone", "secret names sort as empty")
+  assert(#Mt.SortRows({ { name = "Gone", v = { damage = 1 } }, { name = "Here", v = { damage = 1 } } }, "damage") == 2)
+  issecretvalue = realSecret; C_DamageMeter.GetCombatSessionFromType = saveGet
   -- spells of one player
   local sp = Mt:Spells("current", "damage", snap.list[1])
   assert(#sp.list == 2 and sp.list[1].spellID == 116 and math.abs(sp.list[1].pct - 0.75) < 1e-9, "spells sorted with share")
@@ -3125,7 +3132,9 @@ do
   M.Get("UnitFrames").db.raid = false; M.Get("UnitFrames"):Changed("raid"); M.SetEnabled("UnitFrames", false)
   do -- migration: the raid frames module folds into the unit frames
     local Mig = CW.Migrations
-    local step = Mig.steps[#Mig.steps]
+    local step = Mig.steps[#Mig.steps - 1] -- the raid fold; the last step turns the class kit grey icons off
+    local ck = { mod = { ClassKit = { cdDesat = true } } }; Mig.steps[#Mig.steps](ck); assert(ck.mod.ClassKit.cdDesat == false, "class kit: colour kept")
+    Mig.steps[#Mig.steps]({ mod = {} })
     local a = { modules = { RaidFrames = true }, mod = { RaidFrames = { width = 90, buffs = "all" } } }
     step(a)
     assert(a.modules.RaidFrames == nil and a.mod.RaidFrames == nil and a.modules.UnitFrames == true, "raid on, unit frames off: unit frames on")
@@ -3172,6 +3181,8 @@ do
     local col = CKm.Offsets(2, 10, 2, "column"); assert(col[2][2] == -12 and col[2][1] == 0, "column")
     assert(CKm.ReminderDue({ kind = "item", min = 3 }, 2, nil, nil, true) and not CKm.ReminderDue({ kind = "item", min = 3 }, 3, nil, nil, true), "item threshold")
     assert(not CKm.ReminderDue({ kind = "item", min = 3, spell = 1 }, 0, nil, nil, false), "reagent of a spell you do not know: no reminder")
+    assert(CKm.BarForFocus("swing", "melee") and not CKm.BarForFocus("swing", "healer") and not CKm.BarForFocus("swing", "caster"), "swing bar: melee only")
+    assert(CKm.BarForFocus("fiveSec", "healer") and not CKm.BarForFocus("fiveSec", "melee") and CKm.BarForFocus("swing", nil), "five-second rule: casters only; no focus: every bar")
     assert(CKm.ReminderDue({ kind = "pet" }, nil, false) and not CKm.ReminderDue({ kind = "pet" }, nil, true), "pet")
     assert(CKm.ReminderDue({ kind = "happiness" }, nil, true, 2) and not CKm.ReminderDue({ kind = "happiness" }, nil, true, 3) and not CKm.ReminderDue({ kind = "happiness" }, nil, false, 1), "happiness")
     assert(not CKm.ReminderDue({ kind = "ammo", min = 200 }, nil), "ammo unreadable: no reminder")

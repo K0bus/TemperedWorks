@@ -26,7 +26,7 @@ CK = CW.Modules.Register("ClassKit", {
     default = true,
     defaults = {
         cdBar = true, procs = true, target = true, timers = true, resource = true, forms = true, totems = true, reminders = true,
-        cdSize = 36, cdGap = 4, cdPerRow = 10, cdReady = true, cdTint = true, cdDesat = true,
+        cdSize = 36, cdGap = 4, cdPerRow = 10, cdReady = true, cdTint = true, cdDesat = false,
         procSize = 50, procUrgent = true, procGhost = true,
         targetSize = 30, targetMissing = true,
         timerWidth = 180, timerHeight = 18,
@@ -683,6 +683,8 @@ function CK:BuildResource()
     local db = self.db
     local b = widget("classResource", L["Class resource"], "CENTER", 0, -190, db.pipWidth, db.pipHeight)
     local pips = db.resource and kit and kit.pips
+    -- aura points need the spell (Maelstrom Weapon is a rune, Holy Shield a talent): not learned = no row
+    if pips and pips.kind == "aura" and not CK.EntryUsable("pips", pips, function(id) return CK.ResolveSpell(id) ~= nil end) then pips = nil end
     res.kind = pips and pips.kind
     local h, w = db.pipHeight, db.pipWidth
     -- points
@@ -701,6 +703,8 @@ function CK:BuildResource()
             p:ClearAllPoints(); p:SetPoint("TOPLEFT", res.row, "TOPLEFT", (i - 1) * (pw + gap), 0)
             p:SetMinMaxValues(i - 1, i)
             p:SetStatusBarColor(r, g, bl)
+            -- aura points: the grooves are drawn by the game's slot (only while the buff is up), ours stay as anchors
+            p:SetAlpha(pips.kind == "aura" and 0 or 1)
             p:Show()
         elseif p then p:Hide() end
     end
@@ -713,8 +717,8 @@ function CK:BuildResource()
     pcall(function() res.full:GetStatusBarTexture():SetBlendMode("ADD") end)
     res.full:SetStatusBarColor(r, g, bl, 0.9)
     res.full:SetMinMaxValues(max(0, n - 1), max(1, n))
-    res.full:SetShown(n > 0)
-    Anim.Loop(res.full, "full", n > 0 and Anim.level ~= "off")
+    res.full:SetShown(n > 0 and pips.kind ~= "aura") -- aura points have their own full slot
+    Anim.Loop(res.full, "full", n > 0 and pips.kind ~= "aura" and Anim.level ~= "off")
     res.count = res.count or Theme.CreateFontString(res.row, 11, "white", "OVERLAY")
     res.count:ClearAllPoints(); res.count:SetPoint("LEFT", res.row, "RIGHT", 4, 0); res.count:SetText("")
     res.row:SetShown(n > 0)
@@ -724,8 +728,10 @@ function CK:BuildResource()
     local y = n > 0 and -(h + 4) or 0
     res.bars = res.bars or {}
     local wanted = {}
+    local f = focus()
     for _, k in ipairs(db.resource and kit and kit.bars or {}) do
-        if (k == "swing" and db.swingBar) or (k == "energy" and db.energyBar) or (k == "fiveSec" and db.fiveSecBar) or (k == "autoShot" and db.autoShotBar) then
+        if not CK.BarForFocus(k, f) then -- swing for melee specs only, five-second rule for casters only
+        elseif (k == "swing" and db.swingBar) or (k == "energy" and db.energyBar) or (k == "fiveSec" and db.fiveSecBar) or (k == "autoShot" and db.autoShotBar) then
             wanted[#wanted + 1] = k
         end
     end
@@ -747,11 +753,12 @@ function CK:BuildResource()
         bar.mark = bar.mark or bar:CreateTexture(nil, "OVERLAY", nil, 1)
         bar.mark:SetTexture(Theme.WHITE); bar.mark:SetVertexColor(1, 0.25, 0.2, 0.55)
         bar.mark:Hide()
+        if not bar.stop then bar:Hide() end -- shown by StartBar only: no empty bar waiting on screen
         y = y - max(6, h) - 3
     end
     local total = -y
     b:SetSize(w, max(h, total))
-    b:SetShown(db.resource and (n > 0 or #wanted > 0))
+    b:SetShown(db.resource and (n > 0 or #wanted > 0) or false)
     CK.UpdatePoints()
 end
 
@@ -789,6 +796,15 @@ function CK.BuildAuraPips(pips, n)
                     pcall(btn.SetMouseMotionEnabled, btn, false)
                     btn.twBar = bar
                     slots[i] = btn
+                    -- the first point's slot also carries the grooves of the whole row: no buff, no row
+                    if i == 1 then
+                        btn.twGrooves = {}
+                        for j = 1, n do
+                            local t = btn:CreateTexture(nil, "BACKGROUND")
+                            t:SetColorTexture(Theme.Color("bgRow"))
+                            btn.twGrooves[j] = t
+                        end
+                    end
                 end,
             }) or slots[i]
         end
@@ -810,6 +826,10 @@ function CK.PlaceAuraPips()
             else
                 local p = res.pips[i]
                 frame:SetPoint("TOPLEFT", p, "TOPLEFT", 1, -1); frame:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -1, 1)
+            end
+            for j, t in ipairs(frame.twGrooves or {}) do
+                local q = res.pips[j]
+                if q then t:ClearAllPoints(); t:SetAllPoints(q) end
             end
         end)
     end
@@ -880,6 +900,7 @@ end
 function CK.StartBar(kind, secs, mark, loop)
     local bar = res.bars and res.bars[kind]
     if not (bar and bar.wanted and type(secs) == "number" and secs > 0) then return end
+    if not (inCombat() or CK.demo or HUD.editing) then return end -- out of a fight no bar is worth showing
     local now = GetTime()
     Anim.StopAll(bar) -- a fade-out still running would hide it again
     bar.start, bar.stop, bar.loop = now, now + secs, loop
@@ -1036,6 +1057,15 @@ function CK:Rebuild()
     self:BuildReminders()
     if CK.demo then CK.FillDemo() end
     self:UpdateAlpha()
+end
+
+--- Pure: is timer bar `k` useful for spec focus `f`? Swing: not for healers and casters; five-second rule: not for melee
+--- and tanks. No focus known: every bar.
+function CK.BarForFocus(k, f)
+    if not f or f == "auto" then return true end
+    if k == "swing" then return f ~= "healer" and f ~= "caster" end
+    if k == "fiveSec" then return f ~= "melee" and f ~= "tank" end
+    return true
 end
 
 function CK.HasBar(k) for _, x in ipairs(kit and kit.bars or {}) do if x == k then return true end end return false end

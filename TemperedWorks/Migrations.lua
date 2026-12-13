@@ -196,6 +196,11 @@ local steps = {
         if db.autoDisabled then db.autoDisabled.RaidFrames = nil end
         db.mod.UnitFrames = uf
     end,
+    -- class kit cooldown bar: the icon keeps its colours while it recharges (grey looked like another icon)
+    function(db)
+        local ck = db.mod and db.mod.ClassKit
+        if ck then ck.cdDesat = false end
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

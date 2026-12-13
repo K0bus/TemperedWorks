@@ -13,7 +13,7 @@ CW.MeterRecap = R
 local CreateFrame, format, floor, max, min = CreateFrame, string.format, math.floor, math.max, math.min
 local f
 local state = { scope = "current", sort = "damage", col = "damage", focus = nil }
-local SEG_W, ROW_H, NAME_W, COL_W, DETAIL_H = 200, 20, 150, 66, 190
+local SEG_W, ROW_H, NAME_W, COL_W, DETAIL_H = 200, 20, 150, 70, 190
 
 local function classRGB(class)
     if class == nil or P.IsSecret(class) then return nil end
@@ -38,7 +38,7 @@ end
 local function segmentItems()
     local items = {
         { scope = "current", name = L["Current fight"] },
-        { scope = "overall", name = L["Overall"], sub = L["since the last reset"] },
+        { scope = "overall", name = L["Overall"], tip = L["since the last reset"] },
         { scope = "instance", name = L["This instance"], sub = P:InstanceState().label },
     }
     local segs = P:Segments()
@@ -66,8 +66,18 @@ local function segRow(parent)
         state.scope = self.item.scope
         R.Refresh()
     end)
-    b:SetScript("OnEnter", function(self) if self.item and not self.item.header then self.hl:Show() end end)
-    b:SetScript("OnLeave", function(self) self.hl:SetShown(self.item and self.item.scope == state.scope) end)
+    b:SetScript("OnEnter", function(self)
+        if not self.item or self.item.header then return end
+        self.hl:Show()
+        if self.item.tip or (self.name.IsTruncated and self.name:IsTruncated()) then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.item.name, 1, 1, 1)
+            if self.item.tip then GameTooltip:AddLine(self.item.tip, 0.8, 0.8, 0.8, true) end
+            if self.item.sub then GameTooltip:AddLine(self.item.sub, 0.8, 0.8, 0.8) end
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self) self.hl:SetShown(self.item and self.item.scope == state.scope); GameTooltip:Hide() end)
     return b
 end
 
@@ -76,13 +86,15 @@ local function bindSeg(b, item)
     if item.header then
         b.name:SetText(item.header)
         b.name:SetTextColor(Theme.Color("goldBright"))
-        b.sub:SetText("")
+        b.sub:SetText(""); b.sub:SetWidth(1)
         b.hl:Hide()
         return
     end
     b.name:SetText(item.name)
     b.name:SetTextColor(Theme.Color(item.scope == state.scope and "goldBright" or "text"))
     b.sub:SetText(item.sub or "")
+    -- the sub text takes only what it needs (at most 90 px): the name keeps the rest of the row
+    b.sub:SetWidth(item.sub and min(90, (b.sub:GetStringWidth() or 0) + 2) or 1)
     b.hl:SetShown(item.scope == state.scope)
 end
 
@@ -214,7 +226,7 @@ local function headerButton(parent, col, i)
     b.text:SetWidth(COL_W - 6)
     b.text:SetJustifyH("RIGHT")
     b.text:SetWordWrap(false)
-    b.text:SetText(col.label)
+    b.text:SetText(col.head or col.label)
     b.col = col
     b:SetScript("OnClick", function(self)
         if state.sort == self.col.key and state.col == self.col.key then state.asc = not state.asc else state.asc = false end
@@ -223,7 +235,8 @@ local function headerButton(parent, col, i)
     end)
     b:SetScript("OnEnter", function(self)
         self.text:SetTextColor(Theme.Color("goldBright"))
-        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Click: sort by this column and show its detail"]); GameTooltip:Show()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(self.col.label, 1, 1, 1)
+        GameTooltip:AddLine(L["Click: sort by this column and show its detail"], 0.8, 0.8, 0.8, true); GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function(self) R.PaintHeaders(); GameTooltip:Hide() end)
     return b
@@ -255,6 +268,8 @@ local function build()
     f.reset:SetScript("OnClick", function() P:Reset(); P:Refresh(); state.scope = "current"; R.Refresh() end)
     f.cfg = Theme.CreateButton(f, 120, 22, L["Meter windows"])
     f.cfg:SetPoint("RIGHT", f.reset, "LEFT", -8, 0)
+    -- buttons as wide as their (localized) label
+    for _, b in ipairs({ f.reset, f.cfg }) do b:SetWidth(max(100, floor((b.text:GetStringWidth() or 0) + 28))) end
     f.cfg:SetScript("OnClick", function() if CW.MeterConfig then CW.MeterConfig.Open() end end)
 
     -- left: fights
@@ -321,7 +336,7 @@ function R.PaintHeaders()
     for _, b in ipairs(f.head.buttons) do
         local k = b.col.key
         b.text:SetTextColor(Theme.Color(k == state.col and "goldBright" or (k == state.sort and "sand" or "muted")))
-        b.text:SetText(b.col.label .. (k == state.sort and (state.asc and " +" or " -") or ""))
+        b.text:SetText((b.col.head or b.col.label) .. (k == state.sort and (state.asc and " +" or " -") or ""))
     end
 end
 

@@ -264,6 +264,13 @@ local function sourceKey(s)
     return nil
 end
 
+-- A name for sorting ties: names can be secret even out of combat (players who left the group), and a secret string
+-- cannot be compared. Those sort as "".
+local function sortName(n)
+    if type(n) ~= "string" or secret(n) then return "" end
+    return n
+end
+
 local function entryFrom(s)
     return {
         key = sourceKey(s), guid = s.sourceGUID, creatureID = s.sourceCreatureID,
@@ -283,7 +290,7 @@ local function finish(snap, m)
     table.sort(list, function(a, b)
         local va, vb = plain(m.rate and a.ps or a.total) or 0, plain(m.rate and b.ps or b.total) or 0
         if va ~= vb then return va > vb end
-        return tostring(a.name) < tostring(b.name)
+        return sortName(a.name) < sortName(b.name)
     end)
     for _, e in ipairs(list) do
         local t = plain(e.total) or 0
@@ -559,11 +566,11 @@ P.TABLE_COLUMNS = {
     { key = "dps", from = "damage", ps = true, label = L["DPS"] },
     { key = "healing", from = "healing", label = L["Healing"] },
     { key = "hps", from = "healing", ps = true, label = L["HPS"] },
-    { key = "absorbs", from = "absorbs", label = L["Absorbs"] },
-    { key = "interrupts", from = "interrupts", label = L["Interrupts"] },
-    { key = "dispels", from = "dispels", label = L["Dispels"] },
+    { key = "absorbs", from = "absorbs", label = L["Absorbs"], head = L["Absorb."] },
+    { key = "interrupts", from = "interrupts", label = L["Interrupts"], head = L["Interr."] },
+    { key = "dispels", from = "dispels", label = L["Dispels"], head = L["Dispel."] },
     { key = "taken", from = "taken", label = L["Taken"] },
-    { key = "avoidable", from = "avoidable", label = L["Avoidable"] },
+    { key = "avoidable", from = "avoidable", label = L["Avoidable"], head = L["Avoid."] },
     { key = "deaths", from = "deaths", label = L["Deaths"] },
 }
 
@@ -615,7 +622,7 @@ function P.SortRows(rows, col, ascending)
     table.sort(rows, function(a, b)
         local va, vb = plain(a.v[col]) or -1, plain(b.v[col]) or -1
         if va ~= vb then if ascending then return va < vb end return va > vb end
-        return tostring(a.name) < tostring(b.name)
+        return sortName(a.name) < sortName(b.name)
     end)
     return rows
 end

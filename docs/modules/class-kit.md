@@ -30,6 +30,10 @@ Plan d'origine : [[projet/PLAN-Classes]]. Axe : [[axes/interface]]. Limites API 
 - Coup blanc : estimation sans journal de combat (voir [[blizzard-api/pieges]]) : `PLAYER_ENTER_COMBAT` lance la barre en boucle a `UnitAttackSpeed` tant que `PLAYER_LEAVE_COMBAT` n'est pas recu, recalee par les sorts "au prochain coup" (Frappe heroique, Enchainement, Attaque du raptor, Mutiler). Tir auto : `UNIT_SPELLCAST_SUCCEEDED` id 75 + `UnitRangedDamage`. Tick d'energie : hausse lisible de +15 ou plus. Regle des 5 s : `C_Spell.GetSpellPowerCost`, sinon tout sort en forme mana.
 - Construction hors combat seulement (reporte a `PLAYER_REGEN_ENABLED`) ; un conteneur ne peut pas etre libere : desactive et cache quand la liste change.
 
+## Ressource : quand elle s'affiche (1.176.3)
+- Points d'aura (Maelstrom, Bouclier sacre) : rangee creee seulement si le sort est connu (grimoire, par nom : la rune porte le meme nom que le buff). Les rainures sont des textures du **slot 1** du conteneur, donc visibles seulement pendant le buff ; nos barres restent en alpha 0 comme ancres.
+- Barres de minuteur : cachees jusqu'a `StartBar`, qui ne demarre qu'en combat (ou demo / edition). `CK.BarForFocus` : coup blanc pour melee/tank, regle des 5 s pour soigneur/lanceur, toutes si la spe est inconnue.
+
 ## Commandes
 `/tw class demo` (exemples dans les widgets), `/tw anim` (galerie), `/tw classprobe` (rapport copie dans `TemperedWorksDB.classProbe`).
 

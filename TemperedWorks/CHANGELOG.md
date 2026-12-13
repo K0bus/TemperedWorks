@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.176.3 - Class resource only when useful
+- Shaman (and paladin): the Maelstrom Weapon / Holy Shield row only exists when the rune or talent is learned, and it is drawn only while the buff is up (its grooves live on the game's first aura slot).
+- Timer bars stay hidden until they run, and run only in a fight (the five-second rule no longer fires on a buff cast out of combat).
+- Bars follow the spec focus: swing for melee and tanks, five-second rule for healers and casters (every bar when no focus is known).
+- Cooldown bar: a recharging icon keeps its own colours under a light veil, with the game's countdown number sized to the icon in its middle; "Grey while recharging" is now off (switched off once for existing settings), and the game's end-of-cooldown star is replaced by our own ready animation.
+- Not checked in game.
+
 ## 1.176.2 - Raid frames tooltip placement
 - Raid frames: the member's tooltip used to open right beside the frame (`ANCHOR_RIGHT`). New option **Unit tooltip** (Unit frames > Raid frames > Raid layout): *Usual place* (default: the game's default tooltip anchor, so the Tooltip module's anchor applies), *Beside the frame* (old behaviour), *Usual place, out of combat*, *Never*. Leaving a frame only hides the tooltip if the frame owns it.
 - Not checked in game.
