@@ -136,7 +136,7 @@ local U = CW.Modules.Register("UnitFrames", {
         { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, pinned = true, groups = { L["Size"], L["Portrait"], L["Bars"], L["Combo points"], L["Text"] },
           desc = L["Change the look of the frames and see it at once on a simulated player and target frame."] },
         { title = L["Indicators"], icon = "list", groups = { L["Indicators"] }, desc = L["The small badges on the portrait: group role, PvP state and resting."] },
-        { title = L["Auras"], icon = "list", groups = { L["Auras"] }, desc = L["The target's buff and debuff icons."] },
+        { title = L["Auras"], icon = "list", groups = { L["Auras"], L["Party auras"] }, desc = L["The buff and debuff icons of the target and of the party members."] },
         { title = L["Party range"], icon = "list", groups = { L["Party range"] }, desc = L["Fading out-of-range party members."] },
         { title = L["Game frames"], icon = "list", groups = { L["Game frames"] }, desc = L["Which of the game's own unit frames to hide."] },
     },
@@ -146,7 +146,8 @@ local U = CW.Modules.Register("UnitFrames", {
     default = false, -- off until chosen: with the game's frames hidden, a bug would leave you without them (the Complete preset turns it on)
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
-        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", druidMana = true, druidAlign = "left", druidWidth = 60, druidHeight = 8, comboPoints = true, comboPos = "below", shamanMaelstrom = true, vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "" },
+        showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", druidMana = true, druidAlign = "left", druidWidth = 60, druidHeight = 8, comboPoints = true, comboPos = "below", shamanMaelstrom = true, vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "",
+        partyBuffs = "mine", partyDebuffs = "all", partyAuraPos = "right", partyAuraSize = 18, partyAuraCount = 4 },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -192,6 +193,14 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "nativeAuras", group = L["Auras"], type = "check", label = L["Use the game's aura frames"], hint = L["The game's own aura display fills the icons, so they keep updating in combat and in instances, where addons cannot read auras. Turn off to draw them ourselves (they then freeze in an instance fight)."] },
         { key = "auraSize", group = L["Auras"], type = "number", min = 14, max = 32, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
         { key = "auraCount", group = L["Auras"], type = "number", min = 4, max = 16, step = 1, label = L["Icons per row"], hint = L["How many buffs and how many debuffs are shown at most."] },
+        { key = "partyBuffs", basic = true, group = L["Party auras"], type = "choice", choices = { { "none", L["None"] }, { "mine", L["Cast by you"] }, { "raid", L["For the raid"] }, { "all", L["All"] } },
+          label = L["Buffs"], hint = L["Which buffs each party frame shows: none, the ones you cast (heals over time, shields), the ones the game picks for raid frames, or all of them."] },
+        { key = "partyDebuffs", basic = true, group = L["Party auras"], type = "choice", choices = { { "none", L["None"] }, { "dispel", L["You can dispel"] }, { "all", L["All"] } },
+          label = L["Debuffs"], hint = L["Which debuffs each party frame shows: none, only the ones you can dispel, or all of them."] },
+        { key = "partyAuraPos", group = L["Party auras"], type = "choice", choices = { { "right", L["Right"] }, { "left", L["Left"] } },
+          label = L["Side"], hint = L["The icons line up beside the party frame, buffs on top, debuffs under them, growing away from the frame."] },
+        { key = "partyAuraSize", group = L["Party auras"], type = "number", min = 10, max = 28, step = 1, label = L["Icon size"], hint = L["Size of the buff and debuff icons, in pixels."] },
+        { key = "partyAuraCount", group = L["Party auras"], type = "number", min = 1, max = 8, step = 1, label = L["Icons per row"], hint = L["How many buffs and how many debuffs are shown at most."] },
         { key = "dimRange", group = L["Party range"], type = "check", label = L["Dim members out of range"], hint = L["A party member too far for your main healing spell gets a fainter frame. Without a healing spell, the game's own group range (about 40 yards) is used."] },
         { key = "rangeAlpha", group = L["Party range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
         { key = "healSpell", group = L["Party range"], type = "text", label = L["Healing spell"], hint = L["Name or number of the spell whose range counts. Empty: your class's main heal (Flash Heal, Healing Touch, Healing Wave, Holy Light)."] },
@@ -202,6 +211,10 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "hideTarget", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's target frame"], hint = L["Hides the game's target frame with its portrait and auras: this module shows them instead."] },
     },
 })
+
+-- Aura filters of the party and raid frames' icon strips (option value -> the game's filter string; absent = no strip).
+U.BUFF_FILTER = { mine = "HELPFUL|PLAYER", raid = "HELPFUL|RAID", all = "HELPFUL" }
+U.DEBUFF_FILTER = { dispel = "HARMFUL|RAID", all = "HARMFUL" }
 
 ----------------------------------------------------------------------
 -- Pure helpers
@@ -504,6 +517,14 @@ local function build(unit, preview)
             b.debuffC = CW.AuraGroup(b, "target", "HARMFUL", o({ 0.8, 0.2, 0.2 }))
         end
     end
+    if PARTY[unit] and not preview then -- buffs and debuffs beside each party frame, drawn by the game's aura display (in combat too)
+        local db = U.db
+        b.partyAuras = {}
+        for _, k in ipairs({ "buff", "debuff" }) do
+            b.partyAuras[k] = CW.AuraGroup(b, unit, k == "buff" and "HELPFUL" or "HARMFUL", { max = db.partyAuraCount, size = db.partyAuraSize, gap = 2,
+                border = k == "debuff" and { 0.8, 0.2, 0.2 } or { 0.35, 0.35, 0.35 } })
+        end
+    end
     if unit == "targettarget" and not preview then -- its health does not raise events of its own: a light timer follows it
         b:SetScript("OnUpdate", CW.Modules.Wrap("UnitFrames targettarget", function(self, dt)
             self.t = (self.t or 0) + dt
@@ -523,6 +544,35 @@ local function build(unit, preview)
     local f = { unit = unit, box = box, btn = b, preview = preview and true or nil }
     if not preview then frames[unit] = f end
     return f
+end
+
+--- Pure: where the party aura row `k` ("buff" or "debuff") sits beside a party frame on `side` ("right" or "left"), with icons of `size`:
+--- the row's own point, the frame's point, x and y, and which way it grows (1 right, -1 left). Buffs on top, debuffs under them.
+function U.PartyAuraAnchor(k, side, size)
+    local left = side == "left"
+    local y = -(PAD + (k == "debuff" and size + 2 or 0))
+    if left then return "TOPRIGHT", "TOPLEFT", -3, y, -1 end
+    return "TOPLEFT", "TOPRIGHT", 3, y, 1
+end
+
+--- Filter, size and place the two aura rows of a party frame. Nothing secure: fine in combat too.
+local function placePartyAuras(b, db)
+    local size, n = db.partyAuraSize, db.partyAuraCount
+    local width = n * (size + 2) - 2
+    for k, c in pairs(b.partyAuras) do
+        local filter = (k == "buff" and U.BUFF_FILTER or U.DEBUFF_FILTER)[db[k == "buff" and "partyBuffs" or "partyDebuffs"]]
+        if filter then CW.AuraGroupSet(c, { filter = filter, max = n, size = size, gap = 2 }) end
+        local p, rp, x, y, gx = U.PartyAuraAnchor(k, db.partyAuraPos, size)
+        pcall(function()
+            c:ClearAllPoints()
+            c:SetSize(width, size)
+            c:SetPoint(p, b, rp, x, y)
+        end)
+        pcall(c.SetFlowLayoutAnchorPoint, c, p)
+        pcall(c.SetFlowLayoutGrowthDirection, c, gx, -1)
+        pcall(c.SetFlowLayoutMaximumLineSize, c, width)
+        pcall(c.SetShown, c, filter and true or false)
+    end
 end
 
 local DRUID_GAP = 1 -- the druid mana bar: right under the power bar (its alignment, width and thickness are options)
@@ -700,6 +750,7 @@ local function layoutFrame(f, db)
                 end
             end
         end
+        if b.partyAuras then placePartyAuras(b, db) end
         if not f.preview then CW.HUD.Clamp(f.box) end
     end
 end
@@ -1043,32 +1094,39 @@ local function elsewhere(unit, playerMap)
     return map ~= nil and map ~= playerMap
 end
 
---- Dim the party frames of members out of range. A member in another zone is out of range without asking anything else; otherwise in
---- range means in range of the heal spell, or UnitInRange without one. The answers are only read inside pcall, so a value the game hides
---- leaves the frame as it is.
+--- The player's map, for the "elsewhere" test of the range checks (nil when the game does not say).
+function U.PlayerMap()
+    if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
+    local ok, m = pcall(C_Map.GetBestMapForUnit, "player")
+    return ok and m or nil
+end
+
+--- Is `unit` out of range? A member in another zone (or on another map) is, without asking anything else; otherwise in range means in
+--- range of `spell` (the heal spell), or UnitInRange without one. Shared by the party and the raid frames. The answers are only read
+--- inside pcall, so a value the game hides counts as in range (the frame is left bright).
+function U.OutOfRange(unit, spell, playerMap)
+    local out = false
+    pcall(function()
+        local okE, far = pcall(elsewhere, unit, playerMap) -- a hidden answer falls back to the range checks
+        if okE and far then out = true return end
+        local r
+        if spell and C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
+        elseif spell and IsSpellInRange then r = IsSpellInRange(spell, unit) end
+        if r == nil then r = UnitInRange(unit) end
+        out = (r == false or r == 0)
+    end)
+    return out
+end
+
+--- Dim the party frames of members out of range (U.OutOfRange).
 function U:UpdateRange()
     local db = self.db
     local spell = db.dimRange and self:HealSpell()
-    local playerMap
-    if db.dimRange and C_Map and C_Map.GetBestMapForUnit then
-        local ok, m = pcall(C_Map.GetBestMapForUnit, "player")
-        playerMap = ok and m or nil
-    end
+    local playerMap = db.dimRange and U.PlayerMap() or nil
     for unit in pairs(PARTY) do
         local f = frames[unit]
         if f and UnitExists(unit) then
-            local out = false
-            if db.dimRange then
-                pcall(function()
-                    local okE, far = pcall(elsewhere, unit, playerMap) -- a hidden answer falls back to the range checks
-                    if okE and far then out = true return end
-                    local r
-                    if spell and C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
-                    elseif spell and IsSpellInRange then r = IsSpellInRange(spell, unit) end
-                    if r == nil then r = UnitInRange(unit) end
-                    out = (r == false or r == 0)
-                end)
-            end
+            local out = db.dimRange and U.OutOfRange(unit, spell, playerMap) or false
             local away = UnitIsDead(unit) or not UnitIsConnected(unit)
             f.btn:SetAlpha(away and 0.55 or (out and db.rangeAlpha / 100 or 1))
         end

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.174.0 - Party and raid frames: auras, mouse shortcuts, small group
+- Party frames: buff and debuff icons beside each frame, drawn by the game's aura display (they keep updating in combat and in instances). Unit frames > Auras > Party auras: which buffs (none / cast by you / for the raid / all), which debuffs (none / you can dispel / all), side (right or left), icon size, icons per row.
+- Raid frames: every mouse button is registered on the compact frames, so the game's mouse shortcuts (click casting) on right, middle and side clicks work; only the left click did before.
+- Raid frames: **Small group** size. With at most N members (5 by default, you included: your party, a small raid) the frames take their own width, height and icon size (150 x 48, 18 px icons by default). The switch waits for the end of a fight. The raid editor shows it with 5 simulated members.
+- Raid frames: out-of-range dimming now follows the party frames' rule: a member in another zone or on another map is out of range. Your own frame is never dimmed. Party and raid share one range test (`U.OutOfRange`).
+- Not checked in game.
+
 ## 1.173.3 - Water Shield recognised
 - `/tw buffs` (2026-12-13): Forever's Water Shield is spell 408510 (a rune spell, as on Season of Discovery), named "Bouclier d’eau" with a typographic apostrophe on the French client. The id is in the data, and the spell-book lookup by name now ignores the apostrophe's form.
 

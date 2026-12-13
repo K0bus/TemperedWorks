@@ -2994,6 +2994,25 @@ do
     fp, fx, fy = RF.StripFlow("bottomright"); assert(fp == "BOTTOMRIGHT" and fx == -1 and fy == 1, "bottom right strip fills leftwards, upwards")
     fp, fx, fy = RF.StripFlow("bottomleft"); assert(fp == "BOTTOMLEFT" and fx == 1 and fy == 1, "bottom left strip fills rightwards")
     fp, fx = RF.StripFlow("center"); assert(fp == "LEFT" and fx == 1, "centre strip from its left")
+    -- small group: a party of five (or a small raid) gets the larger size, a bigger raid the normal one
+    assert(RF.IsSmall(RF.db, 5) == true and RF.IsSmall(RF.db, 6) == false and RF.IsSmall(RF.db, 0) == false, "small group up to 5 members")
+    RF.db.smallLayout = false; assert(RF.IsSmall(RF.db, 3) == false, "small group size off"); RF.db.smallLayout = true
+    local sw, sh, sa = RF.Dims(RF.db, true); assert(sw == 150 and sh == 48 and sa == 18, "small group size")
+    sw, sh, sa = RF.Dims(RF.db, false); assert(sw == 84 and sh == 38 and sa == 14, "raid size")
+    -- party auras: beside the frame, buffs on top, debuffs under them, growing away from it
+    do
+      local Uf = M.Get("UnitFrames")
+      local pa, rpa, ax, ay, agx = Uf.PartyAuraAnchor("buff", "right", 18); assert(pa == "TOPLEFT" and rpa == "TOPRIGHT" and ax == 3 and ay == -6 and agx == 1, "party buffs on the right")
+      pa, rpa, ax, ay, agx = Uf.PartyAuraAnchor("debuff", "left", 18); assert(pa == "TOPRIGHT" and rpa == "TOPLEFT" and ax == -3 and ay == -26 and agx == -1, "party debuffs on the left, under the buffs")
+      for _, v in ipairs({ { "none", "none", "left" }, { "all", "dispel", "right" }, { "raid", "all", "right" }, { "mine", "all", "right" } }) do
+        Uf.db.partyBuffs, Uf.db.partyDebuffs, Uf.db.partyAuraPos = v[1], v[2], v[3]; Uf:Changed("partyBuffs")
+      end
+      -- the shared range test: a member the client cannot see is out of range
+      local vis0 = UnitIsVisible; UnitIsVisible = function() return false end
+      assert(Uf.OutOfRange("raid3", nil, nil) == true, "a member elsewhere is out of range")
+      UnitIsVisible = vis0
+      RF:UpdateRange()
+    end
     local fb = newFake("Button"); TemperedWorksRaid_OnLoad(fb)
     for _, v in ipairs({ { "none", "none" }, { "all", "dispel" }, { "raid", "all" }, { "mine", "all" } }) do
       RF.db.buffs, RF.db.debuffs = v[1], v[2]; RF:OnOption()

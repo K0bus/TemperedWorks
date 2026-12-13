@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.174.0", "2026-12-14 00:15", L["Party and raid frames: auras, mouse shortcuts, small group"], {
+        L["Party frames show buff and debuff icons beside them (Unit frames > Auras)."],
+        L["Raid frames: right, middle and side clicks now cast your mouse shortcuts."],
+        L["Raid frames get larger, thicker bars in a small group (5 members by default)."],
+        L["Raid frames dim members in another zone, like the party frames."],
+    } },
     { "1.173.3", "2026-12-13 23:45", L["Water Shield recognised"], {
         L["Forever's Water Shield (a rune spell) is now known to the buff reminder."],
     } },

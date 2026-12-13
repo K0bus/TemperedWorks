@@ -20,7 +20,8 @@ U.raidPart = R
 local KEYS = {}
 local RAW_DEFAULTS = { showRaid = true, inParty = false, width = 84, height = 38, perColumn = 5, gap = 2, showName = true, showRole = true, showPower = false,
         showAbsorb = true, barTexture = "gloss", sortByGroup = true, anchor = "left", healthText = "none", classColor = true, dimRange = true, rangeAlpha = 45, hideBlizzard = true,
-        buffs = "mine", buffPos = "topright", buffCount = 3, debuffs = "all", debuffPos = "bottomleft", debuffCount = 3, auraSize = 14, auraTimer = false }
+        buffs = "mine", buffPos = "topright", buffCount = 3, debuffs = "all", debuffPos = "bottomleft", debuffCount = 3, auraSize = 14, auraTimer = false,
+        smallLayout = true, smallMax = 5, smallWidth = 150, smallHeight = 48, smallAuraSize = 18 }
 for k, v in pairs(RAW_DEFAULTS) do
     local nk = "raid" .. k:sub(1, 1):upper() .. k:sub(2)
     KEYS[k] = nk
@@ -45,6 +46,12 @@ local OPTIONS = {
         { key = "raidHeight", group = L["Raid layout"], type = "number", min = 20, max = 70, step = 2, label = L["Height"], hint = L["Height of one frame, in pixels."] },
         { key = "raidPerColumn", group = L["Raid layout"], type = "number", min = 1, max = 10, step = 1, label = L["Frames per column"], hint = L["How many frames before the next column starts. 5 gives one column per group of five."] },
         { key = "raidGap", group = L["Raid layout"], type = "number", min = 0, max = 8, step = 1, label = L["Gap"], hint = L["Space between frames, in pixels."] },
+        { key = "raidSmallLayout", basic = true, group = L["Small group"], type = "check", label = L["Larger frames in a small group"],
+          hint = L["With few members (your party, a small raid) the frames take the size below: longer, thicker bars. The switch waits for the end of a fight: the game does not let addons resize these frames in combat."] },
+        { key = "raidSmallMax", group = L["Small group"], type = "number", min = 2, max = 15, step = 1, label = L["Up to (members)"], hint = L["The larger size is used while the group has at most this many members, you included."] },
+        { key = "raidSmallWidth", group = L["Small group"], type = "number", min = 60, max = 260, step = 2, label = L["Width"], hint = L["Width of one frame, in pixels."] },
+        { key = "raidSmallHeight", group = L["Small group"], type = "number", min = 20, max = 90, step = 2, label = L["Height"], hint = L["Height of one frame, in pixels."] },
+        { key = "raidSmallAuraSize", group = L["Small group"], type = "number", min = 8, max = 32, step = 1, label = L["Icon size"], hint = L["Size of the buff and debuff icons, in pixels."] },
         { key = "raidShowName", basic = true, group = L["Raid bars and text"], type = "check", label = L["Name"], hint = L["The member's name on the bar."] },
         { key = "raidShowRole", basic = true, group = L["Raid bars and text"], type = "check", label = L["Group role"], hint = L["A small round capsule with the role (tank, healer, damage) at the left of the frame."] },
         { key = "raidHealthText", group = L["Raid bars and text"], type = "choice", choices = { { "none", L["None"] }, { "percent", L["Percent"] } }, label = L["Health text"], hint = L["What is written on the health bar."] },
@@ -62,7 +69,7 @@ local OPTIONS = {
         { key = "raidDebuffCount", group = L["Raid auras"], type = "number", min = 1, max = 6, step = 1, label = L["Debuffs shown"], hint = L["How many debuff icons a frame shows at most."] },
         { key = "raidAuraSize", group = L["Raid auras"], type = "number", min = 8, max = 28, step = 1, label = L["Icon size"], hint = L["Size of the buff and debuff icons, in pixels."] },
         { key = "raidAuraTimer", group = L["Raid auras"], type = "check", label = L["Timer numbers"], hint = L["The time left written on each icon. The cooldown spiral shows it anyway."] },
-        { key = "raidDimRange", basic = true, group = L["Raid range"], type = "check", label = L["Dim members out of range"], hint = L["Uses the healing spell of the unit frames' range option, else the game's group range (about 40 yards)."] },
+        { key = "raidDimRange", basic = true, group = L["Raid range"], type = "check", label = L["Dim members out of range"], hint = L["Like the party frames: a member in another zone is out of range, otherwise the healing spell of the unit frames' range option counts, else the game's group range (about 40 yards)."] },
         { key = "raidRangeAlpha", group = L["Raid range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
         { key = "raidHideBlizzard", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's raid frames"], hint = L["Moves the game's own raid and party frames out of sight (and puts them back when this is off)."] },
 }
@@ -85,6 +92,24 @@ local ROLE_SHEET_FILE = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
 local ROLE_SHEET = { TANK = { 0, 19 / 64, 22 / 64, 41 / 64 }, HEALER = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 }, DAMAGER = { 20 / 64, 39 / 64, 22 / 64, 41 / 64 } }
 
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
+
+--- Pure: does a group of `n` members get the small group size with the options `db`?
+function R.IsSmall(db, n)
+    return (db.smallLayout and type(n) == "number" and n > 0 and n <= db.smallMax) and true or false
+end
+
+--- Pure: frame width, height and aura icon size for the options `db`, small group or not.
+function R.Dims(db, small)
+    if small then return db.smallWidth, db.smallHeight, db.smallAuraSize end
+    return db.width, db.height, db.auraSize
+end
+
+--- Members in the group, you included (1 alone).
+local function groupSize()
+    local ok, n = pcall(function() return GetNumGroupMembers and GetNumGroupMembers() or 0 end)
+    n = ok and n or 0
+    return max(n, 1)
+end
 
 ----------------------------------------------------------------------
 -- One compact frame: the header makes the button, this draws it
@@ -169,8 +194,7 @@ end
 -- Auras: the game's own aura display (CW.AuraGroup, an AuraContainer) per frame, so the icons keep updating in combat and in
 -- instances, where addon code cannot read other units' auras. Our code only says which unit, which filter, how many, how big, where.
 ----------------------------------------------------------------------
-local BUFF_FILTER = { mine = "HELPFUL|PLAYER", raid = "HELPFUL|RAID", all = "HELPFUL" }
-local DEBUFF_FILTER = { dispel = "HARMFUL|RAID", all = "HARMFUL" }
+local BUFF_FILTER, DEBUFF_FILTER = U.BUFF_FILTER, U.DEBUFF_FILTER
 local CORNER = { topleft = "TOPLEFT", topright = "TOPRIGHT", bottomleft = "BOTTOMLEFT", bottomright = "BOTTOMRIGHT", center = "CENTER" }
 
 --- Pure: the anchor point and offsets of an icon strip at `pos` (the strip stays 2 px inside the frame; at the bottom it stays over the
@@ -218,20 +242,21 @@ local function layoutAuras(b)
     local db = R.db
     if not db then return end
     local lvl = b:GetFrameLevel()
-    local style = { timer = db.auraTimer and true or false, timerSize = math.max(7, floor(db.auraSize * 0.55)), stackSize = math.max(8, floor(db.auraSize * 0.65)) }
+    local _, _, size = R.Dims(db, R.small)
+    local style = { timer = db.auraTimer and true or false, timerSize = math.max(7, floor(size * 0.55)), stackSize = math.max(8, floor(size * 0.65)) }
     for _, k in ipairs({ "buff", "debuff" }) do
         local filter = (k == "buff" and BUFF_FILTER or DEBUFF_FILTER)[db[k .. "s"]]
         local key = k .. "C"
         if filter and not b[key] then
-            b[key] = CW.AuraGroup(b, b.unit or "player", filter, { max = db[k .. "Count"], size = db.auraSize, gap = 1, style = style,
+            b[key] = CW.AuraGroup(b, b.unit or "player", filter, { max = db[k .. "Count"], size = size, gap = 1, style = style,
                 border = k == "debuff" and { 0.8, 0.2, 0.2 } or { 0.35, 0.35, 0.35 } })
             if b[key] then pcall(b[key].SetFrameLevel, b[key], lvl + 4) end -- over the bars, under the name and role
         end
         local c = b[key]
         if c then
             if filter then
-                CW.AuraGroupSet(c, { filter = filter, max = db[k .. "Count"], size = db.auraSize, gap = 1, style = style })
-                placeStrip(b, c, db[k .. "Pos"], db[k .. "Count"], db.auraSize)
+                CW.AuraGroupSet(c, { filter = filter, max = db[k .. "Count"], size = size, gap = 1, style = style })
+                placeStrip(b, c, db[k .. "Pos"], db[k .. "Count"], size)
             end
             pcall(c.SetShown, c, (filter and b.unit) and true or false)
         end
@@ -326,24 +351,17 @@ end
 
 _G.TemperedWorksRaid_OnLoad = function(b) style(b) end
 
---- Dim the frames of members out of range (the unit frames' heal spell when there is one, else the game's group range).
+--- Dim the frames of members out of range: the same test as the party frames (U.OutOfRange: another zone or map, then the unit frames'
+--- heal spell when there is one, else the game's group range). The player's own frame is always in range.
 function R:UpdateRange()
     local db = self.db
-    local UF = CW.Modules.Get("UnitFrames")
-    local spell = db.dimRange and UF and UF.HealSpell and UF:HealSpell()
+    local spell = db.dimRange and U:HealSpell()
+    local playerMap = db.dimRange and U.PlayerMap() or nil
     for _, b in ipairs(btns) do
         local unit = b.unit
         if unit and b:IsShown() and UnitExists(unit) then
-            local out = false
-            if db.dimRange then
-                pcall(function()
-                    local r
-                    if spell and C_Spell and C_Spell.IsSpellInRange then r = C_Spell.IsSpellInRange(spell, unit)
-                    elseif spell and IsSpellInRange then r = IsSpellInRange(spell, unit) end
-                    if r == nil then r = UnitInRange(unit) end
-                    out = (r == false or r == 0)
-                end)
-            end
+            local okS, me = pcall(UnitIsUnit, unit, "player")
+            local out = db.dimRange and not (okS and me == true) and U.OutOfRange(unit, spell, playerMap) or false
             local away = UnitIsDead(unit) or not UnitIsConnected(unit)
             b:SetAlpha(away and 0.55 or (out and db.rangeAlpha / 100 or 1))
         end
@@ -373,8 +391,18 @@ end
 --- Describe every header from the options: which units, how they stack, how big a button is. Only out of combat (the headers are protected).
 function R:Configure()
     local db = self.db
-    local w, h, gap, per = db.width, db.height, db.gap, db.perColumn
+    self.small = R.IsSmall(db, groupSize())
+    local w, h = R.Dims(db, self.small)
+    local gap, per = db.gap, db.perColumn
     local right = db.anchor == "right"
+    -- buttons that already exist keep their old size: resize and restyle them first, so the headers lay out (and size themselves) from
+    -- the new size when their attributes change below
+    local tex = Theme.BarTexture(db.barTexture)
+    for _, b in ipairs(btns) do
+        b:SetSize(w, h)
+        b.health:SetStatusBarTexture(tex)
+        layoutAuras(b)
+    end
     local size = format("self:SetWidth(%d) self:SetHeight(%d)", w, h)
     local grouped = db.showRaid and db.sortByGroup
     for _, key in ipairs({ "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "all", "party" }) do
@@ -417,14 +445,8 @@ function R:Configure()
     party:SetAttribute("maxColumns", ceil(5 / per))
     if right then party:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0) else party:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0) end
     party:SetShown(db.inParty and true or false)
-    -- buttons that already exist keep their old size: resize them, restyle them
-    local tex = Theme.BarTexture(db.barTexture)
-    for _, b in ipairs(btns) do
-        b:SetSize(w, h)
-        b.health:SetStatusBarTexture(tex)
-        layoutAuras(b)
-    end
     local cols = db.sortByGroup and MAX_GROUPS or ceil(MAX_RAID_UNITS / per)
+    if self.small then cols = max(1, ceil(db.smallMax / per)) end -- a small group: the block only as wide as its few columns
     box:SetSize(cols * (w + gap) - gap, per * (h + gap) - gap)
     if CW.HUD.Clamp then CW.HUD.Clamp(box) end
 end
@@ -516,10 +538,10 @@ local MEMBER_COUNTS = { 5, 10, 20 }
 local rsample = { members = 10 }
 R.sample = rsample
 
-local function sampleStrip(b, key, list, n, pos, db)
+local function sampleStrip(b, key, list, n, pos, db, size)
     b[key] = b[key] or {}
     local icons = b[key]
-    local size = db.auraSize
+    size = size or db.auraSize
     local p, x, y = R.AuraAnchor(pos)
     local width = db[key == "sBuffs" and "buffCount" or "debuffCount"] * (size + 1) - 1
     for i = 1, 6 do
@@ -549,12 +571,13 @@ local function sampleStrip(b, key, list, n, pos, db)
 end
 
 --- Paint simulated member `i` (1-based) on button `b` with the raid options `db`.
-function R.PaintSample(b, i, db)
+function R.PaintSample(b, i, db, small)
     local m = SAMPLE[(i - 1) % #SAMPLE + 1]
     local name, class, role = m[1], m[2], m[3]
     local hp = SAMPLE_HEALTH[(i - 1) % #SAMPLE_HEALTH + 1]
     local dead, off, out = i == 7, i == 14, (i == 4 or i == 12)
-    b:SetSize(db.width, db.height)
+    local w, h, size = R.Dims(db, small)
+    b:SetSize(w, h)
     b.health:SetStatusBarTexture(Theme.BarTexture(db.barTexture))
     b.health:SetMinMaxValues(0, 100); b.health:SetValue(dead and 0 or hp)
     local c = db.classColor and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
@@ -578,8 +601,8 @@ function R.PaintSample(b, i, db)
     pcall(b.SetBackdropBorderColor, b, Theme.Color((i == 3) and "remaining" or "border"))
     local nb = BUFF_FILTER[db.buffs] and math.min(db.buffCount, (i % 3) + (db.buffs == "all" and 2 or 0)) or 0
     local nd = DEBUFF_FILTER[db.debuffs] and ((i % 4 == 1) and math.min(db.debuffCount, db.debuffs == "all" and 2 or 1) or 0) or 0
-    sampleStrip(b, "sBuffs", SAMPLE_BUFF, nb, db.buffPos, db)
-    sampleStrip(b, "sDebuffs", SAMPLE_DEBUFF, nd, db.debuffPos, db)
+    sampleStrip(b, "sBuffs", SAMPLE_BUFF, nb, db.buffPos, db, size)
+    sampleStrip(b, "sDebuffs", SAMPLE_DEBUFF, nd, db.debuffPos, db, size)
     b:SetAlpha((dead or off) and 0.55 or ((out and db.dimRange) and db.rangeAlpha / 100 or 1))
 end
 
@@ -588,14 +611,15 @@ function R.PaintPreview()
     if not p then return end
     local db = R.db
     local n = rsample.members
-    local w, h, gap = db.width, db.height, db.gap
+    local w, h = R.Dims(db, R.IsSmall(db, n))
+    local gap = db.gap
     local per = (db.sortByGroup and n > 5) and 5 or db.perColumn
     local cols = math.ceil(n / per)
     local rows = math.min(per, n)
     local right = db.anchor == "right"
     for i, b in ipairs(p.btns) do
         if i <= n then
-            R.PaintSample(b, i, db)
+            R.PaintSample(b, i, db, R.IsSmall(db, n))
             local col, row = floor((i - 1) / per), (i - 1) % per
             b:ClearAllPoints()
             if right then b:SetPoint("TOPRIGHT", p.holder, "TOPRIGHT", -col * (w + gap), -row * (h + gap))
@@ -644,7 +668,7 @@ end
 
 -- the Raid frames sub-page of the unit frames settings, right after the Editor
 table.insert(U.def.subpages, 2, { title = L["Raid frames"], icon = "list", extra = R.BuildEditor, extraFirst = true, pinned = true,
-    groups = { L["Raid layout"], L["Raid bars and text"], L["Raid auras"], L["Raid range"] },
+    groups = { L["Raid layout"], L["Small group"], L["Raid bars and text"], L["Raid auras"], L["Raid range"] },
     desc = L["The compact raid frames: see them on simulated members while you set their size, layout, content and auras."] })
 U.settingsRefresh = U.settingsRefresh or {}
 table.insert(U.settingsRefresh, function() R.PaintPreview() end)
@@ -656,7 +680,14 @@ for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
     R:On(ev, function(self, _, unit) if byUnit[unit] then self:Update(unit) end end)
 end
-R:On("GROUP_ROSTER_UPDATE", function(self) if box then self:UpdateAll() end end)
+R:On("GROUP_ROSTER_UPDATE", function(self)
+    if not box then return end
+    -- the group grew past (or shrank under) the small group size: resize, after the fight if there is one
+    if self.enabled and R.IsSmall(self.db, groupSize()) ~= (self.small or false) then
+        if inCombat() then self.pending = "setup" else self:Configure() end
+    end
+    self:UpdateAll()
+end)
 R:On("PLAYER_ROLES_ASSIGNED", function(self) self:UpdateAll() end)
 R:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)
 R:On("PLAYER_ENTERING_WORLD", function(self) if not inCombat() then self:Setup() end end)
