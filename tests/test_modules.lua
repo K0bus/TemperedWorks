@@ -4242,3 +4242,263 @@ do
   assert(not ZM:Open(elwynn), "nothing left to do here")
   QuestieLoader, Questie = nil, nil
 end
+
+-- ===== Fishing: cast -> catch / escape, session and learning, temporary CVars, one-button choice, fishing mode fade =====
+do
+  local Fi, FD = M.Get("Fishing"), CW.FishingData
+  assert(Fi and Fi.enabled and CW.FishingView.panel and CW.FishingView.compact, "on by default, widgets built")
+  local cv = { SoftTargetInteract = "0", SoftTargetInteractArc = "0", SoftTargetInteractRange = "10", autoLootDefault = "0",
+    Sound_SFXVolume = "0.5", Sound_MusicVolume = "0.4", Sound_AmbienceVolume = "0.6", Sound_EnableSFX = "1", Sound_EnableSoundWhenGameIsInBG = "0" }
+  GetCVar = function(k) return cv[k] end; SetCVar = function(k, v) cv[k] = v end
+  local rank, mod, main = 140, 10, 6256
+  GetProfessions = function() return nil, nil, nil, 4, nil end
+  GetProfessionInfo = function() return "Fishing", 1, rank, 150, 1, 0, 356, mod end
+  GetInventoryItemID = function(_, slot) return slot == 16 and main or nil end
+  C_Map = { GetBestMapForUnit = function() return 1440 end, GetMapInfo = function() return nil end }
+  GetZoneText = function() return "Ashenvale" end; GetSubZoneText = function() return "Lake" end
+  Fi.skillCache = nil
+  local sk = Fi:Skill(); assert(sk.rank == 140 and sk.mod == 10 and sk.eff == 150, "rank + modifier")
+  local st = Fi:ZoneState(); assert(st.full == 150 and st.min == 55 and st.chance == 1 and not st.learned, "Ashenvale 150, skill 150: 100 %")
+  -- a cast that ends in a catch
+  GetItemCount = GetItemCount or function() return 0 end
+  local loot = { { 6308, 2 } }
+  IsFishingLoot = function() return true end
+  GetNumLootItems = function() return #loot end
+  GetLootSlotLink = function(i) return "|Hitem:" .. loot[i][1] .. "::|h[x]|h" end
+  GetLootSlotInfo = function(i) return 1, "x", loot[i][2] end
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_START", "player", "g", 7620)
+  assert(Fi.fishing and cv.SoftTargetInteract == "3" and cv.autoLootDefault == "1", "bobber settings while fishing")
+  assert(CW.FishingMode.active and cv.Sound_MusicVolume == "0" and cv.Sound_SFXVolume == "1", "first cast starts fishing mode, louder splash")
+  assert(CW.FishingView.panel:IsShown() and not CW.FishingView.compact:IsShown(), "panel in fishing mode")
+  fire(M.bus, "LOOT_OPENED"); fire(M.bus, "LOOT_OPENED")
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "g", 7620)
+  local s = Fi.cdb.session
+  assert(s.casts == 1 and s.catches == 1 and s.items[6308] == 2, "one catch, counted once")
+  local rec = Fi.db.learn[1440]
+  assert(rec.zone.catches == 1 and rec.sub.Lake.items[6308] == 2 and Fi.db.collection[6308], "learned per zone and place")
+  -- a cast that gets away
+  rawset(_G, "ERR_FISH_ESCAPED", "Your fish got away!")
+  rank, mod = 120, 0; Fi.skillCache = nil
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_START", "player", "g", 7620)
+  fire(M.bus, "UI_ERROR_MESSAGE", 1, "Your fish got away!")
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "g", 7620)
+  assert(s.casts == 2 and s.escapes == 1 and rec.zone.gotAway == 120, "escape recorded with the skill")
+  st = Fi:ZoneState(); assert(st.full == 150 and st.learned, "the escape at 120 is below the shipped 150: kept, now 'learned'")
+  -- fish list: what was caught first, then the typical ones; collection
+  local list = Fi:FishList(st, 5)
+  assert(list[1].id == 6308 and list[1].session == 2 and list[1].share == 1 and #list == 5, "caught here first")
+  local have, total = Fi:Collection(st.data); assert(have == 1 and total > 1)
+  CW.FishingView:Refresh() -- fills the panel with the fake API
+  -- one-button choice
+  local P = CW.FishingButton
+  assert(P.NextAction({ lootOpen = true }) == nil, "wait for the loot")
+  assert(select(2, P.NextAction({ pole = false, autoPole = true, poleInBag = 6367 })) == 6367, "pole first")
+  assert(P.NextAction({ pole = true, openClams = true, clam = 5523, autoLure = true, lure = 6529 }) == "clam")
+  assert(P.NextAction({ pole = true, autoLure = true, lure = 6529, lureLeft = 300 }) == "cast", "lure still on")
+  assert(P.NextAction({ pole = true, autoLure = true, lure = 6529 }) == "lure")
+  assert(P.button and P.button:GetAttribute("type") ~= "macro")
+  -- fishing mode: kept elements, leaving restores everything
+  local FM = CW.FishingMode
+  assert(FM.Keeps({ keepChat = true }, "chat") and FM.Keeps({ keepChat = true }, "skinall:chat") and not FM.Keeps({}, "chat"))
+  assert(FM.Keeps({}, "hud:fishing") and FM.Keeps({}, "hud:fishingCompact") and FM.Keeps({ keepGroup = true }, "raid") and not FM.Keeps({}, "minimap"))
+  local held = 0; for _ in pairs(FM.held) do held = held + 1 end
+  assert(held > 0, "elements held while in fishing mode")
+  FM:Leave("manual"); FM.Animate(5)
+  held = 0; for _ in pairs(FM.held) do held = held + 1 end
+  assert(held == 0 and not FM.active, "all released")
+  assert(cv.Sound_MusicVolume == "0" and cv.Sound_SFXVolume == "1", "fishing sound stays while fishing goes on (default)")
+  assert(cv.SoftTargetInteract == "3", "the bobber settings stay while fishing goes on")
+  Fi:Rest("idle")
+  assert(cv.Sound_MusicVolume == "0.4" and cv.Sound_SFXVolume == "0.5", "sound back after the pause")
+  assert(cv.SoftTargetInteract == "0" and cv.autoLootDefault == "0" and Fi.cdb.cvars == nil, "all CVars back")
+  -- sound plan and the "fishing mode only" choice
+  local plan = Fi.SoundPlan({ sound = true, sfx = 100, music = 0, ambience = 20, dialog = 0, unmute = true, masterOn = false, errorSpeech = true })
+  assert(plan.Sound_SFXVolume == 1 and plan.Sound_AmbienceVolume == 0.2 and plan.Sound_EnableAllSound == 1 and plan.Sound_EnableErrorSpeech == 0, "sound plan")
+  assert(plan.Sound_MasterVolume == nil and Fi.SoundPlan({ sound = false }) == nil, "master untouched, off = nothing")
+  Fi.db.soundWhen = "mode"
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_START", "player", "g", 7620)
+  assert(cv.Sound_MusicVolume == "0" and FM.active, "fishing mode sets the sound")
+  FM:Leave("manual")
+  assert(cv.Sound_MusicVolume == "0.4", "mode only: back as the mode ends")
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "g", 7620)
+  Fi.db.soundWhen = "fishing"; Fi:Rest("idle")
+  -- a crash while fishing: the saved originals come back at the next start
+  Fi:TempCVar("autoLootDefault", 1); assert(cv.autoLootDefault == "1")
+  Fi:OnEnable(); assert(cv.autoLootDefault == "0", "leftovers restored")
+  -- session end: a summary, the history keeps it
+  Fi:EndSession(); assert(Fi.cdb.session == nil and Fi.cdb.sessions[1].catches == 1)
+  -- schools merge near spots
+  local store = {}
+  Fi.AddSchool(store, 1, 180582, 0.5, 0.5, 1); Fi.AddSchool(store, 1, 180582, 0.51, 0.505, 2); Fi.AddSchool(store, 1, 180582, 0.6, 0.5, 3)
+  assert(#store[1] == 2 and store[1][1][4] == 2, "near spots merged")
+  -- cooking recipes that use a fish
+  local uses = Fi.CookingUses(6308); assert(uses and uses[1].id == 7755 and uses[1].low == 140, "Bristle Whisker Catfish -> cooking")
+  assert(Fi.CookingUses(1) == nil)
+  -- /tw fish
+  -- auto-loot emptied the slots before we read them: the chat line counts the catch, once
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_START", "player", "g", 7620)
+  fire(M.bus, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "g", 7620)
+  local cs = Fi:Session(true); local c0 = cs.catches
+  local savedLoot = loot; loot = {}
+  fire(M.bus, "LOOT_READY"); fire(M.bus, "LOOT_OPENED")
+  assert(Fi.waitChat and Fi.lastLoot.n == 0, "empty slots: wait for the chat line")
+  fire(M.bus, "CHAT_MSG_LOOT", format(LOOT_ITEM_SELF, "|cffffffff|Hitem:6308::|h[Catfish]|h|r"))
+  assert(cs.catches == c0 + 1 and not Fi.waitChat, "chat fallback counts the catch")
+  fire(M.bus, "CHAT_MSG_LOOT", format(LOOT_ITEM_SELF, "|cffffffff|Hitem:6308::|h[Catfish]|h|r"))
+  assert(cs.catches == c0 + 1, "a later loot line is not a second catch")
+  loot = savedLoot
+  local p, left = CW.FishingView.ChannelProgress(1000, 21000, 11); assert(math.abs(p - 0.5) < 1e-6 and left == 10, "cast bar progress")
+  assert(CW.FishingView.ChannelProgress(nil, nil, 5) == nil, "no channel, no bar")
+  local ct = CW.FishingView.CatchText({ { 6308, 2 } }, function() return "Catfish", 1, "icon" end)
+  assert(ct:find("Catfish ×2", 1, true) and ct:find("|Ticon", 1, true), "catch line")
+  -- skill points: a skill-up right after a cast (the cache was just cleared) still counts
+  do
+    rank, mod = 100, 0
+    Fi.cdb.session = nil
+    fire(M.bus, "UNIT_SPELLCAST_CHANNEL_START", "player", "g", 7620)
+    local ss = Fi.cdb.session
+    assert(ss.skillStart == 100 and ss.skillNow == 100, "session starts at the current rank")
+    fire(M.bus, "UNIT_SPELLCAST_CHANNEL_START", "player", "g", 7620) -- clears the skill cache
+    rank = 101; fire(M.bus, "CHAT_MSG_SKILL", "Your skill in Fishing has increased to 101.")
+    assert(ss.skillNow == 101 and #ss.ups == 1, "a point gained after a cast")
+    rank = 103; Fi.skillCache = nil; fire(M.bus, "SKILL_LINES_CHANGED")
+    assert(ss.skillNow == 103 and #ss.ups == 3, "two more points")
+    rank = 104; Fi:SyncSkill(); assert(ss.skillNow - ss.skillStart == 4, "the tick catches a missed event")
+    local Vw = CW.FishingView
+    assert(Vw.Ease(0) == 0 and Vw.Ease(1) == 1 and Vw.Ease(0.5) > 0.5, "ease-out")
+    local bv, over = Vw.BarValue({ from = 100, to = 101, dur = 0.9 }, 0.45); assert(bv > 100.5 and bv < 101 and not over, "bar half way, ahead")
+    bv, over = Vw.BarValue({ from = 100, to = 101, dur = 0.9 }, 2); assert(bv == 101 and over, "bar done")
+    rank = 105; Fi:SyncSkill()
+    if Vw.panel:IsShown() then assert(Vw.barAnim and Vw.barAnim.to == 105, "a skill-up animates the bar") end
+    Vw.barAnim = nil
+    fire(M.bus, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "g", 7620)
+    rank, mod = 140, 10; Fi.skillCache = nil
+    Fi:Rest("idle")
+  end
+  -- weapons: taken by hand before the pole, back when the mode ends; in a fight, after it
+  do
+    assert(Fi.GearAction(nil, true, true, false) == "clear" and Fi.GearAction({ [16] = "s" }, false, true, false) == "clear", "nothing to do")
+    assert(Fi.GearAction({ [16] = "s" }, true, false, false) == "keep", "weapons changed by hand: leave them")
+    assert(Fi.GearAction({ [16] = "s" }, true, true, true) == "wait" and Fi.GearAction({ [16] = "s" }, true, true, false) == "equip", "wait or equip")
+    local hand = { [16] = 2488, [17] = 2489 }
+    C_Item = C_Item or {}
+    local oID, oLink, oEquip = GetInventoryItemID, GetInventoryItemLink, C_Item.EquipItemByName
+    EquipItemByName = nil -- missing on Forever, only C_Item has it
+    local equipped = {}
+    GetInventoryItemID = function(_, slot) return hand[slot] end
+    GetInventoryItemLink = function(_, slot) return hand[slot] and ("item:" .. hand[slot]) end
+    C_Item.EquipItemByName = function(link, slot) equipped[#equipped + 1] = link .. "@" .. slot; hand[slot] = tonumber(link:match("%d+")) end
+    Fi.cdb.gear, Fi.gearPending, Fi.lastWeapons = nil, nil, nil
+    fire(M.bus, "PLAYER_EQUIPMENT_CHANGED")
+    hand = { [16] = 6256 }; fire(M.bus, "PLAYER_EQUIPMENT_CHANGED") -- the pole, by hand
+    assert(Fi.cdb.gear and Fi.cdb.gear[16] == "item:2488" and Fi.cdb.gear[17] == "item:2489", "weapons saved when the pole is taken by hand")
+    local FMx = CW.FishingMode
+    FMx:Enter("manual"); Fi.gearTry = nil; FMx:Leave("manual")
+    assert(equipped[1] == "item:2488@16" and equipped[2] == "item:2489@17" and Fi.cdb.gear == nil, "leaving fishing mode puts them back")
+    -- a fight before the swap
+    equipped = {}; hand = { [16] = 6256 }; Fi.cdb.gear = { [16] = "item:2488" }; Fi.gearTry = nil
+    inCombat = true; Fi:RestoreGear("combat")
+    assert(#equipped == 0 and Fi.gearPending, "in a fight: waits")
+    inCombat = false; fire(M.bus, "PLAYER_REGEN_ENABLED")
+    assert(equipped[1] == "item:2488@16" and Fi.cdb.gear == nil and not Fi.gearPending, "back as the fight ends")
+    GetInventoryItemID, GetInventoryItemLink, C_Item.EquipItemByName = oID, oLink, oEquip
+    Fi.lastWeapons = nil
+  end
+  -- any fishing pole, the best one from the bags
+  do
+    local oGII, oCont, oTip, oID, oLink, oEquip = GetItemInfoInstant, C_Container, C_TooltipInfo, GetInventoryItemID, GetInventoryItemLink, C_Item.EquipItemByName
+    GetItemInfoInstant = function(id) if id == 99001 or id == 99002 then return id, "Weapon", "Fishing Poles", "INVTYPE_2HWEAPON", 1, 2, 20 end return id, "Weapon", "Sword", "", 1, 2, 7 end
+    assert(Fi.IsPoleItem(6256) and Fi.IsPoleItem(99001) and not Fi.IsPoleItem(2488), "any pole by its type")
+    assert(Fi.BonusFromLines({ "Big Pole", "Fishing Poles", "Durability 25 / 25", "Equip: Increased Fishing +30." }, "Fishing") == 30, "bonus read from the tooltip")
+    assert(Fi.BonusFromLines({ "Durability 25 / 25" }, "Fishing") == nil, "no fishing line, no bonus")
+    local bags = { [0] = { 2488, 99001, 99002 } }
+    C_Container = { GetContainerNumSlots = function(b) return bags[b] and #bags[b] or 0 end,
+      GetContainerItemInfo = function(b, sl) local id = bags[b] and bags[b][sl]; return id and { itemID = id, hyperlink = "item:" .. id } end }
+    C_TooltipInfo = { GetBagItem = function(b, sl)
+      local id = bags[b][sl]
+      return { lines = { { leftText = "x" }, { leftText = id == 99002 and "Equip: Increased Fishing +35." or (id == 99001 and "Equip: Increased Fishing +5." or "") } } } end }
+    local oSpell = Fi.spell; Fi.spell = "Fishing"
+    local best = Fi.BestOf(Fi.BagPoles())
+    assert(best and best.id == 99002 and best.bonus == 35, "the pole with the biggest bonus")
+    local hand, equipped = { [16] = 2488 }, {}
+    GetInventoryItemID = function(_, slot) return hand[slot] end
+    GetInventoryItemLink = function(_, slot) return hand[slot] and ("item:" .. hand[slot]) end
+    C_Item.EquipItemByName = function(link, slot) equipped[#equipped + 1] = link .. "@" .. tostring(slot); hand[slot] = tonumber(tostring(link):match("%d+")) end
+    Fi.cdb.gear, Fi.gearPending = nil, nil
+    Fi.db.autoPole = true
+    if CW.FishingMode.active then CW.FishingMode:Leave("off") end
+    CW.FishingMode:Enter("manual")
+    assert(equipped[1] == "item:99002@16" and Fi.cdb.gear and Fi.cdb.gear[16] == "item:2488", "entering fishing mode takes the best pole, weapons saved")
+    Fi.gearTry = nil; CW.FishingMode:Leave("manual")
+    assert(equipped[2] == "item:2488@16" and hand[16] == 2488 and Fi.cdb.gear == nil, "and puts the weapons back on leaving")
+    Fi.spell = oSpell
+    GetItemInfoInstant, C_Container, C_TooltipInfo, GetInventoryItemID, GetInventoryItemLink, C_Item.EquipItemByName = oGII, oCont, oTip, oID, oLink, oEquip
+  end
+  -- no lure when you already catch 100 % without it
+  assert(Fi.NeedsLure(nil, 150) and Fi.NeedsLure(200, nil), "unknown: a lure is worth it")
+  assert(not Fi.NeedsLure(160, 150), "already 100 %: no lure")
+  assert(Fi.NeedsLure(140, 150), "under 100 %: a lure")
+  assert(Fi.NeedsLure(200, 150, 75), "100 % only thanks to the lure on: a new one when it ends")
+  -- fishing chat: the messages that matter while the game's chat is faded
+  do
+    local FC, FM2 = CW.FishingChat, CW.FishingMode
+    assert(FC.Wants({}, "whisper") and FC.Wants({}, "guild") and not FC.Wants({}, "channel") and FC.Wants({ chatChannels = true }, "channel"), "chat filters")
+    assert(not FC.Wants({ chatGuild = false }, "guild"), "guild off")
+    local p1 = FC.Format("CHAT_MSG_WHISPER", "hello", "Bob-Realm")
+    assert(p1.who == "Bob" and p1.text == "hello" and not p1.tag, "whisper parts, realm dropped")
+    assert(FC.Format("CHAT_MSG_SAY", "x", "Kobus Deadagain").who == "Kobus", "realm after a space dropped too")
+    assert(FC.Format("CHAT_MSG_WHISPER_INFORM", "hi", "Bob").tag == CW.L["to"], "my whisper")
+    assert(FC.LineText(FC.Format("CHAT_MSG_GUILD", "yo", "Ann"), "<m>", "<t>") == "<m>" .. CW.L["Guild"] .. "|r  Ann  <t>yo|r", "guild line")
+    assert(FC.LineText(FC.Format("CHAT_MSG_EMOTE", "waves", "Ann"), "<m>", "<t>") == "Ann <t>waves|r", "emote line")
+    FM2:Enter("manual")
+    assert(FC.frame and FC.frame:IsShown(), "chat lines shown in fishing mode")
+    fire(M.bus, "CHAT_MSG_WHISPER", "bite?", "Bob-Realm", "", "", "", "", 0, 0, "", 0, 1, "Player-1-1")
+    fire(M.bus, "CHAT_MSG_CHANNEL", "WTS stuff", "Spam", "", "", "", "", 0, 2, "", 0, 2, "Player-1-2")
+    assert(FC.lines[#FC.lines].text:find("bite?", 1, true), "whisper kept, public channel left out")
+    Fi.db.keepChat = true; FC:Sync(); assert(not FC.frame:IsShown(), "the game's chat kept: no second chat")
+    Fi.db.keepChat = false
+    FM2:Leave("manual"); assert(not FC.frame:IsShown(), "hidden outside fishing mode")
+    Fi:Rest("idle")
+  end
+  -- the fishing key: the panel names the bound key, or tells where to bind it
+  do
+    local oG = GetBindingKey
+    GetBindingKey = function(b) if b == CW.FishingButton.BINDING then return "F" end end
+    assert(CW.FishingButton.BoundKey() == "F", "bound key read")
+    GetBindingKey = function() end
+    assert(CW.FishingButton.BoundKey() == nil, "no key bound")
+    GetBindingKey = oG
+  end
+  local said = {}
+  CW.Modules.commands.fish.fn(Fi, "", nil, function(t) said[#said + 1] = t end)
+  assert(said[1] and said[1]:find("150"), said[1])
+  CW.Modules.commands.fish.fn(Fi, "probe", nil, function(t) said[#said + 1] = t end)
+  assert(#said > 10, "probe lists the checks")
+  GetCVar, SetCVar, IsFishingLoot, GetNumLootItems, GetLootSlotLink, GetLootSlotInfo, GetInventoryItemID, C_Map = nil, nil, nil, nil, nil, nil, nil, nil
+  rawset(_G, "ERR_FISH_ESCAPED", nil)
+-- journal and lures
+local Jn = Fi.db.journal
+assert(Jn and Jn.items[6308] and Jn.items[6308].n >= 2 and Jn.totals.catches >= 1, "catches go to the journal")
+local Jw = CW.FishingJournal
+local ent = Jw.Entries(Jn, "caught", "count")
+assert(ent[1].id == 6308, "caught list, most first")
+for _, x in ipairs(Jw.Entries(Jn, "missing", "count")) do assert(x.n == 0, "missing = never caught") end
+for _, pg in ipairs({ "fish", "zones", "records", "goals" }) do Jw:Open(pg) end
+assert(Jw:IsShown()); Jw:Toggle(); assert(not Jw:IsShown(), "journal toggles")
+local FDx = CW.FishingData
+local gl = FDx.Milestones(Jn, 150)
+local cards = Jw.GoalCards(gl, "all", "all")
+assert(#cards == #FDx.GOALS, "every goal is a card")
+local seenDone = false
+for _, c in ipairs(cards) do if c.done then seenDone = true elseif seenDone then error("reached cards come after the others") end end
+for _, c in ipairs(Jw.GoalCards(gl, "fish", "open")) do assert(c.g.cat == "fish" and not c.done, "category and state filters") end
+for _, g in ipairs(FDx.GOALS) do
+  local t = Jw.GoalText(g, g.goal > 0 and g.goal or 10)
+  assert(type(t) == "string" and t ~= "" and not t:find("%%s"), "goal text " .. g.id)
+  assert(Jw.GoalTitle(g) ~= g.id, "goal title " .. g.id)
+end
+local lc = CW.FishingView.LureChoices({ [6530] = 3, [6533] = 1, [6532] = 2 }, 60, 4)
+assert(lc[1].usable and not lc[#lc].usable, "usable lures first")
+for i = 2, #lc do if lc[i].usable and lc[i - 1].usable then assert(lc[i - 1].bonus >= lc[i].bonus, "best lure first") end end
+end
+io.write("fishing ok\n")

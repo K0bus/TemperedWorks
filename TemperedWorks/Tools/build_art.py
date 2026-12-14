@@ -972,6 +972,10 @@ def draw_icon(name, S=32):
     elif name == "moon":  # crescent: a disc with a bite taken off the upper right
         d.ellipse((u(4), u(4), u(28), u(28)), fill=255)
         d.ellipse((u(11), u(0), u(35), u(24)), fill=0)
+    elif name == "fish":  # fish facing left: an almond body, a forked tail and an eye cut out
+        d.ellipse((u(3), u(9), u(23), u(23)), fill=255)
+        d.polygon([(u(20), u(16)), (u(30), u(8)), (u(28), u(16)), (u(30), u(24))], fill=255)
+        E((7.5, 13, 10.5, 16), 0)
     elif name == "navarrow":  # waypoint arrow pointing up: a kite with a notch at the tail (rotated at runtime)
         d.polygon([(u(16), u(2)), (u(27), u(29)), (u(16), u(22)), (u(5), u(29))], fill=255)
     elif name == "mm_bag":  # four tiles: the bag of addon buttons
@@ -1116,7 +1120,7 @@ ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back
          "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "coin_gold", "coin_silver", "coin_copper",
          "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other",
          "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "quest_take", "quest_turn", "micro_map",
-         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "key", "sun", "moon", "navarrow", "teleport", "portal", "boat"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
+         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "key", "sun", "moon", "fish", "navarrow", "teleport", "portal", "boat"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
 
 
 

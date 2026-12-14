@@ -412,6 +412,7 @@ end
 
 --- Move the opacities towards their wanted values (called every frame while the module is on).
 function M:Animate(dt)
+    if CW.FishingMode and CW.FishingMode.active then return end -- fishing mode holds the opacities meanwhile
     -- idle: only the "the game reset our alpha" check remains, 10x a second is enough (Tick re-arms `busy`)
     if not self.busy then
         self.idleT = (self.idleT or 0) + dt

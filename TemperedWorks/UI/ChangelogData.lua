@@ -5,6 +5,51 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.181.4", "2026-12-14 12:00", L["Fishing: no lure at 100 %"], {
+        L["When you already catch 100 % in the zone without a lure, the fishing key, the lure buttons and the lure alert leave lures alone."],
+    } },
+    { "1.181.3", "2026-12-14 11:30", L["Fishing: the pole really equips"], {
+        L["Equipping the pole and putting your weapons back did nothing: the game function used does not exist on Forever. Fixed."],
+    } },
+    { "1.181.2", "2026-12-14 11:00", L["Fishing: any pole, the best one"], {
+        L["Every fishing pole is recognised; entering fishing mode or pressing the key takes the one with the biggest bonus from your bags, and your weapons come back afterwards."],
+    } },
+    { "1.181.1", "2026-12-14 10:30", L["Fishing: weapons back"], {
+        L["Your weapons come back as you leave fishing mode, also after taking the pole by hand, and after a fight that started first."],
+    } },
+    { "1.181.0", "2026-12-14 10:00", L["Fishing: milestone cards"], {
+        L["The angler's journal has 76 milestones in nine families, shown as cards with progress and the date they were reached; each new one pops a notification."],
+        L["When you gain a fishing point, the panel's bar fills smoothly, glows and shows \"+1\"."],
+    } },
+    { "1.180.2", "2026-12-14 09:00", L["Fishing: skill points counted"], {
+        L["The fishing session counts the skill points you gain again (the time to the next point follows)."],
+    } },
+    { "1.180.1", "2026-12-14 08:30", L["Fishing chat: cleaner"], {
+        L["Fishing chat without a box: a thin bar in the channel colour, the name in class colour, the message in plain text; the input line stays hidden until Enter."],
+    } },
+    { "1.180.0", "2026-12-14 08:00", L["Fishing: simple chat"], {
+        L["In fishing mode the game's chat fades out and a few clean lines show whispers, group, guild and say; Enter still answers."],
+    } },
+    { "1.179.3", "2026-12-14 07:00", L["Fishing: sound page, clearer session"], {
+        L["Fishing sound has its own page: master, effects, music, ambience and voices volumes, sound turned on, error voices silenced, from the first cast or in fishing mode only."],
+        L["Session stats: catches per hour, gold per hour with coin icons and skill points; hover a number to read what it means."],
+    } },
+    { "1.179.2", "2026-12-14 06:00", L["Fishing: catches counted, cast bar"], {
+        L["Catches are read as soon as the loot is ready, and from the loot chat line when auto-loot was faster; each catch shows above the panel."],
+        L["A thin cast bar under the fishing panel shows the time left on the bobber."],
+    } },
+    { "1.179.1", "2026-12-14 05:00", L["Fishing: one key, no double click"], {
+        L["The double right-click is gone: fishing is on the key bound in Key Bindings > AddOns > TemperedWorks; the panel shows it, or where to bind it."],
+    } },
+    { "1.179.0", "2026-12-14 04:00", L["Angler's journal and lures"], {
+        L["Angler's journal: every fish you caught, how many times, mastery, first and best zone, records, zones and milestones."],
+        L["Fishing panel: the lure on your pole with its time left, your lures in one click, and a warning before it ends."],
+    } },
+    { "1.178.0", "2026-12-14 02:30", L["Fishing module"], {
+        L["New Fishing module: the zone's threshold, your real catch chance and the fish of the place, learned from your own casts."],
+        L["Fishing mode: on the first cast the interface fades out, the splash gets louder and a clean panel shows zone, clock, skill, fish and session."],
+        L["One-button fishing: a key casts, hooks, equips the pole and applies lures."],
+    } },
     { "1.177.0", "2026-12-14 01:30", L["Raid frames: role sort, no doubled frames"], {
         L["Raid frames: the party block no longer shows in a raid on top of your group's column."],
         L["New option: sort the raid frames by role, tanks first, then healers, then damage (on by default)."],

@@ -47,6 +47,7 @@ Source : lignes `absent` de `tests/fixtures/api_reference.txt` (76 noms, etat 20
 - `SetTracking` -> `C_Minimap.SetTracking`
 - `ShowContainerSellCursor` -> `C_Container.ShowContainerSellCursor`
 - `UseContainerItem` -> `C_Container.UseContainerItem`
+- `EquipItemByName` -> `C_Item.EquipItemByName` (1.181.3, `/tw fish probe` : global MISSING ; equiper la canne et remettre les armes ne faisait rien)
 
 ## Absent, sans remplacement homonyme enregistre (remplacement = non-teste)
 `AuctionFrame`, `BANK_CONTAINER`, `CHAT_TIMESTAMP_FORMAT`, `C_ClassTrainer`, `C_QuestLog.GetQuestLogSpecialItemInfo`, `C_QuestLog.IsQuestLogSpecialItemInRange`, `C_TradeSkillUI.SelectRecipe`, `Details`, `GetActiveTalentGroup`, `GetCoinTextureString`, `GetFactionInfoByID`, `GetItemQualityColor`, `GetMerchantItemInfo`, `GetMinimapShape`, `GetMouseFocus`, `GetNumPartyMembers`, `GetNumRaidMembers`, `GetNumTrackingTypes`, `GetQuestIndexForWatch`, `GetQuestLogPushable`, `GetQuestLogSelection`, `GetQuestLogTitle`, `GetSpellInfo`, `GetTrackingInfo`, `GetUnspentTalentPoints`, `HasSoulstone`, `IsInsideQuestBlob`, `IsUsableSpell`, `MAX_WATCHABLE_QUESTS`, `MICRO_BUTTONS`, `MouseIsOver`, `NUM_BANKBAGSLOTS`, `NaowhForever`, `OffhandHasWeapon`, `QuestLogFrame`, `QuestLog_OpenToQuest`, `QuestLog_SetSelection`, `QuestPOIGetIconInfo`, `SelectQuestLogEntry`, `UnitAura`, `UnitBuff`, `UnitCharacterPoints`

@@ -1,5 +1,84 @@
 # Changelog
 
+## 1.181.4 - Fishing: no lure at 100 %
+- When your skill without a lure already catches 100 % in the zone (the zone's level, or the one learned from your own get-aways), no lure is put on: the fishing key casts straight away, the lure buttons are greyed with "no lure needed", the lure line says "100 % here: no lure needed" and the "lure ends" alert stays quiet. Without the zone's level, lures work as before.
+- The bonus of the lure put on by the key or a lure button is remembered, so a lure still running is taken out of the count.
+- Not checked in game.
+
+## 1.181.3 - Fishing: the pole really equips
+- Equipping the pole on entering fishing mode and putting the weapons back did nothing: `EquipItemByName` does not exist on Forever (seen with `/tw fish probe`); it now goes through `C_Item.EquipItemByName`.
+- `/tw fish probe` checks `C_Item.EquipItemByName`, `C_Item.GetItemInfoInstant` and `C_TooltipInfo.GetBagItem` instead of the missing globals.
+- Not checked in game.
+
+## 1.181.2 - Fishing: any pole, the best one
+- A pole was only recognised from a list of seven known poles, so another pole in hand was taken for a weapon: nothing was saved, nothing came back. Now any item of the "fishing pole" weapon type counts.
+- The pole taken from the bags is the one with the biggest fishing bonus, read from its tooltip ("Increased Fishing +N"), the known list as a fallback.
+- Entering fishing mode (key, button, /tw fish on) now puts that pole in hand, saving your weapons first (option "Pole in hand in fishing mode", out of combat only).
+- `/tw fish probe` shows the main hand, the best pole of the bags with its bonus, and the saved weapons.
+- Not checked in game.
+
+## 1.181.1 - Fishing: weapons back
+- Leaving fishing mode did not put the weapons back: they only came back after the idle pause, a mount or a fight, and only when the fishing key had equipped the pole. Now the weapons in hand are remembered as long as they are not a pole, so a pole taken by hand also saves them; they come back when fishing mode ends (any reason: Leave button, key, walking away, pause) and when you stop fishing without the mode.
+- In a fight: the swap is tried as the fight starts; if the pole is still in hand a second later, it is tried again as soon as the fight ends. Weapons you changed yourself in the meantime are left alone. Moved from the one-button part to the module, so it works with the fishing key off too.
+- Not checked in game.
+
+## 1.181.0 - Fishing: milestone cards
+- The angler's journal Milestones tab is a grid of cards (three per row): the goal's icon (the fish itself for fish goals), a title, what to do, the family, a progress bar with "have / goal" (money goals in coins), and once reached a gold border, a check and the date. Reached cards go after the others, the closest to done first; filters by family (left / right click) and by state (all, in progress, reached); the overall progress on top.
+- 76 milestones in nine families: catches (1 to 10,000, and 50 that got away), collection (different fish, the whole journal, fish caught 100 / 500 times), remarkable fish (Nightfin, Sunscale, Summer Bass, Winter Squid, Deviate, Darkshore Grouper, Oily Blackmouth, Firefin, Stonescale Eel, Lightning Eel, Greater Sagefish, Darkclaw Lobster, Whitescale Salmon, Large Mightfish, Tastyfish, Nat Pagle's four), trophies, treasure (chests, clams, gold fished), zones, time, skill (75 / 150 / 225 / 300), sessions and records (catches in a session, per hour, gold per hour, points).
+- A milestone reached while you fish pops a notification with a sound (option "Milestone notifications"); the ones already done before are marked silently at login, with that date.
+- Not checked in game.
+
+## 1.180.2 - Fishing: skill points counted
+- Skill-up animation (option "Skill-up animation", on): the panel's skill bar fills from the old rank to the new one with an ease-out, a gold glow flashes over it, a light sweeps across to the new fill, and "+1" rises next to the rank.
+- "Skill points" stayed at +0: a skill-up was compared with the cached rank, and that cache is cleared by the skill message itself, each cast and each gear change, so there was nothing to compare with. The session now keeps its own last known rank and compares the rank read from the game with it, on the skill events, again 0.3 s after the skill message, and every second while fishing. The time to the next point (tooltip) works from the first point.
+- Not checked in game.
+
+## 1.180.1 - Fishing chat: cleaner
+- The fishing chat looked rough in game (a framed box, whole lines in the channel colour, the realm after the name). Now: no box, the lines sit on the world with a soft shadow; a 2 px bar in the channel's colour starts each line, then a muted tag (Guild, Party, "to" for your whispers, the channel number), the name in class colour without its realm, and the message in plain text.
+- The game's input line is invisible in fishing mode until you press Enter (it comes back while you type, and as it was when the mode ends).
+- Not checked in game.
+
+## 1.180.0 - Fishing: simple chat
+- In fishing mode the game's chat fades out with the rest of the interface (only its input line stayed). A clean chat block (`UI/FishingChat.lua`, HUD widget "Fishing chat", movable) now shows the messages that matter: whispers (yours too), group and raid, guild and officer, say / yell / emotes, and optionally the public channels; names in class colour, lines in the game's chat colours, at most 6 lines (option), fading after 60 s (option, 0 = they stay). Enter still opens the game's input line to answer. Not shown when "Keep the chat" is on. The last lines received before the mode are shown when it starts.
+- Not checked in game (`Ambiguate`, `GetPlayerInfoByGUID` are new to the addon).
+
+## 1.179.3 - Fishing: sound page, clearer session
+- **Sound** has its own page in the Fishing settings (so the bobber's splash stands out): turn the game's sound and effects on if they are off, master volume (optional), effects, music, ambience and voices volumes, silence your character's error voices, sound in the background. When: from the first cast until you stop fishing (default, also without fishing mode), or in fishing mode only. Everything is saved before it changes and put back after the pause (or at the next login after a crash); changing an option while fishing applies at once.
+- **Session stats**: Time, Catches, Catches / hour, Value, Gold / hour, Skill points (the label with the gold per hour was cut, and "Next point" read "-" until a point was gained). The time to the next point moved into the Skill points tooltip; every number explains itself on hover.
+- Money in the fishing panel, toast and journal uses the game's coin icons (gold and silver, or silver and copper).
+- Not checked in game.
+
+## 1.179.2 - Fishing: catches counted, cast bar
+- Catches were not counted in game (counters and journal stayed still). Likely cause: auto-loot (or the fast loot of the Loot module) emptied the loot slots before `LOOT_OPENED` read them. The catch is now read at `LOOT_READY` first, then `LOOT_OPENED`, and if both find the slots empty, from the "You receive loot" chat lines that follow within 6 s of the bobber (gathered for half a second, counted once). `/tw fish probe` shows the last loot seen (event, fishing loot, items, skipped or not).
+- Each catch shows above the fishing panel (icon, name, count) for 4 s, or as a notification outside fishing mode. Option "Show each catch".
+- Cast bar: a thin line under the fishing panel while the line is out, shrinking with the time left on the bobber (orange under 5 s), with the seconds. Option "Cast bar".
+- Not checked in game.
+
+## 1.179.1 - Fishing: one key, no double click
+- The double right-click is removed (it did nothing in game, and stealing the right button fought the camera): fishing goes through the key bound in the game's Key Bindings > AddOns > TemperedWorks ("Fishing: cast, then hook"). Each press equips the pole, opens a clam, puts a lure on or casts, and hooks while the line is out; the first cast starts fishing mode.
+- The panel's footer shows that key, or, in orange, where to bind it when none is. `/tw fish probe` reports the bound key.
+- Not checked in game.
+
+## 1.179.0 - Angler's journal and lures
+- **Lures in the fishing panel**: the lure on your pole and its time left (orange under a minute, "No lure" when there is none), and the lures in your bags as buttons, the best one your skill can use first (underlined), the others greyed with the skill they need; a click puts it on the pole (secure macro, out of combat). A sound and a flash 30 s before the lure ends and when it is gone, with a reminder that the fishing key puts a new one on. Options "Lures in the panel" and "Lure running out".
+- **Angler's journal** (`UI/FishingJournal.lua`; the panel's Journal button, `/tw fish journal` or a key binding; account-wide, filled at once from what you already fished):
+  - Catches: every fish of the journal, caught or not, and anything else you fished; filter all / caught / missing, sort by count or name; mastery pips (10, 50, 100, 250, 500). Detail: count, first catch (date and zone), last, best zone, most in one session, auction value of all you caught, the zones where it lives, when it bites (night, day, season), cooking recipes.
+  - Zones: each zone fished with casts, escapes, threshold (learned or not), catch share and collection.
+  - Records: time fishing, casts, catches, escapes, different catches, value, sessions; longest session, most catches, best catches and gold per hour (10 min or more), most points; the last sessions of the character.
+  - Milestones: first catch, 100 / 1,000 / 5,000 catches, a trophy, a Nightfin Snapper, Nat Pagle's four fish, 40 Tastyfish, the whole journal, a fish mastered, 24 hours, Fishing 300.
+- Not checked in game: the lure buttons (secure macro `/use item` then `/use 16`), the journal window.
+
+## 1.178.0 - Fishing module
+- New module **Fishing** (Settings > World, on by default; `Data/Fishing.lua`, `Modules/Fishing*.lua`, `UI/FishingView.lua`):
+  - **Catch chance**: your skill with its bonus (pole, lure, gear: the modifier `GetProfessionInfo` gives), the zone's no-get-away threshold (Classic table, minimum = threshold - 95) and the chance between them (linear estimate, shown as such). Your own casts correct it: a fish that got away proves the zone needs more, 20 clean casts at a skill prove it needs at most that; the panel then says "learned", and shows the observed catch share.
+  - **The fish of the place**: what you caught here first (per zone and place, with its share and the session count), then the zone's typical catches (by skill bracket and fresh / sea water); a dot on fish you never caught, "Collected x/y"; Nightfin Snapper and Sunscale Salmon follow the server hour (four 6-hour blocks), Summer Bass and Winter Squid the season: out of their time they are dimmed with the time until they bite. Tooltip: the cooking recipes that use the fish and its auction price.
+  - **Fishing mode**: on the first cast (option), `/tw fish on` or its key binding. The elements the Visibility module knows fade out (chat, minimap and group frames can stay; windows you open are never touched; only the opacity changes, restored exactly), effects louder and music / ambience lower, and a clean panel shows zone and place, clock (server or local) with sun / moon, skill bar, catch chance, fish and session (time, catches out of casts, per hour and gold per hour, value, points, time to the next point measured on your last points). Ends after a pause without casting, when you walk away, mount or a fight starts. The Visibility module pauses meanwhile and gets a new condition "Fishing".
+  - **One button**: a key binding (Key Bindings > AddOns > TemperedWorks), an optional key active only in fishing mode, or a double right-click with a pole in hand (armed on the first click's release, not after a camera drag). Each press equips the best pole, opens a fished clam or crate, applies the best lure, or casts; while the line is out the same key interacts with the bobber (soft target interact on, during fishing only). Override bindings only, dropped as a fight starts; your weapons come back afterwards.
+  - Sound, bobber and auto-loot CVars are saved before any change and put back, even after a crash (next login). Rare / first catches flash the panel; session summary toast and the last 20 sessions kept; the Stranglethorn contest countdown (Sunday 14-16 h server); zones where you would catch everything when this one is too hard; schools you fished from marked on the world map.
+  - Small zone widget outside fishing mode (threshold and chance), with a pole in hand by default. `/tw fish [on|off|reset|probe]` (`probe` lists the APIs, CVars and item ids the module relies on, for the in-game check).
+- New icon `fish` (`Tools/build_art.py`).
+- Not checked in game: the double right-click, the bobber on the interact key, the escape message and every fishing API are untested on Forever.
+
 ## 1.177.0 - Raid frames: role sort, no doubled frames
 - Raid frames: with **Use them in a party too** on, the party block also showed in a raid, stacked over your own group's column (names written twice, icons on top of each other). A secure visibility driver now hides the party block whenever you are in a raid, in combat too.
 - New option **Sort by role: tanks, healers, damage** (Raid layout, on by default): in each column (or the whole block) tanks first, then healers, then damage, group order among equals (header `groupBy = ASSIGNEDROLE`). The settings preview follows it.

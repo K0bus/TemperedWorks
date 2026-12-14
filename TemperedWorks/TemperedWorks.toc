@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.177.0
+## Version: 1.181.4
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -21,6 +21,7 @@ Presets.lua
 Presets\Builtin.lua
 Calculator.lua
 Data\Gathering.lua
+Data\Fishing.lua
 Data\FlightRoutes.lua
 Data\NavTravel.lua
 Data\ProfessionSpells.lua
@@ -145,6 +146,12 @@ Modules\TomTomSkin.lua
 Nav\Graph.lua
 Modules\Navigation.lua
 Modules\Flight.lua
+Modules\Fishing.lua
+Modules\FishingButton.lua
+UI\FishingChat.lua
+Modules\FishingMode.lua
+UI\FishingView.lua
+UI\FishingJournal.lua
 UI\NavMap.lua
 RouteManager.lua
 ShoppingList.lua

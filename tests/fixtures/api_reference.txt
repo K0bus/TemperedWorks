@@ -7,6 +7,7 @@ present AcceptQuest
 present AcceptResurrect
 absent ActionButton_UpdateHotkeys
 absent AddQuestWatch
+unverified Ambiguate
 absent AuctionFrame
 present AuctionHouseFrame
 present Auctionator
@@ -78,6 +79,7 @@ present C_GossipInfo.SelectActiveQuest
 present C_GossipInfo.SelectAvailableQuest
 present C_GossipInfo.SelectOption
 present C_Item
+unverified C_Item.EquipItemByName
 present C_Item.GetItemCooldown
 present C_Item.GetItemCount
 present C_Item.GetItemID
@@ -231,6 +233,7 @@ present ChatFrame_RemoveMessageEventFilter
 present ChatTypeInfo
 present CheckInteractDistance
 present ClearCursor
+unverified ClearOverrideBindings
 absent ClickCastFrames
 present CloseAllBags
 present CloseLoot
@@ -254,12 +257,15 @@ present DELETE_ITEM_CONFIRM_STRING
 present DeclineGroup
 present DeleteCursorItem
 absent Details
+unverified ERR_FISH_ESCAPED
+unverified ERR_FISH_NOT_HOOKED
 present ERR_INV_FULL
 present ERR_ZONE_EXPLORED
 present ERR_ZONE_EXPLORED_XP
 present EditModeManagerFrame
 present Enum
 present EnumerateFrames
+unverified EquipItemByName
 present EventUtil
 present FACTION_BAR_COLORS
 present FACTION_STANDING_DECREASED
@@ -269,6 +275,8 @@ present FCF_OpenNewWindow
 present FCF_SavePositionAndDimensions
 present FCF_SetChatWindowFontSize
 present FCF_SetLocked
+unverified FISH_ESCAPED
+unverified FISH_NOT_HOOKED
 present ForeverDungeonJournal_NS
 present GOLD_AMOUNT
 absent GROUP_FINDER_CATEGORY_ID_DUNGEONS
@@ -294,6 +302,8 @@ absent GetAddOnMetadata
 unverified GetAvailableQuestID
 present GetBindLocation
 present GetBindingAction
+unverified GetBindingKey
+unverified GetBindingText
 present GetBuildInfo
 present GetCVar
 present GetCategoryList
@@ -314,6 +324,7 @@ present GetGuildBankWithdrawMoney
 present GetInstanceInfo
 unverified GetInventoryItemCount
 present GetInventoryItemDurability
+unverified GetInventoryItemID
 present GetInventoryItemLink
 present GetInventoryItemTexture
 unverified GetInventorySlotInfo
@@ -366,6 +377,7 @@ absent GetNumTrackingTypes
 present GetNumTrainerServices
 unverified GetPetHappiness
 present GetPlayerFacing
+unverified GetPlayerInfoByGUID
 unverified GetPrimaryTalentTree
 present GetProfessionInfo
 present GetProfessions
@@ -427,6 +439,7 @@ absent InviteUnit
 absent IsAddOnLoaded
 present IsAltKeyDown
 present IsControlKeyDown
+unverified IsFishingLoot
 present IsFlying
 present IsGuildMember
 present IsInGroup
@@ -438,6 +451,7 @@ absent IsItemInRange
 present IsModifiedClick
 present IsMounted
 present IsMouseButtonDown
+unverified IsMouselooking
 present IsPlayerSpell
 present IsQuestCompletable
 present IsQuestLogSpecialItemInRange
@@ -470,6 +484,7 @@ present MerchantFrame_UpdateMerchantInfo
 present Minimap
 present MinimapCluster
 absent MouseIsOver
+unverified MouselookStop
 present NEW_ITEM_ATLAS_BY_QUALITY
 present NO
 present NUM_BAG_SLOTS
@@ -536,6 +551,8 @@ absent SetAbandonQuest
 present SetCVar
 present SetChatColorNameByClass
 present SetItemRef
+unverified SetOverrideBinding
+unverified SetOverrideBindingClick
 present SetPortraitTexture
 present SetRaidTargetIconTexture
 absent SetTracking
@@ -628,6 +645,7 @@ present UpdateAddOnMemoryUsage
 absent UseContainerItem
 present WOW_PROJECT_ID
 present WOW_PROJECT_MAINLINE
+unverified WorldFrame
 present WorldMapFrame
 unverified WorldMapTrackingPinButtonMixin
 present YES

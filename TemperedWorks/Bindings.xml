@@ -2,4 +2,11 @@
     <Binding name="TEMPEREDWORKS_JOURNAL" header="TEMPEREDWORKS" category="ADDONS">
         TemperedWorks_ToggleJournal()
     </Binding>
+    <Binding name="CLICK TemperedWorksFishButton:LeftButton" category="ADDONS"/>
+    <Binding name="TEMPEREDWORKS_FISHMODE" category="ADDONS">
+        TemperedWorks_ToggleFishingMode()
+    </Binding>
+    <Binding name="TEMPEREDWORKS_FISHJOURNAL" category="ADDONS">
+        TemperedWorks_ToggleFishingJournal()
+    </Binding>
 </Bindings>
