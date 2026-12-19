@@ -48,9 +48,9 @@ function D:Run() return self.cdb.run end
 
 --- Pure: the instance copy a creature GUID belongs to ("Creature-0-server-map-zoneUID-npc-spawn"): every copy
 --- of a dungeon (each reset) has its own zoneUID, the map id alone cannot tell two runs apart. Nil for players and
---- objects. (non-teste on Forever: the GUID layout is the one of the other Classic clients.)
+--- objects, and for a secret GUID (Forever hides unit identity in some states: seen in game on nameplates, 1.181.6).
 function D.CopyOf(guid)
-    if type(guid) ~= "string" then return nil end
+    if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
     local kind, map, zone = guid:match("^(%a+)%-[^-]*%-[^-]*%-([^-]*)%-([^-]*)%-")
     if (kind == "Creature" or kind == "Vehicle") and zone and zone ~= "0" then return map .. ":" .. zone end
     return nil

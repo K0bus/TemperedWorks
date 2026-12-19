@@ -2238,6 +2238,8 @@ do
   assert(not Dg.cdb.run and Dg.cdb.last.xp == 300 and not Dg.frame:IsShown(), "leaving ends the run")
   -- dying: released outside as a ghost keeps the run; the corpse run back into the same copy goes on
   assert(Dg.CopyOf("Creature-0-4372-36-1234-639-00002A1B2C") == "36:1234" and not Dg.CopyOf("Player-4372-0ABC") and not Dg.CopyOf(nil), "copy from a creature GUID")
+  do local sv = issecretvalue; issecretvalue = function(v) return v == "SECRET" end
+    assert(Dg.CopyOf("SECRET") == nil, "a secret GUID is skipped, not indexed"); issecretvalue = sv end
   local ghost, guid, sDead, sGuid0 = false, "Creature-0-1-36-1234-639-0001", UnitIsDeadOrGhost, UnitGUID
   UnitIsDeadOrGhost = function() return ghost end
   UnitGUID = function() return guid end
