@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.181.6", "2026-12-19 12:30", L["Dungeon tracker: dying no longer restarts the run"], {
+        L["Running back in after a death keeps the run and its killed bosses; a reset dungeon is recognised by its creatures and starts a new run."],
+    } },
+    { "1.181.5", "2026-12-19 12:00", L["Advisor: quests ready, once"], {
+        L["The \"Quest ready to turn in\" notification no longer fires again for every complete quest after a login or a /reload; a new Advisor option turns it off."],
+    } },
     { "1.181.4", "2026-12-14 12:00", L["Fishing: no lure at 100 %"], {
         L["When you already catch 100 % in the zone without a lure, the fishing key, the lure buttons and the lure alert leave lures alone."],
     } },

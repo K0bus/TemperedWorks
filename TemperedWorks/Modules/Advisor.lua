@@ -18,14 +18,15 @@ local A = CW.Modules.Register("Advisor", {
     icon = "star",
     default = false, -- a new module: off until chosen (the Leveling and Complete presets turn it on)
     defaults = { craft = true, profit = true, sell = true, chores = true, leveling = true, showWidget = true, rows = 3, minChance = 25, minRoi = 30,
-        minProfit = 5, sellQuality = 2, bank = true, bagsLow = 4, repairBelow = 35, showBackground = true, opacity = 85, crateBonus = 0, crateCount = true },
-    charDefaults = { givers = {} }, -- questID -> { name, zone }: who gave the quest, to say where to turn it in
+        minProfit = 5, sellQuality = 2, bank = true, bagsLow = 4, repairBelow = 35, showBackground = true, opacity = 85, crateBonus = 0, crateCount = true, questToast = true },
+    charDefaults = { givers = {}, seenReady = {}, readySeeded = false }, -- givers: questID -> { name, zone }, to say where to turn it in; seenReady: quests already toasted
     options = {
         { key = "craft", basic = true, group = L["Suggestions"], type = "check", label = L["What to craft now"], hint = L["Suggests a recipe you can make from your bags that still gives skill-ups."] },
         { key = "profit", basic = true, group = L["Suggestions"], type = "check", label = L["Profitable crafts"], hint = L["A notification when a recipe you can make now becomes worth selling (needs Auctionator)."] },
         { key = "sell", basic = true, group = L["Suggestions"], type = "check", label = L["What to sell"], hint = L["At a vendor, offers to sell the gear that is not an upgrade (needs the Gear module)."] },
         { key = "bank", basic = true, group = L["Suggestions"], type = "check", label = L["Off-spec gear to the bank"], hint = L["At the bank, offers to store the pieces only your other talent group wears (not those of an equipment set)."] },
         { key = "chores", basic = true, group = L["Suggestions"], type = "check", label = L["Errands"], hint = L["Repair, bags almost full, mail waiting, quests ready to turn in."] },
+        { key = "questToast", basic = true, group = L["Suggestions"], type = "check", label = L["Quest ready notifications"], hint = L["A notification when a quest becomes complete. The errand stays in the list."] },
         { key = "leveling", basic = true, group = L["Suggestions"], type = "check", label = L["Where to level"], hint = L["A zone that fits your level and the dungeon with the most upgrades for you."] },
         { key = "showWidget", basic = true, group = L["Widget"], type = "check", label = L["Show the on-screen widget"], hint = L["The short list on your screen. Turn it off to read the suggestions in the Advisor window only (/tw advice); notifications stay."] },
         { key = "rows", basic = true, group = L["Widget"], type = "number", min = 1, max = 5, step = 1, label = L["Suggestions shown"], hint = L["How many suggestions the widget lists at once, best first."] },
@@ -349,23 +350,37 @@ local function suggestBank(self, list)
         text = L["Your other spec's gear frees your bags."], act = { "bank" }, label = L["Store"], tip = plan.tip }
 end
 
+-- One toast per quest, when it becomes complete. The quests already toasted are kept per character
+-- (cdb.seenReady), so a /reload or a new login does not announce them again. Nothing is read while the
+-- quest log is still empty: at login it fills a moment after the first events, and seeding from an empty
+-- log made every quest already complete look new. The first filled read only seeds the list.
+function A:ToastReady(ids)
+    local Q = C_QuestLog
+    local entries = Q and Q.GetNumQuestLogEntries and Q.GetNumQuestLogEntries() or 0
+    if entries == 0 then return end
+    local cdb = self.cdb
+    local seen, first = cdb.seenReady, not cdb.readySeeded
+    cdb.readySeeded = true
+    local now = {}
+    for _, id in ipairs(ids) do
+        now[id] = true
+        if not seen[id] then
+            seen[id] = true
+            if not first and self.db.questToast then
+                CW.Toast.Show({ key = "ready:" .. id, title = L["Quest ready to turn in"], duration = 8,
+                    text = A.TurnInWhere({ id }, cdb.givers) or L["Go back to the quest giver."] })
+            end
+        end
+    end
+    for id in pairs(seen) do if not now[id] then seen[id] = nil end end -- turned in, abandoned or no longer complete
+end
+
 local function suggestChores(self, list)
     local comfort = CW.Modules.Get("Comfort")
     local autoRepair = comfort and comfort.enabled and comfort.db.repair
     local cost = self.merchant and CanMerchantRepair and CanMerchantRepair() and GetRepairAllCost and GetRepairAllCost() or 0
     local ids = readyQuests()
-    -- one toast per quest, when it becomes complete (the ones already done at login only seed the list)
-    local seen, first = self.seenReady or {}, self.seenReady == nil
-    self.seenReady = seen
-    for _, id in ipairs(ids) do
-        if not seen[id] then
-            seen[id] = true
-            if not first then
-                CW.Toast.Show({ key = "ready:" .. id, title = L["Quest ready to turn in"], duration = 8,
-                    text = A.TurnInWhere({ id }, self.cdb.givers) or L["Go back to the quest giver."] })
-            end
-        end
-    end
+    self:ToastReady(ids)
     for _, s in ipairs(A.Chores({ durability = durabilityPct(), repairBelow = self.db.repairBelow, free = freeSlots(),
         bagsLow = self.db.bagsLow, mail = HasNewMail and HasNewMail(), ready = #ids, readyIDs = ids, givers = self.cdb.givers })) do
         if s.id == "repair" and cost > 0 and not autoRepair then
@@ -601,7 +616,7 @@ A:On("QUEST_ACCEPTED", function(self, ...)
     if self.giver and type(id) == "number" then self.cdb.givers[id] = { name = self.giver, zone = GetZoneText and GetZoneText() or "" } end
     self.giver = nil
 end)
-local function forget(self, _, id) if id then self.cdb.givers[id] = nil; if self.seenReady then self.seenReady[id] = nil end end end
+local function forget(self, _, id) if id then self.cdb.givers[id] = nil; self.cdb.seenReady[id] = nil end end
 A:On("QUEST_TURNED_IN", forget)
 A:On("QUEST_REMOVED", forget)
 A:On("MERCHANT_SHOW", function(self) self.merchant = true; self:Dirty() end)

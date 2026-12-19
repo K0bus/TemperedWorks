@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.181.6 - Dungeon tracker: dying no longer restarts the run
+- Releasing at the graveyard after a death and running back in no longer ends the dungeon run: XP, gold, items and the killed bosses in the quest tracker carry on. Coming back to life outside the dungeon (spirit healer) still ends it.
+- A reset dungeon is now told apart from the same copy: the creatures' identifiers carry the instance copy, and a creature from another copy ends the old run (the next combat starts the new one).
+- Not checked in game.
+
+## 1.181.5 - Advisor: quests ready, once
+- The "Quest ready to turn in" notification no longer fires for every quest already complete after a login or a /reload: the quests already announced are kept per character, and nothing is counted while the quest log is still empty at login.
+- New Advisor option "Quest ready notifications" to turn these notifications off while keeping the errand in the list.
+- Not checked in game.
+
 ## 1.181.4 - Fishing: no lure at 100 %
 - When your skill without a lure already catches 100 % in the zone (the zone's level, or the one learned from your own get-aways), no lure is put on: the fishing key casts straight away, the lure buttons are greyed with "no lure needed", the lure line says "100 % here: no lure needed" and the "lure ends" alert stays quiet. Without the zone's level, lures work as before.
 - The bonus of the lure put on by the key or a lure button is remembered, so a lure still running is taken out of the count.
