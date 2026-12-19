@@ -5,6 +5,10 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.182.0", "2026-12-19 15:00", L["Raid frames: auras that keep up, totems in a pile"], {
+        L["The buff and debuff icons of the raid frames no longer freeze after a roster change or a member coming back from far away."],
+        L["Shaman totems and group auras (Devotion Aura, Trueshot Aura...) can be piled into one small stack or hidden: Raid frames > Raid auras."],
+    } },
     { "1.181.6", "2026-12-19 12:30", L["Dungeon tracker: dying no longer restarts the run"], {
         L["Running back in after a death keeps the run and its killed bosses; a reset dungeon is recognised by its creatures and starts a new run."],
     } },

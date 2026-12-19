@@ -584,6 +584,7 @@ CW.ApiList = {
     "UnitAttackSpeed",
     "UnitAura",
     "UnitBuff",
+    "UnitCanAssist",
     "UnitCanAttack",
     "UnitCastingDuration",
     "UnitCastingInfo",

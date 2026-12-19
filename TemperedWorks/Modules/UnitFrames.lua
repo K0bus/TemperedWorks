@@ -27,6 +27,36 @@ function CW.StyleAuraParts(bd, cd, fs, st)
     end
 end
 
+--- The initializer of one aura button of a container group: icon, cooldown, count, 1 px frame in colour `border`.
+local function auraButtonInit(c, border)
+    return function(btn)
+        c.btns[#c.btns + 1] = btn
+        local ok3, e3 = pcall(function()
+            btn:SetSize(c.size, c.size) -- the container does not size its buttons: a button without a size draws nothing
+            -- same look as the Tracker icons: 1 px frame, inset icon, themed stack count
+            local bd = CreateFrame("Frame", nil, btn, "BackdropTemplate")
+            bd:SetAllPoints(btn)
+            bd:SetFrameLevel(max(0, btn:GetFrameLevel() - 1)) -- behind the icon texture, which is drawn by the button itself
+            Theme.ApplyBackdrop(bd, "bg", "border")
+            bd:SetBackdropBorderColor(border[1], border[2], border[3])
+            local tex = btn:CreateTexture(nil, "ARTWORK")
+            tex:SetPoint("TOPLEFT", 1, -1); tex:SetPoint("BOTTOMRIGHT", -1, 1)
+            tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            btn:SetIcon(tex)
+            local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
+            cd:SetAllPoints(tex)
+            cd:SetHideCountdownNumbers(false)
+            btn:SetDurationCooldown(cd)
+            local fs = Theme.CreateFontString(btn, 12, "white", "OVERLAY")
+            fs:SetPoint("BOTTOMRIGHT", -2, 2)
+            btn:SetApplicationCount(fs, {})
+            btn.twBd, btn.twCd, btn.twFs = bd, cd, fs
+            CW.StyleAuraParts(bd, cd, fs, c.style)
+        end)
+        if not ok3 then CW.AuraGroupError = tostring(e3) end -- shown by /tw uf container
+    end
+end
+
 --- The game's own aura display (AuraContainer, patch 12.1): it shows the auras of a unit for a filter string in combat and in instances,
 --- where addon code is not allowed to read them. Our code only describes it (unit, filter, size, spacing) and gives each button its
 --- icon, cooldown and count regions; the game fills them. Returns the container, or nil and why (no such frame in this client...).
@@ -38,34 +68,7 @@ function CW.AuraGroup(parent, unit, filter, o)
     local ok2, err = pcall(function()
         c:SetEnabled(false)
         -- same order as Platynator: empty group + initializer, then the options one call at a time
-        c:AddAuraGroup("g", "", {
-            initializeFrame = function(btn)
-                c.btns[#c.btns + 1] = btn
-                local ok3, e3 = pcall(function()
-                    btn:SetSize(c.size, c.size) -- the container does not size its buttons: a button without a size draws nothing
-                    -- same look as the Tracker icons: 1 px frame, inset icon, themed stack count
-                    local bd = CreateFrame("Frame", nil, btn, "BackdropTemplate")
-                    bd:SetAllPoints(btn)
-                    bd:SetFrameLevel(max(0, btn:GetFrameLevel() - 1)) -- behind the icon texture, which is drawn by the button itself
-                    Theme.ApplyBackdrop(bd, "bg", "border")
-                    bd:SetBackdropBorderColor(o.border[1], o.border[2], o.border[3])
-                    local tex = btn:CreateTexture(nil, "ARTWORK")
-                    tex:SetPoint("TOPLEFT", 1, -1); tex:SetPoint("BOTTOMRIGHT", -1, 1)
-                    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                    btn:SetIcon(tex)
-                    local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
-                    cd:SetAllPoints(tex)
-                    cd:SetHideCountdownNumbers(false)
-                    btn:SetDurationCooldown(cd)
-                    local fs = Theme.CreateFontString(btn, 12, "white", "OVERLAY")
-                    fs:SetPoint("BOTTOMRIGHT", -2, 2)
-                    btn:SetApplicationCount(fs, {})
-                    btn.twBd, btn.twCd, btn.twFs = bd, cd, fs
-                    CW.StyleAuraParts(bd, cd, fs, c.style)
-                end)
-                if not ok3 then CW.AuraGroupError = tostring(e3) end -- shown by /tw uf container
-            end,
-        })
+        c:AddAuraGroup("g", "", { initializeFrame = auraButtonInit(c, o.border) })
         c:SetUnit(unit)
     end)
     if not ok2 then return nil, tostring(err) end
@@ -73,8 +76,36 @@ function CW.AuraGroup(parent, unit, filter, o)
     return c
 end
 
+--- A second group `key` in container `c` (made by CW.AuraGroup), with the same icon look and border `o.border`; laid out after the
+--- first one (layoutIndex 2). Returns true when the game took it. Set it up with CW.AuraGroupSetExtra.
+function CW.AuraGroupAdd(c, key, o)
+    if not c then return false end
+    if c.extra and c.extra[key] then return true end
+    local ok = pcall(c.AddAuraGroup, c, key, "", { initializeFrame = auraButtonInit(c, o.border), layout = { layoutIndex = 2 } })
+    if ok then c.extra = c.extra or {}; c.extra[key] = true end
+    return ok
+end
+
+--- Describe the extra group `key`: o = { enabled, filter, max, candidates (candidateFilters table), spacing, groupSpacing }.
+function CW.AuraGroupSetExtra(c, key, o)
+    if not (c and c.extra and c.extra[key]) then return end
+    if not o.enabled then pcall(c.SetAuraGroupEnabled, c, key, false) return end
+    pcall(c.SetAuraGroupLayout, c, key, { elementSpacing = o.spacing or 1, lineSpacing = 1, groupSpacing = o.groupSpacing or 2, layoutIndex = 2 })
+    if o.filter then pcall(c.SetAuraGroupFilterString, c, key, o.filter) end
+    if o.candidates then pcall(c.SetAuraGroupCandidateFilters, c, key, o.candidates) end
+    pcall(c.SetAuraGroupMaxFrameCount, c, key, o.max or 1)
+    pcall(c.SetAuraGroupEnabled, c, key, true)
+end
+
+--- Rebuild every icon of container `c` from the unit's current auras. The container only follows UNIT_AURA for its unit token: when
+--- the token now names someone else (raid reshuffle) or updates were missed (member far away, reconnect), its list goes stale.
+function CW.AuraGroupRefresh(c)
+    if c then pcall(c.UpdateAllAuras, c) end
+end
+
 --- Resize / refilter an AuraGroup container (every call in its own pcall). It also (re)enables the group and the container: a
 --- container is disabled until SetEnabled(true), which is what Platynator does after SetUnit.
+--- o.candidates: candidate filters of the main group (a table; {} clears them); nil leaves them as they are.
 function CW.AuraGroupSet(c, o)
     if not c then return end
     c.size = o.size
@@ -85,6 +116,7 @@ function CW.AuraGroupSet(c, o)
     end
     pcall(c.SetAuraGroupLayout, c, "g", { elementSpacing = o.gap, lineSpacing = o.gap })
     if o.filter then pcall(c.SetAuraGroupFilterString, c, "g", o.filter) end
+    if o.candidates then pcall(c.SetAuraGroupCandidateFilters, c, "g", o.candidates) end
     pcall(c.SetAuraGroupMaxFrameCount, c, "g", o.max)
     pcall(c.SetAuraGroupEnabled, c, "g", true)
     pcall(c.SetEnabled, c, true)
@@ -1410,6 +1442,7 @@ end
 CW.Modules.RegisterCommand(U, "uf", function(self, arg, _, say)
     if arg == "auras" then self:DiagnoseAuras(say)
     elseif arg == "container" then self:DiagnoseContainer(say)
+    elseif arg == "raidauras" and self.raidPart then self.raidPart:DiagnoseAuras(say)
     elseif arg == "combo" then
         local _, class = UnitClass("player")
         local _, token = UnitPowerType("player")

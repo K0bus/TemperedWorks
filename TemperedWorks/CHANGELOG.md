@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.182.0 - Raid frames: auras that keep up, totems in a pile
+- The buff and debuff icons of the raid frames could stop updating: the game's aura display only follows its unit token (raid5...), so when the raid was reshuffled and the token named someone else, or a member came back from far away, it kept an old list. The icons are now rebuilt on every roster change, when a frame gets its unit, when a member comes back in range or online, after a fight, and by a slow sweep (each frame about every 5 s).
+- New options in Raid auras: "Shaman totems" and "Group auras" (paladin auras, Trueshot Aura, Leader of the Pack, Moonkin Aura, Blood Pact): shown, piled (default: out of the buff list, in one small overlapping stack with a gold frame after the buffs, so they no longer take the buff slots) or hidden. The editor shows a pile on some simulated members.
+- The spell ids of these buffs come from memory: `/tw uf raidauras` lists the buffs of your friendly target (or yours) with their ids, out of combat, to add a missing one.
+- Not checked in game.
+
 ## 1.181.6 - Dungeon tracker: dying no longer restarts the run
 - Releasing at the graveyard after a death and running back in no longer ends the dungeon run: XP, gold, items and the killed bosses in the quest tracker carry on. Coming back to life outside the dungeon (spirit healer) still ends it.
 - A reset dungeon is now told apart from the same copy: the creatures' identifiers carry the instance copy, and a creature from another copy ends the old run (the next combat starts the new one).

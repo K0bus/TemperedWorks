@@ -592,6 +592,7 @@ present UnitAffectingCombat
 unverified UnitAttackSpeed
 absent UnitAura
 absent UnitBuff
+unverified UnitCanAssist
 present UnitCanAttack
 present UnitCastingDuration
 present UnitCastingInfo

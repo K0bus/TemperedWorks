@@ -3106,6 +3106,21 @@ do
     fp, fx, fy = RF.StripFlow("bottomright"); assert(fp == "BOTTOMRIGHT" and fx == -1 and fy == 1, "bottom right strip fills leftwards, upwards")
     fp, fx, fy = RF.StripFlow("bottomleft"); assert(fp == "BOTTOMLEFT" and fx == 1 and fy == 1, "bottom left strip fills rightwards")
     fp, fx = RF.StripFlow("center"); assert(fp == "LEFT" and fx == 1, "centre strip from its left")
+    do -- totems and group auras: out of the buff list, piled (or hidden) by category
+        assert(RF.db.totems == "stack" and RF.db.groupAuras == "stack", "totems and group auras piled by default")
+        local ex, pile = RF.PileSets(RF.db)
+        assert(ex[8076] and pile[8076] and ex[465] and pile[465], "Strength of Earth and Devotion Aura excluded and piled")
+        assert(not ex[139], "an ordinary buff stays in the list")
+        RF.db.totems, RF.db.groupAuras = "hide", "show"
+        ex, pile = RF.PileSets(RF.db)
+        assert(ex[8076] and not ex[465] and pile == nil, "hidden totems: excluded, nothing piled; shown group auras untouched")
+        RF.db.totems = "show"
+        ex, pile = RF.PileSets(RF.db)
+        assert(ex == nil and pile == nil, "everything shown: no filter")
+        RF.db.totems, RF.db.groupAuras = "stack", "stack"
+        assert(RF.PileStep(14) == 3 and RF.PileStep(24) == 6 and RF.PileWidth(14) == 14 + 4 * 3, "pile offset and width")
+        RF:RefreshAuras(); RF:SweepAuras(4) -- no error without live containers
+    end
     -- small group: a party of five (or a small raid) gets the larger size, a bigger raid the normal one
     assert(RF.IsSmall(RF.db, 5) == true and RF.IsSmall(RF.db, 6) == false and RF.IsSmall(RF.db, 0) == false, "small group up to 5 members")
     RF.db.smallLayout = false; assert(RF.IsSmall(RF.db, 3) == false, "small group size off"); RF.db.smallLayout = true

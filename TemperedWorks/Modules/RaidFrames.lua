@@ -10,6 +10,7 @@ local L = CW.L
 local Theme = CW.Theme
 local format, ipairs, pairs, pcall, type, max, ceil, floor = string.format, ipairs, pairs, pcall, type, math.max, math.ceil, math.floor
 
+local PILE_CHOICES = { { "show", L["Show"] }, { "stack", L["Pile up"] }, { "hide", L["Hide"] } }
 local POSITIONS = { { "topleft", L["Top left"] }, { "topright", L["Top right"] }, { "bottomleft", L["Bottom left"] }, { "bottomright", L["Bottom right"] }, { "center", L["Center"] } }
 
 -- A part of the unit frames module (switch `raid`), merged from the former RaidFrames module (Migrations step 11 moves its settings).
@@ -21,7 +22,8 @@ local KEYS = {}
 local RAW_DEFAULTS = { showRaid = true, inParty = false, width = 84, height = 38, perColumn = 5, gap = 2, showName = true, showRole = true, showPower = false,
         showAbsorb = true, barTexture = "gloss", sortByGroup = true, sortRole = true, anchor = "left", healthText = "none", classColor = true, dimRange = true, rangeAlpha = 45, hideBlizzard = true,
         buffs = "mine", buffPos = "topright", buffCount = 3, debuffs = "all", debuffPos = "bottomleft", debuffCount = 3, auraSize = 14, auraTimer = false,
-        smallLayout = true, smallMax = 5, smallWidth = 150, smallHeight = 48, smallAuraSize = 18, tooltip = "default" }
+        smallLayout = true, smallMax = 5, smallWidth = 150, smallHeight = 48, smallAuraSize = 18, tooltip = "default",
+        totems = "stack", groupAuras = "stack" }
 for k, v in pairs(RAW_DEFAULTS) do
     local nk = "raid" .. k:sub(1, 1):upper() .. k:sub(2)
     KEYS[k] = nk
@@ -73,6 +75,10 @@ local OPTIONS = {
         { key = "raidDebuffCount", group = L["Raid auras"], type = "number", min = 1, max = 6, step = 1, label = L["Debuffs shown"], hint = L["How many debuff icons a frame shows at most."] },
         { key = "raidAuraSize", group = L["Raid auras"], type = "number", min = 8, max = 28, step = 1, label = L["Icon size"], hint = L["Size of the buff and debuff icons, in pixels."] },
         { key = "raidAuraTimer", group = L["Raid auras"], type = "check", label = L["Timer numbers"], hint = L["The time left written on each icon. The cooldown spiral shows it anyway."] },
+        { key = "raidTotems", basic = true, group = L["Raid auras"], type = "choice", choices = PILE_CHOICES, label = L["Shaman totems"],
+          hint = L["The buffs of the shaman totems (Strength of Earth, Mana Spring, Windfury...): shown like the other buffs, piled into one small stack after them, or hidden."] },
+        { key = "raidGroupAuras", basic = true, group = L["Raid auras"], type = "choice", choices = PILE_CHOICES, label = L["Group auras"],
+          hint = L["The auras a paladin, hunter, druid or warlock pet spreads to the whole group (Devotion Aura, Trueshot Aura, Blood Pact...): shown, piled with the totems, or hidden."] },
         { key = "raidDimRange", basic = true, group = L["Raid range"], type = "check", label = L["Dim members out of range"], hint = L["Like the party frames: a member in another zone is out of range, otherwise the healing spell of the unit frames' range option counts, else the game's group range (about 40 yards)."] },
         { key = "raidRangeAlpha", group = L["Raid range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the frame of a member out of range stays."] },
         { key = "raidHideBlizzard", basic = true, group = L["Game frames"], type = "check", label = L["Hide the game's raid frames"], hint = L["Moves the game's own raid and party frames out of sight (and puts them back when this is off)."] },
@@ -199,6 +205,58 @@ end
 -- instances, where addon code cannot read other units' auras. Our code only says which unit, which filter, how many, how big, where.
 ----------------------------------------------------------------------
 local BUFF_FILTER, DEBUFF_FILTER = U.BUFF_FILTER, U.DEBUFF_FILTER
+
+-- Buffs that every member wears at once, noise on a raid frame: the spell ids of the aura each one puts on the members (classic ranks,
+-- then the later ones; an id this client does not have just never matches). From memory, not checked in the client: `/tw uf raidauras`
+-- lists the spell ids on your friendly target, so a missing one can be added here.
+R.TOTEM_IDS = {
+    8076, 8162, 8163, 10441, 25362, 25527,                     -- Strength of Earth
+    8072, 8156, 8157, 10403, 10404, 10405, 25506, 25507,       -- Stoneskin
+    8836, 10626, 25360, 25359,                                 -- Grace of Air
+    5677, 10491, 10493, 10494, 25569,                          -- Mana Spring
+    5672, 6371, 6372, 10460, 10461, 25566,                     -- Healing Stream
+    8516, 10608, 10610, 25583, 25584,                          -- Windfury Totem
+    8185, 10534, 10535, 25562,                                 -- Fire Resistance
+    8182, 10476, 10477, 25559,                                 -- Frost Resistance
+    10596, 10598, 10599, 25573, 25574,                         -- Nature Resistance
+    15108, 15109, 15110, 25576,                                -- Windwall
+    8178, 25909, 2895, 30708,                                  -- Grounding, Tranquil Air, Wrath of Air, Totem of Wrath
+    16191, 17355, 17360, 39609,                                -- Mana Tide
+}
+R.GROUP_AURA_IDS = {
+    465, 10290, 643, 10291, 1032, 10292, 10293, 27149,         -- Devotion Aura
+    7294, 10298, 10299, 10300, 10301, 27150,                   -- Retribution Aura
+    19746, 20218, 32223,                                       -- Concentration, Sanctity, Crusader Aura
+    19876, 19895, 19896, 27151, 19888, 19897, 19898, 27152,    -- Shadow and Frost Resistance Aura
+    19891, 19899, 19900, 27153,                                -- Fire Resistance Aura
+    19506, 20905, 20906, 27066,                                -- Trueshot Aura
+    24932, 24907, 34123,                                       -- Leader of the Pack, Moonkin Aura, Tree of Life
+    6307, 7804, 7805, 11766, 11767, 27268,                     -- Blood Pact (imp)
+}
+
+--- Pure: the spell id sets the buff strip leaves out and the ones it piles, for the options `db`: exclude, pile (maps id -> true, or nil
+--- when empty). A category shown normally is in neither.
+function R.PileSets(db)
+    local exclude, pile
+    for _, c in ipairs({ { db.totems, R.TOTEM_IDS }, { db.groupAuras, R.GROUP_AURA_IDS } }) do
+        local mode = c[1]
+        if mode == "stack" or mode == "hide" then
+            exclude = exclude or {}
+            for _, id in ipairs(c[2]) do exclude[id] = true end
+            if mode == "stack" then
+                pile = pile or {}
+                for _, id in ipairs(c[2]) do pile[id] = true end
+            end
+        end
+    end
+    return exclude, pile
+end
+
+local PILE_MAX = 5
+--- Pure: the offset between two icons of the pile (they overlap: each one shows a sliver of the one below) and the room it takes.
+function R.PileStep(size) return max(3, floor(size / 4)) end
+function R.PileWidth(size) return size + (PILE_MAX - 1) * R.PileStep(size) end
+
 local CORNER = { topleft = "TOPLEFT", topright = "TOPRIGHT", bottomleft = "BOTTOMLEFT", bottomright = "BOTTOMRIGHT", center = "CENTER" }
 
 --- Pure: the anchor point and offsets of an icon strip at `pos` (the strip stays 2 px inside the frame; at the bottom it stays over the
@@ -218,11 +276,11 @@ function R.StripFlow(pos)
     return p, p:find("RIGHT", 1, true) and -1 or 1, p:find("BOTTOM", 1, true) and 1 or -1
 end
 
-local function placeStrip(b, c, pos, count, size)
+local function placeStrip(b, c, pos, count, size, extra)
     if not c then return end
     local p, x, y = R.AuraAnchor(pos)
     local start, gx, gy = R.StripFlow(pos)
-    local width = count * (size + 1) - 1
+    local width = count * (size + 1) - 1 + (extra or 0)
     pcall(function()
         c:ClearAllPoints()
         c:SetSize(width, size)
@@ -259,8 +317,23 @@ local function layoutAuras(b)
         local c = b[key]
         if c then
             if filter then
-                CW.AuraGroupSet(c, { filter = filter, max = db[k .. "Count"], size = size, gap = 1, style = style })
-                placeStrip(b, c, db[k .. "Pos"], db[k .. "Count"], size)
+                local extra
+                if k == "buff" then
+                    -- totems and group auras: out of the buff list, and piled in a second group after it (or not shown at all)
+                    local exclude, pile = R.PileSets(db)
+                    CW.AuraGroupSet(c, { filter = filter, max = db.buffCount, size = size, gap = 1, style = style,
+                        candidates = exclude and { excludeSpellIDs = exclude } or {} })
+                    if pile and CW.AuraGroupAdd(c, "pile", { border = { Theme.Color("gold") } }) then
+                        CW.AuraGroupSetExtra(c, "pile", { enabled = true, filter = filter, max = PILE_MAX, candidates = { includeSpellIDs = pile },
+                            spacing = R.PileStep(size) - size, groupSpacing = 2 })
+                        extra = 2 + R.PileWidth(size)
+                    else
+                        CW.AuraGroupSetExtra(c, "pile", { enabled = false })
+                    end
+                else
+                    CW.AuraGroupSet(c, { filter = filter, max = db.debuffCount, size = size, gap = 1, style = style })
+                end
+                placeStrip(b, c, db[k .. "Pos"], db[k .. "Count"], size, extra)
             end
             pcall(c.SetShown, c, (filter and b.unit) and true or false)
         end
@@ -268,12 +341,22 @@ local function layoutAuras(b)
     placeMarker(b, db)
 end
 
---- The strips follow the unit the header gives the button.
+--- Rebuild the icons of a frame from the unit's current auras (see CW.AuraGroupRefresh: the game's container goes stale otherwise).
+local function refreshAuras(b)
+    if b and b.unit then CW.AuraGroupRefresh(b.buffC); CW.AuraGroupRefresh(b.debuffC) end
+end
+
+function R:RefreshAuras()
+    for _, b in ipairs(btns) do refreshAuras(b) end
+end
+
+--- The strips follow the unit the header gives the button. The same token can now name another member (the header reshuffled its
+--- buttons): SetUnit does nothing then, so the icons are rebuilt every time.
 local function auraUnit(b)
     for _, key in ipairs({ "buffC", "debuffC" }) do
         local c = b[key]
         if c then
-            if b.unit then pcall(c.SetUnit, c, b.unit) end
+            if b.unit then pcall(c.SetUnit, c, b.unit); CW.AuraGroupRefresh(c) end
             local db = R.db
             local filter = db and (key == "buffC" and BUFF_FILTER[db.buffs] or key == "debuffC" and DEBUFF_FILTER[db.debuffs])
             pcall(c.SetShown, c, (filter and b.unit) and true or false)
@@ -372,7 +455,28 @@ function R:UpdateRange()
             local out = db.dimRange and not (okS and me == true) and U.OutOfRange(unit, spell, playerMap) or false
             local away = UnitIsDead(unit) or not UnitIsConnected(unit)
             b:SetAlpha(away and 0.55 or (out and db.rangeAlpha / 100 or 1))
+            -- back in range (or back online): the game may have stopped sending this member's aura changes while away
+            if not db.dimRange then
+                playerMap = playerMap or U.PlayerMap()
+                out = not (okS and me == true) and U.OutOfRange(unit, nil, playerMap) or false
+            end
+            local far = (out or not UnitIsConnected(unit)) and true or false
+            if b.twFar and not far then refreshAuras(b) end
+            b.twFar = far
         end
+    end
+end
+
+--- A slow sweep that rebuilds a few frames' icons on each tick (every frame about every 5 s): whatever change the game's containers
+--- missed does not stay on screen.
+local sweep = 0
+function R:SweepAuras(n)
+    local count = #btns
+    if count == 0 then return end
+    for _ = 1, math.min(n, count) do
+        sweep = sweep % count + 1
+        local b = btns[sweep]
+        if b:IsVisible() then refreshAuras(b) end
     end
 end
 
@@ -572,17 +676,21 @@ local SAMPLE_BUFF = { "Interface\\Icons\\Spell_Holy_Renew", "Interface\\Icons\\S
     "Interface\\Icons\\Spell_Nature_Regeneration", "Interface\\Icons\\Spell_Holy_WordFortitude", "Interface\\Icons\\Spell_Holy_MagicalSentry" }
 local SAMPLE_DEBUFF = { "Interface\\Icons\\Spell_Shadow_ShadowWordPain", "Interface\\Icons\\Spell_Nature_Slow", "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
     "Interface\\Icons\\Ability_Creature_Poison_02", "Interface\\Icons\\Spell_Frost_FrostNova", "Interface\\Icons\\Spell_Shadow_AbominationExplosion" }
+local SAMPLE_PILE = { "Interface\\Icons\\Spell_Nature_EarthBindTotem", "Interface\\Icons\\Spell_Nature_ManaRegenTotem", "Interface\\Icons\\Spell_Nature_Windfury",
+    "Interface\\Icons\\Spell_Holy_DevotionAura" }
 local MEMBER_COUNTS = { 5, 10, 20 }
 local rsample = { members = 10 }
 R.sample = rsample
 
-local function sampleStrip(b, key, list, n, pos, db, size)
+--- `pile`: how many piled icons (totems, group auras) follow the `n` icons, overlapping.
+local function sampleStrip(b, key, list, n, pos, db, size, pile)
+    pile = pile or 0
     b[key] = b[key] or {}
     local icons = b[key]
     size = size or db.auraSize
     local p, x, y = R.AuraAnchor(pos)
     local width = db[key == "sBuffs" and "buffCount" or "debuffCount"] * (size + 1) - 1
-    for i = 1, 6 do
+    for i = 1, 6 + PILE_MAX do
         local ic = icons[i]
         if not ic then
             ic = CreateFrame("Frame", nil, b, "BackdropTemplate")
@@ -593,14 +701,19 @@ local function sampleStrip(b, key, list, n, pos, db, size)
             ic.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             icons[i] = ic
         end
-        if i <= n then
+        local piled = i > 6 and i - 6 <= pile
+        if i <= n or piled then
             ic:SetSize(size, size)
             ic:ClearAllPoints()
             -- same flow as the live strip: from its corner inwards (right corners fill leftwards), the centre strip from its left
             local start, gx = R.StripFlow(pos)
             local left = (p == "CENTER") and -width / 2 or 0
-            ic:SetPoint(start, b, p, x + left + gx * (i - 1) * (size + 1), y)
-            ic.tex:SetTexture(list[(i - 1) % #list + 1])
+            local off = (i - 1) * (size + 1)
+            if piled then off = n * (size + 1) + (n > 0 and 1 or 0) + (i - 7) * R.PileStep(size) end
+            ic:SetPoint(start, b, p, x + left + gx * off, y)
+            ic:SetFrameLevel(b:GetFrameLevel() + 4 + (piled and (i - 6) or 0))
+            Theme.SetBorderColor(ic, piled and "gold" or (key == "sDebuffs" and "remaining" or "border"))
+            ic.tex:SetTexture(piled and SAMPLE_PILE[(i - 7) % #SAMPLE_PILE + 1] or list[(i - 1) % #list + 1])
             ic:Show()
         else
             ic:Hide()
@@ -639,7 +752,9 @@ function R.PaintSample(b, i, db, small)
     pcall(b.SetBackdropBorderColor, b, Theme.Color((i == 3) and "remaining" or "border"))
     local nb = BUFF_FILTER[db.buffs] and math.min(db.buffCount, (i % 3) + (db.buffs == "all" and 2 or 0)) or 0
     local nd = DEBUFF_FILTER[db.debuffs] and ((i % 4 == 1) and math.min(db.debuffCount, db.debuffs == "all" and 2 or 1) or 0) or 0
-    sampleStrip(b, "sBuffs", SAMPLE_BUFF, nb, db.buffPos, db, size)
+    local _, pileSet = R.PileSets(db)
+    local np = (BUFF_FILTER[db.buffs] and pileSet and i % 2 == 1) and (db.totems == "stack" and 3 or 0) + (db.groupAuras == "stack" and 1 or 0) or 0
+    sampleStrip(b, "sBuffs", SAMPLE_BUFF, nb, db.buffPos, db, size, np)
     sampleStrip(b, "sDebuffs", SAMPLE_DEBUFF, nd, db.debuffPos, db, size)
     b:SetAlpha((dead or off) and 0.55 or ((out and db.dimRange) and db.rangeAlpha / 100 or 1))
 end
@@ -712,15 +827,39 @@ table.insert(U.def.subpages, 2, { title = L["Raid frames"], icon = "list", extra
 U.settingsRefresh = U.settingsRefresh or {}
 table.insert(U.settingsRefresh, function() R.PaintPreview() end)
 
+--- /tw uf raidauras: the buffs on your friendly target (else on you) with their spell ids, marked when the raid frames pile or hide
+--- them. Out of combat: in a fight the game does not hand the auras to addon code.
+function R:DiagnoseAuras(say)
+    local unit = (UnitExists("target") and UnitCanAssist and UnitCanAssist("player", "target")) and "target" or "player"
+    local totem, group = {}, {}
+    for _, id in ipairs(R.TOTEM_IDS) do totem[id] = true end
+    for _, id in ipairs(R.GROUP_AURA_IDS) do group[id] = true end
+    local list = CW.UnitAuras(unit, "HELPFUL", 40)
+    say(format("%s: %d buffs", unit, #list))
+    for _, d in ipairs(list) do
+        local ok, line = pcall(function()
+            local id = d.spellId
+            local tag = totem[id] and (" [totem: " .. self.db.totems .. "]") or (group[id] and (" [group aura: " .. self.db.groupAuras .. "]") or "")
+            return format("  %s  id=%s%s", tostring(d.name), tostring(id), tag)
+        end)
+        say(ok and line or "  (secret)")
+    end
+end
+
 ----------------------------------------------------------------------
 -- Events
 ----------------------------------------------------------------------
 for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_ABSORB_AMOUNT_CHANGED",
     "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
-    R:On(ev, function(self, _, unit) if byUnit[unit] then self:Update(unit) end end)
+    R:On(ev, function(self, event, unit)
+        if not byUnit[unit] then return end
+        self:Update(unit)
+        if event == "UNIT_CONNECTION" then refreshAuras(byUnit[unit]) end
+    end)
 end
 R:On("GROUP_ROSTER_UPDATE", function(self)
     if not box then return end
+    self:RefreshAuras() -- the same unit token can now name another member
     -- the group grew past (or shrank under) the small group size: resize, after the fight if there is one
     if self.enabled and R.IsSmall(self.db, groupSize()) ~= (self.small or false) then
         if inCombat() then self.pending = "setup" else self:Configure() end
@@ -731,5 +870,5 @@ R:On("PLAYER_ROLES_ASSIGNED", function(self) self:UpdateAll() end)
 R:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)
 R:On("PLAYER_ENTERING_WORLD", function(self) if not inCombat() then self:Setup() end end)
 R:On("PLAYER_REGEN_DISABLED", function(self) if box then self:UpdateAll() end end)
-R:On("PLAYER_REGEN_ENABLED", function(self) if self.pending then self:Setup() end; if box then self:UpdateAll() end end)
-R:Every(0.5, function(self) if box then self:UpdateRange() end end)
+R:On("PLAYER_REGEN_ENABLED", function(self) if self.pending then self:Setup() end; if box then self:UpdateAll(); self:RefreshAuras() end end)
+R:Every(0.5, function(self) if box and box:IsShown() then self:UpdateRange(); self:SweepAuras(4) end end)
