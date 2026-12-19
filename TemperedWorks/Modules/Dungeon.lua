@@ -46,6 +46,27 @@ end
 
 function D:Run() return self.cdb.run end
 
+--- Pure: the instance copy a creature GUID belongs to ("Creature-0-server-map-zoneUID-npc-spawn"): every copy
+--- of a dungeon (each reset) has its own zoneUID, the map id alone cannot tell two runs apart. Nil for players and
+--- objects. (non-teste on Forever: the GUID layout is the one of the other Classic clients.)
+function D.CopyOf(guid)
+    if type(guid) ~= "string" then return nil end
+    local kind, map, zone = guid:match("^(%a+)%-[^-]*%-[^-]*%-([^-]*)%-([^-]*)%-")
+    if (kind == "Creature" or kind == "Vehicle") and zone and zone ~= "0" then return map .. ":" .. zone end
+    return nil
+end
+
+--- A creature of the copy `copy` was seen in the dungeon. The first one names the run's copy; one of another copy
+--- means the dungeon was reset: the old run ends (returns true) and the next combat starts a new one.
+function D:SeeCopy(copy)
+    if not copy then return false end
+    self.copy = copy
+    local r = self.cdb.run
+    if not r then return false end
+    if not r.copy then r.copy = copy; return false end
+    return r.copy ~= copy
+end
+
 --- New XP reading: a drop means a level-up (the rest of the old bar plus the new XP).
 function D:AddXP(xp, xpMax)
     local r = self.cdb.run
@@ -101,9 +122,24 @@ end
 
 D:On("PLAYER_REGEN_DISABLED", function(self)
     local inside, id, name = inDungeon()
-    if inside and not self.cdb.run then self:Begin(id, name, time(), xpNow()) end
+    if inside and not self.cdb.run then self:Begin(id, name, time(), xpNow()); self.cdb.run.copy = self.copy end
     self:Update()
 end)
+
+-- Creatures seen in the dungeon name its copy (nameplates, target, mouseover: no combat log needed).
+local function look(self, unit)
+    if not (unit and UnitGUID and inDungeon()) then return end
+    if self:SeeCopy(D.CopyOf(UnitGUID(unit))) then
+        self:Finish()
+        local J = CW.Modules.Get and CW.Modules.Get("Journal")
+        local _, id = inDungeon()
+        if J and J.cdb and J.cdb.kills and id then J.cdb.kills[id] = nil end -- the boss list of the old copy is stale
+        if CW.QuestTracker and CW.QuestTracker.List and CW.QuestTracker.List.Refresh then CW.QuestTracker.List.Refresh() end
+    end
+end
+D:On("NAME_PLATE_UNIT_ADDED", function(self, _, unit) look(self, unit) end)
+D:On("PLAYER_TARGET_CHANGED", function(self) look(self, "target") end)
+D:On("UPDATE_MOUSEOVER_UNIT", function(self) look(self, "mouseover") end)
 
 D:On("PLAYER_XP_UPDATE", function(self) self:AddXP(xpNow()); self:Update() end)
 
@@ -123,13 +159,27 @@ D:On("CHAT_MSG_MONEY", function(self, _, msg)
     self:Update()
 end)
 
--- Leaving the dungeon (or entering another one) ends the run; a /reload inside the same dungeon keeps it.
+-- Leaving the dungeon (or entering another one) ends the run; a /reload inside the same dungeon keeps it, and so
+-- does leaving it dead (released at the graveyard, the corpse run brings you back in). A reset dungeon is told
+-- apart by its creatures (SeeCopy). Coming back to life outside (spirit healer) ends the run.
 D:On("PLAYER_ENTERING_WORLD", function(self)
+    self.copy = nil
     local run = self.cdb.run
     local inside, id = inDungeon()
-    if run and not (inside and id == run.id) then self:Finish() end
+    if run and inside and id ~= run.id then self:Finish()
+    elseif run and not inside then
+        if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then run.away = true else self:Finish() end
+    elseif run then run.away = nil end
     self:Update()
 end)
+
+local function revived(self)
+    local run = self.cdb.run
+    -- PLAYER_ALIVE also fires on release (alive as a ghost): only a real return to life counts
+    if run and run.away and not inDungeon() and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then self:Finish(); self:Update() end
+end
+D:On("PLAYER_UNGHOST", revived)
+D:On("PLAYER_ALIVE", revived)
 
 function D:OnEnable() self:BuildWidget(); self:ApplyOptions() end
 function D:OnDisable() if self.frame then self.frame:Hide() end end

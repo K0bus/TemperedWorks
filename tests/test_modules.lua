@@ -2236,6 +2236,25 @@ do
   fire(M.bus, "PLAYER_ENTERING_WORLD"); assert(Dg.cdb.run, "same dungeon after a reload keeps the run")
   inside = false; fire(M.bus, "PLAYER_ENTERING_WORLD")
   assert(not Dg.cdb.run and Dg.cdb.last.xp == 300 and not Dg.frame:IsShown(), "leaving ends the run")
+  -- dying: released outside as a ghost keeps the run; the corpse run back into the same copy goes on
+  assert(Dg.CopyOf("Creature-0-4372-36-1234-639-00002A1B2C") == "36:1234" and not Dg.CopyOf("Player-4372-0ABC") and not Dg.CopyOf(nil), "copy from a creature GUID")
+  local ghost, guid, sDead, sGuid0 = false, "Creature-0-1-36-1234-639-0001", UnitIsDeadOrGhost, UnitGUID
+  UnitIsDeadOrGhost = function() return ghost end
+  UnitGUID = function() return guid end
+  inside = true; fire(M.bus, "PLAYER_ENTERING_WORLD"); fire(M.bus, "PLAYER_REGEN_DISABLED")
+  local run1 = Dg.cdb.run; assert(run1 and run1.copy == nil)
+  fire(M.bus, "PLAYER_TARGET_CHANGED"); assert(Dg.cdb.run == run1 and run1.copy == "36:1234", "first creature names the copy")
+  ghost = true; inside = false; fire(M.bus, "PLAYER_ENTERING_WORLD"); fire(M.bus, "PLAYER_ALIVE")
+  assert(Dg.cdb.run == run1 and run1.away, "released at the graveyard: the run waits")
+  inside = true; fire(M.bus, "PLAYER_ENTERING_WORLD"); ghost = false; fire(M.bus, "PLAYER_UNGHOST")
+  fire(M.bus, "NAME_PLATE_UNIT_ADDED", "nameplate1"); assert(Dg.cdb.run == run1 and not run1.away, "same copy after the corpse run: same run")
+  guid = "Creature-0-1-36-9999-639-0002"; fire(M.bus, "UPDATE_MOUSEOVER_UNIT")
+  assert(not Dg.cdb.run, "a creature of another copy: the dungeon was reset, the run ends")
+  fire(M.bus, "PLAYER_REGEN_DISABLED"); assert(Dg.cdb.run and Dg.cdb.run.copy == "36:9999", "the new run takes the copy already seen")
+  -- revived at the spirit healer outside: the run ends
+  ghost = true; inside = false; fire(M.bus, "PLAYER_ENTERING_WORLD"); assert(Dg.cdb.run and Dg.cdb.run.away)
+  ghost = false; fire(M.bus, "PLAYER_UNGHOST"); assert(not Dg.cdb.run, "back to life outside ends the run")
+  UnitIsDeadOrGhost, UnitGUID = sDead, sGuid0
   time, CW.Loot.ParseMoney, UnitXP = realTime, saveParse, function() return 0 end
 end
 
