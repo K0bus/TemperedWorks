@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.188.7", "2026-12-26 14:00", L["Dispel tracker: left and right clicks"], {
+        L["Left click casts your first dispel, right click your second one, on every cell, in combat too. No automatic choice by debuff type."],
+    } },
     { "1.188.5", "2026-12-26 12:00", L["Dispel tracker: act on release"], {
         L["Clicks on the dispel cells now act when the mouse button is released, whatever the game's cast-on-key-down option says."],
     } },

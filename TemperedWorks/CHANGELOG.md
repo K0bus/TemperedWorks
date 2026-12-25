@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.188.7 - Dispel tracker: left and right clicks
+- Back to fixed clicks: left = first dispel (Cure Poison, Dispel Magic, Remove Curse...), right = second (Cure Disease, Abolish Disease, Abolish Poison...), the first again when the class has only one. The reading of the members' debuffs (1.188.6) is removed. The click layer, the per-cell unit in the macro and the release-time action stay.
+
+## 1.188.6 - Dispel tracker: right spell on the left click
+- The macro that tried every dispel in turn cast the first one whatever the debuff (no "nothing to dispel" error in this client). Now: left click = the dispel of the type the member carries (read from its harmful auras, on `UNIT_AURA`, out of combat only), right click = your other dispel; with nothing readable, left = first spell, right = second. In combat the click layer is protected, so a cell keeps its last choice until the fight ends. Needs `C_UnitAuras.GetAuraDataByIndex(...).dispelName` readable out of combat (not checked in game). Options "First/Second spell" fix the left / right spells with no smart choice.
+
 ## 1.188.5 - Dispel tracker: act on release
 - The click layer sets `useOnKeyDown = false`: the trace showed clicks reaching the right unit but no cast sent and no error; a secure button registered for AnyUp can ignore clicks when the game casts on key down. Not checked in game.
 

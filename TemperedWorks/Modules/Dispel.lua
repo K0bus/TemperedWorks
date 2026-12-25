@@ -81,44 +81,51 @@ function D.OptionSpell(text, nameOf)
     return text
 end
 
---- The spells a click tries, in order: the options when set (left, then right), else every dispel of your class you know. A click
---- on a cell casts the first one that works on what the member carries, so no left/right choice is needed.
-function D:Spells()
+--- The dispel slots: { name } for each, from the options when set, else every dispel of your class you know.
+function D:Slots()
     local db = self.db
     local _, class = UnitClass("player")
-    local slots = D.SPELLS[class or ""] or {}
-    local list, seen = {}, {}
-    local function add(n) if n and not seen[n] then seen[n] = true; list[#list + 1] = n end end
+    local slots = {}
+    local seen = {}
+    local function add(n) if n and not seen[n] then seen[n] = true; slots[#slots + 1] = { name = n } end end
     local o1, o2 = D.OptionSpell(db.spell1, spellName), D.OptionSpell(db.spell2, spellName)
     if o1 or o2 then add(o1); add(o2)
     else
-        for _, ids in ipairs(slots) do local id = D.PickSpell(ids, known); if id then add(spellName(id)) end end
+        for _, ids in ipairs(D.SPELLS[class or ""] or {}) do local id = D.PickSpell(ids, known); if id then add(spellName(id)) end end
     end
-    return list
+    return slots
+end
+
+function D:Spells()
+    local out = {}
+    for _, sl in ipairs(self:Slots()) do out[#out + 1] = sl.name end
+    return out
+end
+
+--- Pure: the spells of a left and a right click: the first slot, the second slot (the first again when there is only one).
+function D.PickClicks(slots)
+    if not slots or #slots == 0 then return nil, nil end
+    return slots[1].name, (slots[2] or slots[1]).name
 end
 
 --- Pure: the target clause of a click macro: the hovered member when the game says so, else the cell's own unit token.
 local function targetClause(unit) return unit and ("[@mouseover,help,nodead][@" .. unit .. "]") or "[@mouseover]" end
 
---- Pure: the macro run by a click, one /cast per spell ("Nothing to dispel" fails without a cost, so the next line is tried), or nil
---- when there is no spell.
-function D.MacroText(spells, unit)
-    if not spells or #spells == 0 then return nil end
-    local lines = {}
-    for i, s in ipairs(spells) do lines[i] = "/cast " .. targetClause(unit) .. " " .. s end
-    return concat(lines, "\n")
+--- Pure: the macro of a click that casts `spell`, or nil without one.
+function D.CastText(spell, unit)
+    if not spell then return nil end
+    return "/cast " .. targetClause(unit) .. " " .. spell
 end
 
---- Pure: the click attributes of the click layer as { name, value } pairs, under the plain and the wildcard ("*") prefixes. Shift /
---- ctrl + left click target the member.
-function D.ClickAttributes(spells, unit)
-    local macro = D.MacroText(spells, unit)
+--- Pure: the click attributes of the click layer as { name, value } pairs, under the plain and the wildcard ("*") prefixes: button 1
+--- casts `left`, button 2 `right`. Shift / ctrl + left click target the member.
+function D.ClickAttributes(left, right, unit)
     local tgt = "/target " .. targetClause(unit)
     local out = {}
     for _, pre in ipairs({ "", "*" }) do
-        for i = 1, 2 do
+        for i, sp in ipairs({ left or false, right or left or false }) do
             out[#out + 1] = { pre .. "type" .. i, "macro" }
-            out[#out + 1] = { pre .. "macrotext" .. i, macro or tgt }
+            out[#out + 1] = { pre .. "macrotext" .. i, D.CastText(sp or nil, unit) or tgt }
         end
     end
     for _, m in ipairs({ "shift-", "ctrl-" }) do
@@ -198,14 +205,19 @@ local function cellUnit(b)
     if b.icon then pcall(b.icon.SetShown, b.icon, (D.db and D.db.showIcon and b.unit) and true or false) end
 end
 
---- Write the click macros of a cell for its unit. Out of combat only (the click layer is protected): else it waits for the fight's end.
-local function applySpells(b, spells)
+--- Write the click macros of a cell for its unit: left click = first dispel, right click = second. Out of combat only
+--- (the click layer is protected): in combat a cell keeps what it had, and a new one is written at the fight's end.
+local function applySpells(b, slots)
     local c = b.click
     if not c then return end
     if inCombat() then D.pending = true; return end
-    for _, a in ipairs(D.ClickAttributes(spells or D.spells, b.unit)) do c:SetAttribute(a[1], a[2]) end
+    local l, r = D.PickClicks(slots or D.slots)
+    local sig = tostring(l) .. "|" .. tostring(r) .. "|" .. tostring(b.unit)
+    if c.twSig == sig then return end
+    c.twSig = sig
+    for _, a in ipairs(D.ClickAttributes(l, r, b.unit)) do c:SetAttribute(a[1], a[2]) end
     c:SetAttribute("useOnKeyDown", false) -- act on the release the button is registered for, whatever the key-down casting option says
-    c.twUnit = b.unit
+    c.twLeft, c.twRight = l, r
 end
 
 local function style(b)
@@ -236,7 +248,9 @@ local function style(b)
         if not (GameTooltip and self.unit) then return end
         if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) else GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
         pcall(GameTooltip.SetUnit, GameTooltip, self.unit)
-        if D.spells and #D.spells > 0 then GameTooltip:AddLine(format(L["Click: %s"], concat(D.spells, ", ")), Theme.Color("gold")) end
+        local c = self.click
+        if c and c.twLeft then GameTooltip:AddLine(format(L["Left click: %s"], c.twLeft), Theme.Color("gold")) end
+        if c and c.twRight and c.twRight ~= c.twLeft then GameTooltip:AddLine(format(L["Right click: %s"], c.twRight), Theme.Color("gold")) end
         GameTooltip:AddLine(L["Shift + click: target"], Theme.Color("grey"))
         GameTooltip:Show()
     end
@@ -248,7 +262,7 @@ local function style(b)
         self.unit = type(value) == "string" and value or nil
         cellUnit(self)
         if self.unit and D.enabled then updateCell(self) end
-        if self.click and self.click.twUnit ~= self.unit then applySpells(self) end
+        if self.click then applySpells(self) end
     end)
     local u = b:GetAttribute("unit")
     if type(u) == "string" then b.unit = u end
@@ -281,11 +295,12 @@ end
 function D:Configure()
     self.pending = nil
     local db = self.db
-    local spells = self:Spells()
-    self.spells, self.s1 = spells, spells[1]
+    local slots = self:Slots()
+    self.slots, self.s1 = slots, slots[1] and slots[1].name
     for _, b in ipairs(btns) do
         b:SetSize(db.width, db.height)
-        applySpells(b, spells)
+        if b.click then b.click.twSig = nil end
+        applySpells(b, slots)
         layoutCell(b)
     end
     header:SetAttribute("initialConfigFunction", D.ConfigSnippet(db.width, db.height))
@@ -395,6 +410,7 @@ D:On("SPELLS_CHANGED", function(self) if box then later(self) end end)
 D:On("UNIT_NAME_UPDATE", function(self) self:UpdateAll() end)
 D:On("UNIT_CONNECTION", function(self) for _, b in ipairs(btns) do refreshCell(b) end; self:UpdateAll() end)
 D:On("PLAYER_REGEN_ENABLED", function(self)
+    for _, b in ipairs(btns) do applySpells(b) end
     if self.pending then if box then self:Configure() else self:Setup() end end
     for _, b in ipairs(btns) do refreshCell(b) end
 end)

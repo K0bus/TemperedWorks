@@ -4654,9 +4654,13 @@ assert(D.OptionSpell("", nameOf) == nil and D.OptionSpell(nil, nameOf) == nil, "
 assert(D.OptionSpell("4987", nameOf) == "S4987" and D.OptionSpell("Cleanse", nameOf) == "Cleanse")
 assert(D.ConfigSnippet(60, 20):find("SetWidth%(60%)"))
 local attrs = {}
-for _, a in ipairs(D.ClickAttributes({ "Cleanse", "Purify" })) do attrs[a[1]] = a[2] end
-assert(attrs.type1 == "macro" and attrs["*type2"] == "macro" and attrs.macrotext1:find("Cleanse") and attrs.macrotext1:find("Purify") and attrs["shift-type1"] == "macro", "click attributes")
-assert(D.ClickAttributes({}, "party1")[2][2] == "/target [@mouseover,help,nodead][@party1]" and D.MacroText({ "A" }, "raid3") == "/cast [@mouseover,help,nodead][@raid3] A" and D.MacroText({}) == nil and D.MacroText({ "A", "B" }) == "/cast [@mouseover] A\n/cast [@mouseover] B")
+for _, a in ipairs(D.ClickAttributes("Cleanse", "Purify", "party1")) do attrs[a[1]] = a[2] end
+assert(attrs.type1 == "macro" and attrs["*type2"] == "macro" and attrs.macrotext1 == "/cast [@mouseover,help,nodead][@party1] Cleanse" and attrs.macrotext2:find("Purify") and attrs["shift-type1"] == "macro", "click attributes")
+assert(D.ClickAttributes(nil, nil, "party1")[2][2] == "/target [@mouseover,help,nodead][@party1]" and D.CastText(nil) == nil)
+local slots = { { name = "First" }, { name = "Second" } }
+local l, r = D.PickClicks(slots); assert(l == "First" and r == "Second", "left = first, right = second")
+l, r = D.PickClicks({ { name = "Cleanse" } }); assert(l == "Cleanse" and r == "Cleanse", "one slot")
+assert(D.PickClicks({}) == nil)
 assert(D.VisibilityDriver("group") == "[group] show; hide" and D.VisibilityDriver("combat"):find("combat") and D.VisibilityDriver("always") == nil)
 local c, r = D.GridSize(12, 5); assert(c == 5 and r == 3)
 c, r = D.GridSize(0, 5); assert(c == 1 and r == 1)
