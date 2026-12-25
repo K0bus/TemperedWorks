@@ -3051,6 +3051,10 @@ do
     local auras0 = C_UnitAuras
     C_UnitAuras = { GetPlayerAuraBySpellID = function(id) if id == 408505 then return { applications = 4 } end end }
     local st, by = U.MaelstromStacks(); assert(st == 4 and by == 408505, "Maelstrom Weapon found by id")
+    local isk0 = IsSpellKnown
+    IsSpellKnown = function() return false end
+    fire(M.bus, "UNIT_AURA", "player"); assert(not pb0.combo:IsShown(), "shaman without Maelstrom Weapon: no row")
+    IsSpellKnown = function(id) return id == 408505 end
     fire(M.bus, "UNIT_AURA", "player"); assert(pb0.combo:IsShown(), "shaman: Maelstrom row")
     C_UnitAuras = {}; st = U.MaelstromStacks(); assert(st == nil or st == 0, "no aura: nothing")
     C_UnitAuras = auras0; GetComboPoints = gcp
@@ -3075,6 +3079,7 @@ do
       assert(#slots == 5, "not built twice")
       for _, pos in ipairs({ "above", "below" }) do U.db.comboPos = pos; U:OnOption() end
     end
+    IsSpellKnown = isk0
     U.db.comboPoints = false; U:Update("player"); assert(not pb0.combo:IsShown(), "row switched off"); U.db.comboPoints = true
     UnitClass, UnitPowerType, UnitPower = stubs.UnitClass, stubs.UnitPowerType, stubs.UnitPower
   end

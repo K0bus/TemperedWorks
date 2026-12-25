@@ -1121,6 +1121,14 @@ function U:UpdateCombo(b)
     local _, class = UnitClass("player")
     local _, token = UnitPowerType("player")
     local kind = U.ComboKind(class, token, self.db)
+    -- Maelstrom Weapon is a rune/talent: a shaman who has not learned it (e.g. healing spec) gets no row
+    if kind == "maelstrom" and CW.ClassKit and CW.ClassKit.ResolveSpell then
+        local has = false
+        for _, id in ipairs(MAELSTROM_IDS) do
+            if CW.ClassKit.ResolveSpell(id) then has = true; break end
+        end
+        if not has then kind = nil end
+    end
     local was = b.combo:IsShown()
     b.combo:SetShown(kind and true or false)
     if kind then
@@ -1968,6 +1976,12 @@ U:On("UNIT_AURA", function(self, _, unit)
     local f = unit == "player" and frames.player
     if f and f.btn.combo then self:UpdateCombo(f.btn) end -- Maelstrom Weapon charges
 end)
+local function recombo(self)
+    if CW.ClassKit and CW.ClassKit.ForgetBook then CW.ClassKit.ForgetBook() end -- ClassKit's own handler runs after ours
+    if frames.player and frames.player.btn.combo then self:UpdateCombo(frames.player.btn) end end
+U:On("SPELLS_CHANGED", recombo)
+U:On("PLAYER_TALENT_UPDATE", recombo)
+U:On("ACTIVE_TALENT_GROUP_CHANGED", recombo)
 U:On("UNIT_PORTRAIT_UPDATE", onUnit)
 U:On("UNIT_MODEL_CHANGED", onUnit)
 U:On("RAID_TARGET_UPDATE", function(self) self:UpdateAll() end)
