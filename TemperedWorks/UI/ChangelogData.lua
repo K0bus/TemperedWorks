@@ -5,6 +5,21 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.188.5", "2026-12-26 12:00", L["Dispel tracker: act on release"], {
+        L["Clicks on the dispel cells now act when the mouse button is released, whatever the game's cast-on-key-down option says."],
+    } },
+    { "1.188.4", "2026-12-26 11:00", L["Dispel tracker: trace"], {
+        L["/tw dispel trace prints each click, cast and game error of the dispel cells."],
+    } },
+    { "1.188.3", "2026-12-26 10:00", L["Dispel tracker: clicks target the cell"], {
+        L["The dispel macro now names the member of the cell it was clicked on, so the click no longer depends on the mouseover."],
+    } },
+    { "1.188.2", "2026-12-26 09:00", L["Dispel tracker: click layer"], {
+        L["Dispel cells now take their clicks on their own layer, so your mouse shortcut heal no longer replaces the dispel."],
+    } },
+    { "1.188.1", "2026-12-26 08:00", L["Dispel tracker: one click"], {
+        L["A click on a cell, left or right, now casts the dispel that fits the debuff (every dispel of your class is tried), and the click actions no longer yield to the game's click bindings."],
+    } },
     { "1.188.0", "2026-12-26 06:00", L["Multi-entrance dungeons: parts"], {
         L["Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery and Maraudon are split in parts (gates and wings) in the Journal, the dungeon guide, the gear loot and the Advisor, with a part selector in the Journal."],
     } },

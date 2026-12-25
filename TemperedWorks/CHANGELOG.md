@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.188.5 - Dispel tracker: act on release
+- The click layer sets `useOnKeyDown = false`: the trace showed clicks reaching the right unit but no cast sent and no error; a secure button registered for AnyUp can ignore clicks when the game casts on key down. Not checked in game.
+
+## 1.188.4 - Dispel tracker: trace
+- `/tw dispel trace` toggles chat lines for each click on a cell, each cast sent and each game error, to find out why a click does nothing.
+
+## 1.188.3 - Dispel tracker: explicit unit in the macro
+- The click macros name the cell's own unit (`/cast [@mouseover,help,nodead][@party1] Spell`) instead of relying on `@mouseover` alone, rewritten when the header gives a cell another unit (out of combat; in combat at the fight's end). `/tw dispel` prints the first cell's unit and macro. Not checked in game.
+
+## 1.188.2 - Dispel tracker: click layer
+- The clicks moved off the unit button (which the game's click bindings fill with your heal on left click) onto a plain secure action button covering each cell (`click` in `UI/DispelTemplate.xml`), with macros on `[@mouseover]`. Not checked in game.
+
+## 1.188.1 - Dispel tracker: one click
+- A click on a cell (left or right) runs a macro `/cast [@mouseover] <spell>` for each dispel of your class you know (or the two spells set in the options); the one that fits the debuff goes off. Click actions are also written under the `*` wildcard prefix so the game's click bindings (mouse shortcuts) no longer take the plain clicks. Shift / ctrl + left click still target. Options "Left/Right click spell" become "First/Second spell".
+- Not checked in game: that `[@mouseover]` resolves on the cells, and that a dispel with nothing to dispel fails without consuming the click.
+
 ## 1.188.0 - Multi-entrance dungeons: parts
 - New `CW.Dungeons` (`Data/Dungeons.lua`): Stratholme (main gate = living side, service gate = undead side), Blackrock Spire (lower / upper), Dire Maul (east / west / north), Scarlet Monastery (4 wings) and Maraudon (3 wings) are split in parts, with boss to part, entrances, final boss and localized labels. Entrance coordinates and some placements are unverified in game.
 - Journal: a part selector under the banner; bosses, loot, quests, level, banner portraits and the guide / "Go to the dungeon" buttons follow the part. Opens on the part you are in. Item tooltips name the part.

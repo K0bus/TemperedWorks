@@ -4652,8 +4652,11 @@ assert(D.PickSpell({ 1 }, function() return false end) == nil and D.PickSpell(ni
 local nameOf = function(id) return "S" .. id end
 assert(D.OptionSpell("", nameOf) == nil and D.OptionSpell(nil, nameOf) == nil, "empty option = automatic")
 assert(D.OptionSpell("4987", nameOf) == "S4987" and D.OptionSpell("Cleanse", nameOf) == "Cleanse")
-local sn = D.ConfigSnippet(60, 20, "Cleanse", nil)
-assert(sn:find("SetWidth%(60%)") and sn:find('"spell1", "Cleanse"') and sn:find('"type2", "target"') and not sn:find("spell2"), sn)
+assert(D.ConfigSnippet(60, 20):find("SetWidth%(60%)"))
+local attrs = {}
+for _, a in ipairs(D.ClickAttributes({ "Cleanse", "Purify" })) do attrs[a[1]] = a[2] end
+assert(attrs.type1 == "macro" and attrs["*type2"] == "macro" and attrs.macrotext1:find("Cleanse") and attrs.macrotext1:find("Purify") and attrs["shift-type1"] == "macro", "click attributes")
+assert(D.ClickAttributes({}, "party1")[2][2] == "/target [@mouseover,help,nodead][@party1]" and D.MacroText({ "A" }, "raid3") == "/cast [@mouseover,help,nodead][@raid3] A" and D.MacroText({}) == nil and D.MacroText({ "A", "B" }) == "/cast [@mouseover] A\n/cast [@mouseover] B")
 assert(D.VisibilityDriver("group") == "[group] show; hide" and D.VisibilityDriver("combat"):find("combat") and D.VisibilityDriver("always") == nil)
 local c, r = D.GridSize(12, 5); assert(c == 5 and r == 3)
 c, r = D.GridSize(0, 5); assert(c == 1 and r == 1)

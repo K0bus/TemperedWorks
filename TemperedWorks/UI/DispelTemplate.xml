@@ -4,12 +4,16 @@
          of combat on the buttons that already exist); shift or ctrl + left click targets the member. Every mouse button registered:
          a button only gets the clicks it registered. The look is drawn by TemperedWorksDispel_OnLoad. -->
     <Button name="TemperedWorksDispelUnitTemplate" inherits="SecureUnitButtonTemplate,BackdropTemplate" registerForClicks="AnyUp" virtual="true">
-        <Attributes>
-            <Attribute name="type1" value="spell" type="string"/>
-            <Attribute name="type2" value="spell" type="string"/>
-            <Attribute name="shift-type1" value="target" type="string"/>
-            <Attribute name="ctrl-type1" value="target" type="string"/>
-        </Attributes>
+        <Frames>
+            <!-- The click layer: a plain secure action button (no unit attribute, so the game's click bindings, which put your heals on the
+                 clicks of unit buttons, leave it alone). Its macro casts on the hovered member (@mouseover). Set by Modules\Dispel.lua. -->
+            <Button parentKey="click" inherits="SecureActionButtonTemplate" registerForClicks="AnyUp">
+                <Anchors>
+                    <Anchor point="TOPLEFT"/>
+                    <Anchor point="BOTTOMRIGHT"/>
+                </Anchors>
+            </Button>
+        </Frames>
         <Scripts>
             <OnLoad>if TemperedWorksDispel_OnLoad then TemperedWorksDispel_OnLoad(self) end</OnLoad>
         </Scripts>

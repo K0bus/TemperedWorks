@@ -3,8 +3,8 @@ local L = CW.L
 
 -- Dispel tracker, in the spirit of Decursive: a small grid with one cell per group member. A cell lights up in the colour of the
 -- debuff's dispel type (magic blue, curse purple, disease brown, poison green) while the member carries one you can dispel, shows the
--- debuff's icon, and a click casts your dispel on that member (left click: first spell, right click: second; shift or ctrl + left
--- click targets). Built for this client, where addon code cannot read other units' auras in combat: the colour and the icon are drawn
+-- debuff's icon, and a click (left or right) casts your dispel on that member: a macro tries each of your dispels, the one that fits
+-- the debuff goes off (shift or ctrl + left click targets). Built for this client, where addon code cannot read other units' auras in combat: the colour and the icon are drawn
 -- by the game's aura display (CW.DispelGlow, CW.AuraGroup), the cells come from a secure group header (the game creates and fills them,
 -- in combat too), and our code only describes them out of combat. Consequence: no list sorted by who is afflicted and no sound, since
 -- nothing tells our code who is.
@@ -33,8 +33,8 @@ D = CW.Modules.Register("Dispel", {
         { key = "height", group = L["Layout"], type = "number", min = 14, max = 50, step = 1, label = L["Height"], hint = L["Height of one cell, in pixels."] },
         { key = "perRow", group = L["Layout"], type = "number", min = 1, max = 10, step = 1, label = L["Cells per row"], hint = L["How many cells before the next row starts. 5 gives one row per group of five."] },
         { key = "gap", group = L["Layout"], type = "number", min = 0, max = 8, step = 1, label = L["Gap"], hint = L["Space between cells, in pixels."] },
-        { key = "spell1", group = L["Clicks"], type = "text", label = L["Left click spell"], hint = L["Name or number of the spell cast by a left click. Empty: your class's dispel (Cleanse, Dispel Magic, Cure Poison, Remove Curse...)."] },
-        { key = "spell2", group = L["Clicks"], type = "text", label = L["Right click spell"], hint = L["Name or number of the spell cast by a right click. Empty: your class's second dispel (Abolish Disease, Cure Disease, Abolish Poison...), else the left one."] },
+        { key = "spell1", group = L["Clicks"], type = "text", label = L["First spell"], hint = L["Name or number of the first spell a click tries. Empty: all the dispels of your class you know (Cleanse, Dispel Magic, Cure Poison, Remove Curse...), each tried until one fits."] },
+        { key = "spell2", group = L["Clicks"], type = "text", label = L["Second spell"], hint = L["Name or number of a second spell tried when the first does not fit the debuff. Empty: see the first spell."] },
         { key = "dimRange", group = L["Range"], type = "check", label = L["Dim members out of range"], hint = L["A member out of range of your dispel (or in another zone) fades out."] },
         { key = "rangeAlpha", group = L["Range"], type = "number", min = 10, max = 90, step = 5, label = L["Out of range opacity (%)"], hint = L["How visible the cell of a member out of range stays."] },
     },
@@ -81,27 +81,56 @@ function D.OptionSpell(text, nameOf)
     return text
 end
 
---- The spells cast by a left and a right click: the options when set, else your class's known dispels. One missing takes the other.
+--- The spells a click tries, in order: the options when set (left, then right), else every dispel of your class you know. A click
+--- on a cell casts the first one that works on what the member carries, so no left/right choice is needed.
 function D:Spells()
     local db = self.db
     local _, class = UnitClass("player")
     local slots = D.SPELLS[class or ""] or {}
-    local s1 = D.OptionSpell(db.spell1, spellName)
-    local s2 = D.OptionSpell(db.spell2, spellName)
-    if not s1 then local id = D.PickSpell(slots[1], known); s1 = id and spellName(id) end
-    if not s2 then local id = D.PickSpell(slots[2], known); s2 = id and spellName(id) end
-    return s1 or s2, s2 or s1
+    local list, seen = {}, {}
+    local function add(n) if n and not seen[n] then seen[n] = true; list[#list + 1] = n end end
+    local o1, o2 = D.OptionSpell(db.spell1, spellName), D.OptionSpell(db.spell2, spellName)
+    if o1 or o2 then add(o1); add(o2)
+    else
+        for _, ids in ipairs(slots) do local id = D.PickSpell(ids, known); if id then add(spellName(id)) end end
+    end
+    return list
 end
 
---- Pure: the restricted snippet the header runs on every cell it creates (in combat too): size, then the click actions (a spell, or
---- targeting when there is no spell).
-function D.ConfigSnippet(w, h, s1, s2)
-    local parts = { format("self:SetWidth(%d) self:SetHeight(%d)", w, h) }
-    for i, s in ipairs({ s1 or false, s2 or false }) do
-        if s then parts[#parts + 1] = format("self:SetAttribute(%q, %q) self:SetAttribute(%q, %q)", "type" .. i, "spell", "spell" .. i, s)
-        else parts[#parts + 1] = format("self:SetAttribute(%q, %q)", "type" .. i, "target") end
+--- Pure: the target clause of a click macro: the hovered member when the game says so, else the cell's own unit token.
+local function targetClause(unit) return unit and ("[@mouseover,help,nodead][@" .. unit .. "]") or "[@mouseover]" end
+
+--- Pure: the macro run by a click, one /cast per spell ("Nothing to dispel" fails without a cost, so the next line is tried), or nil
+--- when there is no spell.
+function D.MacroText(spells, unit)
+    if not spells or #spells == 0 then return nil end
+    local lines = {}
+    for i, s in ipairs(spells) do lines[i] = "/cast " .. targetClause(unit) .. " " .. s end
+    return concat(lines, "\n")
+end
+
+--- Pure: the click attributes of the click layer as { name, value } pairs, under the plain and the wildcard ("*") prefixes. Shift /
+--- ctrl + left click target the member.
+function D.ClickAttributes(spells, unit)
+    local macro = D.MacroText(spells, unit)
+    local tgt = "/target " .. targetClause(unit)
+    local out = {}
+    for _, pre in ipairs({ "", "*" }) do
+        for i = 1, 2 do
+            out[#out + 1] = { pre .. "type" .. i, "macro" }
+            out[#out + 1] = { pre .. "macrotext" .. i, macro or tgt }
+        end
     end
-    return concat(parts, " ")
+    for _, m in ipairs({ "shift-", "ctrl-" }) do
+        out[#out + 1] = { m .. "type1", "macro" }
+        out[#out + 1] = { m .. "macrotext1", tgt }
+    end
+    return out
+end
+
+--- Pure: the restricted snippet the header runs on every cell it creates (in combat too): the size. The clicks live on the click layer.
+function D.ConfigSnippet(w, h)
+    return format("self:SetWidth(%d) self:SetHeight(%d)", w, h)
 end
 
 --- Pure: the state driver of the grid's visibility for the option `v`, or nil (always shown).
@@ -169,11 +198,14 @@ local function cellUnit(b)
     if b.icon then pcall(b.icon.SetShown, b.icon, (D.db and D.db.showIcon and b.unit) and true or false) end
 end
 
-local function applySpells(b, s1, s2)
-    for i, s in ipairs({ s1 or false, s2 or false }) do
-        if s then b:SetAttribute("type" .. i, "spell"); b:SetAttribute("spell" .. i, s)
-        else b:SetAttribute("type" .. i, "target"); b:SetAttribute("spell" .. i, nil) end
-    end
+--- Write the click macros of a cell for its unit. Out of combat only (the click layer is protected): else it waits for the fight's end.
+local function applySpells(b, spells)
+    local c = b.click
+    if not c then return end
+    if inCombat() then D.pending = true; return end
+    for _, a in ipairs(D.ClickAttributes(spells or D.spells, b.unit)) do c:SetAttribute(a[1], a[2]) end
+    c:SetAttribute("useOnKeyDown", false) -- act on the release the button is registered for, whatever the key-down casting option says
+    c.twUnit = b.unit
 end
 
 local function style(b)
@@ -191,26 +223,37 @@ local function style(b)
     b.name = Theme.CreateNameString(b.texts, 10, "text")
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
-    b:SetScript("OnEnter", function(self)
+    local c = b.click
+    if c then
+        c:SetFrameLevel(lvl + 20)
+        c:RegisterForClicks("AnyUp")
+        c:HookScript("PostClick", function(self, button)
+            if D.trace then print("TemperedWorks dispel: click " .. tostring(button) .. " on " .. tostring(self.twUnit) .. ", macro " .. tostring(self:GetAttribute("type" .. (button == "RightButton" and 2 or 1)))) end
+        end)
+    end
+    local function onEnter(self)
+        self = self.twCell or self
         if not (GameTooltip and self.unit) then return end
         if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) else GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
         pcall(GameTooltip.SetUnit, GameTooltip, self.unit)
-        local s1, s2 = D.s1, D.s2
-        if s1 then GameTooltip:AddLine(format(L["Left click: %s"], s1), Theme.Color("gold")) end
-        if s2 and s2 ~= s1 then GameTooltip:AddLine(format(L["Right click: %s"], s2), Theme.Color("gold")) end
+        if D.spells and #D.spells > 0 then GameTooltip:AddLine(format(L["Click: %s"], concat(D.spells, ", ")), Theme.Color("gold")) end
         GameTooltip:AddLine(L["Shift + click: target"], Theme.Color("grey"))
         GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function(self) if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
+    end
+    local function onLeave(self) self = self.twCell or self; if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end end
+    b:SetScript("OnEnter", onEnter); b:SetScript("OnLeave", onLeave)
+    if c then c.twCell = b; c:SetScript("OnEnter", onEnter); c:SetScript("OnLeave", onLeave) end
     b:HookScript("OnAttributeChanged", function(self, name, value)
         if name ~= "unit" then return end
         self.unit = type(value) == "string" and value or nil
         cellUnit(self)
         if self.unit and D.enabled then updateCell(self) end
+        if self.click and self.click.twUnit ~= self.unit then applySpells(self) end
     end)
     local u = b:GetAttribute("unit")
     if type(u) == "string" then b.unit = u end
     layoutCell(b)
+    applySpells(b)
     btns[#btns + 1] = b
 end
 
@@ -238,14 +281,14 @@ end
 function D:Configure()
     self.pending = nil
     local db = self.db
-    local s1, s2 = self:Spells()
-    self.s1, self.s2 = s1, s2
+    local spells = self:Spells()
+    self.spells, self.s1 = spells, spells[1]
     for _, b in ipairs(btns) do
         b:SetSize(db.width, db.height)
-        applySpells(b, s1, s2)
+        applySpells(b, spells)
         layoutCell(b)
     end
-    header:SetAttribute("initialConfigFunction", D.ConfigSnippet(db.width, db.height, s1, s2))
+    header:SetAttribute("initialConfigFunction", D.ConfigSnippet(db.width, db.height))
     header:SetAttribute("point", "LEFT")
     header:SetAttribute("xOffset", db.gap)
     header:SetAttribute("yOffset", 0)
@@ -363,13 +406,18 @@ D:Every(0.5, function(self)
 end)
 
 --- /tw dispel: what the tracker would cast and whether the game's dispel colouring is available in this client.
-CW.Modules.RegisterCommand(D, "dispel", function(self, _, _, say)
+D:On("UI_ERROR_MESSAGE", function(self, _, _, msg) if self.trace then print("TemperedWorks dispel: game error: " .. tostring(msg)) end end)
+D:On("UNIT_SPELLCAST_SENT", function(self, _, unit, target, _, spellID) if self.trace and unit == "player" then print("TemperedWorks dispel: cast sent on " .. tostring(target) .. " (" .. tostring(spellID) .. ")") end end)
+
+CW.Modules.RegisterCommand(D, "dispel", function(self, arg, _, say)
+    if arg == "trace" then self.trace = not self.trace; say("trace: " .. tostring(self.trace)); return end
     local _, class = UnitClass("player")
-    local s1, s2 = self:Spells()
-    say(format(L["Class %s: left click %s, right click %s."], tostring(class), tostring(s1 or "-"), tostring(s2 or "-")))
+    local spells = self:Spells()
+    say(format(L["Class %s: click casts %s."], tostring(class), #spells > 0 and concat(spells, ", ") or "-"))
     local E = Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
     say(format(L["Dispel colour style (PreserveAsset): %s. Cells: %d. Error: %s"], tostring(E and E.PreserveAsset), #btns, tostring(CW.DispelGlowError or "-")))
     local b = btns[1]
+    if b and b.click then say("click: " .. tostring(b.unit) .. " type1=" .. tostring(b.click:GetAttribute("type1")) .. " " .. tostring(b.click:GetAttribute("macrotext1"))) end
     local abtn = b and b.glow and b.glow.btns[1]
     if abtn then say(format(L["AddDispelTypeTexture on the game's aura button: %s"], tostring(abtn.AddDispelTypeTexture ~= nil))) end
 end)
