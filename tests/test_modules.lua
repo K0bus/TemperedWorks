@@ -4544,3 +4544,22 @@ assert(lc[1].usable and not lc[#lc].usable, "usable lures first")
 for i = 2, #lc do if lc[i].usable and lc[i - 1].usable then assert(lc[i - 1].bonus >= lc[i].bonus, "best lure first") end end
 end
 io.write("fishing ok\n")
+
+-- ===== Dispel tracker: pure helpers =====
+do
+local D = CW.Dispel
+assert(D, "dispel module registered")
+assert(D.PickSpell({ 1, 2, 3 }, function(id) return id >= 2 end) == 2, "first known spell")
+assert(D.PickSpell({ 1 }, function() return false end) == nil and D.PickSpell(nil, function() return true end) == nil)
+local nameOf = function(id) return "S" .. id end
+assert(D.OptionSpell("", nameOf) == nil and D.OptionSpell(nil, nameOf) == nil, "empty option = automatic")
+assert(D.OptionSpell("4987", nameOf) == "S4987" and D.OptionSpell("Cleanse", nameOf) == "Cleanse")
+local sn = D.ConfigSnippet(60, 20, "Cleanse", nil)
+assert(sn:find("SetWidth%(60%)") and sn:find('"spell1", "Cleanse"') and sn:find('"type2", "target"') and not sn:find("spell2"), sn)
+assert(D.VisibilityDriver("group") == "[group] show; hide" and D.VisibilityDriver("combat"):find("combat") and D.VisibilityDriver("always") == nil)
+local c, r = D.GridSize(12, 5); assert(c == 5 and r == 3)
+c, r = D.GridSize(0, 5); assert(c == 1 and r == 1)
+assert(CW.DispelFilter("dispel") == "HARMFUL|RAID" and CW.DispelFilter("all") == "HARMFUL" and CW.DispelFilter("none") == nil)
+for class, slots in pairs(D.SPELLS) do for _, s in ipairs(slots) do assert(#s > 0, class) end end
+end
+io.write("dispel ok\n")

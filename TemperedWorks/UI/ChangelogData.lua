@@ -9,6 +9,10 @@ CW.ChangelogData = {
         L["The quest tracker lists only tracked quests; the untracked ones of your zone sit in a folded grey line."],
         L["Shift-click untracks a quest when no chat box is open; right click can set a Shortest Path waypoint."],
     } },
+    { "1.183.0", "2026-12-19 18:00", L["Dispel tracker and dispel outline"], {
+        L["New Dispel tracker module: a grid of your group that lights up in the colour of a debuff you can dispel; a click dispels the member, in combat too."],
+        L["Unit, party and raid frames get an outline in the colour of a dispellable debuff (Unit frames > Indicators)."],
+    } },
     { "1.182.0", "2026-12-19 15:00", L["Raid frames: auras that keep up, totems in a pile"], {
         L["The buff and debuff icons of the raid frames no longer freeze after a roster change or a member coming back from far away."],
         L["Shaman totems and group auras (Devotion Aura, Trueshot Aura...) can be piled into one small stack or hidden: Raid frames > Raid auras."],

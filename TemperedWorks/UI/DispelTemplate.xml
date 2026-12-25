@@ -1,0 +1,17 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ../../FrameXML/UI.xsd">
+    <!-- One cell of the dispel tracker (Modules\Dispel.lua). The secure group header makes these buttons, in combat too, for whoever is in
+         the group. Left and right clicks cast the dispel spells the header's initialConfigFunction writes into spell1 / spell2 (set out
+         of combat on the buttons that already exist); shift or ctrl + left click targets the member. Every mouse button registered:
+         a button only gets the clicks it registered. The look is drawn by TemperedWorksDispel_OnLoad. -->
+    <Button name="TemperedWorksDispelUnitTemplate" inherits="SecureUnitButtonTemplate,BackdropTemplate" registerForClicks="AnyUp" virtual="true">
+        <Attributes>
+            <Attribute name="type1" value="spell" type="string"/>
+            <Attribute name="type2" value="spell" type="string"/>
+            <Attribute name="shift-type1" value="target" type="string"/>
+            <Attribute name="ctrl-type1" value="target" type="string"/>
+        </Attributes>
+        <Scripts>
+            <OnLoad>if TemperedWorksDispel_OnLoad then TemperedWorksDispel_OnLoad(self) end</OnLoad>
+        </Scripts>
+    </Button>
+</Ui>

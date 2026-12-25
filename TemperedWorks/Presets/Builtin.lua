@@ -5,7 +5,7 @@ local L = CW.L
 -- level of the Settings window; module settings stay as they are. Presets saved in game are added as files with
 -- Tools/make_preset.py (it wraps an exported string in a file of this folder).
 local ALL = { "Pacing", "RepBar", "Tonic", "Gear", "InfoBar", "Skin", "Chat", "Visibility", "QuestTracker", "Tooltip", "ZoneBanner", "Notices",
-    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionHouse", "CraftCooldowns", "Guides", "ProfGuide", "DungeonGuide", "ZoneGuide", "Comfort", "Advisor", "Cooldowns", "Buttons", "Auras", "CastBar", "UnitFrames", "Nameplates", "Tracker", "Journal", "TomTomSkin", "Navigation", "Minimap", "ClassTrainer", "TalentRoutes", "Specs", "ClassKit", "ClassAlerts", "Fishing" }
+    "Loot", "Dungeon", "BuffReminder", "Bags", "Guide", "Meter", "AuctionHouse", "CraftCooldowns", "Guides", "ProfGuide", "DungeonGuide", "ZoneGuide", "Comfort", "Advisor", "Cooldowns", "Buttons", "Auras", "CastBar", "UnitFrames", "Nameplates", "Tracker", "Journal", "TomTomSkin", "Navigation", "Minimap", "ClassTrainer", "TalentRoutes", "Specs", "ClassKit", "ClassAlerts", "Fishing", "Dispel" }
 
 local function modules(on)
     local set, t = {}, {}

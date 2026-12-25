@@ -7,6 +7,12 @@
 - Right click on a quest: new entry "Waypoint (Shortest Path)" (only when Shortest Path Forever is loaded) starts guidance to the quickest of the quest's places (Questie objective spawns, else the quest's point on the current map). `ShortestPathForever.API.Navigate` is read in the addon source, not seen in game.
 - Not checked in game.
 
+## 1.183.0 - Dispel tracker and dispel outline
+- New module **Dispel tracker** (Combat, off by default), in the spirit of Decursive: a grid with one cell per group member (secure group header, so it follows the roster in combat too). A cell fills and outlines itself in the colour of the debuff's dispel type (magic, curse, disease, poison) while the member carries one you can dispel (or any typed debuff), shows the debuff icon with its timer, and dims out of range of your dispel. Left click casts your class's first dispel (Cleanse / Purify, Dispel Magic, Cure Poison, Remove Curse, Remove Lesser Curse), right click the second (Abolish / Cure Disease, Abolish / Cure Poison), shift or ctrl + left click targets; both spells can be set by name or id. Shown in a group, in a group in combat, or always. `/tw dispel` diagnoses.
+- Unit frames (player, target, focus, pet, party) and raid frames: an outline in the colour of the dispel type of a debuff you can dispel (or of any typed debuff, or never), thickness 1-5 px: Unit frames > Indicators > Dispel outline.
+- Addon code cannot read other units' auras in combat on this client: the colours and icons are painted by the game's aura display (`AddDispelTypeTexture`, PreserveAsset style), so nothing knows who is afflicted: no sorted list and no sound, unlike Decursive.
+- Not checked in game.
+
 ## 1.182.0 - Raid frames: auras that keep up, totems in a pile
 - The buff and debuff icons of the raid frames could stop updating: the game's aura display only follows its unit token (raid5...), so when the raid was reshuffled and the token named someone else, or a member came back from far away, it kept an old list. The icons are now rebuilt on every roster change, when a frame gets its unit, when a member comes back in range or online, after a fight, and by a slow sweep (each frame about every 5 s).
 - New options in Raid auras: "Shaman totems" and "Group auras" (paladin auras, Trueshot Aura, Leader of the Pack, Moonkin Aura, Blood Pact): shown, piled (default: out of the buff list, in one small overlapping stack with a gold frame after the buffs, so they no longer take the buff slots) or hidden. The editor shows a pile on some simulated members.

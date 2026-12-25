@@ -122,6 +122,112 @@ function CW.AuraGroupSet(c, o)
     pcall(c.SetEnabled, c, true)
 end
 
+----------------------------------------------------------------------
+-- Dispel highlight: an outline (and/or a fill) in the colour of a debuff's dispel type (magic blue, curse purple, disease brown,
+-- poison green) around any frame. Addon code cannot read other units' auras in combat, so the game paints it: an AuraContainer with
+-- one invisible 1 px button per debuff, whose textures (anchored on the target frame) are registered with AddDispelTypeTexture in
+-- PreserveAsset style. The game shows a button only while it holds an aura, and colours / hides its textures from the aura's dispel
+-- type (untyped: hidden). Our code never sees the aura. Source: oUF elements/auras.lua, ConsolePort 3.3.11 (SetAuraBorder is gone).
+----------------------------------------------------------------------
+--- Pure: the filter string and how many buttons for a dispel highlight mode ("dispel" = what you can dispel, "all" = any typed debuff).
+function CW.DispelFilter(mode)
+    if mode == "all" then return "HARMFUL", 4 end -- several buttons: the first debuff may have no type, the next one may
+    if mode == "dispel" then return "HARMFUL|RAID", 1 end
+    return nil, 0
+end
+
+local function dispelTextureOptions()
+    local E = Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
+    return { style = E and E.PreserveAsset or 3, showWhenHarmful = true, showWhenHelpful = false }
+end
+
+--- Place the textures of one highlight button on the target frame: four edges `c.thick` px thick inside its border, and/or a fill.
+local function placeDispel(c, btn)
+    local f, th = c.twTarget, c.thick or 2
+    local e = btn.twEdges
+    if e then
+        for _, t in ipairs(e) do t:ClearAllPoints() end
+        e[1]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0); e[1]:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0); e[1]:SetHeight(th)
+        e[2]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0); e[2]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0); e[2]:SetHeight(th)
+        e[3]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -th); e[3]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, th); e[3]:SetWidth(th)
+        e[4]:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -th); e[4]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, th); e[4]:SetWidth(th)
+        for _, t in ipairs(e) do t:SetAlpha(c.edgeAlpha or 1) end
+    end
+    if btn.twFill then
+        btn.twFill:ClearAllPoints()
+        btn.twFill:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1); btn.twFill:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+        btn.twFill:SetAlpha(c.fillAlpha or 0.5)
+    end
+end
+
+local function dispelTexture(btn, layer, sub)
+    local t = btn:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture(Theme.WHITE)
+    local add = btn.AddDispelTypeTexture or btn.SetAuraBorder -- the second: older clients
+    local ok, err = pcall(add, btn, t, dispelTextureOptions())
+    if not ok then CW.DispelGlowError = tostring(err); t:Hide() end
+    return t
+end
+
+local function dispelButtonInit(c)
+    return function(btn)
+        c.btns[#c.btns + 1] = btn
+        local ok, err = pcall(function()
+            btn:SetSize(1, 1) -- a button without a size draws nothing; its textures sit on the target frame
+            pcall(btn.EnableMouse, btn, false) -- no aura tooltip, no click stolen from the frame under it
+            if c.look ~= "fill" then
+                btn.twEdges = {}
+                for i = 1, 4 do btn.twEdges[i] = dispelTexture(btn, "OVERLAY", 6) end
+            end
+            if c.look ~= "border" then btn.twFill = dispelTexture(btn, "ARTWORK", 7) end
+            placeDispel(c, btn)
+        end)
+        if not ok then CW.DispelGlowError = tostring(err) end
+    end
+end
+
+--- A dispel highlight on `frame` for `unit`. o = { mode = "dispel" | "all" | "none", look = "border" | "fill" | "both" (fixed at
+--- creation), thickness, fillAlpha, edgeAlpha, level (frame levels above `frame`, default 5) }. Returns the container, or nil and why.
+--- Nothing secure: made, set and moved in combat too. Follow a new unit with SetUnit + CW.AuraGroupRefresh (like the aura strips).
+function CW.DispelGlow(frame, unit, o)
+    local holder = CreateFrame("Frame", nil, frame)
+    holder:SetAllPoints(frame)
+    holder:SetFrameLevel(frame:GetFrameLevel() + (o.level or 5))
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, holder, "CustomAuraContainerTemplate")
+    if not ok or type(c) ~= "table" then return nil, tostring(c) end
+    c.twTarget, c.twHolder, c.btns, c.look = frame, holder, {}, o.look or "border"
+    local ok2, err = pcall(function()
+        c:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+        c:SetSize(4, 4)
+        c:SetEnabled(false)
+        c:AddAuraGroup("g", "", { initializeFrame = dispelButtonInit(c) })
+        c:SetUnit(unit)
+    end)
+    if not ok2 then return nil, tostring(err) end
+    CW.DispelGlowSet(c, o)
+    return c
+end
+
+--- Change the mode, thickness or opacity of a dispel highlight (every call in a pcall).
+function CW.DispelGlowSet(c, o)
+    if not c then return end
+    if o.thickness then c.thick = o.thickness end
+    if o.fillAlpha then c.fillAlpha = o.fillAlpha end
+    if o.edgeAlpha then c.edgeAlpha = o.edgeAlpha end
+    for _, btn in ipairs(c.btns) do pcall(placeDispel, c, btn) end
+    local filter, n = CW.DispelFilter(o.mode)
+    pcall(c.SetAuraGroupLayout, c, "g", { elementSpacing = 0, lineSpacing = 0 })
+    if filter then
+        pcall(c.SetAuraGroupFilterString, c, "g", filter)
+        pcall(c.SetAuraGroupMaxFrameCount, c, "g", n)
+    end
+    local on = filter and true or false
+    pcall(c.SetAuraGroupEnabled, c, "g", on)
+    pcall(c.SetEnabled, c, on)
+    pcall(c.SetShown, c, on)
+    if on then CW.AuraGroupRefresh(c) end
+end
+
 --- The auras of `unit` for `filter`, up to `count`, as a list of the game's aura data. The list call first (it is the one the game
 --- keeps working in combat), then the index loop; every call in a pcall. The fields of an entry may be secret: only hand them to widgets.
 function CW.UnitAuras(unit, filter, count)
@@ -167,7 +273,7 @@ local U = CW.Modules.Register("UnitFrames", {
     subpages = {
         { title = L["Editor"], icon = "gear", extra = true, extraFirst = true, pinned = true, groups = { L["Size"], L["Portrait"], L["Bars"], L["Combo points"], L["Text"] },
           desc = L["Change the look of the frames and see it at once on a simulated player and target frame."] },
-        { title = L["Indicators"], icon = "list", groups = { L["Indicators"] }, desc = L["The small badges on the portrait: group role, PvP state and resting."] },
+        { title = L["Indicators"], icon = "list", groups = { L["Indicators"], L["Dispel outline"] }, desc = L["The small badges on the portrait (group role, PvP state, resting) and the outline in the colour of a debuff you can dispel."] },
         { title = L["Auras"], icon = "list", groups = { L["Auras"], L["Party auras"] }, desc = L["The buff and debuff icons of the target and of the party members."] },
         { title = L["Party range"], icon = "list", groups = { L["Party range"] }, desc = L["Fading out-of-range party members."] },
         { title = L["Game frames"], icon = "list", groups = { L["Game frames"] }, desc = L["Which of the game's own unit frames to hide."] },
@@ -179,7 +285,8 @@ local U = CW.Modules.Register("UnitFrames", {
     defaults = { showPlayer = true, showTarget = true, width = 230, height = 56, portrait = true, mirrorTarget = true, powerBar = true, showAbsorb = true, showLevel = true,
         healthText = "both", classColor = true, hidePlayer = true, hideTarget = true, showAuras = true, auraSize = 20, auraCount = 8, nameOnBar = false, levelColor = true, showRest = true,
         showFocus = true, showPet = true, showToT = true, hideFocus = true, hidePet = true, showCast = true, showParty = true, hideParty = true, showRole = true, showPvp = true, barTexture = "gloss", nativeAuras = true, manaColor = { 0.25, 0.6, 1 }, manaText = "never", manaFormat = "percent", druidMana = true, druidAlign = "left", druidWidth = 60, druidHeight = 8, comboPoints = true, comboPos = "below", shamanMaelstrom = true, vanillaDragon = false, dimRange = true, rangeAlpha = 45, healSpell = "",
-        partyBuffs = "mine", partyDebuffs = "all", partyAuraPos = "right", partyAuraSize = 18, partyAuraCount = 4 },
+        partyBuffs = "mine", partyDebuffs = "all", partyAuraPos = "right", partyAuraSize = 18, partyAuraCount = 4,
+        dispelOutline = "dispel", dispelThickness = 2 },
     options = {
         { key = "showPlayer", basic = true, group = L["Frames"], type = "check", label = L["Player frame"], hint = L["Your own frame. Drag it while the game's Edit Mode is open."] },
         { key = "showTarget", basic = true, group = L["Frames"], type = "check", label = L["Target frame"], hint = L["Shown while you have a target. Drag it while the game's Edit Mode is open."] },
@@ -221,6 +328,9 @@ local U = CW.Modules.Register("UnitFrames", {
         { key = "showRole", group = L["Indicators"], type = "check", label = L["Group role"], hint = L["The role of each group member (tank, healer, damage) on the top left of the portrait, on the party frames and on yours while you are grouped."] },
         { key = "showPvp", group = L["Indicators"], type = "check", label = L["PvP state"], hint = L["The game's PvP badge (Horde, Alliance or free-for-all) at the bottom of the portrait of every unit that is flagged for PvP."] },
         { key = "showRest", group = L["Indicators"], type = "check", label = L["Resting animation"], hint = L["A small animated zzz at the top left of your frame while you are resting (inn or city)."] },
+        { key = "dispelOutline", basic = true, group = L["Dispel outline"], type = "choice", choices = { { "none", L["None"] }, { "dispel", L["You can dispel"] }, { "all", L["Any type"] } },
+          label = L["Outline on a debuff"], hint = L["An outline in the colour of the debuff (magic blue, curse purple, disease brown, poison green) around the unit frames, the party frames and the raid frames: only for the debuffs you can dispel, for any debuff that has a type, or never. Drawn by the game, so it works in combat too."] },
+        { key = "dispelThickness", group = L["Dispel outline"], type = "number", min = 1, max = 5, step = 1, label = L["Outline thickness"], hint = L["Thickness of the outline, in pixels."] },
         { key = "showAuras", basic = true, group = L["Auras"], type = "check", label = L["Target buffs and debuffs"], hint = L["Two rows of icons under the target frame: buffs, then debuffs, with their timers. Hover one for its tooltip."] },
         { key = "nativeAuras", group = L["Auras"], type = "check", label = L["Use the game's aura frames"], hint = L["The game's own aura display fills the icons, so they keep updating in combat and in instances, where addons cannot read auras. Turn off to draw them ourselves (they then freeze in an instance fight)."] },
         { key = "auraSize", group = L["Auras"], type = "number", min = 14, max = 32, step = 2, label = L["Icon size"], hint = L["Size of the aura icons, in pixels."] },
@@ -310,6 +420,7 @@ for i = 1, 4 do
 end
 local ORDER = { "player", "target", "focus", "targettarget", "pet", "party1", "party2", "party3", "party4" }
 local CASTERS = { player = true, target = true, focus = true }
+local DISPEL_UNITS = { player = true, target = true, focus = true, pet = true, party1 = true, party2 = true, party3 = true, party4 = true }
 local CAST_H = 12
 local frames = {}
 U.frames = frames
@@ -557,6 +668,10 @@ local function build(unit, preview)
                 border = k == "debuff" and { 0.8, 0.2, 0.2 } or { 0.35, 0.35, 0.35 } })
         end
     end
+    if DISPEL_UNITS[unit] and not preview then -- outline in the colour of a dispellable debuff, on the plate (the visible rectangle)
+        local db = U.db
+        b.dispel = CW.DispelGlow(b.plate, unit, { mode = db.dispelOutline, look = "border", thickness = db.dispelThickness, level = 6 })
+    end
     if unit == "targettarget" and not preview then -- its health does not raise events of its own: a light timer follows it
         b:SetScript("OnUpdate", CW.Modules.Wrap("UnitFrames targettarget", function(self, dt)
             self.t = (self.t or 0) + dt
@@ -783,6 +898,7 @@ local function layoutFrame(f, db)
             end
         end
         if b.partyAuras then placePartyAuras(b, db) end
+        if b.dispel then CW.DispelGlowSet(b.dispel, { mode = db.dispelOutline, thickness = db.dispelThickness }) end
         if not f.preview then CW.HUD.Clamp(f.box) end
     end
 end
@@ -1826,15 +1942,22 @@ for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED", "UNIT_FACTION", "UNIT_CONNECTION", "UNIT_FLAGS" }) do
     U:On(ev, onUnit)
 end
-U:On("PLAYER_TARGET_CHANGED", function(self) if frames.player then self:UpdateCombo(frames.player.btn) end; self:Update("target"); self:Update("targettarget"); self:UpdateCast("target"); self:UpdateAuras(true); self:Reassert() end)
-U:On("PLAYER_FOCUS_CHANGED", function(self) self:Update("focus"); self:UpdateCast("focus"); self:Reassert() end)
+--- The dispel outline of `unit` rebuilt from its current auras: the game's container only follows UNIT_AURA of its token, so a new
+--- target, focus, pet or party member would keep the last one's outline (see CW.AuraGroupRefresh).
+local function refreshDispel(unit)
+    local f = frames[unit]
+    if f and f.btn.dispel then CW.AuraGroupRefresh(f.btn.dispel) end
+end
+
+U:On("PLAYER_TARGET_CHANGED", function(self) refreshDispel("target"); if frames.player then self:UpdateCombo(frames.player.btn) end; self:Update("target"); self:Update("targettarget"); self:UpdateCast("target"); self:UpdateAuras(true); self:Reassert() end)
+U:On("PLAYER_FOCUS_CHANGED", function(self) refreshDispel("focus"); self:Update("focus"); self:UpdateCast("focus"); self:Reassert() end)
 U:On("UNIT_TARGET", function(self, _, unit) if unit == "target" then self:Update("targettarget") end end)
-U:On("UNIT_PET", function(self, _, unit) if unit == "player" then self:Update("pet") end end)
+U:On("UNIT_PET", function(self, _, unit) if unit == "player" then refreshDispel("pet"); self:Update("pet") end end)
 for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED",
     "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP" }) do
     U:On(ev, function(self, _, unit) if CASTERS[unit] then self:UpdateCast(unit) end end)
 end
-U:On("GROUP_ROSTER_UPDATE", function(self) for u in pairs(PARTY) do self:Update(u) end; self:UpdateRole("player") end)
+U:On("GROUP_ROSTER_UPDATE", function(self) for u in pairs(PARTY) do refreshDispel(u); self:Update(u) end; self:UpdateRole("player") end)
 U:On("PLAYER_ROLES_ASSIGNED", function(self) for u in pairs(PARTY) do self:UpdateRole(u) end; self:UpdateRole("player") end)
 U:Every(0.5, function(self) self:UpdateRange() end)
 U:Every(0.5, function() if takenAuras then placeGameAuras() end end) -- the game re-anchors its pieces on its own updates

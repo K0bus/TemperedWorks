@@ -139,6 +139,8 @@ Modules\UnitFrames.lua
 Modules\Nameplates.lua
 UI\RaidTemplate.xml
 Modules\RaidFrames.lua
+UI\DispelTemplate.xml
+Modules\Dispel.lua
 Modules\Tracker.lua
 Modules\ClassKit.lua
 Modules\ClassAlerts.lua

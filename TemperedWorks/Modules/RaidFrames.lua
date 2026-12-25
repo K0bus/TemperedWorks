@@ -343,7 +343,13 @@ end
 
 --- Rebuild the icons of a frame from the unit's current auras (see CW.AuraGroupRefresh: the game's container goes stale otherwise).
 local function refreshAuras(b)
-    if b and b.unit then CW.AuraGroupRefresh(b.buffC); CW.AuraGroupRefresh(b.debuffC) end
+    if b and b.unit then CW.AuraGroupRefresh(b.buffC); CW.AuraGroupRefresh(b.debuffC); CW.AuraGroupRefresh(b.dispel) end
+end
+
+--- The dispel outline of a frame, from the unit frames' option (shared by every frame).
+local function dispelOptions()
+    local d = U.db
+    return { mode = d and d.dispelOutline or "dispel", look = "border", thickness = d and d.dispelThickness or 2, level = 5 }
 end
 
 function R:RefreshAuras()
@@ -362,6 +368,7 @@ local function auraUnit(b)
             pcall(c.SetShown, c, (filter and b.unit) and true or false)
         end
     end
+    if b.dispel and b.unit then pcall(b.dispel.SetUnit, b.dispel, b.unit); CW.AuraGroupRefresh(b.dispel) end
 end
 
 --- Draw one button (called by the template's OnLoad, also for buttons the game creates in combat). The unit comes later, from the header.
@@ -436,6 +443,7 @@ local function style(b, preview)
     end)
     local u = b:GetAttribute("unit")
     if type(u) == "string" then b.unit = u; byUnit[u] = b end
+    b.dispel = CW.DispelGlow(b, b.unit or "player", dispelOptions()) -- under the texts (level + 6), over the bars
     layoutAuras(b)
     btns[#btns + 1] = b
 end
@@ -534,6 +542,7 @@ function R:Configure()
         b:SetSize(w, h)
         b.health:SetStatusBarTexture(tex)
         layoutAuras(b)
+        if b.dispel then CW.DispelGlowSet(b.dispel, dispelOptions()) end
     end
     local size = format("self:SetWidth(%d) self:SetHeight(%d)", w, h)
     local grouped = db.showRaid and db.sortByGroup
@@ -658,7 +667,7 @@ function R:OnDisable()
     if inCombat() then C_Timer.After(2, retryTeardown) else self:Teardown() end
 end
 function R:OnOption(key)
-    if key and not (KEYS_SET[key] or key == "manaColor") then return end -- a setting of the other unit frames
+    if key and not (KEYS_SET[key] or key == "manaColor" or key == "dispelOutline" or key == "dispelThickness") then return end -- a setting of the other unit frames
     if inCombat() then self.pending = "setup" else self:Setup() end
 end
 
