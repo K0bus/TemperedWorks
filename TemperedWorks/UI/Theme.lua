@@ -1191,8 +1191,9 @@ function Theme.CreateTabBar(parent, defs, onSelect, opts)
 end
 
 --- Secondary tab bar, smaller and quieter than CreateTabBar: sits right under it for a tab's own sub-tabs. Same API (SetActive, height).
-function Theme.CreateSubTabs(parent, defs, onSelect)
-    local H, W = 28, 96
+function Theme.CreateSubTabs(parent, defs, onSelect, opts)
+    opts = opts or {}
+    local H, W = 28, opts.width or 96
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetPoint("TOPLEFT", 0, 0)
     bar:SetPoint("TOPRIGHT", 0, 0)
@@ -1202,14 +1203,12 @@ function Theme.CreateSubTabs(parent, defs, onSelect)
     strip:SetTexture(WHITE)
     strip:SetAllPoints()
     strip:SetVertexColor(Theme.Color("goldDim"))
-    for i, def in ipairs(defs) do
+    local function make(id)
         local b = CreateFrame("Button", nil, bar)
         b:SetSize(W, H)
-        b:SetPoint("LEFT", bar, "LEFT", 8 + (i - 1) * (W + 2), 0)
-        b.id = def.id
+        b.id = id
         b.text = Theme.CreateFontString(b, 11, "muted")
         b.text:SetPoint("CENTER", 0, 0)
-        b.text:SetText(CW.Upper(def.label))
         b.underline = b:CreateTexture(nil, "OVERLAY")
         b.underline:SetTexture(WHITE)
         b.underline:SetHeight(1)
@@ -1217,10 +1216,16 @@ function Theme.CreateSubTabs(parent, defs, onSelect)
         b.underline:SetPoint("BOTTOMRIGHT", -10, 2)
         b.underline:SetVertexColor(Theme.Color("gold"))
         b.underline:Hide()
-        b:SetScript("OnClick", function() onSelect(def.id) end)
+        b:SetScript("OnClick", function(self) onSelect(self.id) end)
         b:SetScript("OnEnter", function(self) if bar.active ~= self.id then self.text:SetTextColor(Theme.Color("text")) end end)
         b:SetScript("OnLeave", function(self) if bar.active ~= self.id then self.text:SetTextColor(Theme.Color("muted")) end end)
-        bar.tabs[def.id] = b
+        bar.tabs[id] = b
+        return b
+    end
+    for i, def in ipairs(defs) do
+        local b = make(def.id)
+        b:SetPoint("LEFT", bar, "LEFT", 8 + (i - 1) * (W + 2), 0)
+        b.text:SetText(CW.Upper(def.label))
     end
     function bar:SetActive(id)
         self.active = id
@@ -1228,6 +1233,25 @@ function Theme.CreateSubTabs(parent, defs, onSelect)
             b.text:SetTextColor(Theme.Color(tid == id and "gold" or "muted"))
             b.underline:SetShown(tid == id)
         end
+    end
+    --- Replace the tabs by a list { { id, label }, ... } (hidden tabs are dropped); each tab is as wide as its text (opts.fit).
+    function bar:SetEntries(list)
+        local x, seen = 8, {}
+        for _, def in ipairs(list) do
+            local b = self.tabs[def.id] or make(def.id)
+            seen[def.id] = true
+            b.text:SetText(CW.Upper(def.label))
+            local tw = b.text.GetStringWidth and b.text:GetStringWidth() or nil
+            if type(tw) ~= "number" then tw = nil end
+            local w = math.max(60, (tw or (#def.label * 7)) + 24)
+            b:SetSize(w, H)
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", self, "LEFT", x, 0)
+            b:Show()
+            x = x + w + 2
+        end
+        for id, b in pairs(self.tabs) do if not seen[id] then b:Hide() end end
+        self:SetActive(self.active)
     end
     return bar
 end

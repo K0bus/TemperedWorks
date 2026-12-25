@@ -2910,13 +2910,19 @@ do
       for _, spec in ipairs(CGD.SpecList(class)) do
         for _, page in ipairs({ "overview", "gear", "rotation" }) do
           CGV.browsed = true; CGV.class, CGV.spec, CGV.page = class, spec, page
-          local ok, err = pcall(function() AV:Refresh() end)
-          assert(ok, "class guide " .. class .. "/" .. spec .. "/" .. page .. ": " .. tostring(err))
-          if page == "gear" and class == "SHAMAN" and spec == "RESTORATION" then
-            assert(CGV.routeMissing and CGV.routeMissing > 0 and (CGV.routeRows or 0) >= 1, "gear page produces the farm route")
-            CGV.useT0 = false; AV:Refresh(); assert((CGV.routeRows or 0) >= 0 and CGV.routeMissing, "route also without Tier 0")
-            CGV.useT0 = true
+          local entries = page == "gear" and { "pieces", "route", "other", "tier0", "trinkets", "enchants", "bogus", false } or { false }
+          for _, entry in ipairs(entries) do
+            CGV.gearPage = entry or nil
+            local ok, err = pcall(function() AV:Refresh() end)
+            assert(ok, "class guide " .. class .. "/" .. spec .. "/" .. page .. "/" .. tostring(entry) .. ": " .. tostring(err))
+            if page == "gear" then assert(CGV.gearDrawn, "a gear entry is drawn (hidden ones fall back)") end
+            if page == "gear" and entry == "route" and class == "SHAMAN" and spec == "RESTORATION" then
+              assert(CGV.gearDrawn == "route" and CGV.routeMissing and CGV.routeMissing > 0 and (CGV.routeRows or 0) >= 1, "gear route entry produces the farm route")
+              CGV.useT0 = false; AV:Refresh(); assert((CGV.routeRows or 0) >= 0 and CGV.routeMissing, "route also without Tier 0")
+              CGV.useT0 = true
+            end
           end
+          CGV.gearPage = nil
         end
       end
     end

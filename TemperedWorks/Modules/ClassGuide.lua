@@ -9,6 +9,7 @@ local L = CW.L
 --   CG.Owned(item, env)             "worn" | "bag" | nil
 --   CG.Progress(set, env)           have, total, states[i] for each item of a set
 --   CG.FarmRoute(set, env)          the missing items grouped by instance and boss, the other sources apart
+--   CG.OtherSources / CG.GearEntries / CG.DefaultGearEntry   what the Gear sub-menu offers
 -- The module only listens to the game (bags, worn pieces, item info) to redraw the view.
 local format, ipairs, pairs, type, tonumber = string.format, ipairs, pairs, type, tonumber
 
@@ -218,6 +219,47 @@ function CG.FarmRoute(set, env, opts)
         return a.item.slot < b.item.slot
     end)
     return { instances = order, other = other, missing = missing, covered = covered }
+end
+
+--- Pure: the pieces of a route that are not in a dungeon, grouped by kind (the route sorts them by kind already).
+--- Returns { { kind, items = { item, ... } }, ... }, total.
+function CG.OtherSources(route)
+    local groups, byKind, total = {}, {}, 0
+    for _, o in ipairs(route and route.other or {}) do
+        local k = o.kind or "other"
+        local gr = byKind[k]
+        if not gr then gr = { kind = k, items = {} }; byKind[k] = gr; groups[#groups + 1] = gr end
+        gr.items[#gr.items + 1] = o.item
+        total = total + 1
+    end
+    return groups, total
+end
+
+--- Pure: the entries of the Gear sub-menu that have something to show, in menu order: { { id, count }, ... } (count nil = none).
+--- ctx = { hasSet, route (CG.FarmRoute result), tier0 (bool: a Tier 0 set is known), tiers, trinkets, enchants, consumables (counts) }.
+CG.GEAR_ENTRIES = { "pieces", "route", "other", "tier0", "trinkets", "enchants" }
+function CG.GearEntries(ctx)
+    local out = {}
+    local route = ctx.route
+    local nOther = route and #route.other or 0
+    local function add(id, count) out[#out + 1] = { id = id, count = count and count > 0 and count or nil } end
+    add("pieces")
+    if ctx.hasSet and route then add("route", route.missing - nOther) end
+    if nOther > 0 then add("other", nOther) end
+    if ctx.tier0 or (ctx.tiers or 0) > 0 then add("tier0") end
+    if (ctx.trinkets or 0) > 0 then add("trinkets", ctx.trinkets) end
+    if (ctx.enchants or 0) + (ctx.consumables or 0) > 0 then add("enchants") end
+    return out
+end
+
+--- Pure: the entry to open. The remembered one when it is still offered; else the farm route when you play the shown spec and
+--- something is missing; else the pieces.
+function CG.DefaultGearEntry(entries, remembered, mine, route)
+    local has = {}
+    for _, e in ipairs(entries) do has[e.id] = true end
+    if remembered and has[remembered] then return remembered end
+    if mine and has.route and route and route.missing > 0 then return "route" end
+    return "pieces"
 end
 
 ----------------------------------------------------------------------

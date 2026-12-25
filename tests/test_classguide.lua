@@ -131,4 +131,21 @@ for _, p in ipairs(rr.instances) do bossed = bossed + #p.bosses end
 assert(bossed >= 2, "route lists bosses")
 local hv, tv = CG.Progress(pre, { worn = function() return nil end, count = function() return 0 end }, { useT0 = true, class = "SHAMAN" })
 assert(hv == 0 and tv == #pre.items)
+-- Gear sub-menu: other sources grouped by kind, entries offered, default entry
+local oroute = { instances = {}, missing = 3, other = {
+    { kind = "craft", item = { slot = "Head", id = 1 } }, { kind = "craft", item = { slot = "Legs", id = 2 } }, { kind = "quest", item = { slot = "Neck", id = 3 } } } }
+local og, ototal = CG.OtherSources(oroute)
+assert(#og == 2 and ototal == 3 and og[1].kind == "craft" and #og[1].items == 2 and og[2].kind == "quest", "other sources grouped by kind")
+local og0, ot0 = CG.OtherSources({ instances = {}, other = {}, missing = 0 }); assert(#og0 == 0 and ot0 == 0)
+assert(#CG.OtherSources(nil) == 0, "nil route")
+local function ids(es) local o = {} for _, e in ipairs(es) do o[#o + 1] = e.id end return table.concat(o, ",") end
+local es = CG.GearEntries({ hasSet = true, route = oroute, tier0 = true, tiers = 1, trinkets = 2, enchants = 3, consumables = 1 })
+assert(ids(es) == "pieces,route,other,tier0,trinkets,enchants", ids(es))
+assert(es[2].count == 0 or es[2].count == nil, "route count = dungeon pieces (none here)")
+assert(es[3].count == 3 and es[5].count == 2, "counts")
+assert(ids(CG.GearEntries({ hasSet = false })) == "pieces", "nothing else when no data")
+assert(ids(CG.GearEntries({ hasSet = true, route = { other = {}, instances = {}, missing = 0 }, tiers = 0 })) == "pieces,route", "route stays for its empty state")
+assert(CG.DefaultGearEntry(es, nil, true, oroute) == "route" and CG.DefaultGearEntry(es, nil, false, oroute) == "pieces", "default: route only on your spec with pieces missing")
+assert(CG.DefaultGearEntry(es, "trinkets", false, oroute) == "trinkets" and CG.DefaultGearEntry(es, "nope", false, oroute) == "pieces", "remembered entry, only when offered")
+assert(CG.DefaultGearEntry(es, nil, true, { missing = 0, other = {} }) == "pieces", "nothing missing: pieces")
 print("classguide ok")

@@ -14,9 +14,10 @@ local CreateFrame, ipairs, pairs, format, max, min = CreateFrame, ipairs, pairs,
 local PG = CW.LevelingView.Page
 local CG = CW.ClassGuide
 local ROW_GAP, ICON, RIGHT_W = 4, 32, 120
-local f, pg, classDD, setDD, t0Box, myBtn, counter, subTabs
+local f, pg, classDD, setDD, t0Box, myBtn, counter, subTabs, gearTabs
 local chips = {}
 V.page = "overview"
+V.gearPage = nil -- last entry of the Gear sub-menu (session only)
 V.browsed = false
 
 local SLOT_LABEL = { Head = "HEADSLOT", Neck = "NECKSLOT", Shoulders = "SHOULDERSLOT", Back = "BACKSLOT", Chest = "CHESTSLOT", Wrist = "WRISTSLOT",
@@ -241,10 +242,60 @@ end
 
 local T0TAG = function() return Theme.Hex("muted") .. "(T0) |r" end
 
---- The farm route panel (top of the Gear page). V.routeRows = places listed, V.routeLines = rows drawn (checked by the draw smoke test).
-local function farmRoute(y, set)
-    y = PG.label(pg, y + 2, L["Farm route"])
-    local r = CG.FarmRoute(set, CG.GameEnv(), { useT0 = useT0(), class = V.class })
+local ENTRY_LABEL = {}
+local function entryLabel(id)
+    if not next(ENTRY_LABEL) then
+        ENTRY_LABEL = { pieces = L["Pieces"], route = L["Farm route"], other = L["Other sources"], tier0 = L["Tier 0 set"],
+            trinkets = L["Trinkets"], enchants = L["Enchants & consumables"] }
+    end
+    return ENTRY_LABEL[id] or id
+end
+
+--- What the Gear page offers for the shown spec: { set, route, entries, entry }. The route is computed once per redraw.
+local function gearState(g)
+    local gear = g.gear or {}
+    local set = currentSet(g)
+    local st = { set = set }
+    if set then st.route = CG.FarmRoute(set, CG.GameEnv(), { useT0 = useT0(), class = V.class }) end
+    local T0 = CW.ClassTier0 and CW.ClassTier0[V.class]
+    st.tier0 = T0 and T0.items and true or false
+    st.entries = CG.GearEntries({ hasSet = set ~= nil, route = st.route, tier0 = st.tier0, tiers = gear.tiers and #gear.tiers or 0,
+        trinkets = gear.trinkets and #gear.trinkets or 0, enchants = g.enchants and #g.enchants or 0, consumables = g.consumables and #g.consumables or 0 })
+    st.entry = CG.DefaultGearEntry(st.entries, V.gearPage, mine(), st.route)
+    return st
+end
+
+local function drawPieces(g, y, st)
+    local gear = g.gear or {}
+    local set = st.set
+    local track, env, t0 = mine(), CG.GameEnv(), useT0()
+    if gear.status == "partial" then y = PG.para(pg, y, Theme.Hex("muted") .. L["Work in progress on Method: this gear section is not complete."]) end
+    if not set then return PG.para(pg, y, Theme.Hex("muted") .. L["No gear list for this spec yet."]) end
+    local have, total, states = 0, #set.items, nil
+    if track then have, total, states = CG.Progress(set, env, { useT0 = t0, class = V.class }) end
+    y = PG.label(pg, y + 2, T(set.name) .. (track and format("   %d/%d", have, total) or ""))
+    for i, it in ipairs(set.items) do
+        local alt = CG.Alternative(it, V.class)
+        if alt and t0 then
+            -- Tier 0 replaces the Tier 0.5 piece: the Tier 0 piece is the row, the Tier 0.5 piece stays as a small grey line
+            local s2 = track and (CG.Owned(alt, env) or CG.Owned(it, env) or "none") or nil
+            y = itemRow(y, alt, track, { state = s2, prefix = Theme.Hex("goldBright") .. L["Tier 0 alternative"] .. ": |r" })
+            y = itemRow(y, it, false, { indent = 22, compact = true, dim = true, dimPrefix = L["Tier 0.5"] .. ": " })
+        else
+            y = itemRow(y, it, track, { state = states and states[i] or nil })
+            if alt then
+                local s2 = track and (CG.Owned(alt, env) or "none") or nil
+                y = itemRow(y, alt, track, { state = s2, indent = 22, prefix = Theme.Hex("muted") .. L["Alternative"] .. ": |r" })
+            end
+        end
+    end
+    return y
+end
+
+--- The dungeon route. V.routeRows = places listed, V.routeMissing = pieces to find (checked by the draw smoke test).
+local function drawRoute(g, y, st)
+    local r = st.route
+    if not r then return PG.para(pg, y, Theme.Hex("muted") .. L["No gear list for this spec yet."]) end
     V.routeRows, V.routeMissing = #r.instances, r.missing
     if r.missing == 0 then
         return PG.para(pg, y, Theme.Hex("done") .. L["All pieces owned: nothing to farm."])
@@ -272,48 +323,26 @@ local function farmRoute(y, set)
         end
         for _, it in ipairs(p.loose) do y = itemRow(y, it, false, { indent = 14, prefix = it.alt and T0TAG() or nil }) end
     end
-    if #r.other > 0 then
-        y = PG.label(pg, y + 4, L["Other sources"])
-        for _, o in ipairs(r.other) do y = itemRow(y, o.item, false, { prefix = o.item.alt and T0TAG() or nil }) end
+    return y
+end
+
+--- The missing pieces that do not drop in a dungeon, grouped by kind.
+local function drawOther(g, y, st)
+    local groups = CG.OtherSources(st.route)
+    V.otherGroups = #groups
+    for _, gr in ipairs(groups) do
+        y = PG.label(pg, y + 2, kindLabel(gr.kind) .. format("   %d", #gr.items))
+        for _, it in ipairs(gr.items) do y = itemRow(y, it, false, { prefix = it.alt and T0TAG() or nil }) end
     end
     return y
 end
 
-function PAGES.gear(g, y)
+local function drawTier0(g, y, st)
     local gear = g.gear or {}
-    local set = currentSet(g)
-    local track = mine()
-    local env = CG.GameEnv()
-    local t0 = useT0()
-    V.routeRows, V.routeMissing = nil, nil
-    if gear.status == "partial" then y = PG.para(pg, y, Theme.Hex("muted") .. L["Work in progress on Method: this gear section is not complete."]) end
-    if set then
-        local opts = { useT0 = t0, class = V.class }
-        y = farmRoute(y, set)
-        local have, total, states = 0, #set.items, nil
-        if track then have, total, states = CG.Progress(set, env, opts) end
-        y = PG.label(pg, y + 6, T(set.name) .. (track and format("   %d/%d", have, total) or ""))
-        for i, it in ipairs(set.items) do
-            local alt = CG.Alternative(it, V.class)
-            if alt and t0 then
-                -- Tier 0 replaces the Tier 0.5 piece: the Tier 0 piece is the row, the Tier 0.5 piece stays as a small grey line
-                local st = track and (CG.Owned(alt, env) or CG.Owned(it, env) or "none") or nil
-                y = itemRow(y, alt, track, { state = st, prefix = Theme.Hex("goldBright") .. L["Tier 0 alternative"] .. ": |r" })
-                y = itemRow(y, it, false, { indent = 22, compact = true, dim = true, dimPrefix = L["Tier 0.5"] .. ": " })
-            else
-                y = itemRow(y, it, track, { state = states and states[i] or nil })
-                if alt then
-                    local st = track and (CG.Owned(alt, env) or "none") or nil
-                    y = itemRow(y, alt, track, { state = st, indent = 22, prefix = Theme.Hex("muted") .. L["Alternative"] .. ": |r" })
-                end
-            end
-        end
-    else
-        y = PG.para(pg, y, Theme.Hex("muted") .. L["No gear list for this spec yet."])
-    end
+    local track, env = mine(), CG.GameEnv()
     local T0 = CW.ClassTier0 and CW.ClassTier0[V.class]
     if T0 and T0.items then
-        y = PG.label(pg, y + 4, L["Tier 0 set"] .. ": " .. T(T0.set or ""))
+        y = PG.label(pg, y + 2, L["Tier 0 set"] .. ": " .. T(T0.set or ""))
         for _, b in ipairs(T0.bonuses or {}) do y = PG.para(pg, y, Theme.Hex("muted") .. T(b)) end
         for _, it in ipairs(T0.items) do
             y = itemRow(y, it, track, { state = track and (CG.Owned(it, env) or "none") or nil })
@@ -323,15 +352,22 @@ function PAGES.gear(g, y)
         y = PG.label(pg, y + 4, L["Tier sets"])
         for _, t in ipairs(gear.tiers) do y = PG.cell(pg, y, { title = T(t.name), text = t.note and (Theme.Hex("muted") .. T(t.note)) or nil }) end
     end
-    if gear.trinkets and #gear.trinkets > 0 then
-        y = PG.label(pg, y + 4, L["Trinkets"])
-        for _, t in ipairs(gear.trinkets) do
-            y = row(pg, y, { item = t.id, icon = itemIcon(t.id), quality = itemQuality(t.id), name = CW.GameItem(t.id, t.name), sub = T(t.note),
-                mark = track and (CG.Owned({ slot = "Trinket1", id = t.id }, env) or "none") or nil })
-        end
+    return y
+end
+
+local function drawTrinkets(g, y, st)
+    local track, env = mine(), CG.GameEnv()
+    y = PG.label(pg, y + 2, L["Trinkets"])
+    for _, t in ipairs(g.gear and g.gear.trinkets or {}) do
+        y = row(pg, y, { item = t.id, icon = itemIcon(t.id), quality = itemQuality(t.id), name = CW.GameItem(t.id, t.name), sub = T(t.note),
+            mark = track and (CG.Owned({ slot = "Trinket1", id = t.id }, env) or "none") or nil })
     end
+    return y
+end
+
+local function drawEnchants(g, y, st)
     if g.enchants and #g.enchants > 0 then
-        y = PG.label(pg, y + 4, L["Enchants"])
+        y = PG.label(pg, y + 2, L["Enchants"])
         for _, e in ipairs(g.enchants) do y = PG.cell(pg, y, { title = T(e[2] or ""), right = T(e[1]) }) end
     end
     if g.consumables and #g.consumables > 0 then
@@ -341,6 +377,15 @@ function PAGES.gear(g, y)
         end
     end
     return y
+end
+
+local ENTRY_DRAW = { pieces = drawPieces, route = drawRoute, other = drawOther, tier0 = drawTier0, trinkets = drawTrinkets, enchants = drawEnchants }
+
+function PAGES.gear(g, y)
+    V.routeRows, V.routeMissing, V.otherGroups = nil, nil, nil
+    local st = gearState(g)
+    V.gearDrawn = st.entry
+    return (ENTRY_DRAW[st.entry] or drawPieces)(g, y, st)
 end
 
 function PAGES.rotation(g, y)
@@ -442,6 +487,12 @@ local function build(parent)
     counter:SetPoint("LEFT", setDD, "RIGHT", 12, 0)
     t0Box = Theme.CreateCheckbox(parent, L["Use Tier 0 instead of Tier 0.5"], function(on) setUseT0(on); V:Refresh() end)
     t0Box:SetPoint("TOPRIGHT", -8, -(TOP3 + 4))
+    gearTabs = Theme.CreateSubTabs(parent, { { id = "pieces", label = L["Pieces"] } }, function(id)
+        if V.gearPage ~= id then pg.scroll:SetVerticalScroll(0) end
+        V.gearPage = id; V:Refresh()
+    end)
+    gearTabs:ClearAllPoints()
+    gearTabs:SetPoint("TOPLEFT", 0, -(TOP3 + 32)); gearTabs:SetPoint("TOPRIGHT", 0, -(TOP3 + 32))
 end
 
 function V:Create(parent, pad, top)
@@ -496,8 +547,19 @@ function V:Refresh()
         local have, total = CG.Progress(set, CG.GameEnv(), { useT0 = useT0(), class = V.class })
         counter:SetText(format("%d/%d", have, total))
     end
+    gearTabs:SetShown(gearPage)
+    local menuTop = TOP3 + 32
+    if gearPage then
+        local st = gearState(g)
+        local list = {}
+        for _, e in ipairs(st.entries) do
+            list[#list + 1] = { id = e.id, label = entryLabel(e.id) .. (e.count and format(" (%d)", e.count) or "") }
+        end
+        gearTabs:SetActive(st.entry)
+        gearTabs:SetEntries(list)
+    end
     pg.scroll:ClearAllPoints()
-    pg.scroll:SetPoint("TOPLEFT", 0, -(gearPage and set and (TOP3 + 32) or (TOP2 + 34)))
+    pg.scroll:SetPoint("TOPLEFT", 0, -(gearPage and (menuTop + 32) or (TOP2 + 34)))
     pg.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
     self:Layout()
 end
