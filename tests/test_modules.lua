@@ -573,7 +573,7 @@ do
   assert(not Ch.Transcript("ChatFrame1", "24", true, false):find("|c", 1, true), "plain copy has no colour codes")
   local before = #lines
   Mc:Replay()
-  assert(#lines == before + 2 and lines[before + 1] == "|cff808080» old line|r" and lines[before + 2]:find("previous session", 1, true) or CW.L["previous session"] ~= "previous session", "replay: greyed lines + separator, no stamp")
+  assert(#lines == before + 2 and lines[before + 1] == "|cff808080»|r old |cffff0000line|r" and lines[before + 2]:find("previous session", 1, true) or CW.L["previous session"] ~= "previous session", "replay: grey » + coloured line + separator, no stamp")
   Mc:Replay(); assert(#lines == before + 2, "replay only once")
   Mc:Disable(); local n = #lines; frame:AddMessage("raw", 1, 1, 1); assert(lines[#lines] == "raw" and #lines == n + 1, "disabled: lines pass through unchanged")
   _G.ChatFrame1, _G.NUM_CHAT_WINDOWS = nil
@@ -3179,6 +3179,7 @@ do
     -- small group: a party of five (or a small raid) gets the larger size, a bigger raid the normal one
     assert(RF.IsSmall(RF.db, 5) == true and RF.IsSmall(RF.db, 6) == false and RF.IsSmall(RF.db, 0) == false, "small group up to 5 members")
     RF.db.smallLayout = false; assert(RF.IsSmall(RF.db, 3) == false, "small group size off"); RF.db.smallLayout = true
+    assert(RF.IsPartyButton({ GetParent = function() return nil end }) == false, "a button outside the party header takes the raid size, even in a raid of five")
     local sw, sh, sa = RF.Dims(RF.db, true); assert(sw == 150 and sh == 48 and sa == 18, "small group size")
     sw, sh, sa = RF.Dims(RF.db, false); assert(sw == 84 and sh == 38 and sa == 14, "raid size")
     -- party auras: beside the frame, buffs on top, debuffs under them, growing away from it
@@ -3234,11 +3235,14 @@ do
   M.Get("UnitFrames").db.raid = false; M.Get("UnitFrames"):Changed("raid"); M.SetEnabled("UnitFrames", false)
   do -- migration: the raid frames module folds into the unit frames
     local Mig = CW.Migrations
-    local step = Mig.steps[#Mig.steps - 2] -- the raid fold; then the class kit grey icons off, then the quest tracker auto-track off
-    local ck = { mod = { ClassKit = { cdDesat = true } } }; Mig.steps[#Mig.steps - 1](ck); assert(ck.mod.ClassKit.cdDesat == false, "class kit: colour kept")
+    local step = Mig.steps[#Mig.steps - 3] -- the raid fold; then the class kit grey icons off, then the quest tracker auto-track off
+    local ck = { mod = { ClassKit = { cdDesat = true } } }; Mig.steps[#Mig.steps - 2](ck); assert(ck.mod.ClassKit.cdDesat == false, "class kit: colour kept")
+    Mig.steps[#Mig.steps - 2]({ mod = {} })
+    local qt = { mod = { QuestTracker = { autoTrack = true } } }; Mig.steps[#Mig.steps - 1](qt); assert(qt.mod.QuestTracker.autoTrack == false, "quest tracker: auto-track off")
     Mig.steps[#Mig.steps - 1]({ mod = {} })
-    local qt = { mod = { QuestTracker = { autoTrack = true } } }; Mig.steps[#Mig.steps](qt); assert(qt.mod.QuestTracker.autoTrack == false, "quest tracker: auto-track off")
-    Mig.steps[#Mig.steps]({ mod = {} })
+    local hp = { hud = { raid_frames = { point = "TOPLEFT", x = 5, y = -6 } } }; Mig.steps[#Mig.steps](hp)
+    assert(hp.hud.party_frames and hp.hud.party_frames.x == 5 and hp.hud.party_frames ~= hp.hud.raid_frames, "party block starts where the raid block was")
+    Mig.steps[#Mig.steps]({}); Mig.steps[#Mig.steps]({ hud = {} })
     local a = { modules = { RaidFrames = true }, mod = { RaidFrames = { width = 90, buffs = "all" } } }
     step(a)
     assert(a.modules.RaidFrames == nil and a.mod.RaidFrames == nil and a.modules.UnitFrames == true, "raid on, unit frames off: unit frames on")

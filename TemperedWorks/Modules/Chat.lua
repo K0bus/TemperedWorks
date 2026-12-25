@@ -190,7 +190,7 @@ local M = CW.Modules.Register("Chat", {
         { key = "tabActive", group = L["Tabs"], type = "color", label = L["Selected tab colour"], hint = L["Colour of the selected tab, and of its underline."] },
         { key = "flatEdit", group = L["Chat"], type = "check", label = L["Flat edit box"], hint = L["Replaces the game's edit box art with a flat dark box under the active chat window."] },
         { key = "noSticky", group = L["Chat"], type = "check", label = L["Always start on Say"], hint = L["The edit box returns to Say after each message instead of staying on whisper, party or the last channel."] },
-        { key = "persist", group = L["Chat"], type = "check", label = L["Restore messages after a reload"], hint = L["Keeps the last 200 lines of each chat window and shows them again, greyed, after a reload or a new login. Input history is kept too."] },
+        { key = "persist", group = L["Chat"], type = "check", label = L["Restore messages after a reload"], hint = L["Keeps the last 200 lines of each chat window and shows them again, led by a grey », after a reload or a new login. Input history is kept too."] },
         { key = "abbrev", group = L["Text"], type = "check", label = L["Short channel names"], hint = L["[1. General] becomes [1], [Guild] becomes [G], and so on."] },
         { key = "classColors", group = L["Text"], type = "check", label = L["Class-coloured names"], hint = L["Player names use their class colour in every channel."] },
         { key = "stamp", basic = true, group = L["Text"], type = "choice", label = L["Timestamps"], hint = L["A dim time in front of each line, like 14:03:22 | message. The game's own timestamps are turned off while this is on."],
@@ -609,7 +609,7 @@ end
 
 wrap_all = function() eachFrame(wrap) end
 
---- Put back the saved lines (greyed, marked with ») straight through the original AddMessage: no stamp, not recorded again.
+--- Put back the saved lines (marked with a grey ») straight through the original AddMessage: no stamp, not recorded again.
 function M:Replay()
     local prev = self.prev
     self.prev = nil
@@ -619,7 +619,7 @@ function M:Replay()
         orig = f and wrapped[f]
         if orig and #lines > 0 then
             for _, ln in ipairs(lines) do
-                orig(f, "|cff808080» " .. C.Mute(ln[1]) .. "|r", 0.5, 0.5, 0.5)
+                orig(f, "|cff808080»|r " .. ln[1], ln[2] or 1, ln[3] or 1, ln[4] or 1)
             end
             orig(f, "|cff808080» " .. L["previous session"] .. "|r", 0.5, 0.5, 0.5)
         end
