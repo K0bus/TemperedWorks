@@ -5,6 +5,10 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.185.3", "2026-12-25 20:00", L["Raid frames: group type decides the size, one place per mode"], {
+        L["The large size of a small group now follows the group type: a party gets it, a raid keeps the raid size even with five members or fewer."],
+        L["The party frames and the raid frames have their own place: move each one in the layout editor without touching the other."],
+    } },
     { "1.185.0", "2026-12-25 18:00", L["Quest tracker: Shortest Path journey"], {
         L["The own quest tracker has a Journey section: the destination, time left and next steps of the Shortest Path Forever guidance."],
         L["Click pauses or resumes the guidance, right click skips a step, shift-click stops it."],

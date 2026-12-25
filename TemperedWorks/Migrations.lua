@@ -206,6 +206,15 @@ local steps = {
         local qt = db.mod and db.mod.QuestTracker
         if qt then qt.autoTrack = false end
     end,
+    -- compact frames: the party block has its own saved place now (it shared the raid block's); start it where the player had put the raid
+    function(db)
+        local hud = db.hud
+        if type(hud) == "table" and type(hud.raid_frames) == "table" and hud.party_frames == nil then
+            local c = {}
+            for k, v in pairs(hud.raid_frames) do c[k] = v end
+            hud.party_frames = c
+        end
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

@@ -94,7 +94,7 @@ end
 for _, o in ipairs(OPTIONS) do U.def.options[#U.def.options + 1] = o end
 
 local MAX_GROUPS, MAX_RAID_UNITS = 8, 40
-local box
+local box, pbox              -- the two movable blocks: the raid (raid_frames) and the party (party_frames), each with its own saved place
 local headers = {}            -- "g1".."g8" (one per raid group), "all" (everybody in one block), "party"
 local btns, byUnit = {}, {}   -- every button the headers made, and unit token -> button
 local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
@@ -113,6 +113,13 @@ function R.Dims(db, small)
     if small then return db.smallWidth, db.smallHeight, db.smallAuraSize end
     return db.width, db.height, db.auraSize
 end
+
+--- Pure: is this button one of the party header's? Only a party (the group:party mode) gets the small size: a raid keeps the
+--- raid size even when it holds five or fewer members (a raid waiting for players, a raid of five).
+local function isPartyButton(b)
+    return headers and headers.party ~= nil and b.GetParent and b:GetParent() == headers.party
+end
+R.IsPartyButton = isPartyButton
 
 --- Members in the group, you included (1 alone).
 local function groupSize()
@@ -304,7 +311,7 @@ local function layoutAuras(b)
     local db = R.db
     if not db then return end
     local lvl = b:GetFrameLevel()
-    local _, _, size = R.Dims(db, R.small)
+    local _, _, size = R.Dims(db, R.small and isPartyButton(b))
     local style = { timer = db.auraTimer and true or false, timerSize = math.max(7, floor(size * 0.55)), stackSize = math.max(8, floor(size * 0.65)) }
     for _, k in ipairs({ "buff", "debuff" }) do
         local filter = (k == "buff" and BUFF_FILTER or DEBUFF_FILTER)[db[k .. "s"]]
@@ -516,8 +523,8 @@ function R.RoleOrder(n, per, roleOf)
     return out
 end
 
-local function makeHeader(key)
-    local h = CreateFrame("Frame", "TemperedWorksRaidHeader" .. key, box, "SecureGroupHeaderTemplate")
+local function makeHeader(key, parent)
+    local h = CreateFrame("Frame", "TemperedWorksRaidHeader" .. key, parent or box, "SecureGroupHeaderTemplate")
     h:SetAttribute("template", "TemperedWorksRaidUnitTemplate")
     h:SetAttribute("templateType", "Button")
     h:SetAttribute("point", "TOP")
@@ -532,23 +539,25 @@ end
 function R:Configure()
     local db = self.db
     self.small = R.IsSmall(db, groupSize())
-    local w, h = R.Dims(db, self.small)
+    local w, h = R.Dims(db, false)          -- raid headers: always the raid size, whatever the member count
+    local pw, ph = R.Dims(db, self.small)   -- party header: the small group size when it applies
     local gap, per = db.gap, db.perColumn
     local right = db.anchor == "right"
     -- buttons that already exist keep their old size: resize and restyle them first, so the headers lay out (and size themselves) from
     -- the new size when their attributes change below
     local tex = Theme.BarTexture(db.barTexture)
     for _, b in ipairs(btns) do
-        b:SetSize(w, h)
+        if isPartyButton(b) then b:SetSize(pw, ph) else b:SetSize(w, h) end
         b.health:SetStatusBarTexture(tex)
         layoutAuras(b)
         if b.dispel then CW.DispelGlowSet(b.dispel, dispelOptions()) end
     end
     local size = format("self:SetWidth(%d) self:SetHeight(%d)", w, h)
+    local psize = format("self:SetWidth(%d) self:SetHeight(%d)", pw, ph)
     local grouped = db.showRaid and db.sortByGroup
     for _, key in ipairs({ "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "all", "party" }) do
         local hd = headers[key]
-        hd:SetAttribute("initialConfigFunction", size)
+        hd:SetAttribute("initialConfigFunction", key == "party" and psize or size)
         hd:SetAttribute("yOffset", -gap)
         hd:SetAttribute("columnSpacing", gap)
         hd:SetAttribute("unitsPerColumn", per)
@@ -586,7 +595,7 @@ function R:Configure()
     party:SetAttribute("showParty", db.inParty and true or false)
     party:SetAttribute("showPlayer", db.inParty and true or false)
     party:SetAttribute("maxColumns", ceil(5 / per))
-    if right then party:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0) else party:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0) end
+    if right then party:SetPoint("TOPRIGHT", pbox, "TOPRIGHT", 0, 0) else party:SetPoint("TOPLEFT", pbox, "TOPLEFT", 0, 0) end
     -- in a raid the party header would show your own subgroup a second time, over its group column: a secure visibility driver hides
     -- it there (it switches in combat too, when the party becomes a raid)
     if RegisterStateDriver then
@@ -596,9 +605,11 @@ function R:Configure()
         party:SetShown((db.inParty and not (IsInRaid and IsInRaid())) and true or false)
     end
     local cols = db.sortByGroup and MAX_GROUPS or ceil(MAX_RAID_UNITS / per)
-    if self.small then cols = max(1, ceil(db.smallMax / per)) end -- a small group: the block only as wide as its few columns
     box:SetSize(cols * (w + gap) - gap, per * (h + gap) - gap)
-    if CW.HUD.Clamp then CW.HUD.Clamp(box) end
+    local pcols = max(1, ceil(5 / per)) -- a party: the block only as wide as its few columns
+    pbox:SetSize(pcols * (pw + gap) - gap, math.min(per, 5) * (ph + gap) - gap)
+    pbox:SetShown(db.inParty and true or false)
+    if CW.HUD.Clamp then CW.HUD.Clamp(box); CW.HUD.Clamp(pbox) end
 end
 
 local hiddenParent
@@ -635,7 +646,9 @@ function R:Setup()
         box:SetFrameStrata("BACKGROUND")
         for g = 1, MAX_GROUPS do makeHeader("g" .. g) end
         makeHeader("all")
-        makeHeader("party")
+        pbox = CW.HUD.Create("party_frames", { w = 160, h = 200, point = "TOPLEFT", relPoint = "TOPLEFT", x = 20, y = -200, panel = false, label = L["Party frames"] })
+        pbox:SetFrameStrata("BACKGROUND")
+        makeHeader("party", pbox)
     end
     box:Show()
     self:Configure()
@@ -650,6 +663,7 @@ function R:Teardown()
         if UnregisterStateDriver and headers.party then UnregisterStateDriver(headers.party, "visibility") end
         for _, hd in pairs(headers) do hd:SetAttribute("showRaid", false); hd:SetAttribute("showParty", false); hd:SetAttribute("showPlayer", false); hd:Hide() end
         box:Hide()
+        if pbox then pbox:Hide() end
     end
     blizzard(false)
     tellUnitFrames()
