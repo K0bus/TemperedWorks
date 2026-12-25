@@ -14,7 +14,7 @@ local function gearSets(preWeapons, altWeapons)
         { slot = "Chest", id = 252483, name = "Dawn Armor", kind = "craft", where = "Leatherworking" },
         { slot = "Wrist", id = 22011, name = "Beastmaster's Bindings", kind = "quest", where = "Tier 0.5 quest chain, part 1" },
         { slot = "Gloves", id = 15063, name = "Devilsaur Gauntlets", kind = "craft", where = "Leatherworking" },
-        { slot = "Belt", id = 22232, name = "Marksman's Girdle", kind = "dungeon", where = "Upper Blackrock Spire", boss = "Urok Doomhowl" },
+        { slot = "Belt", id = 22232, name = "Marksman's Girdle", kind = "dungeon", where = "Lower Blackrock Spire", boss = "Urok Doomhowl" },
         { slot = "Legs", id = 15062, name = "Devilsaur Leggings", kind = "craft", where = "Leatherworking" },
         { slot = "Boots", id = 13967, name = "Windreaver Greaves", kind = "dungeon", where = "Scholomance", boss = "Kirtonos the Herald" },
     }
