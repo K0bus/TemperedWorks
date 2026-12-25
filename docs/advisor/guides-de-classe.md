@@ -61,3 +61,9 @@ Les pieces T0.5 (quete "Set 0.5", kind `quest`, where "... T0.5 Questline") sont
 CW.ClassTier0.SHAMAN = { set = "The Elements", bonuses = { "2 pieces: ...", ... },   -- bonuses optional
     items = { { slot = "Head", id = 16667, name = "Coif of Elements", kind = "dungeon", where = "Lower Blackrock Spire", boss = "..." }, ... } }  -- slots Head Shoulders Chest Wrist Gloves Belt Legs Boots
 ```
+
+## Vue et logique (1.186.0)
+- `Modules/ClassGuide.lua` (module `ClassGuide`, evenements via `mod:On`) : `CurrentSpec` (nom d'arbre, rang, focus ; ours = FERALTANK), `Owned`, `Progress`, `IsHard`, `Alternative` (piece T0 du meme emplacement), `FarmRoute(set, env, {useT0})` (instances par nombre de pieces manquantes puis boss ; `where` groupe par chaine exacte ; autres sources a part), `Instance`/`BossName` (noms localises via les donnees du Journal).
+- `UI/ClassGuideView.lua` : onglet "Guide de classe" (classe/spec en cours d'abord, liste deroulante + puces pour les autres), pages Overview / Gear / Rotation. Option `useT0` (defaut oui).
+- Tests : `test_classguides.lua` (schema, STRICT=1 = 28 specs), `test_classguide.lua` (logique), dessin de toutes les specs/pages dans `test_modules.lua`.
+- Limites connues : "Blackrock Spire" sans Lower/Upper chez Method (22 pieces, groupees telles quelles) ; sets alternatifs du Guerrier et quelques pieces Druide sans source (`other`) ; sections "Work in progress" chez Method absentes (BIS raid, sets de palier, trinkets) ; talents non repris. Non verifie en jeu.

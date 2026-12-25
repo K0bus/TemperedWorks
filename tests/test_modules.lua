@@ -2902,6 +2902,21 @@ do
   assert(LV.CountsText({ avail = 3, ["next"] = 0, soon = 1, log = 0, done = 12 }):find("3") and LV.CountsText({ avail = 0, ["next"] = 0, soon = 0, log = 0, done = 0 }):find(CW.L["No quests found"], 1, true), "counts text")
   assert(LV.QuestWho({ starter = "A", finisher = "B" }):find("A") and LV.QuestWho({ starter = "A", finisher = "A" }):find("B") == nil, "quest who")
   assert(LV.QuestExtra({ req = 20, group = true, preq = { "X" } }, 10):find("20") and LV.QuestExtra({ req = 5 }, 10) == "", "quest conditions")
+  -- the class guide tab: every class, spec and page draws without error (the fake frames swallow layout, this catches Lua errors)
+  do
+    local CGV, CGD = CW.ClassGuideView, CW.ClassGuide
+    AV.mode = "class"; AV:Refresh()
+    for _, class in ipairs(CGD.CLASSES) do
+      for _, spec in ipairs(CGD.SpecList(class)) do
+        for _, page in ipairs({ "overview", "gear", "rotation" }) do
+          CGV.browsed = true; CGV.class, CGV.spec, CGV.page = class, spec, page
+          local ok, err = pcall(function() AV:Refresh() end)
+          assert(ok, "class guide " .. class .. "/" .. spec .. "/" .. page .. ": " .. tostring(err))
+        end
+      end
+    end
+    CGV.browsed = false; CGV.page = "overview"; AV.mode = "now"; AV:Refresh()
+  end
   -- the equipment tab: Tier 0.5 data, texts, helpers, every sub-tab and class
   local EV, EQ, ET = CW.EquipmentView, CW.Equipment, CW.EquipmentText
   assert(#EQ.steps == 29 and #ET.steps == 29 and #EQ.materials == 16 and #ET.materials == 16 and #ET.parts == 3, "equipment data and texts line up")

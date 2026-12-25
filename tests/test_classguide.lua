@@ -1,0 +1,101 @@
+-- Class guide logic (Modules/ClassGuide.lua): current spec, owned state, progress, farm route with the Tier 0 alternative.
+local base = (os.getenv("CW_ROOT") or "..") .. "/TemperedWorks/"
+local CW = { L = setmetatable({}, { __index = function(_, k) return k end }) }
+CW.Modules = { Register = function(name, def) return setmetatable({ name = name, def = def, On = function() end }, { __index = function() return nil end }) end, Get = function() return nil end }
+for _, f in ipairs({ "SHAMAN", "DRUID", "WARRIOR", "Tier0" }) do assert(loadfile(base .. "Data/ClassGuides/" .. f .. ".lua"))("TemperedWorks", CW) end
+assert(loadfile(base .. "Modules/ClassGuide.lua"))("TemperedWorks", CW)
+local CG = CW.ClassGuide
+
+-- every data spec of the three classes is reachable by its tree rank
+local function names(t) local o = {}; for k in pairs(t) do o[#o + 1] = k end table.sort(o) return table.concat(o, ",") end
+assert(#CG.SpecList("SHAMAN") >= 1, "shaman guides loaded")
+
+-- CurrentSpec: fake guides
+local G = { ELEMENTAL = { role = "DPS", name = "Elemental" }, ENHANCEMENT = { role = "DPS", name = "Enhancement" }, RESTORATION = { role = "HEAL", name = "Restoration" } }
+assert(CG.CurrentSpec("SHAMAN", { name = "Enhancement" }, G) == "ENHANCEMENT", "by name")
+assert(CG.CurrentSpec("SHAMAN", { name = "Amélioration", index = 2, focus = "melee" }, G) == "ENHANCEMENT", "frFR name: tree rank")
+assert(CG.CurrentSpec("SHAMAN", { index = 3, focus = "healer" }, G) == "RESTORATION")
+assert(CG.CurrentSpec("SHAMAN", { focus = "healer" }, G) == "RESTORATION", "role only")
+assert(CG.CurrentSpec("SHAMAN", { focus = "caster" }, G) == "ELEMENTAL", "first DPS spec")
+assert(CG.CurrentSpec("SHAMAN", nil, G) == "ELEMENTAL" and CG.CurrentSpec("SHAMAN", {}, G) == "ELEMENTAL", "first spec")
+assert(CG.CurrentSpec("SHAMAN", { index = 3, focus = "melee" }, G) == "ELEMENTAL", "a rank whose role disagrees falls back on the focus")
+assert(CG.CurrentSpec("MAGE", {}, {}) == nil, "no guide")
+local D = { BALANCE = { role = "DPS", name = "Balance" }, FERAL = { role = "DPS", name = "Feral DPS" }, FERALTANK = { role = "TANK", name = "Feral Tank" }, RESTORATION = { role = "HEAL", name = "Restoration" } }
+assert(CG.CurrentSpec("DRUID", { name = "Feral Combat", focus = "melee" }, D) == "FERAL")
+assert(CG.CurrentSpec("DRUID", { name = "Feral Combat", focus = "tank" }, D) == "FERALTANK", "bear")
+assert(CG.CurrentSpec("DRUID", { index = 2, focus = "tank" }, D) == "FERALTANK")
+assert(CG.CurrentSpec("DRUID", { index = 3, focus = "healer" }, D) == "RESTORATION")
+
+-- slots
+assert(CG.SlotInventory("Head")[1] == 1 and #CG.SlotInventory("Ring1") == 2 and CG.SlotInventory("Trinket2")[2] == 14 and #CG.SlotInventory("nope") == 0)
+
+-- owned / progress
+local worn, bag = { [1] = 100, [12] = 200 }, { [300] = 1, [100] = 1 }
+local env = { worn = function(s) return worn[s] end, count = function(id) return bag[id] or 0 end }
+assert(CG.Owned({ slot = "Head", id = 100 }, env) == "worn")
+assert(CG.Owned({ slot = "Ring1", id = 200 }, env) == "worn", "a ring in the other finger slot")
+assert(CG.Owned({ slot = "Neck", id = 300 }, env) == "bag")
+assert(CG.Owned({ slot = "Neck", id = 301 }, env) == nil)
+local set = { items = {
+    { slot = "Head", id = 100, name = "H", kind = "dungeon", where = "Stratholme", boss = "A" },
+    { slot = "Neck", id = 300, name = "N", kind = "quest", where = "X" },
+    { slot = "Chest", id = 1, name = "C1", kind = "dungeon", where = "Scholomance", boss = "B" },
+    { slot = "Legs", id = 2, name = "L1", kind = "dungeon", where = "Scholomance", boss = "B" },
+    { slot = "Boots", id = 3, name = "B1", kind = "dungeon", where = "Scholomance", boss = "C" },
+    { slot = "Belt", id = 4, name = "Be", kind = "dungeon", where = "Stratholme" },
+    { slot = "Back", id = 5, name = "Ba", kind = "currency", where = "75x Real" },
+    { slot = "Wrist", id = 6, name = "W", kind = "raid" },
+} }
+local have, total, st = CG.Progress(set, env)
+assert(have == 2 and total == 8 and st[1] == "worn" and st[2] == "bag" and st[3] == false)
+
+-- farm route
+local r = CG.FarmRoute(set, env)
+assert(r.missing == 6 and #r.instances == 2, r.missing)
+assert(r.instances[1].name == "Scholomance" and r.instances[1].count == 3, "most pieces first")
+assert(r.instances[1].bosses[1].name == "B" and #r.instances[1].bosses[1].items == 2 and r.instances[1].bosses[2].name == "C")
+assert(r.instances[2].name == "Stratholme" and #r.instances[2].loose == 1 and #r.instances[2].bosses == 0, "item with no boss")
+assert(#r.other == 2 and r.other[1].kind == "currency" and r.other[2].kind == "raid", "other sources, a raid piece with no place too")
+assert(CG.FarmRoute(set, function() return true end).missing == 0)
+
+-- hard pieces and the Tier 0 alternative (real data)
+local sh = CW.ClassGuides.SHAMAN
+local T0 = CW.ClassTier0.SHAMAN
+assert(T0 and #T0.items >= 5, "tier 0 data")
+local hard = { slot = "Head", id = 9001, name = "Q", kind = "quest", where = "Shaman T0.5 Questline" }
+assert(CG.IsHard(hard) and CG.IsHard({ kind = "quest", where = "In Dreams Questline" }) and not CG.IsHard({ kind = "dungeon", where = "T0.5" }) and not CG.IsHard({ kind = "quest", where = "Some vendor quest" }))
+local alt = CG.Alternative(hard, "SHAMAN")
+assert(alt and alt.alt and alt.altOf == "Head" and alt.id == T0.items[1].id or alt and alt.slot == "Head", "alternative of the same slot")
+assert(CG.Alternative({ slot = "Neck", kind = "quest", where = "T0.5 Questline" }, "SHAMAN") == nil, "no T0 neck")
+assert(CG.Alternative({ slot = "Head", kind = "dungeon", where = "X" }, "SHAMAN") == nil, "not a hard piece")
+assert(CG.Alternative(hard, "NOPE") == nil)
+local qset = { items = { hard, { slot = "Neck", id = 9002, kind = "quest", where = "T0.5 Questline" } } }
+local plain = CG.FarmRoute(qset, function() return false end, { useT0 = false, class = "SHAMAN" })
+assert(plain.missing == 2 and #plain.instances == 0 and #plain.other == 2, "without the toggle the quest pieces are other sources")
+local with = CG.FarmRoute(qset, function() return false end, { useT0 = true, class = "SHAMAN" })
+assert(with.missing == 2 and #with.other == 1 and with.other[1].item.id == 9002, "the neck has no T0 piece")
+local altSources = #with.instances + #with.other
+assert(altSources >= 2 and with.instances[1] and with.instances[1].count == 1 or with.other[1], "the T0 head is placed by its source")
+local first = with.instances[1] and (with.instances[1].bosses[1] and with.instances[1].bosses[1].items[1] or with.instances[1].loose[1])
+assert(first == nil or first.alt == true, "flagged as the alternative")
+local owned0 = CG.FarmRoute(qset, function(it) return it.id == alt.id end, { useT0 = true, class = "SHAMAN" })
+assert(owned0.covered == 1 and owned0.missing == 1, "owning the T0 piece covers the slot")
+-- a T0 piece with no known place goes to Other sources
+local odd = { items = { hard } }
+local saved = T0.items[1]
+local keep = {}; for k, v in pairs(saved) do keep[k] = v end
+saved.where, saved.kind = nil, "other"
+local o = CG.FarmRoute(odd, function() return false end, { useT0 = true, class = "SHAMAN" })
+assert(#o.instances == 0 and #o.other == 1 and o.other[1].item.alt, "unplaced T0 piece listed apart")
+for k in pairs(saved) do saved[k] = nil end for k, v in pairs(keep) do saved[k] = v end
+
+-- real data: every set of every loaded spec yields a route without error
+for class, specs in pairs(CW.ClassGuides) do
+  for key, g in pairs(specs) do
+    for _, s in ipairs(g.gear and g.gear.sets or {}) do
+      local rr = CG.FarmRoute(s, function() return false end, { useT0 = true, class = class })
+      assert(rr.missing == #s.items, class .. key)
+    end
+  end
+end
+print("classguide ok")

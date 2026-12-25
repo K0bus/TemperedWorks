@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.186.0", "2026-12-25 22:00", L["Advisor: class guides (Method)"], {
+        L["New Class guide tab: stat priority, gear sets, rotations and tips of every class and spec, from the Method guides. Your own spec opens first, the others are one click away."],
+        L["On your spec, each gear slot shows worn, in bags or missing, and a Farm route lists the missing pieces by dungeon and boss."],
+        L["Every Tier 0.5 piece shows its Tier 0 alternative, and the Farm route can use the Tier 0 dungeons instead of the questline."],
+    } },
     { "1.185.3", "2026-12-25 20:00", L["Raid frames: group type decides the size, one place per mode"], {
         L["The large size of a small group now follows the group type: a party gets it, a raid keeps the raid size even with five members or fewer."],
         L["The party frames and the raid frames have their own place: move each one in the layout editor without touching the other."],

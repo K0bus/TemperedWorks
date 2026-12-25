@@ -1120,7 +1120,9 @@ end
 --- tab:SetProfession(key, name) / tab:SetActive(bool). Flat fallback when the client cannot slice.
 --- Centered tab bar (labels in capitals, gold underline and glow on the active one, ornament line below), like the
 --- profession tabs. defs = { { id, label } }; onSelect(id) on click; bar:SetActive(id) restyles. bar.height = 42.
-function Theme.CreateTabBar(parent, defs, onSelect)
+--- opts.minW: narrowest tab (default 120), for a bar with many tabs.
+function Theme.CreateTabBar(parent, defs, onSelect, opts)
+    local minW = opts and opts.minW or 120
     local H = 42
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetPoint("TOPLEFT", 0, 0)
@@ -1149,7 +1151,7 @@ function Theme.CreateTabBar(parent, defs, onSelect)
         b.text:SetJustifyH("CENTER")
         b.text:SetText(CW.Upper(def.label))
         local tw = b.text:GetStringWidth() -- a long label (French) widens its tab instead of touching the next one
-        widths[i] = math.max(120, (type(tw) == "number" and tw or 0) + 28)
+        widths[i] = math.max(minW, (type(tw) == "number" and tw or 0) + 28)
         b:SetSize(widths[i], H)
         total = total + widths[i] + 4
         b.underline = b:CreateTexture(nil, "OVERLAY")

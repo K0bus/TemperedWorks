@@ -11,7 +11,7 @@ permalink: temperedworks/advisor/index
 
 Deux choses distinctes :
 1. le **module Advisor** (`Modules/Advisor.lua`) : decisions + widget a l'ecran + toasts (optionnel) ;
-2. la **fenetre Advisor** (`UI/AdvisorView.lua`, 62 l. ; `/tw advice`, menu de la minimap) : six onglets, chacun sa vue. Le widget est optionnel, la fenetre non.
+2. la **fenetre Advisor** (`UI/AdvisorView.lua`, 62 l. ; `/tw advice`, menu de la minimap) : sept onglets (dont Class guide, [[advisor/guides-de-classe]]), chacun sa vue. Le widget est optionnel, la fenetre non.
 
 | Onglet | Vue | Sous-module / donnees | Note |
 |---|---|---|---|
@@ -21,6 +21,7 @@ Deux choses distinctes :
 | Equipment | `UI/EquipmentView.lua` (+ `RecapView`, `GearView`) | `Modules/Gear.lua`, `GearScore.lua`, `Data/Equipment*.lua` | [[advisor/equipement]] |
 | Journal | `UI/JournalView.lua` (+ `JournalPages`) | `Modules/Journal*.lua`, `TemperedWorks_Journal` | [[advisor/journal]] |
 | Crates | `UI/CratesView.lua` | `Data/SupplyCrates*.lua`, `A.CrateEval` | [[advisor/caisses]] |
+| Class guide | `UI/ClassGuideView.lua`, `Modules/ClassGuide.lua` | `Data/ClassGuides/*.lua` (Method), `Tier0.lua` | [[advisor/guides-de-classe]] |
 
 Autres sous-modules rattaches (categorie `advisor` de la barre laterale) : **Advisor**, **Journal**, **Guide**, **Profession guide**, **Class trainer** ([[advisor/instructeur-de-classe]]). Decisions : [[advisor/module-advisor]].
 
