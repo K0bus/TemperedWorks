@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.186.3 - Class guide: polish
+- Bare spell ids in the guide texts ("spell 1248636" in enchant lines) are no longer shown. An item whose place equals its kind ("World drop - World drop") shows it once.
+
 ## 1.186.2 - Class guide: Gear sub-menu
 - The Gear page of the Class guide tab now has a second-level menu under the set selector (the counter and the Tier 0 checkbox stay on top and apply to every entry): Pieces (list with ownership marks and Tier 0 alternatives), Farm route, Other sources (missing quest, crafted, vendor, currency, reputation, world and PvP pieces grouped by kind), Tier 0 set, Trinkets, Enchants & consumables. An entry with nothing to show for the spec is hidden; counts are shown where useful. It opens on the Farm route for your own spec when pieces are missing, else on Pieces, and remembers the last entry for the session.
 - `Theme.CreateSubTabs` takes an optional `opts` and a `SetEntries(list)` method (tabs sized to their text, so long French labels fit). New pure functions `CG.OtherSources`, `CG.GearEntries`, `CG.DefaultGearEntry`. French labels "Route de farm" and "Set Tier 0" renamed from "Parcours de farm" / "Ensemble Tier 0". Not checked in game.

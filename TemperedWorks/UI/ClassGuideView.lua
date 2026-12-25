@@ -31,7 +31,10 @@ local SPEC_NAMES = { L["Balance"], L["Feral DPS"], L["Feral Tank"], L["Restorati
     L["Arcane"], L["Fire"], L["Frost"], L["Holy"], L["Protection"], L["Retribution"], L["Discipline"], L["Shadow"], L["Assassination"],
     L["Combat"], L["Subtlety"], L["Elemental"], L["Enhancement"], L["Affliction"], L["Demonology"], L["Destruction"], L["Arms"], L["Fury"] }
 local function T(s)
-    if type(s) == "string" and s ~= "" then return L[s] end
+    if type(s) == "string" and s ~= "" then
+        -- bare spell ids ("spell 1248636" / "sort 1248636") are for the data reader, not for the player
+        return (L[s]:gsub("%s*%(%s*[Ss]p?[eo]r?[lt]l?%s+%d+%s*%)", ""):gsub("%s*[,;]%s*[Ss]p?[eo]r?[lt]l?%s+%d+", ""))
+    end
     return s
 end
 --- Tier 0 in place of Tier 0.5: the saved setting when the module has its db, else the view's own value.
@@ -182,7 +185,10 @@ local function itemRow(y, it, track, extra)
     local src = {}
     src[#src + 1] = kindLabel(it.kind)
     local entry = (it.kind == "dungeon" or it.kind == "raid") and CG.Instance(it.where) or nil
-    if it.where and it.where ~= "" then src[#src + 1] = entry and entry.name or T(it.where) end
+    if it.where and it.where ~= "" then
+        local w = entry and entry.name or T(it.where)
+        if w ~= src[1] then src[#src + 1] = w end -- "World drop - World drop" says it once
+    end
     if it.boss and it.boss ~= "" then src[#src + 1] = entry and CG.BossName(entry, it.boss) or T(it.boss) end
     local name = CW.GameItem(it.id, it.name)
     if extra.prefix then name = extra.prefix .. name end

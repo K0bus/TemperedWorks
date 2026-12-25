@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.186.3", "2026-12-26 00:30", L["Class guide: polish"], {
+        L["Spell ids no longer show in the enchant lines, and a source that repeats its kind is shown once."],
+    } },
     { "1.186.2", "2026-12-26 00:00", L["Class guide: Gear sub-menu"], {
         L["The Gear page has a sub-menu: pieces, farm route, other sources, Tier 0 set, trinkets, enchants and consumables."],
     } },

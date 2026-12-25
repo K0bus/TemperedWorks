@@ -5429,3 +5429,5 @@ L["The Tier 0 checkbox now swaps the Tier 0.5 piece for the Tier 0 one, in the l
 L["The farm route sits at the top of the Gear page."] = "La route de farm est en haut de la page Équipement."
 L["Class guide: Gear sub-menu"] = "Guide de classe : sous-menu Équipement"
 L["The Gear page has a sub-menu: pieces, farm route, other sources, Tier 0 set, trinkets, enchants and consumables."] = "La page Équipement a un sous-menu : pièces, route de farm, autres sources, set Tier 0, bijoux, enchantements et consommables."
+L["Class guide: polish"] = "Guide de classe : finitions"
+L["Spell ids no longer show in the enchant lines, and a source that repeats its kind is shown once."] = "Les identifiants de sorts n'apparaissent plus dans les lignes d'enchantements, et une source qui répète son type n'est affichée qu'une fois."
