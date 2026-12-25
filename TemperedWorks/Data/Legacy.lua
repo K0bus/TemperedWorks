@@ -27,6 +27,10 @@ LG.TIERS = {
 LG.WINGS = { Graveyard = L["Graveyard"], Armory = L["Armory"], Library = L["Library"], Cathedral = L["Cathedral"], Lower = L["Lower"],
     Upper = L["Upper"], Dead = L["Dead"], Live = L["Live"], North = L["North"], East = L["East"], West = L["West"] }
 
+-- wing token of a challenge entry -> part key of CW.Dungeons (the cleared marks of the journal are kept per part)
+LG.WING_PART = { Graveyard = "GRAVEYARD", Armory = "ARMORY", Library = "LIBRARY", Cathedral = "CATHEDRAL", Lower = "LBRS", Upper = "UBRS",
+    Dead = "UNDEAD", Live = "LIVE", North = "NORTH", East = "EAST", West = "WEST" }
+
 -- Instances with a picture for the journal banner (TemperedWorks_Journal/Banners/<id>.tga, Tools/build_banners.py prints the list).
 LG.BANNERS = { [33] = true, [34] = true, [36] = true, [43] = true, [47] = true, [48] = true, [70] = true, [90] = true, [109] = true, [129] = true,
     [189] = true, [209] = true, [229] = true, [230] = true, [289] = true, [329] = true, [349] = true, [389] = true, [429] = true, [2959] = true,

@@ -1122,7 +1122,8 @@ end
 local LOOT_SLACK = 5 -- show pieces up to this many levels above you: what the next dungeons will bring
 
 --- Dungeons and raids with their bosses and loot, from the journal data (only worn gear counts: weapons and armor):
---- { { name, minLevel, maxLevel, bosses = { { name, items = { itemID } } } } }, by level. Empty when the data addon is missing
+--- { { name, minLevel, maxLevel, key, instId, partKey, partLabel, bosses = { { name, items = { itemID } } } } }, by level
+--- (one entry per part for multi-entrance instances, see Data/Dungeons.lua; `key` = instId..":"..(partKey or "-")). Empty when the data addon is missing
 --- or nothing was captured. The levels are the journal's (Group Finder ranges), which may only be known a while after login:
 --- the list is kept for good once they are, else for a minute.
 function G.LootInstances()
@@ -1131,23 +1132,34 @@ function G.LootInstances()
     local J = CW.Modules.Get("Journal")
     local data = J and J.Data()
     local out = {}
+    local Dg = CW.Dungeons
     for _, inst in ipairs(data and data.instances or {}) do
-        local bosses = {}
+        -- a multi-entrance instance (Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery, Maraudon) gives one entry per part
+        local multi = Dg and Dg.IsMultiPart(inst.id)
+        local groups, order = {}, {}
         for _, b in ipairs(inst.bosses) do
             local items = {}
             for _, r in ipairs(b.loot or {}) do
                 if (r[3] == 2 or r[3] == 4) and r[5] > 0 then items[#items + 1] = r[1] end
             end
-            if #items > 0 then bosses[#bosses + 1] = { name = J.Name(b), items = items } end
+            if #items > 0 then
+                local pk = multi and (Dg.PartOfBoss(inst.id, b.id) or Dg.PartOfBoss(inst.id, b.en)) or nil
+                local g = groups[pk or false]
+                if not g then g = {}; groups[pk or false] = g; order[#order + 1] = pk or false end
+                g[#g + 1] = { name = J.Name(b), items = items }
+            end
         end
-        if #bosses > 0 then
-            local lo, hi = J.LevelRange(inst)
-            out[#out + 1] = { name = J.Name(inst), minLevel = lo or 0, maxLevel = hi or lo or 0, bosses = bosses }
+        for _, pk in ipairs(order) do
+            local lo, hi = J.LevelRange(inst, pk or nil) -- the part's own range when the journal knows it, else the instance's
+            out[#out + 1] = { name = pk and Dg.Label(inst.id, pk) or J.Name(inst), minLevel = lo or 0, maxLevel = hi or lo or 0,
+                bosses = groups[pk], instId = inst.id, partKey = pk or nil, key = tostring(inst.id) .. ":" .. (pk or "-"),
+                partLabel = pk and Dg.ShortLabel(inst.id, pk) or nil }
         end
     end
     table.sort(out, function(a, b)
         if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
-        return a.name < b.name
+        if a.name ~= b.name then return a.name < b.name end
+        return a.key < b.key
     end)
     G.lootAt, G.lootFinal = now, J and next(J.LFGListRanges()) ~= nil or false
     G.lootList = #out > 0 and out or nil
@@ -1171,7 +1183,7 @@ function G:ScanLoot(inst, only)
                 end
             end
             if delta and delta > 0.01 then
-                out[#out + 1] = { link = link, delta = delta, slot = slot, data = d, scale = scale, boss = boss.name }
+                out[#out + 1] = { link = link, delta = delta, slot = slot, data = d, scale = scale, boss = boss.name, partKey = inst.partKey, partLabel = inst.partLabel }
             end
         end
     end

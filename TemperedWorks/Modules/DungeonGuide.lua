@@ -280,7 +280,12 @@ local QUEST_ICON = { TAKE = "quest_take", TURN = "quest_turn" } -- our own 32 px
 function M:InDungeon()
     if not (self.cdb.inst and IsInInstance and GetInstanceInfo and IsInInstance()) then return false end
     local ok, id = pcall(function() return select(8, GetInstanceInfo()) end)
-    return ok and id == self.cdb.inst
+    if not (ok and id == self.cdb.inst) then return false end
+    -- a guide of one part (Dire Maul East...) is "inside" only in that part, when the journal can tell which part the player is in
+    local J = self.cdb.part and CW.Modules.Get("Journal")
+    local cur = J and J.CurrentPart and J.CurrentPart()
+    if cur and cur ~= self.cdb.part then return false end
+    return true
 end
 
 local function context()
@@ -334,14 +339,18 @@ end
 DG.Here = here
 
 --- Build the guide of instance `inst` (a Journal entry) and start it. Returns true, or false and why ("quests" | "entrance" | "empty").
-function M:Start(inst)
+--- `partKey` (optional, multi-part instances: Dire Maul East, Stratholme Undead...): the guide of that part only, its own entrance,
+--- the quests of that part (J.QuestPart; the ones that tell no part stay), the boss rank inside the part. nil = the whole instance as before.
+function M:Start(inst, partKey)
     local J = CW.Modules.Get("Journal")
+    local D = CW.Dungeons
+    if partKey and not (D and D.PartByKey(inst.id, partKey)) then partKey = nil end
     local level = UnitLevel and UnitLevel("player") or 1
-    local list = J and J.Quests(inst.id, level)
+    local list = J and J.Quests(inst.id, level, partKey)
     if not list then return false, "quests" end
-    local entrance = J.Entrance(inst.id, J.Name(inst))
+    local entrance = J.Entrance(inst.id, J.Name(inst), partKey)
     if not entrance then return false, "entrance" end
-    entrance.key, entrance.inside = "dungeon" .. inst.id, true
+    entrance.key, entrance.inside = "dungeon" .. inst.id .. (partKey and (":" .. partKey) or ""), true
     for _, q in ipairs(list) do
         q.a, q.b = J.QuestPlace(q), J.QuestPlace(q, true)
         q.o = q.status ~= "done" and J.Objectives(q.id) or {}
@@ -351,13 +360,14 @@ function M:Start(inst)
             local holder, k = sp[1], sp[2]
             local p = holder[k]
             if p and p.inside then
-                -- a spawn in THIS dungeon is "at the dungeon"; another dungeon's entrance is an ordinary place
-                if p.map == entrance.map and p.x == entrance.x and p.y == entrance.y then holder[k] = entrance else p.inside = false end
+                -- a spawn in THIS dungeon (its area belongs to the instance, not a coordinate match: the wings have their own
+                -- entrances) is "at the dungeon"; another dungeon's entrance is an ordinary place
+                if p.instId == inst.id and (not partKey or p.part == nil or p.part == partKey) then holder[k] = entrance else p.inside = false end
             end
         end
     end
-    -- where an objective is done inside: the boss that is it or drops it (its place in the encounter order), else the trash
-    local bosses = inst.bosses or {}
+    -- where an objective is done inside: the boss that is it or drops it (its place in the encounter order inside the part), else the trash
+    local bosses = J.PartBosses(inst, partKey) or inst.bosses or {}
     local function bossFor(o)
         local npcs = {}
         if o.kind == "npc" then npcs[o.id] = true
@@ -368,7 +378,8 @@ function M:Start(inst)
         rank = function(o) return (bossFor(o)) or 0 end,
         boss = function(o) local _, b = bossFor(o); return b and J.Name(b) or nil end })
     if #steps == 0 then return false, "empty" end
-    self.cdb.inst, self.cdb.name, self.cdb.i, self.cdb.steps = inst.id, J.Name(inst), 1, steps
+    local pname = partKey and D.ShortLabel(inst.id, partKey)
+    self.cdb.inst, self.cdb.part, self.cdb.name, self.cdb.i, self.cdb.steps = inst.id, partKey, J.Name(inst) .. (pname and (" - " .. pname) or ""), 1, steps
     self.wasIn, self.bossWatch = self:InDungeon(), nil
     CW.Guides:Activate(self)
     self.qset, self.cdb.kills = nil, {}
@@ -378,9 +389,9 @@ function M:Start(inst)
 end
 
 --- What the Guide button of the Journal does: switches the module on when needed, builds and shows the guide, tells why when it cannot.
-function M:Open(inst)
+function M:Open(inst, partKey)
     if not self.enabled then CW.Modules.SetEnabled("Guides", true) end
-    local ok, why = self:Start(inst)
+    local ok, why = self:Start(inst, partKey)
     local say = function(t) print("|cffd4af37TemperedWorks:|r " .. t) end
     if not ok then
         say(why == "quests" and L["Install Questie to see the quests."]
@@ -392,7 +403,7 @@ function M:Open(inst)
     return true
 end
 
-function M:Stop() self.cdb.inst, self.cdb.name, self.cdb.i, self.cdb.steps, self.qset = nil, nil, 1, nil, nil; self:Refresh() end
+function M:Stop() self.cdb.inst, self.cdb.part, self.cdb.name, self.cdb.i, self.cdb.steps, self.qset = nil, nil, nil, 1, nil, nil; self:Refresh() end
 
 --- Waypoint to the current step's place. `quiet`: no message when there is nothing to mark.
 function M:Waypoint(quiet)

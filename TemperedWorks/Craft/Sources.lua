@@ -803,10 +803,25 @@ local function zoneName(map)
     return info and info.name
 end
 
+--- Localized part of a multi-entrance dungeon ("Stratholme (Undead side)") for a source: by creature id when known, else by the zone
+--- string of the entry resolved with the boss name (RecipeSources only says "Stratholme"). nil outside such dungeons / without a part.
+function S.DungeonPart(e)
+    local D = CW.Dungeons
+    if not (D and e) then return nil end
+    if e.id then
+        local inst, pk = D.PartOfNpc(e.id)
+        if inst and pk then return D.Label(inst, pk) end
+    end
+    if e.zone then
+        local r = D.ResolveName(e.zone, e.npc)
+        if r and r.partKey and not r.conflict then return D.Label(r.instId, r.partKey) end
+    end
+end
+
 --- "Name  -  Zone (x, y)  -  12g" (no kind prefix: the lists are grouped by kind).
 function S.Describe(e)
     local parts = { e.npc or "?" }
-    local zone = zoneName(e.map) or e.zone
+    local zone = S.DungeonPart(e) or zoneName(e.map) or e.zone
     if zone then
         parts[#parts + 1] = e.x and format("%s (%.1f, %.1f)", zone, e.x, e.y) or zone
     end

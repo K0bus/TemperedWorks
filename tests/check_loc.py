@@ -7,7 +7,7 @@ for p in root.rglob("*.lua"):
         continue
     for m in re.finditer(r'\bL\[\s*"((?:[^"\\]|\\.)*)"\s*\]', p.read_text(encoding="utf-8")):
         used.setdefault(m.group(1), p.name)
-fr = (root / "Locales" / "frFR.lua").read_text(encoding="utf-8")
+fr = "\n".join(f.read_text(encoding="utf-8") for f in sorted((root / "Locales").glob("frFR*.lua")))  # frFR.lua + frFR_<topic>.lua
 have = {m.group(1) for m in re.finditer(r'\[\s*"((?:[^"\\]|\\.)*)"\s*\]\s*=', fr)}
 missing = sorted(k for k in used if k not in have)
 unused = sorted(k for k in have if k not in used)

@@ -11,22 +11,93 @@ CW.JournalView = V
 local CreateFrame, format = CreateFrame, string.format
 local LEFT_W, ROW_H, QROW_H, LROW_H, FILTER_H = 300, 30, 36, 44, 26
 local BANNER_H, BANNER_PORTRAIT, BANNER_MAX, DROP, DROPS = 100, 32, 9, 28, 4 -- instance banner; best drops shown on a boss card
+local PART_H = 28 -- height of the part selector row of a multi-part instance (under the banner)
 local BOSS_SLOT, BOSS_GAP, PORTRAIT = 62, 8, 46 -- a boss row: its slot in the list, the gap between two cards, the round portrait
-local leftF, rightF, pageHome, pageGuides
+local leftF, rightF, pageHome, pageGuides, partBar, holder
 local f, banner, tabs, search, list, bossList, questList, lootList, bossTitle, bossSub, rtabs, filters, lfilters, lhead, slotBtn, typeBtn, note
 V.raid, V.query, V.selected, V.tab, V.page = false, "", nil, "bosses", "home"
+V.part = nil -- part of a multi-part instance in front (CW.Dungeons key), nil = all parts
 -- the game's item quality colours (grey, white, green, blue, purple, orange)
 local QUALITY = { [0] = { .62, .62, .62 }, { 1, 1, 1 }, { .12, 1, 0 }, { 0, .44, .87 }, { .64, .21, .93 }, { 1, .5, 0 } }
 
 local function J() return CW.Modules.Get("Journal") end
 
-local function levelText(inst)
-    local lo, hi = J().LevelRange(inst)
+local function levelText(inst, partKey)
+    local lo, hi = J().LevelRange(inst, partKey)
     if not lo then return "" end
     return lo == hi and tostring(lo) or (lo .. "-" .. hi)
 end
 
 local function level() return UnitLevel and UnitLevel("player") or nil end
+
+----------------------------------------------------------------------
+-- Parts of multi-part instances (Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery, Maraudon). Pure helpers.
+----------------------------------------------------------------------
+--- Is `inst` split in parts (CW.Dungeons)?
+function V.IsMulti(inst)
+    local D = CW.Dungeons
+    return inst ~= nil and D ~= nil and D.IsMultiPart(inst.id) and true or false
+end
+
+--- Choices of the part selector: { { key = nil, label = "All parts" }, { key, label = short label } ... }, nil for a single-part instance.
+function V.PartChoices(inst)
+    if not V.IsMulti(inst) then return nil end
+    local D, out = CW.Dungeons, { { label = L["All parts"] } }
+    for _, p in ipairs(D.Parts(inst.id)) do out[#out + 1] = { key = p.key, label = D.ShortLabel(inst.id, p.key) or p.key } end
+    return out
+end
+
+--- The part to show after selecting instance `id` (with `partKey` when the caller names one): the previous part is kept when the
+--- same instance is opened again without one; another instance starts on all parts; an unknown key is dropped.
+function V.ResolvePart(prevId, prevPart, id, partKey)
+    local D = CW.Dungeons
+    if partKey ~= nil then return D and D.PartByKey(id, partKey) and partKey or nil end
+    if prevId == id then return prevPart end
+    return nil
+end
+
+--- Parts of an instance with their cleared mark: { { key, short, cleared } }, nil for a single-part instance.
+function V.PartsInfo(inst, isCleared)
+    if not V.IsMulti(inst) then return nil end
+    local D, out = CW.Dungeons, {}
+    for _, p in ipairs(D.Parts(inst.id)) do
+        out[#out + 1] = { key = p.key, short = D.ShortLabel(inst.id, p.key) or p.key, cleared = isCleared and isCleared(inst.id, p.key) or false }
+    end
+    return out
+end
+
+--- Subtle text under/after an instance name in the list: the short part labels (green once cleared, grey otherwise), or "N parts"
+--- when the labels would not fit. "" for a single-part instance.
+function V.PartsText(inst, isCleared)
+    local info = V.PartsInfo(inst, isCleared)
+    if not info then return "" end
+    local names, all = {}, true
+    for _, p in ipairs(info) do names[#names + 1] = p.short; if not p.cleared then all = false end end
+    if #table.concat(names, " / ") > 24 then
+        return Theme.Hex(all and "done" or "muted") .. format(L["%d parts"], #info) .. "|r"
+    end
+    local bits = {}
+    for _, p in ipairs(info) do bits[#bits + 1] = Theme.Hex(p.cleared and "done" or "muted") .. p.short .. "|r" end
+    return table.concat(bits, Theme.Hex("muted") .. " / |r")
+end
+
+--- The bosses of the instance in front for the part in front.
+function V.Bosses(inst, partKey)
+    if not inst then return {} end
+    return J().PartBosses(inst, partKey)
+end
+
+--- A stand-in for `inst` whose boss list is one part's, for the loot helpers of the journal (they walk `inst.bosses`).
+local scopes = setmetatable({}, { __mode = "k" })
+function V.Scope(inst, partKey)
+    if not (inst and partKey) then return inst end
+    local bosses = V.Bosses(inst, partKey)
+    local c = scopes[inst]
+    if c and c.part == partKey and c.n == #bosses then return c.view end
+    local view = setmetatable({ bosses = bosses }, { __index = inst })
+    scopes[inst] = { part = partKey, n = #bosses, view = view }
+    return view
+end
 
 --- Gain of an item over what you wear, from the Gear module: { delta, slot } when it is an upgrade, false when it is not,
 --- nil while item data is missing (or Gear is off). Cached until the next refresh (V.up).
@@ -248,7 +319,8 @@ local function bindInstance(r, inst)
     r.hline:SetShown(inst.header ~= nil)
     r:EnableMouse(inst.header == nil)
     if inst.header then r.hdr:SetText(CW.Upper(inst.header)); return end
-    r.name:SetText(J().Name(inst))
+    local sub = V.PartsText(inst, J().IsPartCleared)
+    r.name:SetText(J().Name(inst) .. (sub ~= "" and ("  " .. sub) or ""))
     r.name:SetTextColor(Theme.Color(inst.id == V.here and "goldBright" or "text"))
     r.level:SetText(levelText(inst))
     -- vanilla difficulty colour of the instance's average level against yours (UnitFrames owns the rules)
@@ -542,7 +614,7 @@ end
 
 --- Loot tab: the filters, the boss in front, the list.
 function V:RefreshLoot()
-    local j, inst = J(), V.inst
+    local j, inst = J(), V.Scope(V.inst, V.part)
     if not j.HasLoot(inst) then
         note:SetText(L["No loot data for this instance yet."]); lootList:SetItems({}); lhead:SetText(""); return
     end
@@ -598,7 +670,7 @@ function V:RefreshRight()
         note:SetText(j.enabled and (why or "") or L["The journal module is off: turn it on in the settings."])
         return
     end
-    if tab == "bosses" then bossList:SetItems(inst.bosses, true); return end
+    if tab == "bosses" then bossList:SetItems(V.Bosses(inst, V.part), true); return end
     if tab == "loot" then V:RefreshLoot(); return end
     local state = j.QuestieState()
     if state == "none" then
@@ -606,7 +678,7 @@ function V:RefreshRight()
     elseif state == "loading" then
         note:SetText(L["Questie is still loading its quest data."]); questList:SetItems({}); return
     end
-    local items = j.FilteredQuests(inst.id, level(), j.cdb.hideDone, j.cdb.myLevel) or {}
+    local items = j.FilteredQuests(inst.id, level(), j.cdb.hideDone, j.cdb.myLevel, V.part) or {}
     questList:SetItems(V.GroupQuests(items), true)
     if j.scanning then note:SetText(L["Searching for more quests..."])
     elseif #items == 0 then note:SetText(L["No quest to show for this instance."]) end
@@ -626,18 +698,19 @@ function V:RefreshBanner()
     local parts = {}
     if inst then
         local killed, known = 0, false
-        for _, b in ipairs(inst.bosses) do
+        local bosses = V.Bosses(inst, V.part)
+        for _, b in ipairs(bosses) do
             local k = j.Killed(V.lockouts or {}, inst, b)
             if k ~= nil then known = true end
             if k then killed = killed + 1 end
         end
-        if known then parts[#parts + 1] = Theme.Hex("goldBright") .. format(L["Bosses %d/%d"], killed, #inst.bosses) .. "|r" end
-        local done, total = j.Progress(inst.id, level())
+        if known then parts[#parts + 1] = Theme.Hex("goldBright") .. format(L["Bosses %d/%d"], killed, #bosses) .. "|r" end
+        local done, total = j.Progress(inst.id, level(), V.part)
         if total and total > 0 then parts[#parts + 1] = Theme.Hex("goldBright") .. format(L["Quests %d/%d"], done, total) .. "|r" end
         local G = CW.Modules.Get("Gear")
         if G and G.enabled then
             local n = 0
-            for _, b in ipairs(inst.bosses) do for _, r in ipairs(b.loot or {}) do if upgrade(r[1]) then n = n + 1 end end end
+            for _, b in ipairs(bosses) do for _, r in ipairs(b.loot or {}) do if upgrade(r[1]) then n = n + 1 end end end
             parts[#parts + 1] = Theme.Hex(n > 0 and "done" or "muted") .. format(L["Upgrades %d"], n) .. "|r"
         end
     end
@@ -645,8 +718,9 @@ function V:RefreshBanner()
     local pic = inst and CW.Legacy.BANNERS[inst.id]
     if pic then banner.art:SetTexture(format("Interface\\AddOns\\TemperedWorks_Journal\\Banners\\%d", inst.id)) end
     for _, t in ipairs({ banner.art, banner.shade, banner.shadeL, banner.shadeB }) do t:SetShown(pic and true or false) end
+    local shown = V.Bosses(inst, V.part)
     for i = 1, BANNER_MAX do
-        local p, boss = banner.portraits[i], inst and inst.bosses[i]
+        local p, boss = banner.portraits[i], shown[i]
         if boss then
             if not p then
                 p = CreateFrame("Button", nil, banner)
@@ -673,7 +747,7 @@ function V:RefreshBanner()
             p:Hide()
         end
     end
-    local extra = inst and #inst.bosses - BANNER_MAX or 0
+    local extra = #shown - BANNER_MAX
     banner.more:SetText(extra > 0 and ("+" .. extra) or "")
 end
 
@@ -686,23 +760,83 @@ function V:RefreshItems()
 end
 
 --- Show the instance `id` on the right (and put its tab and list in front).
-function V:Select(id)
+function V:Select(id, partKey)
     local j = J()
     local data = j.Data()
     if not (data and tabs) then return end
+    V.part = V.ResolvePart(V.selected, V.part, id, partKey)
     V.selected, V.inst = id, nil
     V.bossFilter, V.slot, V.type = nil, nil, nil
     for _, inst in ipairs(data.instances) do if inst.id == id then V.inst = inst break end end
     if V.inst then V.page = V.inst.raid and "raid" or "dungeon"; V:ApplyPage() end
     if RequestRaidInfo then RequestRaidInfo() end -- answer arrives with UPDATE_INSTANCE_INFO
-    local inst = V.inst
-    bossTitle:SetText(inst and j.Name(inst) or "")
-    bossSub:SetText(inst and ((levelText(inst) ~= "" and (L["Level"] .. " " .. levelText(inst) .. "  -  ") or "")
-        .. format(L["%d bosses"], #inst.bosses)
-        .. (inst.open and not j.Opened(inst) and ("  -  " .. J().OpenText(inst)) or "")) or "")
+    if V.inst and not V.IsMulti(V.inst) then V.part = nil end
     if j.QuestieState() == "ready" then j.ScanQuests(function() V:Refresh() end) end
+    V:RefreshTitle()
     V:Refresh()
-    if bossList then bossList:SetItems(inst and inst.bosses or {}) end -- a new instance starts at the top
+    if bossList then bossList:SetItems(V.Bosses(V.inst, V.part)) end -- a new instance starts at the top
+end
+
+--- Title and sub-title of the banner (level and boss count follow the part in front), then the part selector.
+function V:RefreshTitle()
+    local j, inst, part = J(), V.inst, V.part
+    if not bossTitle then return end
+    local lvl = inst and levelText(inst, part) or ""
+    bossTitle:SetText(inst and j.Name(inst) or "")
+    bossSub:SetText(inst and ((lvl ~= "" and (L["Level"] .. " " .. lvl .. "  -  ") or "")
+        .. format(L["%d bosses"], #V.Bosses(inst, part))
+        .. (inst.open and not j.Opened(inst) and ("  -  " .. j.OpenText(inst)) or "")) or "")
+    V:RefreshPartBar()
+end
+
+--- A click on a pill of the part selector (key nil = all parts).
+function V:SetPart(key)
+    if V.part == key then return end
+    V.part = key
+    V.bossFilter, V.slot, V.type = nil, nil, nil
+    V:RefreshTitle()
+    V:RefreshRight()
+    V:RefreshBanner()
+    if bossList then bossList:SetItems(V.Bosses(V.inst, V.part)) end
+end
+
+--- Part selector under the banner (multi-part instances only); the tab bar and what hangs under it move down by its height.
+function V:RefreshPartBar()
+    if not partBar then return end
+    local choices = V.PartChoices(V.inst)
+    partBar:SetShown(choices ~= nil)
+    holder:ClearAllPoints()
+    holder:SetPoint("TOPLEFT", 0, -(BANNER_H + 8 + (choices and PART_H or 0)))
+    holder:SetPoint("TOPRIGHT", 0, -(BANNER_H + 8 + (choices and PART_H or 0)))
+    if not choices then return end
+    local x = 0
+    for i, c in ipairs(choices) do
+        local b = partBar.pills[i]
+        if not b then
+            b = Theme.CreateButton(partBar, 80, 20, "")
+            partBar.pills[i] = b
+            b:SetScript("OnClick", function(self) V:SetPart(self.key) end)
+            b:SetScript("OnEnter", function(self) Theme.SetBorderColor(self, "gold"); self.text:SetTextColor(Theme.Color("goldBright")) end)
+            b:SetScript("OnLeave", function(self) V:SkinPill(self) end)
+        end
+        b.key = c.key
+        b.text:SetText(c.label)
+        local w = math.max(60, math.min(190, (b.text:GetStringWidth() or 40) + 22))
+        b:SetWidth(w)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", partBar, "LEFT", x, 0)
+        x = x + w + 6
+        V:SkinPill(b)
+        b:Show()
+    end
+    for i = #choices + 1, #partBar.pills do partBar.pills[i]:Hide() end
+end
+
+--- Pill look: gold edge and text for the part in front.
+function V:SkinPill(b)
+    local on = b.key == V.part
+    Theme.SetBorderColor(b, on and "gold" or "border")
+    b.text:SetTextColor(Theme.Color(on and "goldBright" or "text"))
 end
 
 local function build()
@@ -789,7 +923,7 @@ local function build()
     -- top right of the banner: go to the entrance (Shortest Path Forever / TomTom) and start the quest guide
     banner.guide = Theme.CreateButton(banner, 90, 22, L["Guide"])
     banner.guide:SetPoint("TOPRIGHT", -10, -8)
-    banner.guide:SetScript("OnClick", function() local g = CW.Modules.Get("DungeonGuide"); if V.inst and g then g:Open(V.inst) end end)
+    banner.guide:SetScript("OnClick", function() local g = CW.Modules.Get("DungeonGuide"); if V.inst and g then g:Open(V.inst, V.part) end end)
     banner.guide:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(L["Guide"])
         GameTooltip:AddLine(L["Step-by-step order for this instance's quests, prerequisites included."], 0.7, 0.7, 0.7, true); GameTooltip:Show()
@@ -797,7 +931,7 @@ local function build()
     banner.guide:HookScript("OnLeave", function() GameTooltip:Hide() end)
     banner.go = Theme.CreateButton(banner, 170, 22, L["Go to the dungeon"])
     banner.go:SetPoint("RIGHT", banner.guide, "LEFT", -6, 0)
-    banner.go:SetScript("OnClick", function() if V.inst then J().GoToDungeon(V.inst) end end)
+    banner.go:SetScript("OnClick", function() if V.inst then J().GoToDungeon(V.inst, V.part) end end)
     banner.go:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(L["Go to the dungeon"])
         GameTooltip:AddLine(L["Sets a waypoint to the entrance (Shortest Path Forever, TomTom or the map pin)."], 0.7, 0.7, 0.7, true); GameTooltip:Show()
@@ -809,7 +943,13 @@ local function build()
     banner.portraits = {}
     banner.more = Theme.CreateFontString(banner, 12, "muted") -- bosses that did not fit
     banner.more:SetPoint("BOTTOMLEFT", banner, "BOTTOMLEFT", 12 + BANNER_MAX * (BANNER_PORTRAIT + 6), 20)
-    local holder = CreateFrame("Frame", nil, right) -- the tab bar fills its parent's width
+    partBar = CreateFrame("Frame", nil, right) -- part selector (multi-part instances)
+    partBar:SetPoint("TOPLEFT", 0, -(BANNER_H + 8))
+    partBar:SetPoint("TOPRIGHT", 0, -(BANNER_H + 8))
+    partBar:SetHeight(PART_H - 6)
+    partBar.pills = {}
+    partBar:Hide()
+    holder = CreateFrame("Frame", nil, right) -- the tab bar fills its parent's width
     holder:SetPoint("TOPLEFT", 0, -(BANNER_H + 8))
     holder:SetPoint("TOPRIGHT", 0, -(BANNER_H + 8))
     holder:SetHeight(28)
@@ -871,7 +1011,7 @@ local function build()
     ev:SetScript("OnEvent", function()
         if f:IsShown() and V.inst then V.lockouts = J().Lockouts(); bossList:Refresh() end
     end)
-    pageHome = CW.JournalPages.CreateHome(f, function(id) V:Select(id) end)
+    pageHome = CW.JournalPages.CreateHome(f, function(id, part) V:Select(id, part) end)
     pageGuides = CW.JournalPages.CreateGuides(f)
     for _, page in ipairs({ pageHome, pageGuides }) do
         page.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -below)
@@ -914,9 +1054,16 @@ function V:Create(parent, pad, anchorTop)
 end
 
 --- Open the Advisor on the Journal tab (on the instance `instanceId` when given).
-function V:Show(instanceId)
+--- `partKey`: the part of a multi-part instance to open on; when the player stands in `instanceId` and none is given, the part he is in.
+function V:Show(instanceId, partKey)
     CW.MainFrame:OpenJournal()
-    if instanceId then V.reveal = true; V:Select(instanceId) end
+    if instanceId then
+        if partKey == nil and instanceId == currentInstanceId() and J().CurrentPart then
+            local cur, inst = J().CurrentPart()
+            if inst and inst.id == instanceId then partKey = cur end
+        end
+        V.reveal = true; V:Select(instanceId, partKey)
+    end
 end
 
 function V:Refresh()

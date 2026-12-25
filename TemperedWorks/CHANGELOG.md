@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.188.0 - Multi-entrance dungeons: parts
+- New `CW.Dungeons` (`Data/Dungeons.lua`): Stratholme (main gate = living side, service gate = undead side), Blackrock Spire (lower / upper), Dire Maul (east / west / north), Scarlet Monastery (4 wings) and Maraudon (3 wings) are split in parts, with boss to part, entrances, final boss and localized labels. Entrance coordinates and some placements are unverified in game.
+- Journal: a part selector under the banner; bosses, loot, quests, level, banner portraits and the guide / "Go to the dungeon" buttons follow the part. Opens on the part you are in. Item tooltips name the part.
+- "Inside the dungeon" no longer compares entrance coordinates (it broke the Dire Maul wings and the Stratholme Gauntlet); a dungeon is cleared per part by its final boss (rares and summons never count; old "last boss" marks of multi-part dungeons are ignored); the dungeon guide runs per part.
+- Gear and Advisor: one loot entry per part with its own totals and level range; part label on piece rows and in the equipment steps; recipe sources name the part when the boss is known.
+- Not checked in game.
+
 ## 1.187.2 - Class guide: multi-entrance dungeons
 - The farm route uses `CW.Dungeons`: Stratholme (living side / undead side), Blackrock Spire (lower / upper), Dire Maul, Scarlet Monastery and Maraudon are told apart, a bare place name ("Blackrock Spire", "Stratholme") is placed by its boss, and the place is shown with the part's own label. Not checked in game.
 

@@ -131,7 +131,7 @@ function LAYOUT.chain(pg)
             if s.part == p then
                 local isDone = V.StepDone(s)
                 local st = T.steps[i]
-                y = PG.cell(pg, y, { badge = tostring(s.n), title = s.name, text = st.where .. "\n" .. Theme.Hex("muted") .. st.todo .. "|r",
+                y = PG.cell(pg, y, { badge = tostring(s.n), title = s.name, text = (CW.Dungeons and st.inst and st.partKey and CW.Dungeons.Label(st.inst, st.partKey) or st.where) .. "\n" .. Theme.Hex("muted") .. st.todo .. "|r",
                     right = isDone and L["Done"] or (nextAt == i and L["Next"] or nil), hl = nextAt == i, dim = isDone })
             end
         end
@@ -149,7 +149,7 @@ function LAYOUT.chain(pg)
             for _, c in ipairs(T.components) do y = PG.cell(pg, y, { title = CW.GameItem(c.item, c.name), text = c.where, tip = c.item }) end
             y = PG.label(pg, y + 4, L["Summoning the amulet bosses"])
             y = PG.para(pg, y, T.summonsIntro)
-            for _, s in ipairs(T.summons) do y = PG.cell(pg, y, { title = s.boss, text = s.dungeon .. "\n" .. Theme.Hex("muted") .. s.room .. "|r" }) end
+            for _, s in ipairs(T.summons) do y = PG.cell(pg, y, { title = s.boss, text = (CW.Dungeons and s.inst and CW.Dungeons.Label(s.inst, s.part) or s.dungeon) .. "\n" .. Theme.Hex("muted") .. s.room .. "|r" }) end
             y = PG.cell(pg, y, { title = L["How to beat Lord Valthalak"], text = T.valthalak })
         end
     end

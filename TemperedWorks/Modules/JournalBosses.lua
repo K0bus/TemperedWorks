@@ -10,17 +10,37 @@ local ipairs = ipairs
 
 local ROW, PAD, KEEP = 16, 10, 3600 -- kills of an instance left for more than an hour are forgotten (the game resets it)
 
---- Instance of the data the player is in (map id = instance id), nil outside. Pure but for the game calls.
+--- Part of a multi-part instance (CW.Dungeons) the player is in, nil when unknown or a single-part instance: the sub-map the player
+--- stands on (Questie's areas of the part bosses, through C_Map) when it is known, else the part of the last boss killed this run.
+local function detectPart(inst)
+    local D = CW.Dungeons
+    if not (inst and D and D.IsMultiPart(inst.id)) then return nil end
+    local ok, ui = pcall(function() return C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") end)
+    local key = ok and ui and J.PartOfUiMap and J.PartOfUiMap(inst.id, ui)
+    if key then return key end
+    local k = J.cdb and J.cdb.kills and J.cdb.kills[inst.id]
+    return k and k.part or nil
+end
+
+--- Instance of the data the player is in (map id = instance id) and its part (multi-part instances, nil when not known), nil outside.
+--- Pure but for the game calls.
 local function current()
     local inside = IsInInstance and IsInInstance()
     if not inside then return nil end
     local name, _, _, _, _, _, _, mapID = GetInstanceInfo()
     local data = J.Data()
     if not (data and mapID) then return nil end
-    for _, inst in ipairs(data.instances) do if inst.id == mapID then return inst end end
+    for _, inst in ipairs(data.instances) do if inst.id == mapID then return inst, detectPart(inst) end end
     for _, inst in ipairs(data.instances) do -- raids added by name (no known map id yet)
         if inst.open and name and (name == inst.en or name == inst.fr) then return inst end
     end
+end
+
+--- Part key of the multi-part instance the player stands in (nil when unknown, outside or a single-part instance), then the instance.
+--- Other modules (guides, gear) use it to tell the wings of Dire Maul, Stratholme, Scarlet Monastery... apart.
+function J.CurrentPart()
+    local inst, part = current()
+    return part, inst
 end
 
 --- The boss of `inst` an encounter is: by encounter id, else by name (the added raids have synthetic ids). nil when unknown.
@@ -34,7 +54,7 @@ end
 --- True when the boss list is on screen: the quest list keeps only the instance's quests.
 function J.BossesShown() return J.enabled and J.db.bossWidget and current() ~= nil end
 CW.QuestTracker.OnlyHere = function() return J.BossesShown() and J.db.replaceQuests end
-CW.QuestTracker.HereIds = function() local inst = current(); return inst and J.QuestSet(inst.id) end
+CW.QuestTracker.HereIds = function() local inst, part = current(); return inst and J.QuestSet(inst.id, part) end
 
 --- Boss killed in this run? Marks stored by encounter id, lockouts for raids.
 function J.BossKilled(inst, boss, kills, lockouts)
@@ -43,12 +63,14 @@ function J.BossKilled(inst, boss, kills, lockouts)
 end
 
 --- `elapsed` = seconds since the run started (stored in place of `true` so the list can show the kill time).
-function J.MarkKill(cdb, instId, encounterId, now, elapsed)
+--- `partKey` (optional): the part the boss belongs to, kept as the part the player is in while no map tells it.
+function J.MarkKill(cdb, instId, encounterId, now, elapsed, partKey)
     cdb.kills = cdb.kills or {}
     local k = cdb.kills[instId] or {}
     cdb.kills[instId] = k
     k[encounterId] = elapsed or true
     k.seen = now
+    if partKey then k.part = partKey end
 end
 
 local function onKill(self, _, id, name)
@@ -57,7 +79,9 @@ local function onKill(self, _, id, name)
     local run = D and D:Run()
     local boss = inst and bossOf(inst, id, name)
     if inst and boss then
-        J.MarkKill(self.cdb, inst.id, boss.id, time(), run and run.start and math.max(time() - run.start, 0))
+        local D = CW.Dungeons
+        local pk = D and D.PartOfBoss(inst.id, boss.id) or nil
+        J.MarkKill(self.cdb, inst.id, boss.id, time(), run and run.start and math.max(time() - run.start, 0), pk)
         J.CheckCleared(inst, boss)
     elseif inst and id then
         J.MarkKill(self.cdb, inst.id, id, time(), run and run.start and math.max(time() - run.start, 0))
@@ -82,10 +106,10 @@ J:On("PLAYER_ENTERING_WORLD", function(self)
     J.UpdateBosses()
 end)
 
---- Rows { name, dead } of the instance's bosses and the killed count.
-function J.BossRows(inst)
+--- Rows { name, dead } of the instance's bosses (of part `partKey` only when given) and the killed count.
+function J.BossRows(inst, partKey)
     local kills, lockouts, rows, done = J.cdb.kills, J.Lockouts(), {}, 0
-    for i, boss in ipairs(inst.bosses) do
+    for i, boss in ipairs(J.PartBosses(inst, partKey)) do
         local dead = J.BossKilled(inst, boss, kills, lockouts)
         if dead then done = done + 1 end
         local t = kills and kills[inst.id] and kills[inst.id][boss.id]
@@ -121,15 +145,17 @@ end
 local here = { places = {}, run = nil } -- places: instance id -> { [quest id] = { take, give } } (fixed); run: { inst, take, give }
 
 --- The instance's quests with where they start and end, cached until your quest log changes (`sig`). nil without Questie.
-local function hereList(inst, sig)
-    if here.inst == inst.id and here.sig == sig then return here.list end
+local function hereList(inst, sig, partKey)
+    local ck = inst.id .. (partKey and (":" .. partKey) or "")
+    if here.inst == ck and here.sig == sig then return here.list end
     local level = UnitLevel and UnitLevel("player") or 1
-    local all = J.Quests(inst.id, level)
+    local all = J.Quests(inst.id, level, partKey)
     if not all then return nil end
-    local entrance = J.Entrance(inst.id, J.Name(inst))
     local places = here.places[inst.id] or {}
     here.places[inst.id] = places
-    local function inside(p) return p and p.inside and entrance and p.map == entrance.map and p.x == entrance.x and p.y == entrance.y or false end
+    -- inside = the spawn area belongs to this instance (Questie's parent zone), whatever the entrance: Dire Maul's wings and Stratholme's
+    -- Gauntlet have entrances of their own; and, when the part is known, to that part (or to none: a shared sub-area)
+    local function inside(p) return p and p.inside and p.instId == inst.id and (not partKey or p.part == nil or p.part == partKey) or false end
     local list = {}
     for _, q in ipairs(all) do
         local pl = places[q.id]
@@ -139,12 +165,12 @@ local function hereList(inst, sig)
         end
         if pl.take or pl.give then list[#list + 1] = { id = q.id, name = q.name, status = q.status, take = pl.take, give = pl.give } end
     end
-    here.inst, here.sig, here.list = inst.id, sig, list
+    here.inst, here.sig, here.list = ck, sig, list
     return list
 end
 
 --- Rows of the "quests here" part of the instance section (nil when there is nothing to show).
-function J.HereQuestRows(inst)
+function J.HereQuestRows(inst, partKey)
     if not J.db.hereQuests then return nil end
     local log, ids = {}, {}
     local Log = CW.QuestTracker.Log
@@ -152,9 +178,10 @@ function J.HereQuestRows(inst)
         if e.id then log[e.id] = { done = e.done }; ids[#ids + 1] = e.id .. (e.done and "+" or "") end
     end
     table.sort(ids)
-    local list = hereList(inst, table.concat(ids, ","))
+    local list = hereList(inst, table.concat(ids, ","), partKey)
     if not list or #list == 0 then return nil end
-    if not (here.run and here.run.inst == inst.id) then here.run = { inst = inst.id, take = {}, give = {} } end
+    local rk = inst.id .. (partKey and (":" .. partKey) or "")
+    if not (here.run and here.run.inst == rk) then here.run = { inst = rk, take = {}, give = {} } end
     local complete = _G.Questie and Questie.db and Questie.db.char and Questie.db.char.complete or {}
     local take, td, tn, give, gd, gn = J.HereRows(list, log, complete, here.run)
     if tn + gn == 0 then return nil end
@@ -180,7 +207,8 @@ local function integrated()
 end
 -- One section for the instance: its name, the run timer, the bosses, then the gains. Either half can be missing.
 table.insert(CW.QuestTracker.Providers, function()
-    local inst = J.BossesShown() and integrated() and current()
+    local inst, part
+    if J.BossesShown() and integrated() then inst, part = current() end
     local D = CW.Modules.Get("Dungeon")
     local runName, timer, gains = nil, nil, nil
     if D and D.TrackerParts then runName, timer, gains = D.TrackerParts() end
@@ -189,10 +217,12 @@ table.insert(CW.QuestTracker.Providers, function()
     -- stable key: the text changes every second and must not replay the reveal animation
     if timer then rows[#rows + 1] = { name = L["Time"] .. ": " .. timer, key = "time" } end
     if inst then
-        local list, done = J.BossRows(inst)
+        local list, done = J.BossRows(inst, part)
+        local plabel = part and CW.Dungeons and CW.Dungeons.ShortLabel(inst.id, part)
+        if plabel then rows[#rows + 1] = { name = L["Part: %s"]:format(plabel), key = "part", sub = true } end
         rows[#rows + 1] = { name = ("%s  %d/%d"):format(L["Bosses"], done, #list), head = true }
         for _, r in ipairs(list) do rows[#rows + 1] = { name = "- " .. r.name, dead = r.dead, sub = true } end
-        local ok, qrows = pcall(J.HereQuestRows, inst) -- Questie's data may be missing or change shape: never break the section
+        local ok, qrows = pcall(J.HereQuestRows, inst, part) -- Questie's data may be missing or change shape: never break the section
         if ok and qrows then for _, r in ipairs(qrows) do rows[#rows + 1] = r end end
     end
     if gains then
@@ -210,12 +240,15 @@ local function build()
     f.title:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
     f.title:SetJustifyH("LEFT"); f.title:SetWordWrap(false)
     f.rows = {}
+    f.part = Theme.CreateFontString(f, 11, "text")
+    f.part:SetJustifyH("LEFT"); f.part:SetWordWrap(false)
     return f
 end
 
 local function paint()
     if not J.enabled then if frame then frame:Hide() end return end
-    local inst = J.db.bossWidget and not integrated() and current()
+    local inst, part
+    if J.db.bossWidget and not integrated() then inst, part = current() end
     if not inst then
         if frame then frame:SetShown(CW.HUD.editing and true or false) end
         return
@@ -223,22 +256,34 @@ local function paint()
     frame = frame or build()
     CW.HUD.SetBackground(frame, J.db.bossBackground ~= false)
     CW.HUD.SetOpacity(frame, (J.db.bossOpacity or 85) / 100)
-    local rows, done = J.BossRows(inst)
+    local rows, done = J.BossRows(inst, part)
+    local plabel = part and CW.Dungeons and CW.Dungeons.ShortLabel(inst.id, part)
+    local off = plabel and ROW or 0 -- one line for the part when it is known
+    if plabel then
+        frame.part:ClearAllPoints()
+        frame.part:SetPoint("TOPLEFT", PAD, -26)
+        frame.part:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+        frame.part:SetText("|cff808080" .. L["Part: %s"]:format(plabel) .. "|r")
+        frame.part:Show()
+    else
+        frame.part:Hide()
+    end
     for i, row in ipairs(rows) do
         local r = frame.rows[i]
         if not r then
             r = Theme.CreateFontString(frame, 12, "text")
-            r:SetPoint("TOPLEFT", PAD, -(26 + (i - 1) * ROW))
-            r:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
             r:SetJustifyH("LEFT"); r:SetWordWrap(false)
             frame.rows[i] = r
         end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", PAD, -(26 + off + (i - 1) * ROW))
+        r:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
         r:SetText((row.dead and "|cff808080" or "") .. row.name .. (row.dead and " - " .. L["killed"] .. "|r" or ""))
         r:Show()
     end
-    for i = #inst.bosses + 1, #frame.rows do frame.rows[i]:Hide() end
-    frame.title:SetText(("%s  %d/%d"):format(J.Name(inst), done, #inst.bosses))
-    frame:SetHeight(32 + #inst.bosses * ROW)
+    for i = #rows + 1, #frame.rows do frame.rows[i]:Hide() end
+    frame.title:SetText(("%s  %d/%d"):format(J.Name(inst), done, #rows))
+    frame:SetHeight(32 + off + #rows * ROW)
     frame:Show()
 end
 

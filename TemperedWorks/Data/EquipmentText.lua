@@ -36,7 +36,7 @@ CW.EquipmentText = {
         { where = L["Mux, then Ironforge or Orgrimmar"], todo = L["Bring the {i:22115|Extra-Dimensional Ghost Revealer} back to Deliana or Mokvar."] },
         { where = L["Deliana (43.5, 52.6) or Mokvar (35.0, 38.3)"], todo = L["Hand in your Tier 0 belt and gloves, then pick your Tier 0.5 set box."] },
         { where = L["Stratholme Main Gate, Eastern Plaguelands (26.1, 11.3)"], todo = L["Use the {i:22115|Extra-Dimensional Ghost Revealer} outside the gate, then speak with Anthion Harmon."] },
-        { where = L["Stratholme, Undead side"], todo = L["Kill Baron Rivendare within the time limit to free Ysida Harmon, who gives you {i:22137|Ysida's Satchel}."] },
+        { inst = 329, partKey = "UNDEAD", where = L["Stratholme, Undead side"], todo = L["Kill Baron Rivendare within the time limit to free Ysida Harmon, who gives you {i:22137|Ysida's Satchel}."] },
         { where = L["Anthion Harmon"], todo = L["Bring him {i:22139|Ysida's Locket}."] },
         { where = L["Anthion Harmon"], todo = L["Bring him 3 Dark Iron Bar, 20 Enchanted Leather, 3 Mooncloth and 4 Cured Rugged Hide."] },
         { where = L["Dire Maul library"], todo = L["Take the {i:21983|Incomplete Banner of Provocation} to Falrin Treeshaper."] },
@@ -69,9 +69,9 @@ CW.EquipmentText = {
         { item = 22229, name = "Soul Ashes of the Banished", where = L["Purgation Isle, Hillsbrad Foothills: the ghosts on the island"] },
     },
     summons = {
-        { boss = L["Mor Grayhoof"], dungeon = L["Lower Blackrock Spire"], room = L["Room of War Master Voone"] },
-        { boss = L["Isalien"], dungeon = L["Dire Maul East"], room = L["Room of Alzzin the Wildshaper"] },
-        { boss = L["Jarien and Sothos"], dungeon = L["Stratholme, Scarlet side"], room = L["Room of Balnazzar"] },
+        { boss = L["Mor Grayhoof"], inst = 229, part = "LBRS", dungeon = L["Lower Blackrock Spire"], room = L["Room of War Master Voone"] },
+        { boss = L["Isalien"], inst = 429, part = "EAST", dungeon = L["Dire Maul East"], room = L["Room of Alzzin the Wildshaper"] },
+        { boss = L["Jarien and Sothos"], inst = 329, part = "LIVE", dungeon = L["Stratholme, Scarlet side"], room = L["Room of Balnazzar"] }, -- Scarlet side = main gate = LIVE part
         { boss = L["Kormok"], dungeon = L["Scholomance"], room = L["Room of Ras Frostwhisper"] },
     },
     needs = {

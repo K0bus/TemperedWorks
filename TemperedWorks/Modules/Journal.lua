@@ -146,12 +146,12 @@ function J.LFGListRange(inst)
     if r then return r[1], r[2] end
 end
 
---- The single level GetLFGDungeonInfo gives for an instance's dungeon ids (Forever fills min, max and recommended with the same
+--- The single level GetLFGDungeonInfo gives for a list of dungeon ids (Forever fills min, max and recommended with the same
 --- number there), nil without them. A last resort before the bosses' levels.
-function J.LFGRange(inst)
-    if not (inst.lfg and _G.GetLFGDungeonInfo) then return nil end
+local function lfgIdsRange(ids)
+    if not (ids and _G.GetLFGDungeonInfo) then return nil end
     local lo, hi
-    for _, id in ipairs(inst.lfg) do
+    for _, id in ipairs(ids) do
         local ok, _, _, _, minL, _, rec = pcall(_G.GetLFGDungeonInfo, id)
         local one = ok and ((rec and rec > 0 and rec) or (minL and minL > 0 and minL)) or nil
         if one then lo, hi = math.min(lo or one, one), math.max(hi or one, one) end
@@ -159,9 +159,23 @@ function J.LFGRange(inst)
     return lo, hi
 end
 
---- Level range of an instance: what the Group Finder's group activities show, else the band shipped in the data, else the level
+function J.LFGRange(inst) return lfgIdsRange(inst.lfg) end
+
+--- Part `partKey` of a multi-part instance (CW.Dungeons), nil for nil / a single-part instance / an unknown key.
+local function partOf(inst, partKey)
+    local D = CW.Dungeons
+    return partKey and inst and D and D.PartByKey(inst.id, partKey) or nil
+end
+
+--- Level range of an instance (or of one of its parts: its own Group Finder dungeon ids when Dungeons.lua has them, else the
+--- instance's range): what the Group Finder's group activities show, else the band shipped in the data, else the level
 --- the Group Finder dungeon gives, else the range of the bosses' levels (kept only once every boss is final).
-function J.LevelRange(inst)
+function J.LevelRange(inst, partKey)
+    local part = partOf(inst, partKey)
+    if part and part.lfg then
+        local plo, phi = lfgIdsRange(part.lfg)
+        if plo then return plo, phi end
+    end
     local llo, lhi = J.LFGListRange(inst)
     if llo then return llo, lhi end
     if inst.min then return inst.min, inst.max end
@@ -179,6 +193,17 @@ function J.LevelRange(inst)
     end
     if lo and final then inst.derived = { lo, hi } end
     return lo, hi
+end
+
+--- Bosses of `inst` that belong to part `partKey` (CW.Dungeons), in the data's order. No / unknown partKey: every boss.
+function J.PartBosses(inst, partKey)
+    local D = CW.Dungeons
+    if not (partKey and D and D.PartByKey(inst.id, partKey)) then return inst.bosses end
+    local out = {}
+    for _, b in ipairs(inst.bosses) do
+        if D.PartOfBoss(inst.id, b.id) == partKey then out[#out + 1] = b end
+    end
+    return out
 end
 
 --- Pure: the instances of one kind (raid = true / false), filtered by `query` (part of the instance or a boss name), without the
@@ -397,7 +422,9 @@ function J.SourcesOf(itemId)
                 for _, r in ipairs(b.loot or {}) do
                     local l = idx[r[1]]
                     if not l then l = {}; idx[r[1]] = l end
-                    l[#l + 1] = { inst = inst, boss = b }
+                    local D = CW.Dungeons
+                    local pk = D and D.PartOfBoss(inst.id, b.id) or nil
+                    l[#l + 1] = { inst = inst, boss = b, part = pk, partLabel = pk and D.ShortLabel(inst.id, pk) or nil }
                 end
             end
         end
@@ -415,7 +442,7 @@ local function tooltipPostCall(tip, data)
     if not list then return end
     tip:AddLine(" ")
     for i = 1, math.min(#list, MAX_TIP) do
-        tip:AddLine(string.format(L["Drops from %s (%s)"], J.Name(list[i].boss), J.Name(list[i].inst)), 0.9, 0.7, 0.3)
+        tip:AddLine(string.format(L["Drops from %s (%s)"], J.Name(list[i].boss), J.Name(list[i].inst) .. (list[i].partLabel and (" - " .. list[i].partLabel) or "")), 0.9, 0.7, 0.3)
     end
     if #list > MAX_TIP then tip:AddLine(string.format(L["and %d more"], #list - MAX_TIP), 0.7, 0.7, 0.7) end
     tip:Show()
@@ -677,6 +704,90 @@ function J.QuestieState()
     return Jy.zoneMap and "ready" or "loading"
 end
 
+----------------------------------------------------------------------
+-- Instances and their parts from a Questie spawn area (no coordinate comparison: Dire Maul's wings and Stratholme's Gauntlet have
+-- their own sub-areas and entrances in Questie, the parent zone says which instance they belong to)
+----------------------------------------------------------------------
+--- Journal instance id a Questie area belongs to (the area itself or its parent zone is an instance's area), nil otherwise.
+function J.AreaInstance(area)
+    local Z = qmod("ZoneDB")
+    if not (Z and Z.instanceIdToAreaId and area) then return nil end
+    if J.instOfAreaZ ~= Z then
+        J.instOfArea, J.instOfAreaZ = {}, Z
+        for inst, a in pairs(Z.instanceIdToAreaId) do J.instOfArea[a] = inst end
+    end
+    local parent
+    if Z.GetParentZoneId then
+        local ok, v = pcall(Z.GetParentZoneId, Z, area)
+        if ok then parent = v end
+    end
+    return J.instOfArea[parent or area] or J.instOfArea[area]
+end
+
+--- { [area] = partKey } of the sub-areas of a multi-part instance, learnt from where the bosses of each part spawn (an area where
+--- bosses of two parts spawn, or the instance's own area, is left out: it does not tell the part). nil for a single-part instance / without Questie.
+local function areaPartsOf(instId)
+    local D = CW.Dungeons
+    if not (D and D.IsMultiPart(instId)) then return nil end
+    J.areaParts = J.areaParts or {}
+    if J.areaParts[instId] then return J.areaParts[instId] end
+    local DB, Z = qmod("QuestieDB"), qmod("ZoneDB")
+    if not (DB and DB.QueryNPCSingle and Z and Z.instanceIdToAreaId) then return nil end
+    local map, main = {}, Z.instanceIdToAreaId[instId]
+    for _, part in ipairs(D.Parts(instId)) do
+        for _, b in ipairs(part.bosses) do
+            local npcs = { b.npc }
+            for _, a in ipairs(b.alt or {}) do npcs[#npcs + 1] = a end
+            for _, npc in ipairs(npcs) do
+                local ok, spawns = pcall(DB.QueryNPCSingle, npc, "spawns")
+                for area in pairs(ok and type(spawns) == "table" and spawns or {}) do
+                    if area ~= main and J.AreaInstance(area) == instId then
+                        if map[area] == nil then map[area] = part.key elseif map[area] ~= part.key then map[area] = false end
+                    end
+                end
+            end
+        end
+    end
+    J.areaParts[instId] = map
+    return map
+end
+
+--- Part key of a Questie sub-area of instance `instId`, nil when it does not tell (or a single-part instance).
+function J.AreaPart(instId, area)
+    local m = areaPartsOf(instId)
+    return m and m[area] or nil
+end
+
+--- Part key of the player's current map (C_Map.GetBestMapForUnit) when it is a known sub-area of `instId`, else nil.
+function J.PartOfUiMap(instId, uiMap)
+    local m, Z = areaPartsOf(instId), qmod("ZoneDB")
+    if not (m and Z and Z.GetUiMapIdByAreaId and uiMap) then return nil end
+    for area, key in pairs(m) do
+        if key then
+            local ok, ui = pcall(Z.GetUiMapIdByAreaId, Z, area)
+            if ok and ui == uiMap then return key end
+        end
+    end
+end
+
+--- Part of a creature of instance `instId` (CW.Dungeons.PartOfNpc), nil when it is not a part's boss or belongs to another instance.
+local function npcPart(instId, npcId)
+    local D = CW.Dungeons
+    if not (D and npcId) then return nil end
+    local i, key = D.PartOfNpc(npcId)
+    if i == instId then return key end
+end
+
+--- Adds instId / part to a place `pl` found in dungeon area `area` (target `t` = { kind, id }).
+local function annotate(pl, area, t)
+    pl.area = area
+    if pl.inside and area then
+        pl.instId = J.AreaInstance(area)
+        if pl.instId then pl.part = J.AreaPart(pl.instId, area) or (t and t.kind == "npc" and npcPart(pl.instId, t.id)) or nil end
+    end
+    return pl
+end
+
 local SCAN_STEP = 400
 --- Quests the zone grouping of Questie misses: taken or handed in inside an instance, or with a creature to kill there,
 --- while their own zone is another one. Scans Questie's quest ids once, SCAN_STEP per frame; `onDone` runs at the end.
@@ -717,12 +828,19 @@ function J.ScanQuests(onDone)
 end
 
 --- Ids of the quests of instance `instId` ({ [id] = true }): Questie's zone grouping plus the scan (J.index). nil unless Questie is ready.
-function J.QuestSet(instId)
+--- `partKey` (optional, multi-part instances): only the quests of that part, plus the ones J.QuestPart cannot place (nil = shared).
+function J.QuestSet(instId, partKey)
     if J.QuestieState() ~= "ready" then return nil end
     local _, Z, Jy = questie()
     local set = {}
     for id in pairs(Jy.zoneMap[Z.instanceIdToAreaId[instId]] or {}) do set[id] = true end
     for id in pairs(J.index and J.index[instId] or {}) do set[id] = true end
+    if partKey then
+        for id in pairs(set) do
+            local pk = J.QuestPart({ id = id }, instId)
+            if pk and pk ~= partKey then set[id] = nil end
+        end
+    end
     return set
 end
 
@@ -742,11 +860,11 @@ end
 --- A quest Questie says you cannot take for another reason (other faction, class) is left out.
 --- nil unless Questie is ready.
 --- shortcut: "locked" = not doable and a prerequisite still open that is itself takeable; an exclusive quest done elsewhere can show as locked.
-function J.Quests(instId, level)
+function J.Quests(instId, level, partKey)
     if J.QuestieState() ~= "ready" then return nil end
     local DB, Z, Jy, A = questie()
     local complete, active, Q = Questie.db.char.complete or {}, A.GetAll() or {}, DB.QueryQuestSingle
-    local set = J.QuestSet(instId)
+    local set = J.QuestSet(instId, partKey)
     local memo = {}
     local function statusOf(id)
         local m = memo[id]
@@ -800,8 +918,8 @@ function J.Quests(instId, level)
 end
 
 --- The list the Quests tab shows: J.Quests with the "hide completed" and "only for my level" filters.
-function J.FilteredQuests(instId, level, hideDone, myLevel)
-    local all = J.Quests(instId, level)
+function J.FilteredQuests(instId, level, hideDone, myLevel, partKey)
+    local all = J.Quests(instId, level, partKey)
     if not all then return nil end
     local out = {}
     for _, q in ipairs(all) do
@@ -811,8 +929,8 @@ function J.FilteredQuests(instId, level, hideDone, myLevel)
 end
 
 --- Quests done and total (all of them, whatever the filters) for the progress bar; nil unless Questie is ready.
-function J.Progress(instId, level)
-    local all = J.Quests(instId, level)
+function J.Progress(instId, level, partKey)
+    local all = J.Quests(instId, level, partKey)
     if not all then return nil end
     local done = 0
     for _, q in ipairs(all) do if q.status == "done" then done = done + 1 end end
@@ -821,17 +939,18 @@ end
 
 --- Quests still to do (in your log, available or above your level) and the total, per instance, for the list
 --- (a badge with the count, a check mark when all are done); nil unless Questie is ready. Cached until the quests change.
-function J.OpenCount(instId, level)
+function J.OpenCount(instId, level, partKey)
     J.counts = J.counts or {}
-    local c = J.counts[instId]
+    local ck = partKey and (instId .. ":" .. partKey) or instId
+    local c = J.counts[ck]
     if c == nil then
         c = false
-        local all = J.Quests(instId, level)
+        local all = J.Quests(instId, level, partKey)
         if all then
             c = { 0, #all }
             for _, q in ipairs(all) do if q.status ~= "done" then c[1] = c[1] + 1 end end
         end
-        J.counts[instId] = c
+        J.counts[ck] = c
     end
     if c then return c[1], c[2] end
 end
@@ -850,7 +969,7 @@ local function starterTargets(kind, id)
     return out
 end
 
---- First spawn of a target: uiMapId, x, y (0-100); a dungeon spawn gives the dungeon entrance. nil if unknown.
+--- First spawn of a target: uiMapId, x, y (0-100), inside (a dungeon spawn: x, y = its entrance), the spawn's Questie area id, the target. nil if unknown.
 --- `prefer` (optional uiMapID): a spawn on that map wins (an NPC standing in several zones: the zone a guide works in), else the
 --- first zone by id as before.
 local function spawnOf(t, prefer)
@@ -864,7 +983,7 @@ local function spawnOf(t, prefer)
     if prefer then
         for _, area in ipairs(areas) do
             local xy = spawns[area][1]
-            if xy and xy[1] and Z:GetUiMapIdByAreaId(area) == prefer then return prefer, xy[1], xy[2], false end
+            if xy and xy[1] and Z:GetUiMapIdByAreaId(area) == prefer then return prefer, xy[1], xy[2], false, area, t end
         end
     end
     for _, area in ipairs(areas) do
@@ -872,20 +991,20 @@ local function spawnOf(t, prefer)
         local e = entrance and entrance[1]
         local map = Z:GetUiMapIdByAreaId(e and e[1] or area)
         local xy = e and { e[2], e[3] } or spawns[area][1]
-        if map and xy and xy[1] then return map, xy[1], xy[2], e ~= nil end -- e: the spawn is inside a dungeon (xy = its entrance)
+        if map and xy and xy[1] then return map, xy[1], xy[2], e ~= nil, area, t end -- e: the spawn is inside a dungeon (xy = its entrance)
     end
 end
 
 local function firstSpawn(q, prefer)
     if prefer then -- any of the targets on the preferred map first
         for _, t in ipairs(starterTargets(q.starterKind, q.starterId)) do
-            local map, x, y, inside = spawnOf(t, prefer)
-            if map == prefer then return map, x, y, inside end
+            local map, x, y, inside, area = spawnOf(t, prefer)
+            if map == prefer then return map, x, y, inside, area, t end
         end
     end
     for _, t in ipairs(starterTargets(q.starterKind, q.starterId)) do
-        local map, x, y, inside = spawnOf(t)
-        if map then return map, x, y, inside end
+        local map, x, y, inside, area = spawnOf(t)
+        if map then return map, x, y, inside, area, t end
     end
 end
 
@@ -918,9 +1037,51 @@ end
 function J.QuestPlace(q, finish, map)
     local ref = finish and J.QuestRef(q.id, true) or q
     if not (ref and ref.starterId) then return nil end
-    local m, x, y, inside = firstSpawn(ref, map)
+    local m, x, y, inside, area, t = firstSpawn(ref, map)
     if not m then return nil end
-    return { key = (ref.starterKind or "npc") .. ref.starterId, id = ref.starterId, kind = ref.starterKind or "npc", map = m, x = x, y = y, npc = ref.starter, inside = inside or false }
+    return annotate({ key = (ref.starterKind or "npc") .. ref.starterId, id = ref.starterId, kind = ref.starterKind or "npc", map = m, x = x, y = y, npc = ref.starter, inside = inside or false }, area, t)
+end
+
+--- Part of an instance a quest belongs to: the sub-area of its objectives' spawns, else of its giver, else of its hand-in
+--- (Questie's sub-areas via the parent zone; else the part of the boss creature, CW.Dungeons.PartOfNpc). nil = shared / unknown
+--- (single-part instance, quest without a place inside the instance). `instId` (optional) restricts the answer to that instance.
+--- Cached by quest id: results do not change while Questie's data stays.
+function J.QuestPart(q, instId)
+    if not (q and q.id) then return nil end
+    local D = CW.Dungeons
+    if not (D and (instId == nil or D.IsMultiPart(instId))) then return nil end
+    J.questParts = J.questParts or {}
+    local ck = q.id .. (instId and (":" .. instId) or "")
+    local c = J.questParts[ck]
+    if c ~= nil then return c or nil end
+    local found
+    local function consider(i, key) if key and (instId == nil or i == instId) and not found then found = key end end
+    local ok = pcall(function()
+        local DB = qmod("QuestieDB")
+        local obj = DB and DB.QueryQuestSingle and DB.QueryQuestSingle(q.id, "objectives")
+        for _, e in ipairs(type(obj) == "table" and obj[1] or {}) do -- creature objectives
+            if type(e[1]) == "number" then
+                local i, key = D.PartOfNpc(e[1])
+                consider(i, key)
+                if not found then
+                    for area in pairs(DB.QueryNPCSingle(e[1], "spawns") or {}) do
+                        local ii = J.AreaInstance(area)
+                        if ii then consider(ii, J.AreaPart(ii, area)) end
+                    end
+                end
+            end
+        end
+        if found then return end
+        if not q.starterId then local ref = J.QuestRef and J.QuestRef(q.id); q = ref or q end
+        local pl = J.QuestPlace(q)
+        if pl and pl.inside then consider(pl.instId, pl.part) end
+        if not found then
+            pl = J.QuestPlace(q, true)
+            if pl and pl.inside then consider(pl.instId, pl.part) end
+        end
+    end)
+    J.questParts[ck] = (ok and found) or false
+    return ok and found or nil
 end
 
 --- The place with the most spawns around it: { map, x, y, n } (the centre of the biggest cluster, `n` spawns within CLUSTER percent of
@@ -975,8 +1136,8 @@ function J.Objectives(id, map)
                         place = { key = sp[2] .. oid, id = oid, kind = sp[2], map = d.map, x = d.x, y = d.y, inside = false }
                     else
                         for _, t in ipairs(starterTargets(sp[2], oid)) do -- only in a dungeon (or no spawn data): its entrance
-                            local map, x, y, inside = spawnOf(t)
-                            if map and not place then place = { key = sp[2] .. oid, id = oid, kind = sp[2], map = map, x = x, y = y, inside = inside or false } end
+                            local map, x, y, inside, area, tt = spawnOf(t)
+                            if map and not place then place = annotate({ key = sp[2] .. oid, id = oid, kind = sp[2], map = map, x = x, y = y, inside = inside or false }, area, tt) end
                         end
                     end
                     if text then res[#res + 1] = { text = text, kind = sp[2], id = oid, name = name, place = place } end
@@ -1063,21 +1224,59 @@ function J.NpcName(npcId)
     return ok and type(n) == "string" and n or nil
 end
 
---- Entrance of instance `instId`: { map, x, y, npc = name } (percent), nil without Questie or a known entrance.
---- shortcut: the first entrance Questie lists; a dungeon with several (Blackrock) is not told apart, upgrade with Travel.Pick.
-function J.Entrance(instId, name)
+--- Every entrance Questie lists for instance `instId`: { { map, x, y, npc = name } } (percent), {} without Questie or a known entrance.
+function J.Entrances(instId, name)
     local Z = qmod("ZoneDB")
     local area = Z and Z.instanceIdToAreaId and Z.instanceIdToAreaId[instId]
-    local e = area and Z.GetDungeonLocation and Z:GetDungeonLocation(area)
-    e = e and e[1]
-    local map = e and Z.GetUiMapIdByAreaId and Z:GetUiMapIdByAreaId(e[1])
-    if not (map and e[2] and e[3]) then return nil end
-    return { map = map, x = e[2], y = e[3], npc = name }
+    local list = area and Z.GetDungeonLocation and Z:GetDungeonLocation(area)
+    local out = {}
+    for _, e in ipairs(type(list) == "table" and list or {}) do
+        local map = Z.GetUiMapIdByAreaId and Z:GetUiMapIdByAreaId(e[1])
+        if map and e[2] and e[3] then out[#out + 1] = { map = map, x = e[2], y = e[3], npc = name } end
+    end
+    return out
 end
 
---- Waypoint to the entrance of an instance (Shortest Path Forever, else TomTom, else the built-in one). false and a message when unknown.
-function J.GoToDungeon(inst)
-    local p = J.QuestieState() ~= "none" and J.Entrance(inst.id, J.Name(inst))
+--- Entrance of instance `instId`: { map, x, y, npc = name, part = partKey } (percent), nil without Questie or a known entrance.
+--- With `partKey` (multi-part instance), the entrance of Questie that is closest to the one Dungeons.lua knows for that part;
+--- else (several entrances) the one nearest to the player, else the first. A part without coordinates (Upper Blackrock Spire: it
+--- is reached through the Lower one) uses the same rule.
+--- shortcut: Dungeons.lua's entrance coordinates come from Wowhead's guides and are not verified in game; they only pick among Questie's.
+function J.Entrance(instId, name, partKey)
+    local list = J.Entrances(instId, name)
+    if #list == 0 then return nil end
+    local pick
+    local D = CW.Dungeons
+    local want = partKey and D and D.Entrance(instId, partKey)
+    if want and want.x and want.y and #list > 1 then
+        local best
+        for _, e in ipairs(list) do
+            local d = (e.x - want.x) ^ 2 + (e.y - want.y) ^ 2
+            if d <= 100 and (not best or d < best) then best, pick = d, e end -- within 10 percent: otherwise the guide's figure is not trusted
+        end
+    end
+    if not pick and #list > 1 then
+        local DG, here = CW.DungeonGuide, CW.Sources and CW.Sources.Position
+        local map, x, y
+        if here then map, x, y = here() end
+        if DG and DG.Distance and map and x then
+            local me, best = { map = map, x = x, y = y }, nil
+            for _, e in ipairs(list) do
+                local d = DG.Distance(me, e)
+                if not best or d < best then best, pick = d, e end
+            end
+        end
+    end
+    pick = pick or list[1]
+    pick.part = partKey
+    return pick
+end
+
+--- Waypoint to the entrance of an instance or of one of its parts (Shortest Path Forever, else TomTom, else the built-in one). false and a message when unknown.
+function J.GoToDungeon(inst, partKey)
+    local D = CW.Dungeons
+    local label = partKey and D and D.Label(inst.id, partKey) or J.Name(inst)
+    local p = J.QuestieState() ~= "none" and J.Entrance(inst.id, label, partKey)
     if not p then say(L["No known entrance for this instance (Questie is needed)."]); return false end
     if not CW.Sources.SetWaypoint(p) then say(L["Could not set a waypoint."]); return false end
     return true
@@ -1096,10 +1295,10 @@ function J:Changed()
 end
 for _, ev in ipairs({ "PLAYER_LEVEL_UP", "QUEST_LOG_UPDATE" }) do J:On(ev, "Changed") end
 
-function J:Open(instanceId)
+function J:Open(instanceId, partKey)
     local data, why = J.Data()
     if not data then say(why); return end
-    CW.JournalView:Show(instanceId)
+    CW.JournalView:Show(instanceId, partKey)
 end
 
 function J.Toggle()

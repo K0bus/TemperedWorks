@@ -5,6 +5,9 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.188.0", "2026-12-26 06:00", L["Multi-entrance dungeons: parts"], {
+        L["Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery and Maraudon are split in parts (gates and wings) in the Journal, the dungeon guide, the gear loot and the Advisor, with a part selector in the Journal."],
+    } },
     { "1.187.2", "2026-12-26 04:00", L["Class guide: multi-entrance dungeons"], {
         L["The farm route now tells apart the runs of Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery and Maraudon, and groups a piece by its boss."],
     } },

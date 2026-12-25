@@ -42,14 +42,46 @@ function J.Opened(inst) return inst.open ~= nil and now() >= inst.open end
 ----------------------------------------------------------------------
 -- Cleared instances: remembered for the account (the game's Heritage challenges are read first when they can be)
 ----------------------------------------------------------------------
---- A kill of `boss` in `inst`: a dungeon is cleared with its last boss, a raid when every boss is down. true when it is new.
+--- Key of the cleared mark of an instance, or of one of its parts (J.db.cleared["189:CATHEDRAL"]).
+function J.ClearedKey(instId, partKey) return partKey and (instId .. ":" .. partKey) or instId end
+
+--- Own record only (the game's challenges are read apart): is part `partKey` of instance `instId` cleared?
+function J.IsPartCleared(instId, partKey) return (J.db.cleared or {})[J.ClearedKey(instId, partKey)] ~= nil end
+
+--- Own record: is the instance cleared? A multi-part instance (CW.Dungeons) is when every required part is; the instance mark
+--- alone is not trusted there (an older save set it with the last boss of the list, which can be one wing's).
+local function ownCleared(instId)
+    local D = CW.Dungeons
+    if D and D.IsMultiPart(instId) then
+        for _, key in ipairs(D.RequiredParts(instId)) do if not J.IsPartCleared(instId, key) then return false end end
+        return true
+    end
+    return (J.db.cleared or {})[instId] ~= nil
+end
+
+--- A kill of `boss` in `inst`: a raid is cleared when every boss is down, a dungeon with its last boss; a multi-part dungeon (Dire Maul,
+--- Stratholme, Scarlet Monastery, Blackrock Spire, Maraudon) part by part, with the part's final bosses (rares and summons never decide),
+--- and the instance once every required part is. true when something is new (a part or the instance).
 function J.CheckCleared(inst, boss)
-    if not J.db or (J.db.cleared or {})[inst.id] then return false end
+    if not J.db then return false end
+    local D = CW.Dungeons
+    local multi = not inst.raid and D and D.IsMultiPart(inst.id)
+    if not multi and (J.db.cleared or {})[inst.id] then return false end
     local ok
     if inst.raid then
         ok = #inst.bosses > 0
         local kills, lockouts = J.cdb.kills, J.Lockouts()
         for _, b in ipairs(inst.bosses) do if not J.BossKilled(inst, b, kills, lockouts) then ok = false; break end end
+    elseif multi then
+        local pk = boss and D.PartOfBoss(inst.id, boss.id)
+        local final = pk and D.FinalOf(inst.id, pk)
+        if not final or J.IsPartCleared(inst.id, pk) then return false end
+        local kills = J.cdb.kills and J.cdb.kills[inst.id]
+        for _, id in ipairs(final) do if not (kills and kills[id]) then return false end end
+        J.db.cleared = J.db.cleared or {}
+        J.db.cleared[J.ClearedKey(inst.id, pk)] = now()
+        if ownCleared(inst.id) then J.db.cleared[inst.id] = now() end
+        return true
     else
         ok = boss == inst.bosses[#inst.bosses] -- shortcut: the last boss of the list ends the run, upgrade if a dungeon's order differs
     end
@@ -112,20 +144,42 @@ local function entryName(data, e)
     return s
 end
 
---- Done state of an entry: the game's criterion when one matches (instance name, and the wing's), else our own record.
+--- Whole words of `s` between spaces (so "east" never matches inside "northeast"), folded.
+local function words(s) local w = fold(s):gsub("[^%w\128-\255]+", " "); return " " .. w:gsub("^%s+", ""):gsub("%s+$", "") .. " " end
+local function hasPhrase(hay, phrase) return phrase ~= nil and phrase ~= "" and hay:find(words(phrase), 1, true) ~= nil end
+
+--- Does an achievement criterion text name this entry's instance (and its wing)? The wing is matched by the part's labels of
+--- CW.Dungeons (localized full label, short label, aliases) and the wing names of LG, as whole words.
+local function criterionHit(inst, text, wing)
+    local hay = words(text)
+    local D, partKey = CW.Dungeons, wing and LG.WING_PART[wing]
+    local part = partKey and D and D.PartByKey(inst.id, partKey)
+    if part and hasPhrase(hay, part.label) then return true end
+    if not (hasPhrase(hay, inst.en) or (inst.fr and hasPhrase(hay, inst.fr))) then return false end
+    if not wing then return true end
+    local cands = { LG.WINGS[wing], wing }
+    if part then
+        cands[#cands + 1] = part.short
+        for _, w in ipairs(part.words or {}) do cands[#cands + 1] = w end
+    end
+    for _, c in ipairs(cands) do if hasPhrase(hay, c) then return true end end
+    return false
+end
+
+--- Done state of an entry: the game's criterion when one matches (instance name, and the wing's), else our own record
+--- (per wing for a wing entry, per instance otherwise).
 local function entryDone(data, e, ach)
     local own = false
-    local wings = e.wing and { fold(e.wing), fold(LG.WINGS[e.wing]) } or nil
-    for _, id in ipairs(e.ids) do if (J.db.cleared or {})[id] then own = true end end
+    local partKey = e.wing and LG.WING_PART[e.wing]
+    for _, id in ipairs(e.ids) do
+        if partKey then
+            if J.IsPartCleared(id, partKey) then own = true end
+        elseif ownCleared(id) then own = true end
+    end
     for _, c in ipairs(ach and ach.crit or {}) do
-        local text = fold(c.text)
         for _, id in ipairs(e.ids) do
             local inst = instByName(data, id)
-            if inst and (text:find(fold(inst.en), 1, true) or (inst.fr and text:find(fold(inst.fr), 1, true))) then
-                local ok = true
-                if wings then ok = text:find(wings[1], 1, true) or text:find(wings[2], 1, true) end
-                if ok then return c.done, true end
-            end
+            if inst and criterionHit(inst, c.text, e.wing) then return c.done, true end
         end
     end
     return own, false
@@ -152,7 +206,7 @@ end
 
 --- Is the instance cleared: the game says so (a challenge entry or the Conqueror challenge) or we saw it.
 function J.IsCleared(inst)
-    if (J.db.cleared or {})[inst.id] then return true end
+    if ownCleared(inst.id) then return true end
     if inst.conq then
         local ach = findAch(inst.conq)
         return ach ~= nil and ach.done

@@ -280,7 +280,7 @@ function GV:RefreshLoot(G, d)
             r.link = e.link
             r.icon.tex:SetTexture(e.data and e.data.icon)
             r.name:SetText(qualityHex(e.data and e.data.quality) .. (e.data and e.data.name or "") .. "|r")
-            r.sub:SetText(Theme.Hex("muted") .. e.boss .. "  " .. (LABELS[e.slot] or ""))
+            r.sub:SetText(Theme.Hex("muted") .. e.boss .. (e.partLabel and (" (" .. e.partLabel .. ")") or "") .. "  " .. (LABELS[e.slot] or ""))
             r.delta:SetText(Theme.Hex("done") .. G:UpgradeText(e.link, e.delta, e.scale, G.LOOT_SLACK, scale) .. "|r")
             r:Show()
         else
@@ -297,7 +297,7 @@ function GV:PumpLoot(G, list, force)
     self.pumping = true
     local done = {}
     for _, inst in ipairs(list) do
-        local sm = G.lootCache[inst]
+        local sm = G.lootCache[inst.key or inst]
         if sm and not (force and sm.loading) then done[inst] = true end
     end
     local step
@@ -308,7 +308,7 @@ function GV:PumpLoot(G, list, force)
         for _, inst in ipairs(list) do
             if not done[inst] then
                 if left then break end -- budget spent: the rest next frame
-                G.lootCache[inst] = G:LootSummary(inst)
+                G.lootCache[inst.key or inst] = G:LootSummary(inst)
                 done[inst] = true
                 if debugprofilestop and debugprofilestop() - t0 > 6 then left = true end
             end
@@ -345,7 +345,7 @@ function GV:RefreshLootList(G, d, list)
     local SORTS = { total = L["Estimated total"], level = L["Level"], pieces = L["Pieces"], name = L["Name"] }
     d.sortBtn.text:SetText(format(L["Sort: %s"], SORTS[G.db.lootSort] or SORTS.total))
     for i, inst in ipairs(list) do
-        local sm = G.lootCache[inst]
+        local sm = G.lootCache[inst.key or inst]
         if sm then
             loading = loading or sm.loading
             local pieces, total = sm.pieces, sm.total

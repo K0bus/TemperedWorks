@@ -71,6 +71,13 @@ local function newSegBar(parent, h)
     return b
 end
 
+--- Where a Heritage challenge entry opens in the journal: its first instance and, for a wing entry (Library, Lower, East...), the
+--- part key of that wing (CW.Legacy.WING_PART), nil otherwise.
+function P.EntryTarget(entry)
+    local LG = CW.Legacy
+    return entry.ids[1], entry.wing and LG and LG.WING_PART and LG.WING_PART[entry.wing] or nil
+end
+
 function P.CreateHome(parent, onOpen)
     local H = { tiles = {}, tiers = {}, badges = {}, nodes = {}, links = {} }
     local frame = CreateFrame("Frame", nil, parent)
@@ -191,7 +198,7 @@ function P.CreateHome(parent, onOpen)
             b.todoCard = c
             b:SetScript("OnEnter", function(self) self.name:SetTextColor(Theme.Color("goldBright")); showTodo(self) end)
             b:SetScript("OnLeave", function(self) self.name:SetTextColor(Theme.Color("text")); GameTooltip:Hide() end)
-            b:SetScript("OnClick", function(self) if self.id and onOpen then onOpen(self.id) end end)
+            b:SetScript("OnClick", function(self) if self.id and onOpen then onOpen(self.id, self.part) end end)
             c.rows[r] = b
         end
         c.more = text(c, 11, "muted")
@@ -347,13 +354,18 @@ function P.CreateHome(parent, onOpen)
                 c.win:SetShown(row.done)
                 c.win:SetText(L["Complete!"])
                 local todo = {}
-                for r, e in ipairs(row.entries) do if not e.done then todo[#todo + 1] = { name = e.name, id = row.tier.dungeons[r].ids[1] } end end
+                for r, e in ipairs(row.entries) do
+                    if not e.done then
+                        local id, part = P.EntryTarget(row.tier.dungeons[r])
+                        todo[#todo + 1] = { name = e.name, id = id, part = part }
+                    end
+                end
                 c.todo = todo
                 c.head:SetText(row.done and "" or CW.Upper(L["Still to do"]))
                 for r, b in ipairs(c.rows) do
                     local e = todo[r]
                     b:SetShown(e ~= nil and not row.done)
-                    if e then b.id = e.id; b.name:SetText(e.name) end
+                    if e then b.id, b.part = e.id, e.part; b.name:SetText(e.name) end
                 end
                 c.more:SetText(#todo > TODO_ROWS and format(L["and %d more (hover for the list)"], #todo - TODO_ROWS) or "")
             end

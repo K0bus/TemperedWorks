@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.187.2
+## Version: 1.188.0
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -23,6 +23,7 @@ Locales\Guides_SHAMAN.lua
 Locales\Guides_WARLOCK.lua
 Locales\Guides_WARRIOR.lua
 Locales\Guides_Tier0.lua
+Locales\frFR_Dungeons.lua
 Errors.lua
 Modules.lua
 MemAudit.lua
@@ -132,6 +133,7 @@ Modules\LootFrame.lua
 Modules\LootFeed.lua
 Modules\LootProfit.lua
 Modules\LootRoll.lua
+Data\Dungeons.lua
 Modules\Dungeon.lua
 Modules\Journal.lua
 Modules\JournalBosses.lua

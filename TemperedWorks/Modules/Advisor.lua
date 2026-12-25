@@ -428,15 +428,15 @@ local function suggestLeveling(self, list)
         local now, best = GetTime(), nil
         for _, inst in ipairs(gear.LootInstances()) do
             if level >= inst.minLevel - 2 and level <= inst.maxLevel + 3 then
-                local c = self.dungeonCache[inst.name]
+                local c = self.dungeonCache[inst.key or inst.name]
                 if not c or now - c.t > 300 then
                     local ok, sum = pcall(gear.LootSummary, gear, inst)
                     c = { t = now, sum = ok and sum or nil }
-                    self.dungeonCache[inst.name] = c
+                    self.dungeonCache[inst.key or inst.name] = c
                 end
                 if c.sum and not c.sum.loading then
-                    self.dungeons[#self.dungeons + 1] = { name = inst.name, pieces = c.sum.pieces, total = c.sum.total, min = inst.minLevel, max = inst.maxLevel }
-                    if c.sum.pieces >= 3 and (not best or c.sum.total > best.sum.total) then best = { name = inst.name, sum = c.sum } end
+                    self.dungeons[#self.dungeons + 1] = { name = inst.name, key = inst.key, partKey = inst.partKey, pieces = c.sum.pieces, total = c.sum.total, min = inst.minLevel, max = inst.maxLevel }
+                    if c.sum.pieces >= 3 and (not best or c.sum.total > best.sum.total) then best = { name = inst.name, key = inst.key, instId = inst.instId, partKey = inst.partKey, sum = c.sum } end
                 end
             end
         end
