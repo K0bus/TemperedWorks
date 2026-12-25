@@ -2912,6 +2912,11 @@ do
           CGV.browsed = true; CGV.class, CGV.spec, CGV.page = class, spec, page
           local ok, err = pcall(function() AV:Refresh() end)
           assert(ok, "class guide " .. class .. "/" .. spec .. "/" .. page .. ": " .. tostring(err))
+          if page == "gear" and class == "SHAMAN" and spec == "RESTORATION" then
+            assert(CGV.routeMissing and CGV.routeMissing > 0 and (CGV.routeRows or 0) >= 1, "gear page produces the farm route")
+            CGV.useT0 = false; AV:Refresh(); assert((CGV.routeRows or 0) >= 0 and CGV.routeMissing, "route also without Tier 0")
+            CGV.useT0 = true
+          end
         end
       end
     end

@@ -98,4 +98,37 @@ for class, specs in pairs(CW.ClassGuides) do
     end
   end
 end
+
+-- Journal lookup: guide names the Journal lists differently (wings, "The ...")
+local fakeData = { instances = {
+    { id = 1, en = "Blackrock Spire", fr = "Pic Rochenoire", bosses = { { en = "Warchief Rend Blackhand", fr = "Chef de guerre Rend Blackhand" } } },
+    { id = 2, en = "Barrow Deeps", fr = "Profondeurs du Tumulus", bosses = {} },
+    { id = 3, en = "Dire Maul", fr = "Hache-tripes", bosses = {} },
+    { id = 4, en = "Onyxia", bosses = {} },
+} }
+local fakeJ = { Data = function() return fakeData end, Name = function(e) return e.fr or e.en end, LevelRange = function() return 55, 60 end }
+local realGet = CW.Modules.Get
+CW.Modules.Get = function(n) if n == "Journal" then return fakeJ end end
+local e1 = CG.Instance("Upper Blackrock Spire")
+assert(e1 and e1.inst.id == 1 and e1.name == "Pic Rochenoire (Upper)" and e1.lo == 55, "wing variant")
+assert(CG.Instance("Blackrock Spire").name == "Pic Rochenoire", "plain name")
+assert(CG.Instance("The Barrow Deeps").inst.id == 2, "leading The")
+assert(CG.Instance("Dire Maul West").inst.id == 3 and CG.Instance("Dire Maul West").name == "Hache-tripes (West)", "dire maul wing")
+assert(CG.Instance("Onyxia's Lair").inst.id == 4, "lair suffix")
+assert(CG.Instance("Nowhere") == nil)
+assert(CG.BossName(e1, "Warchief Rend Blackhand") == "Chef de guerre Rend Blackhand" and CG.BossName(e1, "Unknown") == "Unknown", "boss name")
+CW.Modules.Get = realGet
+
+-- real data: Restoration shaman, pre-raid set, nothing owned, Tier 0 on: dungeons with bosses are listed
+local rg = CW.ClassGuides.SHAMAN.RESTORATION
+assert(rg and rg.gear and #rg.gear.sets >= 1, "resto shaman sets")
+local pre = rg.gear.sets[1]
+for _, s2 in ipairs(rg.gear.sets) do if s2.id == "preraid" then pre = s2 end end
+local rr = CG.FarmRoute(pre, function() return false end, { useT0 = true, class = "SHAMAN" })
+assert(rr.missing == #pre.items and #rr.instances >= 2, "route lists instances")
+local bossed = 0
+for _, p in ipairs(rr.instances) do bossed = bossed + #p.bosses end
+assert(bossed >= 2, "route lists bosses")
+local hv, tv = CG.Progress(pre, { worn = function() return nil end, count = function() return 0 end }, { useT0 = true, class = "SHAMAN" })
+assert(hv == 0 and tv == #pre.items)
 print("classguide ok")

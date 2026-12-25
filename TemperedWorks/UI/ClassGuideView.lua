@@ -23,6 +23,25 @@ local SLOT_LABEL = { Head = "HEADSLOT", Neck = "NECKSLOT", Shoulders = "SHOULDER
     Gloves = "HANDSSLOT", Belt = "WAISTSLOT", Legs = "LEGSSLOT", Boots = "FEETSLOT", Ring1 = "FINGER0SLOT", Ring2 = "FINGER1SLOT",
     Trinket1 = "TRINKET0SLOT", Trinket2 = "TRINKET1SLOT", Weapon = "MAINHANDSLOT", MainHand = "MAINHANDSLOT", OffHand = "SECONDARYHANDSLOT",
     Ranged = "RANGEDSLOT", Relic = "RELICSLOT" }
+-- Every string of the guide data is English; the French lines are keyed by that exact text (Locales/Guides_<CLASS>.lua), so
+-- anything read from the data goes through T() at display time (L falls back on the English text).
+-- Literal keys of the spec names (the data holds them in English; T() looks them up, this list lets tests/check_loc.py see them).
+local SPEC_NAMES = { L["Balance"], L["Feral DPS"], L["Feral Tank"], L["Restoration"], L["Beast Mastery"], L["Marksmanship"], L["Survival"],
+    L["Arcane"], L["Fire"], L["Frost"], L["Holy"], L["Protection"], L["Retribution"], L["Discipline"], L["Shadow"], L["Assassination"],
+    L["Combat"], L["Subtlety"], L["Elemental"], L["Enhancement"], L["Affliction"], L["Demonology"], L["Destruction"], L["Arms"], L["Fury"] }
+local function T(s)
+    if type(s) == "string" and s ~= "" then return L[s] end
+    return s
+end
+--- Tier 0 in place of Tier 0.5: the saved setting when the module has its db, else the view's own value.
+local function useT0()
+    if CG.db then return CG.db.useT0 ~= false end
+    return V.useT0 ~= false
+end
+local function setUseT0(on)
+    V.useT0 = on and true or false
+    if CG.db then CG.db.useT0 = V.useT0 end
+end
 local function slotLabel(slot) return _G[SLOT_LABEL[slot] or ""] or slot end
 
 local KIND = {}
@@ -162,12 +181,14 @@ local function itemRow(y, it, track, extra)
     local src = {}
     src[#src + 1] = kindLabel(it.kind)
     local entry = (it.kind == "dungeon" or it.kind == "raid") and CG.Instance(it.where) or nil
-    if it.where and it.where ~= "" then src[#src + 1] = entry and entry.name or it.where end
-    if it.boss and it.boss ~= "" then src[#src + 1] = CG.BossName(entry, it.boss) end
+    if it.where and it.where ~= "" then src[#src + 1] = entry and entry.name or T(it.where) end
+    if it.boss and it.boss ~= "" then src[#src + 1] = entry and CG.BossName(entry, it.boss) or T(it.boss) end
     local name = CW.GameItem(it.id, it.name)
     if extra.prefix then name = extra.prefix .. name end
+    if extra.dim then name = Theme.Hex("muted") .. (extra.dimPrefix or "") .. name end
     return row(pg, y, { item = it.id, icon = itemIcon(it.id), quality = itemQuality(it.id), name = name,
-        sub = table.concat(src, " - "), right = it.slot and slotLabel(it.slot) or nil, mark = track and (extra.state or "none") or nil, indent = extra.indent })
+        sub = table.concat(src, " - "), right = it.slot and slotLabel(it.slot) or nil, mark = track and (extra.state or "none") or nil,
+        indent = extra.indent, compact = extra.compact })
 end
 
 ----------------------------------------------------------------------
@@ -179,27 +200,29 @@ function PAGES.overview(g, y)
     local meta = {}
     if g.updated then meta[#meta + 1] = g.updated end
     if g.patch then meta[#meta + 1] = L["Patch"] .. " " .. g.patch end
-    y = PG.para(pg, y, g.intro or "")
+    y = PG.para(pg, y, T(g.intro) or "")
     y = PG.para(pg, y, Theme.Hex("muted") .. L["Source: Method"] .. (#meta > 0 and (" (" .. table.concat(meta, ", ") .. ")") or ""))
     y = PG.label(pg, y + 2, L["Stat priority"])
     local chain = {}
-    for _, s in ipairs(g.stats or {}) do chain[#chain + 1] = s[1] end
+    for _, s in ipairs(g.stats or {}) do chain[#chain + 1] = T(s[1]) end
     y = PG.para(pg, y, Theme.Hex("goldBright") .. table.concat(chain, "  >  "))
     for i, s in ipairs(g.stats or {}) do
-        y = PG.cell(pg, y, { badge = tostring(i), title = s[1], text = s[2] and (Theme.Hex("muted") .. s[2]) or nil })
+        y = PG.cell(pg, y, { badge = tostring(i), title = T(s[1]), text = s[2] and (Theme.Hex("muted") .. T(s[2])) or nil })
     end
-    if g.statsNote then y = PG.para(pg, y + 2, Theme.Hex("muted") .. g.statsNote) end
+    if g.statsNote then y = PG.para(pg, y + 2, Theme.Hex("muted") .. T(g.statsNote)) end
     if g.strengths and #g.strengths > 0 then
         y = PG.label(pg, y + 4, L["Strengths"])
-        for _, t in ipairs(g.strengths) do y = PG.para(pg, y, Theme.Hex("done") .. "+ " .. "|r" .. t) end
+        for _, t in ipairs(g.strengths) do y = PG.para(pg, y, Theme.Hex("done") .. "+ " .. "|r" .. T(t)) end
     end
     if g.weaknesses and #g.weaknesses > 0 then
         y = PG.label(pg, y + 4, L["Weaknesses"])
-        for _, t in ipairs(g.weaknesses) do y = PG.para(pg, y, Theme.Hex("remaining") .. "- " .. "|r" .. t) end
+        for _, t in ipairs(g.weaknesses) do y = PG.para(pg, y, Theme.Hex("remaining") .. "- " .. "|r" .. T(t)) end
     end
     if g.races and #g.races > 0 then
         y = PG.label(pg, y + 4, L["Races"])
-        y = PG.para(pg, y, table.concat(g.races, ", "))
+        local races = {}
+        for _, r in ipairs(g.races) do races[#races + 1] = T(r) end
+        y = PG.para(pg, y, table.concat(races, ", "))
     end
     return y
 end
@@ -216,15 +239,20 @@ local function hasHard(set)
     return false
 end
 
-local function farmRoute(y, set, track)
-    y = PG.label(pg, y + 4, L["Farm route"])
-    local useT0 = CG.db and CG.db.useT0 ~= false
-    local env = CG.GameEnv()
-    local r = CG.FarmRoute(set, env, { useT0 = useT0, class = V.class })
+local T0TAG = function() return Theme.Hex("muted") .. "(T0) |r" end
+
+--- The farm route panel (top of the Gear page). V.routeRows = places listed, V.routeLines = rows drawn (checked by the draw smoke test).
+local function farmRoute(y, set)
+    y = PG.label(pg, y + 2, L["Farm route"])
+    local r = CG.FarmRoute(set, CG.GameEnv(), { useT0 = useT0(), class = V.class })
+    V.routeRows, V.routeMissing = #r.instances, r.missing
     if r.missing == 0 then
-        return PG.para(pg, y, Theme.Hex("done") .. L["Nothing to farm: you own every piece of this set."])
+        return PG.para(pg, y, Theme.Hex("done") .. L["All pieces owned: nothing to farm."])
     end
     y = PG.para(pg, y, format(L["%d piece(s) to find, in %d place(s)."], r.missing, #r.instances + (#r.other > 0 and 1 or 0)), "muted")
+    if #r.instances == 0 then
+        y = PG.para(pg, y, Theme.Hex("muted") .. L["Nothing to farm in dungeons: the missing pieces come from other sources."])
+    end
     local level = UnitLevel and UnitLevel("player") or nil
     for _, p in ipairs(r.instances) do
         local entry = CG.Instance(p.name)
@@ -233,20 +261,20 @@ local function farmRoute(y, set, track)
         local text = kindLabel(p.kind)
         if lv then text = text .. " - " .. L["Level"] .. " " .. lv end
         if later then text = text .. " - " .. Theme.Hex("goldBright") .. L["later"] .. "|r" .. Theme.Hex("muted") end
-        y = PG.cell(pg, y, { title = entry and entry.name or p.name, text = Theme.Hex("muted") .. text,
+        y = PG.cell(pg, y, { title = entry and entry.name or T(p.name), text = Theme.Hex("muted") .. text,
             right = format(L["%d piece(s)"], p.count), dim = later or nil, chev = entry and "right" or nil,
             click = entry and function() if CW.JournalView and CW.JournalView.Show then CW.JournalView:Show(entry.inst.id) end end or nil })
         for _, b in ipairs(p.bosses) do
-            y = row(pg, y, { compact = true, indent = 14, name = Theme.Hex("goldBright") .. CG.BossName(entry, b.name) })
+            y = row(pg, y, { compact = true, indent = 14, name = Theme.Hex("goldBright") .. (entry and CG.BossName(entry, b.name) or T(b.name)) })
             for _, it in ipairs(b.items) do
-                y = itemRow(y, it, false, { indent = 14, prefix = it.alt and (Theme.Hex("muted") .. "(T0) |r") or nil })
+                y = itemRow(y, it, false, { indent = 14, prefix = it.alt and T0TAG() or nil })
             end
         end
-        for _, it in ipairs(p.loose) do y = itemRow(y, it, false, { indent = 14, prefix = it.alt and (Theme.Hex("muted") .. "(T0) |r") or nil }) end
+        for _, it in ipairs(p.loose) do y = itemRow(y, it, false, { indent = 14, prefix = it.alt and T0TAG() or nil }) end
     end
     if #r.other > 0 then
         y = PG.label(pg, y + 4, L["Other sources"])
-        for _, o in ipairs(r.other) do y = itemRow(y, o.item, false, { prefix = o.item.alt and (Theme.Hex("muted") .. "(T0) |r") or nil }) end
+        for _, o in ipairs(r.other) do y = itemRow(y, o.item, false, { prefix = o.item.alt and T0TAG() or nil }) end
     end
     return y
 end
@@ -255,50 +283,61 @@ function PAGES.gear(g, y)
     local gear = g.gear or {}
     local set = currentSet(g)
     local track = mine()
+    local env = CG.GameEnv()
+    local t0 = useT0()
+    V.routeRows, V.routeMissing = nil, nil
     if gear.status == "partial" then y = PG.para(pg, y, Theme.Hex("muted") .. L["Work in progress on Method: this gear section is not complete."]) end
     if set then
+        local opts = { useT0 = t0, class = V.class }
+        y = farmRoute(y, set)
         local have, total, states = 0, #set.items, nil
-        if track then have, total, states = CG.Progress(set, CG.GameEnv()) end
-        y = PG.label(pg, y, set.name .. (track and format("   %d/%d", have, total) or ""))
+        if track then have, total, states = CG.Progress(set, env, opts) end
+        y = PG.label(pg, y + 6, T(set.name) .. (track and format("   %d/%d", have, total) or ""))
         for i, it in ipairs(set.items) do
-            y = itemRow(y, it, track, { state = states and states[i] or nil })
             local alt = CG.Alternative(it, V.class)
-            if alt then
-                local st = track and (CG.Owned(alt, CG.GameEnv()) or "none") or nil
-                y = itemRow(y, alt, track, { state = st, indent = 22, prefix = Theme.Hex("muted") .. L["Alternative"] .. ": |r" })
+            if alt and t0 then
+                -- Tier 0 replaces the Tier 0.5 piece: the Tier 0 piece is the row, the Tier 0.5 piece stays as a small grey line
+                local st = track and (CG.Owned(alt, env) or CG.Owned(it, env) or "none") or nil
+                y = itemRow(y, alt, track, { state = st, prefix = Theme.Hex("goldBright") .. L["Tier 0 alternative"] .. ": |r" })
+                y = itemRow(y, it, false, { indent = 22, compact = true, dim = true, dimPrefix = L["Tier 0.5"] .. ": " })
+            else
+                y = itemRow(y, it, track, { state = states and states[i] or nil })
+                if alt then
+                    local st = track and (CG.Owned(alt, env) or "none") or nil
+                    y = itemRow(y, alt, track, { state = st, indent = 22, prefix = Theme.Hex("muted") .. L["Alternative"] .. ": |r" })
+                end
             end
         end
-        if track then y = farmRoute(y, set, track) end
     else
         y = PG.para(pg, y, Theme.Hex("muted") .. L["No gear list for this spec yet."])
     end
     local T0 = CW.ClassTier0 and CW.ClassTier0[V.class]
     if T0 and T0.items then
-        y = PG.label(pg, y + 4, L["Tier 0 set"] .. ": " .. (T0.set or ""))
-        for _, b in ipairs(T0.bonuses or {}) do y = PG.para(pg, y, Theme.Hex("muted") .. b) end
+        y = PG.label(pg, y + 4, L["Tier 0 set"] .. ": " .. T(T0.set or ""))
+        for _, b in ipairs(T0.bonuses or {}) do y = PG.para(pg, y, Theme.Hex("muted") .. T(b)) end
         for _, it in ipairs(T0.items) do
-            y = itemRow(y, it, track, { state = track and (CG.Owned(it, CG.GameEnv()) or "none") or nil })
+            y = itemRow(y, it, track, { state = track and (CG.Owned(it, env) or "none") or nil })
         end
     end
     if gear.tiers and #gear.tiers > 0 then
         y = PG.label(pg, y + 4, L["Tier sets"])
-        for _, t in ipairs(gear.tiers) do y = PG.cell(pg, y, { title = t.name, text = t.note and (Theme.Hex("muted") .. t.note) or nil }) end
+        for _, t in ipairs(gear.tiers) do y = PG.cell(pg, y, { title = T(t.name), text = t.note and (Theme.Hex("muted") .. T(t.note)) or nil }) end
     end
     if gear.trinkets and #gear.trinkets > 0 then
         y = PG.label(pg, y + 4, L["Trinkets"])
         for _, t in ipairs(gear.trinkets) do
-            y = row(pg, y, { item = t.id, icon = itemIcon(t.id), quality = itemQuality(t.id), name = CW.GameItem(t.id, t.name), sub = t.note,
-                mark = track and (CG.Owned({ slot = "Trinket1", id = t.id }, CG.GameEnv()) or "none") or nil })
+            y = row(pg, y, { item = t.id, icon = itemIcon(t.id), quality = itemQuality(t.id), name = CW.GameItem(t.id, t.name), sub = T(t.note),
+                mark = track and (CG.Owned({ slot = "Trinket1", id = t.id }, env) or "none") or nil })
         end
     end
     if g.enchants and #g.enchants > 0 then
         y = PG.label(pg, y + 4, L["Enchants"])
-        for _, e in ipairs(g.enchants) do y = PG.cell(pg, y, { title = e[2] or "", right = e[1] }) end
+        for _, e in ipairs(g.enchants) do y = PG.cell(pg, y, { title = T(e[2] or ""), right = T(e[1]) }) end
     end
     if g.consumables and #g.consumables > 0 then
         y = PG.label(pg, y + 4, L["Consumables"])
         for _, c in ipairs(g.consumables) do
-            y = row(pg, y, { item = c.id, icon = itemIcon(c.id), quality = itemQuality(c.id), name = CW.GameItem(c.id, c.name), sub = c.note })
+            y = row(pg, y, { item = c.id, icon = itemIcon(c.id), quality = itemQuality(c.id), name = CW.GameItem(c.id, c.name), sub = T(c.note) })
         end
     end
     return y
@@ -306,27 +345,27 @@ end
 
 function PAGES.rotation(g, y)
     local R = g.rotation or {}
-    if R.intro then y = PG.para(pg, y, R.intro) end
+    if R.intro then y = PG.para(pg, y, T(R.intro)) end
     for _, sec in ipairs(R.sections or {}) do
-        y = PG.label(pg, y + 2, sec.name or "")
+        y = PG.label(pg, y + 2, T(sec.name or ""))
         for i, st in ipairs(sec.steps or {}) do
             local id = st[2]
             y = row(pg, y, { spell = id, icon = id and CW.SpellIcon and CW.SpellIcon.Texture(id) or nil, compact = id == nil,
-                name = Theme.Hex("gold") .. i .. ".|r " .. (st[1] or ""),
+                name = Theme.Hex("gold") .. i .. ".|r " .. T(st[1] or ""),
                 sub = (id and CW.SpellIcon and CW.SpellIcon.Name(id)) and (Theme.Hex("muted") .. CW.SpellIcon.Name(id)) or nil })
         end
     end
     if R.playstyle and #R.playstyle > 0 then
         y = PG.label(pg, y + 4, L["Playstyle"])
-        y = paras(y, R.playstyle)
+        y = paras(y, (function() local o = {}; for i, t in ipairs(R.playstyle) do o[i] = T(t) end return o end)())
     end
     if R.cooldowns and #R.cooldowns > 0 then
         y = PG.label(pg, y + 4, L["Cooldowns"])
-        for _, c in ipairs(R.cooldowns) do y = PG.cell(pg, y, { title = c[1] or "", text = c[2] and (Theme.Hex("muted") .. c[2]) or nil }) end
+        for _, c in ipairs(R.cooldowns) do y = PG.cell(pg, y, { title = T(c[1] or ""), text = c[2] and (Theme.Hex("muted") .. T(c[2])) or nil }) end
     end
     if g.tips and #g.tips > 0 then
         y = PG.label(pg, y + 4, L["Tips"])
-        for _, t in ipairs(g.tips) do y = PG.para(pg, y, bullet(t)) end
+        for _, t in ipairs(g.tips) do y = PG.para(pg, y, bullet(T(t))) end
     end
     return y
 end
@@ -362,7 +401,7 @@ local function paintChips()
         if key then
             b.key = key
             local g = CG.Guide(V.class, key)
-            b.text:SetText(g.name .. (key == cur and ("  |cffffd100(" .. L["You"] .. ")|r") or ""))
+            b.text:SetText(T(g.name) .. (key == cur and ("  |cffffd100(" .. L["You"] .. ")|r") or ""))
             b.on = key == V.spec
             Theme.SetBorderColor(b, b.on and "gold" or "border")
             b.text:SetTextColor(Theme.Color(b.on and "goldBright" or "text"))
@@ -395,13 +434,13 @@ local function build(parent)
     myBtn:SetScript("OnClick", function() V.browsed = false; V:Refresh() end)
     setDD = Theme.CreateDropdown(parent, 190, function()
         local g, out = guide(), {}
-        for _, s in ipairs(g and g.gear and g.gear.sets or {}) do out[#out + 1] = { s.id, s.name } end
+        for _, s in ipairs(g and g.gear and g.gear.sets or {}) do out[#out + 1] = { s.id, T(s.name) } end
         return out
     end, function(id) V.setId = id; V:Refresh() end)
     setDD:SetPoint("TOPLEFT", 0, -TOP3)
     counter = Theme.CreateFontString(parent, 12, "goldBright")
     counter:SetPoint("LEFT", setDD, "RIGHT", 12, 0)
-    t0Box = Theme.CreateCheckbox(parent, L["Use Tier 0 instead of Tier 0.5"], function(on) if CG.db then CG.db.useT0 = on end; V:Refresh() end)
+    t0Box = Theme.CreateCheckbox(parent, L["Use Tier 0 instead of Tier 0.5"], function(on) setUseT0(on); V:Refresh() end)
     t0Box:SetPoint("TOPRIGHT", -8, -(TOP3 + 4))
 end
 
@@ -451,10 +490,10 @@ function V:Refresh()
     setDD:SetShown(gearPage and set ~= nil)
     if set then setDD:SetValue(set.id) end
     t0Box:SetShown(gearPage and set ~= nil and hasHard(set))
-    t0Box:SetChecked(CG.db and CG.db.useT0 ~= false)
+    t0Box:SetChecked(useT0())
     counter:SetShown(gearPage and isMine and set ~= nil)
     if gearPage and isMine and set then
-        local have, total = CG.Progress(set, CG.GameEnv())
+        local have, total = CG.Progress(set, CG.GameEnv(), { useT0 = useT0(), class = V.class })
         counter:SetText(format("%d/%d", have, total))
     end
     pg.scroll:ClearAllPoints()

@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.186.0
+## Version: 1.186.1
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -13,6 +13,16 @@
 Locales\Locales.lua
 Locales\enUS.lua
 Locales\frFR.lua
+Locales\Guides_DRUID.lua
+Locales\Guides_HUNTER.lua
+Locales\Guides_MAGE.lua
+Locales\Guides_PALADIN.lua
+Locales\Guides_PRIEST.lua
+Locales\Guides_ROGUE.lua
+Locales\Guides_SHAMAN.lua
+Locales\Guides_WARLOCK.lua
+Locales\Guides_WARRIOR.lua
+Locales\Guides_Tier0.lua
 Errors.lua
 Modules.lua
 MemAudit.lua

@@ -125,11 +125,16 @@ function CG.Owned(item, env)
 end
 
 --- Pure: how many items of the set you own (worn or in a bag), the total, and the state of each ("worn" | "bag" | false).
-function CG.Progress(set, env)
+--- opts = { useT0 = true, class = "SHAMAN" }: a Tier 0.5 piece you do not own counts as covered when you own its Tier 0 piece.
+function CG.Progress(set, env, opts)
     env = env or CG.GameEnv()
     local have, states = 0, {}
     for i, it in ipairs(set.items) do
         local st = CG.Owned(it, env)
+        if not st and opts and opts.useT0 then
+            local alt = CG.Alternative(it, opts.class)
+            if alt then st = CG.Owned(alt, env) end
+        end
         states[i] = st or false
         if st then have = have + 1 end
     end
@@ -242,18 +247,40 @@ function CG.Current(class)
     return CG.CurrentSpec(class, d)
 end
 
---- The Journal entry (instance) of an English instance name, with its localized name and level range: { inst, name, lo, hi } or nil.
+-- Names the guides use that the Journal lists differently: wings and "The ..." variants fold onto the Journal's instance.
+local WING = { upper = "Upper", lower = "Lower", west = "West", north = "North", east = "East" }
+
+--- The candidate Journal names (folded) of an English guide place name, with the wing it points at (or nil).
+local function instanceCandidates(name)
+    local out = { { fold(name) } }
+    local n = tostring(name)
+    local stripped = n:gsub("^[Tt]he%s+", "")
+    if stripped ~= n then out[#out + 1] = { fold(stripped) } end
+    local pre, rest = stripped:match("^(%a+)%s+(.+)$")
+    if pre and (pre:lower() == "upper" or pre:lower() == "lower") then out[#out + 1] = { fold(rest), WING[pre:lower()] } end
+    local base, post = stripped:match("^(.-)%s+(%a+)$")
+    if base and post and WING[post:lower()] then out[#out + 1] = { fold(base), WING[post:lower()] } end
+    local poss = stripped:match("^(.-)'s Lair$") -- "Onyxia's Lair" / "Onyxia"
+    if poss then out[#out + 1] = { fold(poss) } end
+    return out
+end
+
+--- The Journal entry (instance) of an English instance name, with its localized name and level range: { inst, name, lo, hi, wing } or nil.
+--- Tolerates "The Barrow Deeps", "Upper / Lower Blackrock Spire", "Dire Maul West" and the like (the localized name then carries the wing).
 function CG.Instance(name)
     local J = CW.Modules.Get("Journal")
-    if not (J and J.enabled and J.Data and name) then return nil end
+    if not (J and J.Data and J.Name and name) then return nil end
     local ok, data = pcall(J.Data)
     if not (ok and type(data) == "table" and data.instances) then return nil end
-    local want = fold(name)
-    for _, inst in ipairs(data.instances) do
-        if fold(inst.en) == want then
-            local lo, hi
-            if J.LevelRange then local ok2, a, b = pcall(J.LevelRange, inst); if ok2 then lo, hi = a, b end end
-            return { inst = inst, name = J.Name(inst), lo = lo, hi = hi }
+    for _, cand in ipairs(instanceCandidates(name)) do
+        for _, inst in ipairs(data.instances) do
+            if fold(inst.en) == cand[1] then
+                local lo, hi
+                if J.LevelRange then local ok2, a, b = pcall(J.LevelRange, inst); if ok2 then lo, hi = a, b end end
+                local nm = J.Name(inst)
+                if cand[2] then nm = nm .. " (" .. L[cand[2]] .. ")" end
+                return { inst = inst, name = nm, lo = lo, hi = hi, wing = cand[2] }
+            end
         end
     end
 end

@@ -5,6 +5,11 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.186.1", "2026-12-25 23:00", L["Class guide: French texts, Tier 0 switch, farm route on top"], {
+        L["The guide texts are translated into French on a French client (English elsewhere), spec and Tier 0 bonuses included."],
+        L["The Tier 0 checkbox now swaps the Tier 0.5 piece for the Tier 0 one, in the list, the counter and the farm route."],
+        L["The farm route sits at the top of the Gear page."],
+    } },
     { "1.186.0", "2026-12-25 22:00", L["Advisor: class guides (Method)"], {
         L["New Class guide tab: stat priority, gear sets, rotations and tips of every class and spec, from the Method guides. Your own spec opens first, the others are one click away."],
         L["On your spec, each gear slot shows worn, in bags or missing, and a Farm route lists the missing pieces by dungeon and boss."],
