@@ -59,12 +59,12 @@ local M = CW.Modules.Register("QuestTracker", {
         progress = "count", dimDone = true,
         itemScale = 100, itemArea = "dim", itemGlow = true,
         custom = true, accordion = true, autoOpen = true, showAll = false, showLevel = true, listWidth = 260, -- (a stale unused `width` key may sit in old saved settings: the own tracker reads listWidth)
-        autoTrack = true, zonePriority = true, untrackOthers = false,
+        autoTrack = false, zonePriority = true, untrackOthers = false,
         useMap = true, popup = true, popupInList = false, popupTarget = true, popupProgress = true, popupHold = 6, popupLinger = 2, popupScale = 100, popupOpacity = 100, popupSparks = true, popupSize = 12,
         heatmap = true, heatAll = false, heatMini = true, heatRing = false, heatRingQuest = false, areaFromHeat = true, heatButton = true, hideVanilla = false, popupArea = true, popupStay = true, areaMargin = 25, areaLinger = 3,
         titleColorOn = false, titleColor = { 1, 0.82, 0 }, todoColor = { 1, 1, 1 }, doneColor = { 0.5, 0.5, 0.5 },
     },
-    charDefaults = { open = {} }, -- zone sections left open in the own tracker
+    charDefaults = { open = {}, untrackedOpen = {} }, -- zone sections left open in the own tracker; zones whose "not tracked" line is unfolded
     options = {
         { key = "custom", basic = true, group = Y, type = "check", label = L["Use TemperedWorks's own tracker"], hint = L["Replaces the game's tracker with one that groups quests by zone in folding sections. Turn off to keep the game's tracker (restyled by the other pages)."] },
         { key = "accordion", basic = true, group = Y, type = "check", label = L["Accordion"], hint = L["Opening a zone folds the others."] },

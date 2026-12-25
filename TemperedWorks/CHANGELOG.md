@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.184.0 - Quest tracker: tracked quests only
+- The own quest tracker lists only the quests you track. In the zone you are in, a grey folded line "N quests not tracked" (per zone and per character) unfolds to list them in grey; shift-click or the right-click menu tracks one. Other zones show nothing.
+- "Track the quests of the current zone" is now off by default (a migration turns it off for existing settings), so the tracker follows your own choices.
+- Shift-click on a quest outside a chat box untracks it: a chat edit box that exists but is not open no longer takes the link. A quest untracked by hand is never put back by the zone rules.
+- Right click on a quest: new entry "Waypoint (Shortest Path)" (only when Shortest Path Forever is loaded) starts guidance to the quickest of the quest's places (Questie objective spawns, else the quest's point on the current map). `ShortestPathForever.API.Navigate` is read in the addon source, not seen in game.
+- Not checked in game.
+
 ## 1.182.0 - Raid frames: auras that keep up, totems in a pile
 - The buff and debuff icons of the raid frames could stop updating: the game's aura display only follows its unit token (raid5...), so when the raid was reshuffled and the token named someone else, or a member came back from far away, it kept an old list. The icons are now rebuilt on every roster change, when a frame gets its unit, when a member comes back in range or online, after a fight, and by a slow sweep (each frame about every 5 s).
 - New options in Raid auras: "Shaman totems" and "Group auras" (paladin auras, Trueshot Aura, Leader of the Pack, Moonkin Aura, Blood Pact): shown, piled (default: out of the buff list, in one small overlapping stack with a gold frame after the buffs, so they no longer take the buff slots) or hidden. The editor shows a pile on some simulated members.

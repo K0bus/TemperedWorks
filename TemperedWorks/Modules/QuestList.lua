@@ -24,12 +24,15 @@ Q.Providers = {} -- functions returning { title, order, rows = { { name, dead, r
 function Q.GroupByZone(entries, zone, zoneFirst, onlyWatched, here)
     local groups, by = {}, {}
     for _, e in ipairs(entries) do
+        local z = e.zone or "?"
+        if here and e.id and here[e.id] and zone and zone ~= "" then z = zone end -- a point on this map: filed under the zone you are in
         if e.watched or not onlyWatched then
-            local z = e.zone or "?"
-            if here and e.id and here[e.id] and zone and zone ~= "" then z = zone end -- a point on this map: filed under the zone you are in
-            if not by[z] then by[z] = { zone = z, quests = {}, ready = {} }; groups[#groups + 1] = by[z] end
+            if not by[z] then by[z] = { zone = z, quests = {}, ready = {}, untracked = {} }; groups[#groups + 1] = by[z] end
             local q = e.done and by[z].ready or by[z].quests -- finished quests leave the list: only counted as "to turn in"
             q[#q + 1] = e
+        elseif z == zone then -- untracked quests are not listed, but those of the zone you are in are offered in a folded grey line
+            if not by[z] then by[z] = { zone = z, quests = {}, ready = {}, untracked = {} }; groups[#groups + 1] = by[z] end
+            by[z].untracked[#by[z].untracked + 1] = e
         end
     end
     if zoneFirst and by[zone] and groups[1] ~= by[zone] then
@@ -50,7 +53,7 @@ function Q.KeepHere(groups, zone, ids)
             for _, list in ipairs({ "quests", "ready" }) do
                 for _, e in ipairs(g[list]) do
                     if e.id and ids[e.id] then
-                        here = here or { zone = zone, quests = {}, ready = {} }
+                        here = here or { zone = zone, quests = {}, ready = {}, untracked = {} }
                         table.insert(here[list], e)
                     end
                 end
@@ -112,8 +115,8 @@ end
 ----------------------------------------------------------------------
 local PAD, INDENT, ITEM = 8, 14, 26
 local frame
-local pools = { header = {}, title = {}, obj = {}, item = {}, ready = {}, pin = {}, bar = {} }
-local used = { header = 0, title = 0, obj = 0, item = 0, ready = 0, pin = 0, bar = 0 }
+local pools = { header = {}, title = {}, obj = {}, item = {}, ready = {}, pin = {}, bar = {}, untracked = {} }
+local used = { header = 0, title = 0, obj = 0, item = 0, ready = 0, pin = 0, bar = 0, untracked = 0 }
 local revealed = {} -- zone -> true: finished quests shown until the pointer leaves the tracker
 local dirty, pendingItems, lastZone
 
@@ -240,12 +243,22 @@ function List.Menu(owner, e)
     menu = menu or buildMenu()
     local actions = {
         { "list", L["Open in quest log"], function() openLog(e) end },
-        e.watched and { "cross", L["Stop tracking"], function() Log.Unwatch(e); dirty = true end }
-            or { "pin", L["Track"], function() Log.Watch(e); dirty = true end },
+        e.watched and { "cross", L["Stop tracking"], function() Log.Unwatch(e); Log.Dismiss(e); dirty = true end }
+            or { "pin", L["Track"], function() Log.Watch(e); Log.Undismiss(e); dirty = true end },
         { "chat", L["Link in chat"], function()
             if not Log.LinkToChat(e) and ChatFrame_OpenChat and Log.Link(e) then ChatFrame_OpenChat(Log.Link(e)) end
         end },
     }
+    if CW.Travel and CW.Travel.Available() then
+        table.insert(actions, 2, { "pin", L["Waypoint (Shortest Path)"], function()
+            local tag = "|cffffb000TemperedWorks|r "
+            Log.Guide(e, function(ok, why, secs)
+                if ok then print(tag .. string.format(L["Route to \"%s\": ~%s."], e.title, CW.Travel.Format(secs)))
+                elseif why == "place" then print(tag .. L["No known place for this quest."])
+                else print(tag .. L["Shortest Path finds no route to this quest (instance or unreachable place)."]) end
+            end)
+        end })
+    end
     local grouped = IsInGroup and IsInGroup()
     actions[#actions + 1] = { "micro_social", L["Share with party"], function()
         if grouped then Log.Share(e) else print("|cffffb000TemperedWorks|r " .. L["You are not in a group."]) end
@@ -285,8 +298,8 @@ local function makeTitle()
         local e = self.entry
         if button == "RightButton" then List.Menu(self, e)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
-            if not Log.LinkToChat(e) then -- an open chat box takes the link, otherwise shift-click untracks
-                if e.watched then Log.Unwatch(e) else Log.Watch(e) end
+            if not Log.LinkToChat(e) then -- an open chat box takes the link, otherwise shift-click untracks (or tracks)
+                if e.watched then Log.Unwatch(e); Log.Dismiss(e) else Log.Watch(e); Log.Undismiss(e) end
                 dirty = true
             end
         else
@@ -303,6 +316,19 @@ local function makeReady()
     b.text:SetJustifyH("LEFT")
     b:SetScript("OnClick", function(self)
         revealed[self.zone] = not revealed[self.zone] or nil
+        dirty = true
+    end)
+    return b
+end
+
+local function makeUntracked()
+    local b = CreateFrame("Button", nil, frame)
+    b.text = Theme.CreateFontString(b, 12, "muted")
+    b.text:SetPoint("LEFT", 0, 0)
+    b.text:SetJustifyH("LEFT")
+    b:SetScript("OnClick", function(self)
+        local o = M.cdb.untrackedOpen
+        o[self.zone] = not o[self.zone] or nil
         dirty = true
     end)
     return b
@@ -548,12 +574,12 @@ end
 -- Layout
 ----------------------------------------------------------------------
 local function reset()
-    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar" }) do used[kind] = 0 end
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar", "untracked" }) do used[kind] = 0 end
     used.item = 0
 end
 
 local function hideUnused()
-    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar" }) do
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar", "untracked" }) do
         for i = used[kind] + 1, #pools[kind] do pools[kind][i]:Hide() end
     end
     -- secure buttons cannot be shown or hidden in combat: the pass is repeated when it ends
@@ -684,6 +710,38 @@ function List.Refresh()
                 local fh = (fs:GetStringHeight() or os) + 4
                 rb:SetSize(w - 2 * PAD - INDENT, fh)
                 y = y - fh
+            end
+            local untracked = g.untracked or {}
+            if #untracked > 0 then -- the zone's quests you chose not to track: one folded grey line, opened on click
+                M.cdb.untrackedOpen = M.cdb.untrackedOpen or {}
+                local uopen = M.cdb.untrackedOpen[g.zone]
+                local ub = acquire("untracked", makeUntracked)
+                ub.zone = g.zone
+                ub:ClearAllPoints()
+                ub:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT, y)
+                ub.text:SetWidth(w - 2 * PAD - INDENT)
+                Q.SetFont(ub.text, os)
+                ub.text:SetText((uopen and "- " or "+ ") .. string.format(#untracked == 1 and L["%d quest not tracked"] or L["%d quests not tracked"], #untracked))
+                colorText(ub.text, Theme.Color("muted"))
+                local uh = (ub.text:GetStringHeight() or os) + 4
+                ub:SetSize(w - 2 * PAD - INDENT, uh)
+                y = y - uh
+                if uopen then
+                    for _, e in ipairs(untracked) do
+                        local t = acquire("title", makeTitle)
+                        t.entry = e
+                        t:ClearAllPoints()
+                        t:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT * 2, y)
+                        t:SetSize(w - 2 * PAD - INDENT * 2, os + 4)
+                        Q.SetFont(t.text, os)
+                        t.text:SetWidth(w - 2 * PAD - INDENT * 2)
+                        t.dungeon:Hide()
+                        t.text:ClearAllPoints(); t.text:SetPoint("TOPLEFT", 0, 0)
+                        t.text:SetText((db.showLevel and e.level and ("[" .. e.level .. (e.elite and "+" or "") .. "] ") or "") .. e.title)
+                        colorText(t.text, Theme.Color("muted"))
+                        y = y - (os + 4)
+                    end
+                end
             end
             for _, e in ipairs(Q.Shown(g, revealed[g.zone], M.cdb.active)) do
                 local objs = Log.Objectives(e)

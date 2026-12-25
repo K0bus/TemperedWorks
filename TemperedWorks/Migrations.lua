@@ -201,6 +201,11 @@ local steps = {
         local ck = db.mod and db.mod.ClassKit
         if ck then ck.cdDesat = false end
     end,
+    -- quest tracker: only the quests the player tracks are listed (the others sit in a folded line), so the zone auto-tracking is off
+    function(db)
+        local qt = db.mod and db.mod.QuestTracker
+        if qt then qt.autoTrack = false end
+    end,
 }
 Migrations.steps = steps
 Migrations.LATEST = #steps

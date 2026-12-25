@@ -5,6 +5,10 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.184.0", "2026-12-25 12:00", L["Quest tracker: tracked quests only"], {
+        L["The quest tracker lists only tracked quests; the untracked ones of your zone sit in a folded grey line."],
+        L["Shift-click untracks a quest when no chat box is open; right click can set a Shortest Path waypoint."],
+    } },
     { "1.182.0", "2026-12-19 15:00", L["Raid frames: auras that keep up, totems in a pile"], {
         L["The buff and debuff icons of the raid frames no longer freeze after a roster change or a member coming back from far away."],
         L["Shaman totems and group auras (Devotion Aura, Trueshot Aura...) can be piled into one small stack or hidden: Raid frames > Raid auras."],

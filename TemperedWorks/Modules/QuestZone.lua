@@ -150,6 +150,48 @@ function Log.Unwatch(e)
     elseif _G.C_QuestLog and C_QuestLog.RemoveQuestWatch then C_QuestLog.RemoveQuestWatch(e.id) end
 end
 
+--- Places where quest `e` is worked on, as { map, x, y (percent), o = name }: Questie's objective spawns when it has them, else the
+--- quest's own point on the map the player stands on (C_QuestLog.GetQuestsOnMap, fractions turned into percent).
+function Log.QuestPlaces(e)
+    local out = {}
+    local J = e.id and CW.Modules.Get("Journal")
+    if J and J.QuestSpawns then
+        local ok, list = pcall(J.QuestSpawns, e.id)
+        if ok and type(list) == "table" then
+            for _, s in ipairs(list) do out[#out + 1] = { map = s.map, x = s.x, y = s.y, o = s.o } end
+        end
+    end
+    if #out == 0 and e.id and _G.C_Map and C_Map.GetBestMapForUnit and _G.C_QuestLog and C_QuestLog.GetQuestsOnMap then
+        local map = C_Map.GetBestMapForUnit("player")
+        local ok, list = pcall(C_QuestLog.GetQuestsOnMap, map)
+        if map and ok and type(list) == "table" then
+            for _, q in ipairs(list) do
+                if q.questID == e.id and q.x and q.y then out[#out + 1] = { map = map, x = q.x * 100, y = q.y * 100 } end
+            end
+        end
+    end
+    return out
+end
+
+--- Start Shortest Path Forever guidance to the quickest place of quest `e` that it can reach. SPF answers "accepted" even for a place it
+--- cannot route to (instance, other continent), so each place is measured first (Travel.Warm: one estimate per frame, SPF's rule) and
+--- only a measured one is sent. `done(ok, reason, secs)` once decided; reason: "spf", "place", "unreachable".
+function Log.Guide(e, done)
+    local T = CW.Travel
+    if not (T and T.Available()) then return done(false, "spf") end
+    local places, seen = {}, {}
+    for _, p in ipairs(Log.QuestPlaces(e)) do
+        local k = string.format("%s:%.1f:%.1f", tostring(p.map), p.x or 0, p.y or 0)
+        if not seen[k] and #places < 12 then seen[k] = true; places[#places + 1] = p end
+    end
+    if #places == 0 then return done(false, "place") end
+    T.Warm(places, function()
+        local best = T.BestCached(places)
+        if best and T.Navigate(best.place, e.title) then return done(true, nil, best.secs) end
+        done(false, "unreachable")
+    end)
+end
+
 --- Clickable quest link ("[[level] Title]" like the game's own), or nil without an id.
 function Log.Link(e)
     if not e.id then return nil end
@@ -164,7 +206,9 @@ end
 function Log.LinkToChat(e)
     local link = Log.Link(e)
     local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-    return link and box and ChatEdit_InsertLink and ChatEdit_InsertLink(link) or false
+    -- a box that merely exists (hidden, or without the keyboard) is not "open": the shift-click then untracks instead
+    if box and ((box.IsShown and not box:IsShown()) or (box.HasFocus and not box:HasFocus())) then box = nil end
+    return link and box and ChatEdit_InsertLink and ChatEdit_InsertLink(link) and true or false
 end
 
 local function selectQuest(e)
@@ -213,6 +257,10 @@ end
 local busy, dirty
 local planned = {}     -- keys we placed on the last sync
 local dismissed = {}   -- shortcut: remembered until /reload only; upgrade by saving it per character
+
+--- The player untracked this quest on purpose: the zone rules never put it back (Undismiss when they track it again).
+function Log.Dismiss(e) dismissed[e.key] = true; planned[e.key] = nil end
+function Log.Undismiss(e) dismissed[e.key] = nil end
 
 --- Apply the zone rules to the game's watch list. `force` also runs when the module's zone options are all off.
 function Q.Sync(force)

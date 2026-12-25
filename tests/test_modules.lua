@@ -1902,7 +1902,11 @@ do
   -- own tracker: grouping, accordion, colours, and a full redraw over the fake log (watched quests: indexes 3 and 2)
   local gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", true, false)
   assert(#gs == 2 and gs[1].zone == "Westfall" and #gs[2].quests == 2, "current zone first, all quests when not only watched")
-  gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", false, true); assert(#gs == 1 and gs[1].zone == "Elwynn Forest")
+  gs = Q.GroupByZone(Q.Log.Entries(), "Westfall", false, true)
+  assert(#gs == 2 and gs[1].zone == "Elwynn Forest" and #gs[1].untracked == 0, "untracked quests of other zones stay hidden")
+  assert(gs[2].zone == "Westfall" and #gs[2].quests == 0 and #gs[2].untracked == 1, "untracked quests of the current zone go to the folded line")
+  gs = Q.GroupByZone(Q.Log.Entries(), "Elwynn Forest", false, true)
+  assert(#gs == 1 and #gs[1].untracked == 0 and (#gs[1].quests + #gs[1].ready) >= 1)
   local rg = Q.GroupByZone({ { zone = "Z", title = "a", done = true, xp = 140 }, { zone = "Z", title = "b", done = true, xp = 140 }, { zone = "Z", title = "c" } }, "Z", true, false)
   assert(#rg[1].ready == 2 and #rg[1].quests == 1, "finished quests are split out")
   local kh = Q.KeepHere({ { zone = "Swamp", quests = { { id = 7, title = "in" }, { id = 8, title = "out" } }, ready = { { id = 9 } } },
@@ -3179,8 +3183,10 @@ do
   M.Get("UnitFrames").db.raid = false; M.Get("UnitFrames"):Changed("raid"); M.SetEnabled("UnitFrames", false)
   do -- migration: the raid frames module folds into the unit frames
     local Mig = CW.Migrations
-    local step = Mig.steps[#Mig.steps - 1] -- the raid fold; the last step turns the class kit grey icons off
-    local ck = { mod = { ClassKit = { cdDesat = true } } }; Mig.steps[#Mig.steps](ck); assert(ck.mod.ClassKit.cdDesat == false, "class kit: colour kept")
+    local step = Mig.steps[#Mig.steps - 2] -- the raid fold; then the class kit grey icons off, then the quest tracker auto-track off
+    local ck = { mod = { ClassKit = { cdDesat = true } } }; Mig.steps[#Mig.steps - 1](ck); assert(ck.mod.ClassKit.cdDesat == false, "class kit: colour kept")
+    Mig.steps[#Mig.steps - 1]({ mod = {} })
+    local qt = { mod = { QuestTracker = { autoTrack = true } } }; Mig.steps[#Mig.steps](qt); assert(qt.mod.QuestTracker.autoTrack == false, "quest tracker: auto-track off")
     Mig.steps[#Mig.steps]({ mod = {} })
     local a = { modules = { RaidFrames = true }, mod = { RaidFrames = { width = 90, buffs = "all" } } }
     step(a)

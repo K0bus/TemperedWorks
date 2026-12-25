@@ -26,3 +26,8 @@ Idee : des textes de guide **ecrits pour TemperedWorks** (a partir des faits des
 
 Verification : tout ce qui touche l'XP de quete via Questie (`QuestXP`) est marque **non verifie en jeu** dans `TemperedWorks/CHANGELOG.md` (1.126.1).
 Voir [[axes/advisor]], [[projet/integrations]].
+
+## Suivi de quetes (QuestList, 1.184.0)
+- Le tracker propre n'affiche que les quetes suivies (`Q.GroupByZone`, `onlyWatched`) ; les non suivies de la zone courante vont dans `g.untracked`, ligne grise repliee (`M.cdb.untrackedOpen[zone]`), clic = deplie, shift-clic = suit.
+- `autoTrack` desactive par defaut (migration finale de `Migrations.lua`). Shift-clic hors chat = `Log.Unwatch` + `Log.Dismiss` (jamais re-ajoute par les regles de zone) ; `Log.LinkToChat` ignore une zone de saisie cachee ou sans focus.
+- Clic droit > "Waypoint (Shortest Path)" : `Log.Guide` = `Log.QuestPlaces` (spawns Questie via `Journal.QuestSpawns`, sinon `C_QuestLog.GetQuestsOnMap`) -> `Travel.Pick` -> `Travel.Navigate`. `ShortestPathForever.API.Navigate` : lu dans le source de l'addon, **non-teste en jeu**. Rendu de la ligne grise : non verifie en jeu.
