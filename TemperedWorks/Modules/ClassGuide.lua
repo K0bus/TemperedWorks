@@ -167,6 +167,18 @@ end
 
 local DUNGEON_KIND = { dungeon = true, raid = true }
 
+--- Pure: the grouping key of a guide place. Multi-entrance dungeons (Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery,
+--- Maraudon: CW.Dungeons) resolve to "<instanceId>:<partKey>" using the boss when the place string only names the instance, so
+--- "Blackrock Spire" + Urok Doomhowl and "Lower Blackrock Spire" are one place. Else the place string itself. Second result: the resolution.
+function CG.PlaceKey(where, boss)
+    local D = CW.Dungeons
+    if D and D.ResolveName and where then
+        local ok, r = pcall(D.ResolveName, where, boss)
+        if ok and type(r) == "table" and r.instId and r.partKey then return r.instId .. ":" .. r.partKey, r end
+    end
+    return where
+end
+
 --- Pure: the farm route of a set. Every item you do not own is placed:
 ---   instances = { { name, kind, count, bosses = { { name, items } }, loose = { items without a known boss } } }
 ---     ordered by missing pieces (most first), then name; the bosses likewise
@@ -193,8 +205,16 @@ function CG.FarmRoute(set, env, opts)
         if not skip then
             missing = missing + 1
             if DUNGEON_KIND[it.kind] and it.where and it.where ~= "" then
-                local p = byPlace[it.where]
-                if not p then p = { name = it.where, kind = it.kind, count = 0, bossIdx = {}, bosses = {}, loose = {} }; byPlace[it.where] = p; order[#order + 1] = p end
+                local key, res = CG.PlaceKey(it.where, it.boss)
+                local p = byPlace[key]
+                if not p then p = { name = it.where, kind = it.kind, count = 0, bossIdx = {}, bosses = {}, loose = {} }; byPlace[key] = p; order[#order + 1] = p end
+                if res and res.partKey and not p.partKey then p.partKey, p.instId = res.partKey, res.instId end
+                if it.boss and it.boss ~= "" and not p.hintBoss then p.hintBoss = it.boss end
+                -- prefer a place string that names the part itself ("Lower Blackrock Spire") over a bare instance name
+                if res and res.partKey and p.name ~= it.where then
+                    local own = CG.PlaceKey(it.where)
+                    if own ~= it.where and not select(2, CG.PlaceKey(p.name)) then p.name = it.where end
+                end
                 p.count = p.count + 1
                 if it.boss and it.boss ~= "" then
                     local b = p.bossIdx[it.boss]
@@ -309,11 +329,22 @@ end
 
 --- The Journal entry (instance) of an English instance name, with its localized name and level range: { inst, name, lo, hi, wing } or nil.
 --- Tolerates "The Barrow Deeps", "Upper / Lower Blackrock Spire", "Dire Maul West" and the like (the localized name then carries the wing).
-function CG.Instance(name)
+function CG.Instance(name, boss)
     local J = CW.Modules.Get("Journal")
     if not (J and J.Data and J.Name and name) then return nil end
     local ok, data = pcall(J.Data)
     if not (ok and type(data) == "table" and data.instances) then return nil end
+    -- a multi-entrance dungeon: the part (wing, gate...) comes from CW.Dungeons, with its own localized label
+    local _, res = CG.PlaceKey(name, boss)
+    if res then
+        for _, inst in ipairs(data.instances) do
+            if inst.id == res.instId then
+                local lo, hi
+                if J.LevelRange then local ok2, a, b = pcall(J.LevelRange, inst); if ok2 then lo, hi = a, b end end
+                return { inst = inst, name = CW.Dungeons.Label(res.instId, res.partKey) or J.Name(inst), lo = lo, hi = hi, part = res.partKey }
+            end
+        end
+    end
     for _, cand in ipairs(instanceCandidates(name)) do
         for _, inst in ipairs(data.instances) do
             if fold(inst.en) == cand[1] then

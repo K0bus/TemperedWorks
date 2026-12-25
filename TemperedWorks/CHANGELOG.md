@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.187.2 - Class guide: multi-entrance dungeons
+- The farm route uses `CW.Dungeons`: Stratholme (living side / undead side), Blackrock Spire (lower / upper), Dire Maul, Scarlet Monastery and Maraudon are told apart, a bare place name ("Blackrock Spire", "Stratholme") is placed by its boss, and the place is shown with the part's own label. Not checked in game.
+
 ## 1.187.1 - Class guide: data fixes
 - Urok Doomhowl is in Lower Blackrock Spire (was Upper or bare "Blackrock Spire"); "Grand Crusader Dathrohan" is Balnazzar (the same encounter, now one group in the Farm route); "Temple of Atal'Hakkar" is written Sunken Temple, as the Journal calls it.
 

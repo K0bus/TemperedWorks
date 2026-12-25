@@ -170,3 +170,26 @@ assert(#CG.TalentBuilds("SHAMAN", "ELEMENTAL") == 1 and #CG.TalentBuilds("SHAMAN
 CW.ClassTalents = nil
 assert(#CG.TalentBuilds("SHAMAN", "ELEMENTAL") == 0, "no talent data at all")
 print("classguide ok")
+
+-- multi-entrance dungeons (CW.Dungeons): places group by part, the boss fills a bare instance name
+do
+    local saved = CW.Dungeons
+    CW.Dungeons = { ResolveName = function(w, b)
+        if w == "Lower Blackrock Spire" or (w == "Blackrock Spire" and b == "Urok Doomhowl") then return { instId = 229, partKey = "LBRS" } end
+        if w == "Stratholme" and b == "Timmy the Cruel" then return { instId = 329, partKey = "LIVE" } end
+        if w == "Stratholme" and b == "Baron Rivendare" then return { instId = 329, partKey = "UNDEAD" } end
+    end, Label = function(i, k) return i .. k end }
+    assert(CG.PlaceKey("Blackrock Spire", "Urok Doomhowl") == "229:LBRS" and CG.PlaceKey("Lower Blackrock Spire") == "229:LBRS", "same part, same key")
+    assert(CG.PlaceKey("Stratholme", "Timmy the Cruel") ~= CG.PlaceKey("Stratholme", "Baron Rivendare"), "two Stratholme runs")
+    assert(CG.PlaceKey("Zul'Gurub") == "Zul'Gurub", "plain place unchanged")
+    local s = { items = {
+        { slot = "Head", id = 1, name = "A", kind = "dungeon", where = "Blackrock Spire", boss = "Urok Doomhowl" },
+        { slot = "Neck", id = 2, name = "B", kind = "dungeon", where = "Lower Blackrock Spire", boss = "Omokk" },
+        { slot = "Back", id = 3, name = "C", kind = "dungeon", where = "Stratholme", boss = "Timmy the Cruel" },
+        { slot = "Belt", id = 4, name = "D", kind = "dungeon", where = "Stratholme", boss = "Baron Rivendare" },
+    } }
+    local r = CG.FarmRoute(s, function() return false end)
+    assert(#r.instances == 3, "LBRS merged, Stratholme split in two: " .. #r.instances)
+    for _, p in ipairs(r.instances) do if p.partKey == "LBRS" then assert(p.name == "Lower Blackrock Spire" and p.count == 2, "named by the part") end end
+    CW.Dungeons = saved
+end

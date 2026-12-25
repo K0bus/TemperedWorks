@@ -5,6 +5,12 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.187.2", "2026-12-26 04:00", L["Class guide: multi-entrance dungeons"], {
+        L["The farm route now tells apart the runs of Stratholme, Blackrock Spire, Dire Maul, Scarlet Monastery and Maraudon, and groups a piece by its boss."],
+    } },
+    { "1.187.1", "2026-12-26 03:00", L["Class guide: data fixes"], {
+        L["Fixed the place of Urok Doomhowl, Dathrohan (Balnazzar) and the Sunken Temple in the class guide."],
+    } },
     { "1.187.0", "2026-12-26 02:00", L["Class guide: talents"], {
         L["New Talents page: the Method talent builds of every spec, point by point from level 10, with the next point to spend highlighted on your own spec."],
     } },

@@ -185,7 +185,7 @@ local function itemRow(y, it, track, extra)
     extra = extra or {}
     local src = {}
     src[#src + 1] = kindLabel(it.kind)
-    local entry = (it.kind == "dungeon" or it.kind == "raid") and CG.Instance(it.where) or nil
+    local entry = (it.kind == "dungeon" or it.kind == "raid") and CG.Instance(it.where, it.boss) or nil
     if it.where and it.where ~= "" then
         local w = entry and entry.name or T(it.where)
         if w ~= src[1] then src[#src + 1] = w end -- "World drop - World drop" says it once
@@ -313,7 +313,7 @@ local function drawRoute(g, y, st)
     end
     local level = UnitLevel and UnitLevel("player") or nil
     for _, p in ipairs(r.instances) do
-        local entry = CG.Instance(p.name)
+        local entry = CG.Instance(p.name, p.hintBoss)
         local later = CG.IsLater(entry, level)
         local lv = entry and entry.lo and (entry.lo == entry.hi and tostring(entry.lo) or (entry.lo .. "-" .. tostring(entry.hi))) or nil
         local text = kindLabel(p.kind)
