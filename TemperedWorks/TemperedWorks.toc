@@ -47,6 +47,16 @@ Data\ProfRoutes.lua
 Data\ProfGuides.lua
 Data\Equipment.lua
 Data\EquipmentText.lua
+Data\ClassGuides\DRUID.lua
+Data\ClassGuides\HUNTER.lua
+Data\ClassGuides\MAGE.lua
+Data\ClassGuides\PALADIN.lua
+Data\ClassGuides\PRIEST.lua
+Data\ClassGuides\ROGUE.lua
+Data\ClassGuides\SHAMAN.lua
+Data\ClassGuides\WARLOCK.lua
+Data\ClassGuides\WARRIOR.lua
+Data\ClassGuides\Tier0.lua
 Data\Legacy.lua
 Data\ClassKits.lua
 Craft\Recipes.lua
