@@ -343,6 +343,50 @@ function CG.IsLater(entry, level)
 end
 
 ----------------------------------------------------------------------
+-- Talent builds (Data/ClassGuides/Talents_<CLASS>.lua: CW.ClassTalents[CLASS][SPEC] = { { name, note, order = { {level, id, name}, ... } }, ... })
+----------------------------------------------------------------------
+--- The builds of a spec in data order ({} when there is none: the Talents page is then hidden).
+function CG.TalentBuilds(class, spec)
+    local c = CW.ClassTalents and CW.ClassTalents[class]
+    local b = c and spec and c[spec]
+    if type(b) ~= "table" then return {} end
+    local out = {}
+    for _, build in ipairs(b) do
+        if type(build) == "table" and type(build.order) == "table" and #build.order > 0 then out[#out + 1] = build end
+    end
+    return out
+end
+
+--- Merge consecutive points on the same talent into rows { id, name, from, to, points, rank1, rank2 } (levels and the
+--- cumulative rank gained: Call of Flame at 18-19 then again at 21 gives ranks 1-2, then 3-3).
+function CG.TalentSteps(build)
+    local rows, got = {}, {}
+    for _, p in ipairs(build and build.order or {}) do
+        local level, id, name = p[1], p[2], p[3]
+        got[id] = (got[id] or 0) + 1
+        local last = rows[#rows]
+        if last and last.id == id and level == last.to + 1 then
+            last.to, last.points, last.rank2 = level, last.points + 1, got[id]
+        else
+            rows[#rows + 1] = { id = id, name = name, from = level, to = level, points = 1, rank1 = got[id], rank2 = got[id] }
+        end
+    end
+    return rows
+end
+
+--- Tag each row for a player of `level`: state "done" (all points spent), "next" (holds the point of level+1), "later";
+--- returns the level of the next point (nil when the build is finished).
+function CG.TalentProgress(rows, level)
+    local nextLevel
+    for _, r in ipairs(rows) do
+        if level and r.to <= level then r.state = "done"
+        elseif not nextLevel then r.state = "next"; nextLevel = level and math.max(r.from, level + 1) or r.from
+        else r.state = "later" end
+    end
+    return nextLevel
+end
+
+----------------------------------------------------------------------
 -- Events: redraw the view when your pieces change
 ----------------------------------------------------------------------
 local function dirty()

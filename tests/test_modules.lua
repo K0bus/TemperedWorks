@@ -2908,7 +2908,7 @@ do
     AV.mode = "class"; AV:Refresh()
     for _, class in ipairs(CGD.CLASSES) do
       for _, spec in ipairs(CGD.SpecList(class)) do
-        for _, page in ipairs({ "overview", "gear", "rotation" }) do
+        for _, page in ipairs({ "overview", "gear", "talents", "rotation" }) do
           CGV.browsed = true; CGV.class, CGV.spec, CGV.page = class, spec, page
           local entries = page == "gear" and { "pieces", "route", "other", "tier0", "trinkets", "enchants", "bogus", false } or { false }
           for _, entry in ipairs(entries) do
@@ -2926,6 +2926,23 @@ do
         end
       end
     end
+    -- talents page with injected builds (restored afterwards), also on your own spec (progress marks) and with a bad build index
+    local saveTal = CW.ClassTalents
+    local function tb(n) local o = { name = "Build " .. n, note = n == 1 and "A note" or nil, order = {} }
+      for l = 10, 30 do o.order[#o.order + 1] = { l, 16035 + math.floor((l - 10) / 5), "Talent" } end return o end
+    CW.ClassTalents = { SHAMAN = { ELEMENTAL = { tb(1), tb(2) }, RESTORATION = { tb(1) } } }
+    for _, spec in ipairs({ "ELEMENTAL", "RESTORATION", "ENHANCEMENT" }) do
+      for _, idx in ipairs({ 1, 2, 9 }) do
+        for _, browsed in ipairs({ true, false }) do
+          CGV.browsed, CGV.class, CGV.spec, CGV.page, CGV.buildIdx = browsed, "SHAMAN", spec, "talents", idx
+          local ok, err = pcall(function() AV:Refresh() end)
+          assert(ok, "talents page " .. spec .. "/" .. idx .. ": " .. tostring(err))
+          if spec == "ENHANCEMENT" then assert(CGV.page == "overview", "no data: the page is hidden") end
+        end
+      end
+    end
+    CW.ClassTalents = saveTal
+    CGV.buildIdx = 1
     CGV.browsed = false; CGV.page = "overview"; AV.mode = "now"; AV:Refresh()
   end
   -- the equipment tab: Tier 0.5 data, texts, helpers, every sub-tab and class

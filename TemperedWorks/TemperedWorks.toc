@@ -5,7 +5,7 @@
 ## Title-frFR: TemperedWorks
 ## Author: k0bus
 ## IconTexture: Interface\AddOns\TemperedWorks\Art\forge\logo
-## Version: 1.186.3
+## Version: 1.187.0
 ## OptionalDeps: ShortestPathForever
 ## SavedVariables: TemperedWorksDB
 ## SavedVariablesPerCharacter: TemperedWorksCharDB
@@ -67,6 +67,15 @@ Data\ClassGuides\SHAMAN.lua
 Data\ClassGuides\WARLOCK.lua
 Data\ClassGuides\WARRIOR.lua
 Data\ClassGuides\Tier0.lua
+Data\ClassGuides\Talents_DRUID.lua
+Data\ClassGuides\Talents_HUNTER.lua
+Data\ClassGuides\Talents_MAGE.lua
+Data\ClassGuides\Talents_PALADIN.lua
+Data\ClassGuides\Talents_PRIEST.lua
+Data\ClassGuides\Talents_ROGUE.lua
+Data\ClassGuides\Talents_SHAMAN.lua
+Data\ClassGuides\Talents_WARLOCK.lua
+Data\ClassGuides\Talents_WARRIOR.lua
 Data\Legacy.lua
 Data\ClassKits.lua
 Craft\Recipes.lua

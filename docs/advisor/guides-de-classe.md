@@ -67,3 +67,15 @@ CW.ClassTier0.SHAMAN = { set = "The Elements", bonuses = { "2 pieces: ...", ... 
 - `UI/ClassGuideView.lua` : onglet "Guide de classe" (classe/spec en cours d'abord, liste deroulante + puces pour les autres), pages Overview / Gear / Rotation. Option `useT0` (defaut oui).
 - Tests : `test_classguides.lua` (schema, STRICT=1 = 28 specs), `test_classguide.lua` (logique), dessin de toutes les specs/pages dans `test_modules.lua`.
 - Limites connues : "Blackrock Spire" sans Lower/Upper chez Method (22 pieces, groupees telles quelles) ; sets alternatifs du Guerrier et quelques pieces Druide sans source (`other`) ; sections "Work in progress" chez Method absentes (BIS raid, sets de palier, trinkets) ; talents non repris. Non verifie en jeu.
+
+## Talents
+Source : la page principale de chaque spec chez Method, "Cheat Sheet" (onglets de build, ex. "Fire Nova" / "Standard (Single Target)") puis "Talent Point Order" (un point par niveau, 10 a 60). Un fichier par classe : `Data/ClassGuides/Talents_<CLASSE>.lua`.
+```lua
+CW.ClassTalents.SHAMAN.ELEMENTAL = {
+    { name = "Standard (Single Target)", note = "optional text",
+      order = { { 10, 16035, "Concussion" }, { 11, 16035, "Concussion" }, ..., { 60, 16039, "Convection" } } },  -- {level, spellId, English name}; level follows the previous (10..60), the rank is the count of earlier points on the same spell
+    { name = "Fire Nova", order = { ... } },
+}
+```
+Une entree par build, dans l'ordre des onglets Method ; `order` complet (un point par niveau jusqu'au dernier niveau liste par Method, au moins 20 points). Ids = `spell=ID` des liens Wowhead de la liste. Validation : `test_classguides.lua` (STRICT=1 : 28 specs).
+- Etat (1.187.0) : 28 specs, 53 builds. Onglet `Talents` de la vue (`CG.TalentBuilds/TalentSteps/TalentProgress`). Les onglets de build de Method ne sont rendus que par JS : le 1er est dans le HTML, les autres sont decodes avec `ForeverTalents.min.js` + `ForeverTalentsData-*.json` depuis les chaines `data-talent` (verifie identique sur les listes affichees). Non confirme sur une page Method : le nom "Preparation" (id 14185, Voleur).

@@ -148,4 +148,25 @@ assert(ids(CG.GearEntries({ hasSet = true, route = { other = {}, instances = {},
 assert(CG.DefaultGearEntry(es, nil, true, oroute) == "route" and CG.DefaultGearEntry(es, nil, false, oroute) == "pieces", "default: route only on your spec with pieces missing")
 assert(CG.DefaultGearEntry(es, "trinkets", false, oroute) == "trinkets" and CG.DefaultGearEntry(es, "nope", false, oroute) == "pieces", "remembered entry, only when offered")
 assert(CG.DefaultGearEntry(es, nil, true, { missing = 0, other = {} }) == "pieces", "nothing missing: pieces")
+-- Talents: consecutive points on one talent merge, ranks accumulate across the whole order
+local fx = { name = "Standard", order = {} }
+local function pt(l, id, n) fx.order[#fx.order + 1] = { l, id, n } end
+for l = 10, 14 do pt(l, 16035, "Concussion") end
+for l = 15, 17 do pt(l, 16578, "Elemental Alacrity") end
+pt(18, 16038, "Call of Flame"); pt(19, 16038, "Call of Flame"); pt(20, 16164, "Elemental Focus"); pt(21, 16038, "Call of Flame")
+local rows = CG.TalentSteps(fx)
+assert(#rows == 5, "five rows: " .. #rows)
+assert(rows[1].id == 16035 and rows[1].from == 10 and rows[1].to == 14 and rows[1].rank1 == 1 and rows[1].rank2 == 5 and rows[1].points == 5, "first row")
+assert(rows[3].from == 18 and rows[3].to == 19 and rows[3].rank1 == 1 and rows[3].rank2 == 2, "Call of Flame x2")
+assert(rows[5].id == 16038 and rows[5].from == 21 and rows[5].rank1 == 3 and rows[5].rank2 == 3, "same talent later: not merged, rank continues")
+assert(#CG.TalentSteps(nil) == 0 and #CG.TalentSteps({}) == 0, "no build")
+local nl = CG.TalentProgress(rows, 12)
+assert(nl == 13 and rows[1].state == "next" and rows[2].state == "later", "mid row: next point is level 13")
+nl = CG.TalentProgress(rows, 14); assert(nl == 15 and rows[1].state == "done" and rows[2].state == "next")
+nl = CG.TalentProgress(rows, 9); assert(nl == 10 and rows[1].state == "next")
+nl = CG.TalentProgress(rows, 60); assert(nl == nil and rows[5].state == "done", "finished build")
+CW.ClassTalents = { SHAMAN = { ELEMENTAL = { fx, { name = "empty", order = {} } }, BAD = "x" } }
+assert(#CG.TalentBuilds("SHAMAN", "ELEMENTAL") == 1 and #CG.TalentBuilds("SHAMAN", "BAD") == 0 and #CG.TalentBuilds("MAGE", "FIRE") == 0 and #CG.TalentBuilds(nil, nil) == 0, "builds, empty ones dropped")
+CW.ClassTalents = nil
+assert(#CG.TalentBuilds("SHAMAN", "ELEMENTAL") == 0, "no talent data at all")
 print("classguide ok")

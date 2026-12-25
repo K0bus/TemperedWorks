@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.187.0 - Class guide: talents
+- New **Talents** page in the Class guide tab (between Gear and Rotation): the talent builds of the Method guides for the 28 specs (53 builds, `Data/ClassGuides/Talents_<CLASS>.lua`: one point per level from 10, in Method's order). A build selector when a spec has several; consecutive points on the same talent are merged into one row with icon, name (from the client), ranks, level range and spell tooltip. On your own spec the points you have reached get a green check, the next point to spend is highlighted ("Next point: level N") and the later ones are dimmed.
+- Data read from Method's pages: the first tab of each spec is in the page, the others were decoded from Method's own `data-talent` strings with its script (checked against the displayed lists: identical). Balance Druid stops at level 53 (as Method does). One name is not confirmed on a Method page (Rogue "Preparation", id 14185). Build names are translated; talent names come from the client.
+- No "use as talent route" button: the Talent routes module works with talent node ids, not spell ids. Not checked in game.
+
 ## 1.186.3 - Class guide: polish
 - Bare spell ids in the guide texts ("spell 1248636" in enchant lines) are no longer shown. An item whose place equals its kind ("World drop - World drop") shows it once.
 

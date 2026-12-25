@@ -16,6 +16,7 @@ local function str(v) return type(v) == "string" and v ~= "" end
 for class in pairs(CLASSES) do
   local f = assert(loadfile(base .. "Data/ClassGuides/" .. class .. ".lua"), class)
   f("TemperedWorks", CW)
+  assert(loadfile(base .. "Data/ClassGuides/Talents_" .. class .. ".lua"), class)("TemperedWorks", CW)
 end
 for class, specs in pairs(CLASSES) do
   local C = CW.ClassGuides and CW.ClassGuides[class]
@@ -66,5 +67,31 @@ for class, specs in pairs(CLASSES) do
     end
   end
 end
+-- talents: CW.ClassTalents[CLASS][SPEC] = { { name, order = { {level, spellId, name}, ... } }, ... }; level 10..60 ascending, one point per level
+local ntal = 0
+for class, specs in pairs(CLASSES) do
+  local C = CW.ClassTalents and CW.ClassTalents[class] or {}
+  for key in pairs(C) do local ok = false; for _, k in ipairs(specs) do if k == key then ok = true end end; if not ok then bad(class, "talents: unknown spec " .. tostring(key)) end end
+  for _, key in ipairs(specs) do
+    local builds, w = C[key], class .. "." .. key .. " talents"
+    if not builds then
+      if os.getenv("STRICT") then bad(w, "missing") end
+    else
+      ntal = ntal + 1
+      if type(builds) ~= "table" or #builds < 1 then bad(w, "builds (>= 1)") else
+        for i, b in ipairs(builds) do
+          if not (str(b.name) and type(b.order) == "table" and #b.order >= 20) then bad(w, "build " .. i .. " name/order (>= 20 points)") else
+            local prev = 9
+            for j, p in ipairs(b.order) do
+              if not (type(p) == "table" and type(p[1]) == "number" and p[1] == prev + 1 and type(p[2]) == "number" and p[2] > 0 and str(p[3])) then bad(w, "build " .. i .. " point " .. j .. " (level must follow the previous one, {level, spellId, name})"); break end
+              prev = p[1]
+            end
+            if b.note ~= nil and not str(b.note) then bad(w, "note") end
+          end
+        end
+      end
+    end
+  end
+end
 if #errs > 0 then for _, e in ipairs(errs) do print("FAIL " .. e) end; os.exit(1) end
-print(string.format("class guides ok (%d specs)", nspec))
+print(string.format("class guides ok (%d specs, %d with talents)", nspec, ntal))

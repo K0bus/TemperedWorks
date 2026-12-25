@@ -4,7 +4,7 @@ local L = CW.L
 -- Class guide tab of the Advisor window (module ClassGuide, data Data/ClassGuides). Top: a class drop-down (yours first, marked) and
 -- the specs of that class (the one you play is marked and selected by default); then three pages: Overview (stat priority,
 -- strengths, races), Gear (sets with what you own, the Tier 0 alternative of long quest pieces, farm route, tier / trinkets /
--- enchants / consumables) and Rotation (steps with spell icons, cooldowns, tips). Browsing another class or spec never changes
+-- enchants / consumables) Talents (point order per build) and Rotation (steps with spell icons, cooldowns, tips). Browsing another class or spec never changes
 -- what is saved: the choice lives for the session only. Only Theme widgets.
 local Theme = CW.Theme
 local V = {}
@@ -14,9 +14,10 @@ local CreateFrame, ipairs, pairs, format, max, min = CreateFrame, ipairs, pairs,
 local PG = CW.LevelingView.Page
 local CG = CW.ClassGuide
 local ROW_GAP, ICON, RIGHT_W = 4, 32, 120
-local f, pg, classDD, setDD, t0Box, myBtn, counter, subTabs, gearTabs
+local f, pg, classDD, setDD, t0Box, myBtn, counter, subTabs, gearTabs, buildDD
 local chips = {}
 V.page = "overview"
+V.buildIdx = 1 -- selected talent build (session only)
 V.gearPage = nil -- last entry of the Gear sub-menu (session only)
 V.browsed = false
 
@@ -394,6 +395,33 @@ function PAGES.gear(g, y)
     return (ENTRY_DRAW[st.entry] or drawPieces)(g, y, st)
 end
 
+local function talentBuild(g)
+    local builds = CG.TalentBuilds(V.class, V.spec)
+    return builds[V.buildIdx] or builds[1], builds
+end
+
+function PAGES.talents(g, y)
+    local build = talentBuild(g)
+    if not build then return PG.para(pg, y, Theme.Hex("muted") .. L["No talent build for this spec yet."]) end
+    if build.note and build.note ~= "" then y = PG.para(pg, y, Theme.Hex("muted") .. T(build.note)) end
+    local rows = CG.TalentSteps(build)
+    local level = mine() and UnitLevel and UnitLevel("player") or nil
+    local nextLevel = level and CG.TalentProgress(rows, level) or nil
+    if level then
+        y = PG.para(pg, y, nextLevel and (Theme.Hex("goldBright") .. format(L["Next point: level %d"], nextLevel)) or (Theme.Hex("done") .. L["Build complete."]))
+    end
+    for _, r in ipairs(rows) do
+        local nm = (CW.SpellIcon and CW.SpellIcon.Name(r.id)) or r.name or ("#" .. tostring(r.id))
+        local lv = r.from == r.to and format(L["Level %d"], r.from) or format(L["Levels %d-%d"], r.from, r.to)
+        local rk = r.rank1 == r.rank2 and format(L["Rank %d"], r.rank2) or format(L["Rank %d-%d"], r.rank1, r.rank2)
+        local state = level and r.state or nil
+        local hex = state == "later" and Theme.Hex("muted") or (state == "next" and Theme.Hex("goldBright") or "")
+        y = row(pg, y, { spell = r.id, icon = CW.SpellIcon and CW.SpellIcon.Texture(r.id) or nil, name = hex .. nm,
+            sub = Theme.Hex("muted") .. rk, right = lv, mark = state == "done" and "worn" or nil })
+    end
+    return y
+end
+
 function PAGES.rotation(g, y)
     local R = g.rotation or {}
     if R.intro then y = PG.para(pg, y, T(R.intro)) end
@@ -428,7 +456,7 @@ local TOP1, TOP2, TOP3 = 0, 32, 64
 
 local function select_(class, spec)
     V.class, V.spec = class, spec
-    V.setId = nil
+    V.setId = nil; V.buildIdx = 1
     V.browsed = not mine() -- back on your own spec = follow it again
     V:Refresh()
 end
@@ -476,7 +504,7 @@ local function build(parent)
         end)
         chips[i] = b
     end
-    subTabs = Theme.CreateSubTabs(parent, { { id = "overview", label = L["Overview"] }, { id = "gear", label = L["Gear"] }, { id = "rotation", label = L["Rotation"] } },
+    subTabs = Theme.CreateSubTabs(parent, { { id = "overview", label = L["Overview"] }, { id = "gear", label = L["Gear"] }, { id = "talents", label = L["Talents"] }, { id = "rotation", label = L["Rotation"] } },
         function(id) V.page = id; V:Refresh() end)
     subTabs:ClearAllPoints()
     subTabs:SetPoint("TOPLEFT", 0, -TOP2); subTabs:SetPoint("TOPRIGHT", 0, -TOP2)
@@ -489,6 +517,12 @@ local function build(parent)
         return out
     end, function(id) V.setId = id; V:Refresh() end)
     setDD:SetPoint("TOPLEFT", 0, -TOP3)
+    buildDD = Theme.CreateDropdown(parent, 300, function()
+        local out = {}
+        for i, b in ipairs(CG.TalentBuilds(V.class, V.spec)) do out[#out + 1] = { i, T(b.name or (L["Build"] .. " " .. i)) } end
+        return out
+    end, function(i) V.buildIdx = i; pg.scroll:SetVerticalScroll(0); V:Refresh() end)
+    buildDD:SetPoint("TOPLEFT", 0, -TOP3)
     counter = Theme.CreateFontString(parent, 12, "goldBright")
     counter:SetPoint("LEFT", setDD, "RIGHT", 12, 0)
     t0Box = Theme.CreateCheckbox(parent, L["Use Tier 0 instead of Tier 0.5"], function(on) setUseT0(on); V:Refresh() end)
@@ -525,7 +559,7 @@ local function followMine()
     if not V.spec then
         for _, k in ipairs(CG.CLASSES) do if CG.SpecList(k)[1] then V.class, V.spec = k, CG.SpecList(k)[1] break end end
     end
-    if oc ~= V.class or os_ ~= V.spec then V.setId = nil end
+    if oc ~= V.class or os_ ~= V.spec then V.setId = nil; V.buildIdx = 1 end
 end
 
 function V:Show() self:Refresh() end
@@ -538,8 +572,15 @@ function V:Refresh()
     if not guide() then V.spec = CG.SpecList(V.class)[1] end
     classDD:SetValue(V.class)
     paintChips()
-    subTabs:SetActive(V.page)
     local g = guide()
+    local builds = CG.TalentBuilds(V.class, V.spec)
+    local tabs = { { id = "overview", label = L["Overview"] }, { id = "gear", label = L["Gear"] } }
+    if #builds > 0 then tabs[#tabs + 1] = { id = "talents", label = L["Talents"] } end
+    tabs[#tabs + 1] = { id = "rotation", label = L["Rotation"] }
+    if V.page == "talents" and #builds == 0 then V.page = "overview" end
+    subTabs:SetActive(V.page)
+    subTabs:SetEntries(tabs)
+    if V.buildIdx > #builds then V.buildIdx = 1 end
     local isMine = mine()
     myBtn:SetShown(V.class ~= CG.PlayerClass() or not isMine)
     local gearPage = V.page == "gear" and g ~= nil
@@ -553,6 +594,10 @@ function V:Refresh()
         local have, total = CG.Progress(set, CG.GameEnv(), { useT0 = useT0(), class = V.class })
         counter:SetText(format("%d/%d", have, total))
     end
+    local talentPage = V.page == "talents" and g ~= nil and #builds > 0
+    local pick = talentPage and #builds > 1
+    buildDD:SetShown(pick)
+    if pick then buildDD:SetValue(V.buildIdx) end
     gearTabs:SetShown(gearPage)
     local menuTop = TOP3 + 32
     if gearPage then
@@ -565,7 +610,7 @@ function V:Refresh()
         gearTabs:SetEntries(list)
     end
     pg.scroll:ClearAllPoints()
-    pg.scroll:SetPoint("TOPLEFT", 0, -(gearPage and (menuTop + 32) or (TOP2 + 34)))
+    pg.scroll:SetPoint("TOPLEFT", 0, -(gearPage and (menuTop + 32) or (pick and (TOP3 + 34) or (TOP2 + 34))))
     pg.scroll:SetPoint("BOTTOMRIGHT", 0, 0)
     self:Layout()
 end
