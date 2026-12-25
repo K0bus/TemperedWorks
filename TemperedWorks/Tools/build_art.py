@@ -1003,6 +1003,18 @@ def draw_icon(name, S=32):
         d.rounded_rectangle((u(15), u(3), u(17.4), u(20)), radius=u(1), fill=255)                               # mast
         d.polygon([(u(18.5), u(5)), (u(28), u(17)), (u(18.5), u(17))], fill=255)                                # big sail
         d.polygon([(u(13.5), u(8)), (u(13.5), u(17)), (u(5), u(17))], fill=255)                                 # small sail
+    elif name == "walk":  # two footprints, one behind the other: sole and heel
+        for cx, cy in ((10.5, 21), (21.5, 10)):
+            d.ellipse((u(cx - 3.8), u(cy - 7), u(cx + 3.8), u(cy + 3)), fill=255)
+            d.ellipse((u(cx - 2.8), u(cy + 4.5), u(cx + 2.8), u(cy + 10)), fill=255)
+    elif name == "tram":  # tram car: body, windows, pantograph, two wheels
+        pl([(16, 2.5), (16, 7)], int(1.8 * K))
+        pl([(10, 2.5), (22, 2.5)], int(1.8 * K))
+        d.rounded_rectangle((u(4.5), u(7), u(27.5), u(24)), radius=u(3), fill=255)
+        for x in (7.5, 17):
+            d.rounded_rectangle((u(x), u(10), u(x + 7.5), u(16.5)), radius=u(1.2), fill=0)
+        d.ellipse((u(8), u(22), u(14), u(28.5)), fill=255)
+        d.ellipse((u(18), u(22), u(24), u(28.5)), fill=255)
     elif name == "zzz":  # three rising Z's (resting)
         for x0, y0, sz, w in ((2.5, 23, 5, 2.2), (10.5, 14, 7, 2.6), (19.5, 3, 9, 3.0)):
             pl([(x0, y0), (x0 + sz, y0), (x0, y0 + sz), (x0 + sz, y0 + sz)], int(w * K))
@@ -1120,7 +1132,7 @@ ICONS = ["star", "star_empty", "filter", "search", "list", "pin", "arrow", "back
          "check", "cross", "plus", "minus", "gear", "chat", "meal_off", "zzz", "flight", "coin_gold", "coin_silver", "coin_copper",
          "role_heal", "role_melee", "role_ranged", "role_tank", "role_fire", "role_bolt", "role_leaf", "role_skull", "role_other",
          "stat_str", "stat_agi", "stat_sta", "stat_int", "stat_spi", "stat_hit", "stat_mana", "infinity", "mail", "micro_char", "micro_book", "micro_talents", "micro_quest", "quest_take", "quest_turn", "micro_map",
-         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "key", "sun", "moon", "fish", "navarrow", "teleport", "portal", "boat"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
+         "micro_social", "micro_guild", "micro_menu", "micro_prof", "micro_heritage", "micro_lfg", "micro_collect", "micro_store", "trash", "hearth", "mm_bag", "mm_track", "bag", "key", "sun", "moon", "fish", "navarrow", "teleport", "portal", "boat", "walk", "tram"] + ["tp_" + n for n in ['stormwind', 'ironforge', 'darnassus', 'exodar', 'orgrimmar', 'undercity', 'thunderbluff', 'silvermoon', 'shattrath', 'dalaran', 'theramore', 'stonard', 'tolbarad', 'boralus', 'dazaralor', 'oribos', 'vale', 'guardian']]
 
 
 

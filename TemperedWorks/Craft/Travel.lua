@@ -131,10 +131,52 @@ function T.Navigate(p, title)
     return ok and res == true
 end
 
-function T.Cancel()
+function T.Cancel(owner)
     local a = api()
-    if a and type(a.Cancel) == "function" then pcall(a.Cancel, T.OWNER) end
+    if a and type(a.Cancel) == "function" then pcall(a.Cancel, owner or T.OWNER) end
 end
+
+--- The journey SPF is following (anyone's): { owner, goal = { map, x, y, title }, legs = { { mode, text, seconds, from, to } } from the
+--- leg under way on, index, guided, secondsLeft } (API.Journey, read in the SPF source, not seen in game), or nil, reason.
+function T.Journey()
+    local a = api()
+    if not (a and type(a.Journey) == "function") then return nil, "spf" end
+    local ok, j, reason = pcall(a.Journey)
+    if not ok then return nil, "error" end
+    if type(j) ~= "table" or type(j.goal) ~= "table" then return nil, reason or "none" end
+    return j
+end
+
+--- Be told (next frame, once per burst) when SPF's guidance starts, changes, moves on a leg or ends. false without SPF.
+--- One subscription only: a second call is ignored. Returns true when subscribed.
+local unsubscribe
+function T.Subscribe(fn)
+    if unsubscribe then return true end
+    local a = api()
+    if not (a and type(a.Subscribe) == "function") then return false end
+    local ok, off = pcall(a.Subscribe, fn)
+    if not ok then return false end
+    unsubscribe = off or true
+    return true
+end
+
+--- Steer the journey `owner` started (SPF only lets the owner do it, and not in combat). true when SPF did it.
+local function steer(name, owner)
+    local a = api()
+    if not (a and type(a[name]) == "function" and owner) then return false end
+    local ok, res = pcall(a[name], owner)
+    return ok and res == true
+end
+--- Is Shortest Path Forever guiding a journey right now (anyone's, the player's own from the map included; paused = no)? false without SPF.
+function T.Active()
+    local a = api()
+    if not (a and type(a.Active) == "function") then return false end
+    local ok, res = pcall(a.Active)
+    return ok and res == true
+end
+function T.Pause(owner) return steer("Pause", owner) end
+function T.Resume(owner) return steer("Resume", owner) end
+function T.SkipLeg(owner) return steer("SkipLeg", owner) end
 
 --- "~45 s", "~12 min", "~1 h 05 min"
 function T.Format(secs)

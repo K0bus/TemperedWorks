@@ -78,6 +78,7 @@ C("lowHealth", { title = L["Low health"], test = function() return below(UnitHea
 C("lowMana", { title = L["Low mana"], test = function() return below(UnitPower("player", 0), UnitPowerMax("player", 0), 0.25) end })
 C("pet", { title = L["Has a pet"], test = function() return UnitExists("pet") end })
 C("casting", { title = L["Casting"], test = function() return UnitCastingInfo("player") ~= nil or (UnitChannelInfo and UnitChannelInfo("player") ~= nil) end })
+C("journey", { title = L["Shortest Path journey under way"], test = function() return CW.Travel and CW.Travel.Active() end })
 C("afk", { title = L["AFK"], test = function() return UnitIsAFK("player") end })
 -- the spec you play: the Specializations module's focus of the active talent group (else the Gear module's focus)
 local function myFocus()
@@ -98,7 +99,7 @@ C("talentGroup2", { title = L["Talent group 2 active"], test = function() return
 
 -- Themes of the "add a condition" menu (a condition from another addon without `group` lands in Other)
 local COND_GROUP = { combat = "combat", target = "combat", targetEnemy = "combat", targetFriend = "combat", targetDead = "combat",
-    focus = "combat", casting = "combat", mounted = "move", flying = "move", swimming = "move", moving = "move", resting = "move",
+    focus = "combat", casting = "combat", mounted = "move", flying = "move", swimming = "move", journey = "move", moving = "move", resting = "move",
     campfire = "move", group = "place", raid = "place", instance = "place", pvp = "place", dead = "char", lowHealth = "char",
     lowMana = "char", pet = "char", afk = "char", specHealer = "char", specTank = "char", specDamage = "char", talentGroup1 = "char",
     talentGroup2 = "char" }

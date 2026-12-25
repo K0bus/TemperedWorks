@@ -17,6 +17,7 @@ absent BankButtonIDToInvSlotID
 present BreakUpLargeNumbers
 present BuyMerchantItem
 present BuyTrainerService
+unverified CAST_SPELL
 absent CHAT_TIMESTAMP_FORMAT
 present CLOSE
 present COMBATLOG
@@ -557,6 +558,7 @@ present SetPortraitTexture
 present SetRaidTargetIconTexture
 absent SetTracking
 unverified ShortestPathForever
+unverified ShortestPathForeverDB
 absent ShowContainerSellCursor
 present ShowUIPanel
 present SlashCmdList
@@ -587,6 +589,7 @@ present TotemFrame
 present UIErrorsFrame
 present UIParent
 present UISpecialFrames
+unverified USE_ITEM
 present UiMapPoint
 present UnitAffectingCombat
 unverified UnitAttackSpeed

@@ -59,18 +59,22 @@ local M = CW.Modules.Register("QuestTracker", {
         progress = "count", dimDone = true,
         itemScale = 100, itemArea = "dim", itemGlow = true,
         custom = true, accordion = true, autoOpen = true, showAll = false, showLevel = true, listWidth = 260, -- (a stale unused `width` key may sit in old saved settings: the own tracker reads listWidth)
-        autoTrack = false, zonePriority = true, untrackOthers = false,
-        useMap = true, popup = true, popupInList = false, popupTarget = true, popupProgress = true, popupHold = 6, popupLinger = 2, popupScale = 100, popupOpacity = 100, popupSparks = true, popupSize = 12,
+        failToast = true, autoTrack = false, zonePriority = true, untrackOthers = false,
+        useMap = true, popup = true, popupInList = false, showJourney = true, hideSpfTracker = true, spfHidden = false, journeySteps = 5, popupTarget = true, popupProgress = true, popupHold = 6, popupLinger = 2, popupScale = 100, popupOpacity = 100, popupSparks = true, popupSize = 12,
         heatmap = true, heatAll = false, heatMini = true, heatRing = false, heatRingQuest = false, areaFromHeat = true, heatButton = true, hideVanilla = false, popupArea = true, popupStay = true, areaMargin = 25, areaLinger = 3,
         titleColorOn = false, titleColor = { 1, 0.82, 0 }, todoColor = { 1, 1, 1 }, doneColor = { 0.5, 0.5, 0.5 },
     },
-    charDefaults = { open = {}, untrackedOpen = {} }, -- zone sections left open in the own tracker; zones whose "not tracked" line is unfolded
+    charDefaults = { open = {}, untrackedOpen = {}, retake = {}, seenFailed = {} }, -- zone sections left open in the own tracker; zones whose "not tracked" line is unfolded
     options = {
         { key = "custom", basic = true, group = Y, type = "check", label = L["Use TemperedWorks's own tracker"], hint = L["Replaces the game's tracker with one that groups quests by zone in folding sections. Turn off to keep the game's tracker (restyled by the other pages)."] },
+        { key = "showJourney", basic = true, group = Y, type = "check", label = L["Show the Shortest Path journey"], hint = L["A \"Journey\" section at the top of the own tracker shows where Shortest Path Forever is guiding you: the destination, the time left and the next steps. Click pauses it, right click skips a step, shift-click stops it (a journey started by an addon). Needs the own tracker and Shortest Path Forever."] },
+        { key = "hideSpfTracker", group = Y, type = "check", label = L["Hide Shortest Path's own tracker"], hint = L["Turns off the journey block of Shortest Path Forever's tracker (its setting \"journey tracker\") while the Journey section is shown, and back on afterwards. The arrow, the pins and the map line keep guiding."] },
+        { key = "journeySteps", group = Y, type = "number", min = 1, max = 10, step = 1, label = L["Journey steps shown"], hint = L["How many steps of the journey are listed."] },
         { key = "accordion", basic = true, group = Y, type = "check", label = L["Accordion"], hint = L["Opening a zone folds the others."] },
         { key = "autoOpen", basic = true, group = Y, type = "check", label = L["Open the current zone"], hint = L["When you enter a zone, its section opens."] },
         { key = "showAll", group = Y, type = "check", label = L["Show every quest of the log"], hint = L["Not only the tracked ones: the whole quest log, by zone."] },
         { key = "showLevel", group = Y, type = "check", label = L["Show quest levels"], hint = L["The level in front of each quest name."] },
+        { key = "failToast", group = Y, type = "check", label = L["Failed quest notification"], hint = L["A notification when a quest fails; clicking it abandons the quest and guides you to its giver to take it again."] },
         { key = "listWidth", group = Y, type = "number", min = 150, max = 500, step = 10, label = L["Tracker width"], hint = L["Width of the own tracker. Drag it while the widgets are unlocked (Settings > General)."] },
         { key = "move", group = W, type = "check", label = L["Use my own position"], hint = L["Anchors the tracker to a widget you can drag while the widgets are unlocked (Settings > General)."] },
         { key = "scale", basic = true, group = W, type = "number", min = 50, max = 200, step = 5, label = L["Scale (%)"], hint = L["Size of the whole tracker, item buttons included. In the widget editor, drag its bottom-right corner to resize it."] },
@@ -296,9 +300,9 @@ function M:Restyle(noList)
     end
 end
 
-function M:OnOption() self:Restyle(); if Q.Heat then Q.Heat.OnOption() end end
+function M:OnOption() self:Restyle(); if Q.Journey then Q.Journey.Sync() end; if Q.Heat then Q.Heat.OnOption() end end
 function M:OnEnable() self:Restyle() end
-function M:OnDisable() self:Restyle(); if Q.Heat then Q.Heat.OnOption() end end
+function M:OnDisable() self:Restyle(); if Q.Journey then Q.Journey.Sync(true) end; if Q.Heat then Q.Heat.OnOption() end end
 
 -- The game rewrites its lines on every update: restyle after it, and once in a while as a safety net.
 -- One handler per event on a module: extra files (QuestZone, QuestProgress) join through Q.Listen.
@@ -343,6 +347,7 @@ function Q.Probe(say)
     say(format("C_QuestLog.GetInfo: %s, C_QuestLog.GetQuestObjectives: %s, MAX_WATCHABLE_QUESTS: %s", type(C_QuestLog) == "table" and type(C_QuestLog.GetInfo) or "n/a",
         type(C_QuestLog) == "table" and type(C_QuestLog.GetQuestObjectives) or "n/a", tostring(MAX_WATCHABLE_QUESTS)))
     if Q.AreaProbe then Q.AreaProbe(say) end
+    if Q.Journey then Q.Journey.Probe(say) end
     local r, name = findRoot()
     if not r then return say(L["No quest tracker frame found."]) end
     say(format("root: %s", name))

@@ -5,6 +5,10 @@ local L = CW.L
 -- Dates before 1.105.0 are the time of the commit that shipped the version (several versions can share one).
 -- Add the newest entry at the top and its frFR lines; CHANGELOG.md keeps the full text of every release.
 CW.ChangelogData = {
+    { "1.185.0", "2026-12-25 18:00", L["Quest tracker: Shortest Path journey"], {
+        L["The own quest tracker has a Journey section: the destination, time left and next steps of the Shortest Path Forever guidance."],
+        L["Click pauses or resumes the guidance, right click skips a step, shift-click stops it."],
+    } },
     { "1.184.0", "2026-12-25 12:00", L["Quest tracker: tracked quests only"], {
         L["The quest tracker lists only tracked quests; the untracked ones of your zone sit in a folded grey line."],
         L["Shift-click untracks a quest when no chat box is open; right click can set a Shortest Path waypoint."],

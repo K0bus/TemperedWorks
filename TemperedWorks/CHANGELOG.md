@@ -1,10 +1,20 @@
 # Changelog
 
+## 1.185.0 - Quest tracker: Shortest Path journey
+- New "Journey" section at the top of the own quest tracker (`Modules/QuestJourney.lua`): while Shortest Path Forever guides you, it lists the destination with the time left, then the steps from the one under way on (the next ones in grey), and "Guidance paused" when paused. SPF's own section lives in the game's tracker, which the own tracker makes invisible, so it was not seen before.
+- Click on the section title pauses or resumes the guidance, right click skips the step, shift-click stops the journey. SPF only lets the addon that started a journey steer it: a journey started from the map has no controls. Tracker page: options "Show the Shortest Path journey" and "Journey steps shown".
+- Journey section look: a pin and the destination in gold, then one line per step with an icon for its kind (walk, boat, flight, tram or lift, portal, teleport; new icons `walk` and `tram`), the step under way lit with the place it ends at in gold and its time quiet, the next ones grey, the time left on the title line. When the step under way is "Use <item>" or "Cast <spell>" (Hearthstone, teleports), a button with its icon closes the line and does it on click (secure button, set outside combat; the item or spell is found from SPF's own words, as its API gives no id).
+- New option "Hide Shortest Path's own tracker" (on): while the Journey section is shown, SPF's `journeyTracker` setting is turned off (the arrow, pins and map line keep guiding) and turned back on when the section or the module is off. It writes `ShortestPathForeverDB.journeyTracker`.
+- Visibility: new condition "Shortest Path journey under way" (Movement and rest), true while SPF guides a journey (`API.Active`, a paused one does not count), to show or fade elements only on a trip. Not checked in game.
+- `/tw quests probe` prints what SPF answers (`Journey`, legs, owner), to settle the shapes.
+- `ShortestPathForever.API.Journey / Subscribe / Pause / Resume / SkipLeg` are read in the addon source, not seen in game. Not checked in game.
+
 ## 1.184.0 - Quest tracker: tracked quests only
 - The own quest tracker lists only the quests you track. In the zone you are in, a grey folded line "N quests not tracked" (per zone and per character) unfolds to list them in grey; shift-click or the right-click menu tracks one. Other zones show nothing.
 - "Track the quests of the current zone" is now off by default (a migration turns it off for existing settings), so the tracker follows your own choices.
 - Shift-click on a quest outside a chat box untracks it: a chat edit box that exists but is not open no longer takes the link. A quest untracked by hand is never put back by the zone rules.
 - Right click on a quest: new entry "Waypoint (Shortest Path)" (only when Shortest Path Forever is loaded) starts guidance to the quickest of the quest's places (Questie objective spawns, else the quest's point on the current map). `ShortestPathForever.API.Navigate` is read in the addon source, not seen in game.
+- Failed quests show in red with "(Failed)", and a red line under them says where to take them again. Right click > "Retake the quest" (also the click on that line or on the failure notification) abandons the quest after a confirmation, guides you to its giver with Shortest Path and keeps it in a "To take again" section of the tracker until you accept it again. New option "Failed quest notification" (Tracker page). The giver comes from Questie (`startedBy`), not yet seen on a real failed quest.
 - Not checked in game.
 
 ## 1.183.0 - Dispel tracker and dispel outline

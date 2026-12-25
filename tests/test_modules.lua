@@ -1853,6 +1853,45 @@ do
   assert(Q.IsTitle(14) and not Q.IsTitle(12))
   local say = function() end
   assert(M.SetEnabled("QuestTracker", true)); assert(Q.mod.enabled)
+  do -- Journey section rows (SPF's API shapes read from its source)
+    local J = Q.Journey
+    assert(J and #J.Rows(nil) == 0 and #J.Rows({}) == 0, "no journey, no rows")
+    local rows = J.Rows({ goal = { title = "Darnassus" }, secondsLeft = 300, guided = false, index = 1,
+      legs = { { mode = "walk", text = "Walk", seconds = 20 }, { mode = "boat", text = "Take the boat", seconds = 120 }, { text = "Walk on", seconds = 0 } } }, 2)
+    assert(rows[1].head and rows[1].name == "Darnassus" and rows[1].icon == "pin", "goal row")
+    assert(rows[2].name:find("Walk") and rows[2].icon == "walk" and not rows[2].dead and rows[3].dead and rows[3].icon == "boat" and rows[4].name:find("1") and rows[5].name == CW.L["Guidance paused"], "steps, folded rest, pause note")
+    local lit = J.Rows({ goal = { title = "Home" }, legs = { { mode = "walk", text = "Walk to Home", seconds = 70 } } }, 3)
+    assert(lit[2].name:find("|cff%x%x%x%x%x%xHome|r") and lit[2].name:find("%(") , "the goal is lit in its step, the time kept quiet")
+    _G.USE_ITEM, _G.CAST_SPELL = "Use %s", "Cast %s"
+    C_Item.GetItemInfoInstant = function(n) if n == "Hearthstone" then return 6948, "x", "y", "z", 134414 end end
+    local old = C_Spell; C_Spell = { GetSpellInfo = function(n) if n == "Teleport: Stormwind" then return { iconID = 135763 } end end }
+    local ci, cs = J.CastOf("Use Hearthstone"), J.CastOf("Cast Teleport: Stormwind")
+    assert(ci and ci.type == "item" and ci.value == "Hearthstone" and ci.icon == 134414, "item step")
+    assert(cs and cs.type == "spell" and cs.value == "Teleport: Stormwind" and cs.icon == 135763, "spell step")
+    assert(J.CastOf("Walk to Home") == nil and J.CastOf("Cast Unknown") == nil and J.CastOf(nil) == nil, "plain steps have no button")
+    C_Spell = old; _G.USE_ITEM, _G.CAST_SPELL = nil, nil
+    assert(J.ModeIcon("boat") == "boat" and J.ModeIcon("zeppelin") == "flight" and J.ModeIcon("nope") == "arrow", "mode icons")
+    local calls = {}
+    _G.ShortestPathForever = { API = { version = 2, Estimate = function() end, Subscribe = function(fn) calls.sub = fn; return function() end end,
+      Journey = function() return { owner = "X", goal = { title = "Home", map = 1, x = .5, y = .5 }, legs = {}, index = 1, guided = true, secondsLeft = 10 } end,
+      Pause = function(o) calls.pause = o; return true end } }
+    local j = CW.Travel.Journey()
+    assert(j and j.owner == "X" and CW.Travel.Pause("X") and calls.pause == "X" and not CW.Travel.Pause(nil), "bridge reads and steers")
+    assert(CW.Travel.Subscribe(function() end) and calls.sub, "subscribed")
+    J.Probe(function() end)
+    assert(CW.Visibility.NewState().journey == false or true)
+    _G.ShortestPathForever.API.Active = function() return true end
+    assert(CW.Travel.Active() and CW.Visibility.NewState().journey == true, "the journey condition follows SPF's Active")
+    _G.ShortestPathForever.API.Active = function() return false end
+    assert(not CW.Travel.Active() and CW.Visibility.NewState().journey == false)
+    local spf = { journeyTracker = true }; _G.ShortestPathForeverDB = spf
+    Q.mod.db.hideSpfTracker, Q.mod.db.showJourney = true, true
+    J.Sync(); assert(spf.journeyTracker == false and Q.mod.db.spfHidden == true, "SPF's own journey block turned off")
+    J.Sync(true); assert(spf.journeyTracker == true and not Q.mod.db.spfHidden, "and back on")
+    _G.ShortestPathForeverDB = nil
+    _G.ShortestPathForever = nil
+    assert(CW.Travel.Journey() == nil, "no SPF, no journey")
+  end
   Q.mod:Restyle(); Q.mod:OnOption(); Q.Probe(say)
   -- zone planning: priority, auto-track, untrack others, cap, dismissed
   local function E(k, zone, w, o) return { key = k, zone = zone, watched = w, order = o } end
@@ -1907,6 +1946,13 @@ do
   assert(gs[2].zone == "Westfall" and #gs[2].quests == 0 and #gs[2].untracked == 1, "untracked quests of the current zone go to the folded line")
   gs = Q.GroupByZone(Q.Log.Entries(), "Elwynn Forest", false, true)
   assert(#gs == 1 and #gs[1].untracked == 0 and (#gs[1].quests + #gs[1].ready) >= 1)
+  do -- a failed quest: no Questie here, so no giver; abandoning it still notes it to take again
+    local fe = { idx = 1, key = 77, id = 77, title = "Escort" }
+    assert(Q.Log.Giver(fe) == nil, "no giver without Questie")
+    local said; Q.Log.Retake(fe, function(why) said = why end)
+    assert(said == "place" and Q.Log.RetakeList()[77] and Q.Log.RetakeList()[77].name == "Escort", "retake noted, no place to guide to")
+    Q.Log.RetakeList()[77] = nil
+  end
   local rg = Q.GroupByZone({ { zone = "Z", title = "a", done = true, xp = 140 }, { zone = "Z", title = "b", done = true, xp = 140 }, { zone = "Z", title = "c" } }, "Z", true, false)
   assert(#rg[1].ready == 2 and #rg[1].quests == 1, "finished quests are split out")
   local kh = Q.KeepHere({ { zone = "Swamp", quests = { { id = 7, title = "in" }, { id = 8, title = "out" } }, ready = { { id = 9 } } },

@@ -13,7 +13,7 @@ local format = string.format
 
 local List = {}
 Q.List = List
-Q.Providers = {} -- functions returning { title, order, rows = { { name, dead, ready, head, sub, bar = { cur, max, done } } } } or nil: sections drawn above the quests (lowest `order` first, default 0, then registration order)
+Q.Providers = {} -- functions returning { title, order, click(button), tip = { title, line... }, rows = { { name, dead, ready, head, sub, bar = { cur, max, done } } } } or nil: sections drawn above the quests (lowest `order` first, default 0, then registration order)
 
 ----------------------------------------------------------------------
 -- Pure helpers (tested offline)
@@ -115,8 +115,8 @@ end
 ----------------------------------------------------------------------
 local PAD, INDENT, ITEM = 8, 14, 26
 local frame
-local pools = { header = {}, title = {}, obj = {}, item = {}, ready = {}, pin = {}, bar = {}, untracked = {} }
-local used = { header = 0, title = 0, obj = 0, item = 0, ready = 0, pin = 0, bar = 0, untracked = 0 }
+local pools = { header = {}, title = {}, obj = {}, item = {}, ready = {}, pin = {}, bar = {}, untracked = {}, retake = {}, rowicon = {}, cast = {} }
+local used = { header = 0, title = 0, obj = 0, item = 0, ready = 0, pin = 0, bar = 0, untracked = 0, retake = 0, rowicon = 0, cast = 0 }
 local revealed = {} -- zone -> true: finished quests shown until the pointer leaves the tracker
 local dirty, pendingItems, lastZone
 
@@ -170,8 +170,20 @@ local function makeHeader()
     b.text:SetPoint("LEFT", 14, 0)
     b.count = Theme.CreateFontString(b, 11, "muted")
     b.count:SetPoint("RIGHT", 0, 0)
-    b:SetScript("OnClick", function(self)
-        if not self.zone then return end -- the boss section is always open
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnEnter", function(self)
+        if not (self.tip and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(self.tip[1])
+        for i = 2, #self.tip do GameTooltip:AddLine(self.tip[i], 0.8, 0.8, 0.8, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    b:SetScript("OnClick", function(self, button)
+        if not self.zone then -- a provider's section is always open; it may answer clicks (`click` of its table)
+            if self.click then self.click(button) end
+            return
+        end
         Q.ToggleZone(M.cdb.open, self.zone, M.db.accordion)
         List.Refresh()
     end)
@@ -199,6 +211,23 @@ local function confirmAbandon(e)
         OnAccept = function(_, entry) Log.Abandon(entry); dirty = true end,
     }
     StaticPopup_Show("TEMPEREDWORKS_ABANDON_QUEST", e.title, nil, e)
+end
+
+local function guideSay(why)
+    local tag = "|cffffb000TemperedWorks|r "
+    print(tag .. (why == "place" and L["No known place for this quest."] or L["Shortest Path finds no route to this quest (instance or unreachable place)."]))
+end
+
+--- Failed quest: confirm, abandon it, and guide to the giver to take it again.
+function List.Retake(e)
+    StaticPopupDialogs["TEMPEREDWORKS_RETAKE_QUEST"] = StaticPopupDialogs["TEMPEREDWORKS_RETAKE_QUEST"] or {
+        text = L["Abandon \"%s\" and take it again from its giver?"], button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true,
+        OnAccept = function(_, entry)
+            for _, f in ipairs(Log.Entries()) do if f.key == entry.key then entry = f; break end end -- the log may have shifted since the click
+            Log.Retake(entry, guideSay); dirty = true
+        end,
+    }
+    StaticPopup_Show("TEMPEREDWORKS_RETAKE_QUEST", e.title, nil, e)
 end
 
 local function buildMenu()
@@ -259,6 +288,7 @@ function List.Menu(owner, e)
             end)
         end })
     end
+    if e.failed then table.insert(actions, 1, { "pin", L["Retake the quest"], function() List.Retake(e) end }) end
     local grouped = IsInGroup and IsInGroup()
     actions[#actions + 1] = { "micro_social", L["Share with party"], function()
         if grouped then Log.Share(e) else print("|cffffb000TemperedWorks|r " .. L["You are not in a group."]) end
@@ -331,6 +361,15 @@ local function makeUntracked()
         o[self.zone] = not o[self.zone] or nil
         dirty = true
     end)
+    return b
+end
+
+local function makeRetake()
+    local b = CreateFrame("Button", nil, frame)
+    b.text = Theme.CreateFontString(b, 12, "remaining")
+    b.text:SetPoint("LEFT", 0, 0)
+    b.text:SetJustifyH("LEFT")
+    b:SetScript("OnClick", function(self) if self.entry then List.Retake(self.entry) end end)
     return b
 end
 
@@ -519,6 +558,26 @@ local function makeBar()
     return b
 end
 
+local function makeRowIcon() return frame:CreateTexture(nil, "OVERLAY") end
+
+--- A provider row's action button: uses an item or casts a spell by name (secure: set and shown out of combat only).
+local function makeCast(n)
+    local b = CreateFrame("Button", "TemperedWorksQuestCast" .. n, frame, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.ring = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    b.ring:SetPoint("TOPLEFT", -2, 2); b.ring:SetPoint("BOTTOMRIGHT", 2, -2)
+    Theme.ApplyBackdrop(b.ring, "bg", "goldBright")
+    b.ring:SetBackdropColor(0, 0, 0, 0)
+    b:SetScript("OnEnter", function(self)
+        if not self.tip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText(self.tip); GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
 local function makeItem(n)
     local b = CreateFrame("Button", "TemperedWorksQuestItem" .. n, frame, "SecureActionButtonTemplate")
     b.ring = CreateFrame("Frame", nil, b, "BackdropTemplate") -- gold frame while you are in the quest's area (a plain child: shown in combat too)
@@ -574,18 +633,22 @@ end
 -- Layout
 ----------------------------------------------------------------------
 local function reset()
-    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar", "untracked" }) do used[kind] = 0 end
-    used.item = 0
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar", "untracked", "retake", "rowicon" }) do used[kind] = 0 end
+    used.item = 0; used.cast = 0
 end
 
 local function hideUnused()
-    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar", "untracked" }) do
+    for _, kind in ipairs({ "header", "title", "obj", "ready", "pin", "bar", "untracked", "retake", "rowicon" }) do
         for i = used[kind] + 1, #pools[kind] do pools[kind][i]:Hide() end
     end
     -- secure buttons cannot be shown or hidden in combat: the pass is repeated when it ends
     if InCombatLockdown and InCombatLockdown() then pendingItems = true; return end
     for i = used.item + 1, #pools.item do pools.item[i]:Hide() end
+    for i = used.cast + 1, #pools.cast do pools.cast[i]:Hide() end
 end
+
+--- Ask for a redraw at the next tick (a provider's data changed).
+function List.Dirty() dirty = true end
 
 function List.Refresh()
     local db = M.db
@@ -643,12 +706,14 @@ function List.Refresh()
         local hy = y
         local h = acquire("header", makeHeader)
         h.zone = false
+        h.click, h.tip = sec.click, sec.tip
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
         h:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
         h:SetHeight(ts + 6)
         Q.SetFont(h.sign, ts); Q.SetFont(h.text, ts); Q.SetFont(h.count, os)
-        h.sign:SetText(""); h.count:SetText("")
+        h.sign:SetText(""); h.count:SetText(sec.count or "")
+        colorText(h.count, Theme.Color(sec.count and "goldBright" or "muted"))
         h.text:SetText(sec.title)
         if not (h.text:SetFont(Theme.TitleFont(), ts + 2, "")) then Q.SetFont(h.text, ts) end -- the game's serif title font
         y = y - (ts + 8)
@@ -658,14 +723,43 @@ function List.Refresh()
             fs:ClearAllPoints()
             local ind = row.sub and INDENT * 2 or INDENT
             local ry = y
-            local els = { { obj = fs, pts = { { "TOPLEFT", f, "TOPLEFT", PAD + ind, ry } } } }
-            fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind, y)
-            fs:SetWidth(w - 2 * PAD - ind)
+            local isz = os + 4 -- a row's own icon (row.icon: a Theme icon name) leads the text
+            local lead = row.icon and (isz + 4) or 0
+            local trail = (row.cast and not combat) and (os + 12) or 0 -- an action button (row.cast) closes the row, out of combat
+            local els = { { obj = fs, pts = { { "TOPLEFT", f, "TOPLEFT", PAD + ind + lead, ry } } } }
+            fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind + lead, y)
+            fs:SetWidth(w - 2 * PAD - ind - lead - trail)
             Q.SetFont(fs, row.head and ts - 1 or os)
             fs:SetText(row.name)
-            local c = row.head and { Theme.Color("gold") } or row.ready and { Theme.Color("green") } or row.dead and db.doneColor or db.todoColor
+            local c = row.color or row.head and { Theme.Color("gold") } or row.ready and { Theme.Color("green") } or row.dead and db.doneColor or db.todoColor
             colorText(fs, c[1], c[2], c[3])
-            y = y - ((fs:GetStringHeight() or os) + 2)
+            local rh = (fs:GetStringHeight() or os) + 2
+            if row.icon then
+                local ic = acquire("rowicon", makeRowIcon)
+                ic:ClearAllPoints()
+                ic:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + ind, y - 1)
+                ic:SetSize(isz, isz)
+                ic:SetTexture(Theme.IconPath(row.icon))
+                local ic3 = row.iconColor or { Theme.Color("muted") }
+                ic:SetVertexColor(ic3[1], ic3[2], ic3[3])
+                els[#els + 1] = { obj = ic, pts = { { "TOPLEFT", f, "TOPLEFT", PAD + ind, y - 1 } } }
+            end
+            if row.cast then
+                if combat then pendingItems = true
+                else
+                    local cb = acquire("cast", makeCast)
+                    cb:SetAttribute("type", row.cast.type)
+                    cb:SetAttribute("spell", row.cast.type == "spell" and row.cast.value or nil)
+                    cb:SetAttribute("item", row.cast.type == "item" and row.cast.value or nil)
+                    cb:SetSize(os + 8, os + 8)
+                    cb:ClearAllPoints()
+                    cb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
+                    cb.icon:SetTexture(row.cast.icon)
+                    cb.tip = row.cast.tip
+                    rh = max(rh, os + 10)
+                end
+            end
+            y = y - rh
             if row.bar then
                 local bb = acquire("bar", makeBar)
                 bb:ClearAllPoints()
@@ -686,6 +780,7 @@ function List.Refresh()
         local open = M.cdb.open[g.zone] or HUD.editing -- edit mode shows the full size: place the list for its largest extent
         local h = acquire("header", makeHeader)
         h.zone = g.zone
+        h.click, h.tip = nil, nil
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
         h:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
@@ -694,6 +789,7 @@ function List.Refresh()
         h.sign:SetText(open and "-" or "+")
         h.text:SetText(g.zone)
         h.count:SetText("(" .. (#g.quests + #g.ready) .. ")")
+        colorText(h.count, Theme.Color("muted"))
         y = y - (ts + 8)
         if open then
             if #g.ready > 0 then
@@ -768,8 +864,9 @@ function List.Refresh()
                     t.dungeon:Hide()
                     t.text:SetPoint("TOPLEFT", 0, 0)
                 end
-                t.text:SetText(lvl .. e.title)
-                if db.titleColorOn then colorText(t.text, db.titleColor[1], db.titleColor[2], db.titleColor[3])
+                t.text:SetText(lvl .. e.title .. (e.failed and (" " .. L["(Failed)"]) or ""))
+                if e.failed then colorText(t.text, Theme.Color("remaining")) -- a failed quest: red, whatever the difficulty colour
+                elseif db.titleColorOn then colorText(t.text, db.titleColor[1], db.titleColor[2], db.titleColor[3])
                 else colorText(t.text, Q.DifficultyColor(e.level, mine)) end
                 local pin = acquire("pin", makePin)
                 pin.entry = e
@@ -788,6 +885,20 @@ function List.Refresh()
                     local c = (db.dimDone and (o.done or Q.IsDone(o.text))) and db.doneColor or db.todoColor
                     colorText(fs, c[1], c[2], c[3])
                     y = y - ((fs:GetStringHeight() or os) + 2)
+                end
+                if e.failed then -- how to take it up again: abandon it, then go to its giver
+                    local g = Log.Giver(e)
+                    local rb = acquire("retake", makeRetake)
+                    rb.entry = e
+                    rb:ClearAllPoints()
+                    rb:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + INDENT * 2, y)
+                    rb.text:SetWidth(textW - INDENT)
+                    Q.SetFont(rb.text, os)
+                    rb.text:SetText(g and g.npc and string.format(L["Failed: retake from %s (%s)"], g.npc, g.zone or "?") or L["Failed: abandon it and take it again"])
+                    colorText(rb.text, Theme.Color("remaining"))
+                    local rh = (rb.text:GetStringHeight() or os) + 2
+                    rb:SetSize(textW - INDENT, rh)
+                    y = y - rh
                 end
                 if item then
                     if combat then pendingItems = true
@@ -845,3 +956,19 @@ M:Every(0.25, function()
     if next(revealed) and f_over() then revealed = {}; dirty = true end -- pointer left the tracker: finished quests hide again
     if dirty or pendingItems and not (InCombatLockdown and InCombatLockdown()) then List.Refresh() end
 end)
+
+-- Section above the quests: the failed quests abandoned and still to take again, where their giver stands.
+Q.Providers[#Q.Providers + 1] = function()
+    local r = M.cdb and M.cdb.retake
+    if not (r and next(r)) then return nil end
+    local inLog = {}
+    for _, e in ipairs(Log.Entries()) do if e.id then inLog[e.id] = true end end
+    local rows = {}
+    for id, v in pairs(r) do
+        if inLog[id] and ((time or os.time)() - (v.t or 0)) > 10 then r[id] = nil -- taken again (its event was missed)
+        else rows[#rows + 1] = { name = v.name .. (v.npc and (" - " .. v.npc .. (v.zone and (" (" .. v.zone .. ")") or "")) or ""), dead = true, key = "retake" .. id } end
+    end
+    if #rows == 0 then return nil end
+    table.sort(rows, function(a, b) return a.name < b.name end)
+    return { title = L["To take again"], order = 5, rows = rows }
+end

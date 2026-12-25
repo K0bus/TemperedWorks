@@ -101,7 +101,7 @@ function Log.Build()
             if isHeader then zone = title
             elseif title then
                 out[#out + 1] = { idx = i, key = questID or title, id = questID or (_G.C_QuestLog and C_QuestLog.GetQuestIDForLogIndex and C_QuestLog.GetQuestIDForLogIndex(i)), title = title, level = level, zone = zone,
-                    done = isComplete == 1, watched = order[i] ~= nil, order = order[i] }
+                    done = isComplete == 1, failed = isComplete == -1 or nil, watched = order[i] ~= nil, order = order[i] }
                 out[#out].elite, out[#out].dungeon = tagFlags(out[#out].id)
                 if isComplete == 1 then out[#out].xp = rewardXP(i, out[#out].id) end
             end
@@ -117,7 +117,7 @@ function Log.Build()
             if info and info.isHeader then zone = info.title
             elseif info and info.questID then
                 out[#out + 1] = { idx = i, key = info.questID, id = info.questID, title = info.title, level = info.level, zone = zone,
-                    done = ql.IsComplete and ql.IsComplete(info.questID) or false, watched = order[info.questID] ~= nil, order = order[info.questID] }
+                    done = ql.IsComplete and ql.IsComplete(info.questID) or false, failed = ql.IsFailed and ql.IsFailed(info.questID) or nil, watched = order[info.questID] ~= nil, order = order[info.questID] }
                 out[#out].elite, out[#out].dungeon = tagFlags(info.questID)
                 if out[#out].done then out[#out].xp = rewardXP(i, info.questID) end
             end
@@ -173,24 +173,103 @@ function Log.QuestPlaces(e)
     return out
 end
 
---- Start Shortest Path Forever guidance to the quickest place of quest `e` that it can reach. SPF answers "accepted" even for a place it
+--- Start Shortest Path Forever guidance to the quickest place of `places` that it can reach. SPF answers "accepted" even for a place it
 --- cannot route to (instance, other continent), so each place is measured first (Travel.Warm: one estimate per frame, SPF's rule) and
 --- only a measured one is sent. `done(ok, reason, secs)` once decided; reason: "spf", "place", "unreachable".
-function Log.Guide(e, done)
+function Log.GuidePlaces(list, title, done)
     local T = CW.Travel
     if not (T and T.Available()) then return done(false, "spf") end
     local places, seen = {}, {}
-    for _, p in ipairs(Log.QuestPlaces(e)) do
+    for _, p in ipairs(list) do
         local k = string.format("%s:%.1f:%.1f", tostring(p.map), p.x or 0, p.y or 0)
         if not seen[k] and #places < 12 then seen[k] = true; places[#places + 1] = p end
     end
     if #places == 0 then return done(false, "place") end
     T.Warm(places, function()
         local best = T.BestCached(places)
-        if best and T.Navigate(best.place, e.title) then return done(true, nil, best.secs) end
+        if best and T.Navigate(best.place, title) then return done(true, nil, best.secs) end
         done(false, "unreachable")
     end)
 end
+
+--- Guidance to where quest `e` is worked on.
+function Log.Guide(e, done) return Log.GuidePlaces(Log.QuestPlaces(e), e.title, done) end
+
+local giverCache = {}
+--- Where quest `e` starts (Questie): { npc, zone, place = { map, x, y, npc } | nil }, nil without Questie data. Cached per quest.
+function Log.Giver(e)
+    if not e.id then return nil end
+    local c = giverCache[e.id]
+    if c ~= nil then return c or nil end
+    local J = CW.Modules.Get("Journal")
+    if not (J and J.QuestRef and J.QuestPlace) then return nil end -- not cached: Questie may not be ready yet
+    local ok, ref = pcall(J.QuestRef, e.id)
+    if not (ok and ref) then giverCache[e.id] = false; return nil end
+    local ok2, place = pcall(J.QuestPlace, ref, false)
+    if not ok2 then place = nil end
+    local zone
+    if place and _G.C_Map and C_Map.GetMapInfo then
+        local info = C_Map.GetMapInfo(place.map)
+        zone = info and info.name
+    end
+    c = { npc = ref.starter, zone = zone, place = place }
+    giverCache[e.id] = c
+    return c
+end
+
+--- Quests left to take again (abandoned after a failure), per character: { [questID] = { name, npc, zone, place, t } }.
+function Log.RetakeList()
+    M.cdb.retake = M.cdb.retake or {}
+    return M.cdb.retake
+end
+
+--- Abandon failed quest `e` (the caller confirmed), remember where to take it again and guide there. `say(msg)` reports a failure.
+function Log.Retake(e, say)
+    local g = Log.Giver(e)
+    Log.Abandon(e)
+    Q.logCache = nil
+    if e.id then
+        Log.RetakeList()[e.id] = { name = e.title, npc = g and g.npc, zone = g and g.zone, place = g and g.place, t = (time or os.time)() }
+    end
+    if g and g.place then
+        Log.GuidePlaces({ g.place }, g.npc or e.title, function(ok, why)
+            if not ok and say then say(why) end
+        end)
+    elseif say then say("place") end
+end
+
+-- a quest taken again leaves the list
+Q.Listen("QUEST_ACCEPTED", function(_, a, b)
+    local id = b or a
+    local r = M.cdb and M.cdb.retake
+    if r and id then r[id] = nil end
+end)
+
+-- Failure notice: once per quest and character; what is already failed at the first look is only noted, not announced.
+local failDirty
+Q.Listen("QUEST_LOG_UPDATE", function() failDirty = true end)
+M:Every(2, function()
+    if not failDirty then return end
+    failDirty = false
+    local seen = M.cdb.seenFailed
+    if not seen then seen = {}; M.cdb.seenFailed = seen end
+    local first = not M.cdb.failSeeded
+    local now = {}
+    for _, e in ipairs(Log.Entries()) do
+        if e.failed and e.id then
+            now[e.id] = true
+            if not seen[e.id] then
+                seen[e.id] = true
+                if not first and M.db.failToast and CW.Toast then
+                    CW.Toast.Show({ key = "questfail-" .. e.id, title = L["Quest failed"], text = string.format(L["%s - click to take it again."], e.title), duration = 12,
+                        onClick = function() if Q.List and Q.List.Retake then Q.List.Retake(e) end end })
+                end
+            end
+        end
+    end
+    for id in pairs(seen) do if not now[id] then seen[id] = nil end end -- no longer failed (taken again, abandoned): can announce again
+    M.cdb.failSeeded = true
+end)
 
 --- Clickable quest link ("[[level] Title]" like the game's own), or nil without an id.
 function Log.Link(e)
